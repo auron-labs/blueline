@@ -15,12 +15,12 @@ import (
 
 // sidebarTester shows w on Home, with its sidebar.
 func sidebarTester(w *editorWindow) *ui.Tester {
-	w.dash, w.home = &dashboard{}, true
+	w.dash, w.home = testDashboard(&dashboard{}), true
 	return newTester(w.view, 1440, 900)
 }
 
 func TestSearchListsMatchingDesignsUnderTheirFolders(t *testing.T) {
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	scannedSpace(t, w, "Scratch.ble", "mobile/Runs.ble", "mobile/flows/Run detail.ble", "mobile/Home.ble", "web/Board.ble")
 	scannedSpace(t, w, "Feed.ble")
 	folded := func(string, bool) bool { return false }
@@ -35,18 +35,16 @@ func TestSearchListsMatchingDesignsUnderTheirFolders(t *testing.T) {
 }
 
 func TestSidebarSearchChoosesByKeyboardAndEscapeRestoresTheTree(t *testing.T) {
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	s := scannedSpace(t, w, "Cart.ble", "mobile/Run detail.ble", "mobile/Runs.ble")
 	for _, name := range []string{"Run detail.ble", "Runs.ble"} {
-		doc := &harnessDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", "mobile", name)}}
+		doc := &stubDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", "mobile", name)}}
 		doc.onSelect = func() { shown = doc }
 		s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 	}
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(w.navigator)
 	}, 400, 600)
 
@@ -70,8 +68,7 @@ func TestSidebarSearchChoosesByKeyboardAndEscapeRestoresTheTree(t *testing.T) {
 
 func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	w := &editorWindow{shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return nil }})
 	s := scannedSpace(t, w, "mobile/flows/Pay.ble")
 	designs := filepath.Join(s.key, ".blueline")
 	tt := sidebarTester(w)
@@ -99,7 +96,7 @@ func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 		t.Fatalf("the new folder is not listed: %v", tt.Texts())
 	}
 
-	setRowsExpanded(true, folderRowKey(s.key, "mobile/flows"))
+	w.sh.prefs.setRowsExpanded(true, folderRowKey(s.key, "mobile/flows"))
 	chooseContextItem(t, tt, "Folder mobile", "Rename")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("phone")
@@ -108,15 +105,14 @@ func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(designs, "phone", "flows", "Pay.ble")); err != nil {
 		t.Fatalf("renamed folder: %v", err)
 	}
-	if !rowExpanded(folderRowKey(s.key, "phone"), false) || !rowExpanded(folderRowKey(s.key, "phone/flows"), false) {
-		t.Fatalf("the renamed folders folded: %v", appPrefs.NavigatorRows)
+	if !w.sh.prefs.rowExpanded(folderRowKey(s.key, "phone"), false) || !w.sh.prefs.rowExpanded(folderRowKey(s.key, "phone/flows"), false) {
+		t.Fatalf("the renamed folders folded: %v", w.sh.prefs.NavigatorRows)
 	}
 }
 
 func TestDeletingAFolderNamesTheDesignsItBreaks(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	w := &editorWindow{shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return nil }})
 	s := scannedSpace(t, w, "brand/Sheet.ble")
 	home := filepath.Join(s.key, ".blueline", "Landing.ble")
 	if err := os.WriteFile(home, []byte(`{"version":"1","children":[{"type":"frame","id":"f","fill":{"type":"image","url":"brand/assets/logo.png"}}]}`), 0o600); err != nil {
@@ -142,10 +138,9 @@ func TestDeletingAFolderNamesTheDesignsItBreaks(t *testing.T) {
 }
 
 func TestDesignsArrivingInAFoldedFolderUnfoldIt(t *testing.T) {
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	s := scannedSpace(t, &editorWindow{}, "Home.ble", "mobile/flows/Pay.ble", "web/Board.ble")
+	s := scannedSpace(t, testWindow(&editorWindow{}), "Home.ble", "mobile/flows/Pay.ble", "web/Board.ble")
 	p := projects.Project{Path: s.key}
-	open := func(folder string) bool { return rowExpanded(folderRowKey(s.key, folder), false) }
+	open := func(folder string) bool { return s.window.sh.prefs.rowExpanded(folderRowKey(s.key, folder), false) }
 
 	// A renamed folder keeps to itself.
 	if _, _, err := projects.RenameFolder(p, "web", "site"); err != nil {
@@ -162,14 +157,13 @@ func TestDesignsArrivingInAFoldedFolderUnfoldIt(t *testing.T) {
 	}
 	s.publish(scanProject(s.key))
 	if !open("mobile") || !open("mobile/flows") || open("site") {
-		t.Fatalf("moving a design into a folder opened %v", appPrefs.NavigatorRows)
+		t.Fatalf("moving a design into a folder opened %v", s.window.sh.prefs.NavigatorRows)
 	}
 }
 
 func TestNewDesignsStopFollowingARowOnceSomethingElseIsUsed(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	w := &editorWindow{shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return nil }})
 	s := scannedSpace(t, w, "mobile/Pay.ble")
 	tt := sidebarTester(w)
 

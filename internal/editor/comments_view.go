@@ -142,7 +142,7 @@ func (cv *canvas) commentWhere(c ble.Comment) string {
 }
 
 func (a *editorApp) commentsPanel() {
-	p := appPalette()
+	p := palette
 	ui.ScrollView().Key("sidebar-comments").Label("Comments").Style(style.Grow(1), style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
 		components.Text("Comments").Style(style.FontSize(12), style.TextColor(p.tertiary))
 		a.commentComposer()
@@ -220,7 +220,7 @@ func (a *editorApp) commentComposer() {
 
 func (a *editorApp) commentDraft(where string) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	text := func() string {
 		if d := s.comments.draft; d != nil {
 			return d.text
@@ -253,7 +253,7 @@ func (a *editorApp) commentDraft(where string) {
 
 func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	number := s.CommentNumber(cm.ID)
 	border := p.border
 	if s.comments.focus == cm.ID {
@@ -280,22 +280,12 @@ func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 				resolve = "Reopen"
 			}
 			components.Button(resolve, components.ButtonSecondary).Key("resolve").Label(fmt.Sprintf("%s comment %d", resolve, number)).Style(style.Height(28), style.Padding(0, 16)).
-				OnClick(func() { a.showError(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
+				OnClick(func() { a.cv.showError(s.WS.SetCommentResolved(cm.ID, !cm.Resolved)) })
 			ui.Spacer().Style(style.Grow(1))
 			components.IconButton(lucide.Trash(), fmt.Sprintf("Delete comment %d", number), components.IconButtonPlain).Key("delete").Style(style.Width(28), style.Height(28), style.BorderWidth(1), style.BorderColor(p.border)).
-				OnClick(func() { a.showError(s.WS.DeleteComment(cm.ID)) })
+				OnClick(func() { a.cv.showError(s.WS.DeleteComment(cm.ID)) })
 		})
 	})
-}
-
-// showError puts a failed edit's error in the status bar.
-func (a *editorApp) showError(err error) { a.cv.showError(err) }
-
-// showError puts a failed edit's error in the status bar.
-func (cv *canvas) showError(err error) {
-	if err != nil {
-		cv.Status = err.Error()
-	}
 }
 
 // replyAges word how long ago a comment or reply was made: "5m ago".

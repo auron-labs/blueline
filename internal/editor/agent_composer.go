@@ -85,7 +85,7 @@ func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]
 		return open
 	}), func() { a.skillMenuView(colors) })
 	ui.Show(live(func() bool {
-		open := a.mentionMenuOpen()
+		open := a.panel().mentionMenuOpen()
 		if open && !p.mentionOpen {
 			p.mentionFiles = mentionCandidates(a.agentWorkDir(), a.activeProject())
 		}

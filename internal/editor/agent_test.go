@@ -58,11 +58,8 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 
 func TestAgentCopyMessageMarkdown(t *testing.T) {
 	var copied string
-	write := writeMessageText
-	writeMessageText = func(s string) { copied = s }
-	t.Cleanup(func() { writeMessageText = write })
-
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a.cv.sh.desktop.writeText = func(s string) { copied = s }
 	a.nav.designs = testDesigns("Home.ble")
 	const reply = "Updated **Home.ble**"
 	sent := time.Date(time.Now().Year(), time.March, 4, 15, 6, 0, 0, time.Local)
@@ -86,7 +83,7 @@ func TestAgentPanelFollowsTabs(t *testing.T) {
 	if !second.panel().running {
 		t.Fatal("the other design of the project does not show the running turn")
 	}
-	pw.agent.stop()
+	pw.agent.stop(newShell().tools)
 	if !second.panel().closed {
 		t.Fatal("closing the window left its agent running")
 	}
@@ -98,9 +95,7 @@ func TestAgentCompletion(t *testing.T) {
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
 			conversation := a.agent.conversation()
 			h := newTestHost(nil)
-			saved := appTools
-			appTools = h
-			defer func() { appTools = saved }()
+			a.cv.sh.tools = h
 			dir := filepath.Join(t.TempDir(), ".blueline")
 			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
 			token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Request: "tidy"})

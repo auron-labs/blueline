@@ -113,7 +113,7 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 	c := ui.Current()
 	s := a.cv
 	m := &s.compare
-	p := appPalette()
+	p := palette
 	// The comparison ends when its layer is no longer the one thing selected,
 	// or something else takes the canvas.
 	ui.Watch(live(func() bool {

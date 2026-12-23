@@ -91,10 +91,10 @@ func (a *editorApp) propertyBinding(e *ble.Expanded, property, label string) pro
 		raw: func() any { return bindingValue(layer(), property) },
 		set: func(v any) {
 			s.WS.Coalesce("prop:" + property + ":" + e.Path())
-			a.showError(s.editProps("Set "+label, func() { s.setBindingValue(layer(), property, v) }))
+			a.cv.showError(s.editProps("Set "+label, func() { s.setBindingValue(layer(), property, v) }))
 		},
-		bind:   func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) },
-		unlink: func() { a.showError(s.unlinkProperty(layer(), property)) },
+		bind:   func(ref string) { a.cv.showError(s.bindProperty(layer(), property, ref)) },
+		unlink: func() { a.cv.showError(s.unlinkProperty(layer(), property)) },
 	}
 }
 
@@ -179,7 +179,7 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 				if tokenKind != "" {
 					// Over the label, so that it takes no width from the value
 					// and no press meant for it.
-					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(5), mygostyle.Left(4), mygostyle.Radius(4), mygostyle.Background(appPalette().raised),
+					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(5), mygostyle.Left(4), mygostyle.Radius(4), mygostyle.Background(palette.raised),
 						mygostyle.Opacity(0), mygostyle.GroupHover(mygostyle.Opacity(1)), mygostyle.FocusWithin(mygostyle.Opacity(1))).Children(func() {
 						tokenControls(s.Doc, cell, label, tokenKind, false, bind, unlink)
 					})

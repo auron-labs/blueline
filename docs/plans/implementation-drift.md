@@ -64,7 +64,7 @@ Blueline does not show code diffs. An agent runs `git diff <base> -- <path>` its
 
 ### Inspector
 
-A fifth inspector tab, **Implementation** (`inspectorTabs`, `internal/editor/app.go:208`), shown only when the project tracks implementation.
+A fifth inspector tab, **Implementation** (`inspectorTabs`, `internal/editor/app.go:229`), shown only when the project tracks implementation.
 
 - Designs as groups, each with a count of what needs attention. Rows for links that are not in sync and for unlinked screens; links in sync are collapsed to a count.
 - A stale row shows its detail: `agent.go +120 −14` or `4 layers changed`. Selecting a row opens the design and selects the layer. For `design_ahead`, a changed layer's name selects that layer.

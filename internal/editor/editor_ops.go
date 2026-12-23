@@ -567,7 +567,7 @@ Undo        {undo} undo · {redo} redo`
 var shortcutPlaceholder = regexp.MustCompile(`\{([A-Za-z.]+)\}`)
 
 // shortcutReference is the shortcut help with each command's current keys.
-func shortcutReference() string {
+func (p *prefs) shortcutReference() string {
 	lines := strings.Split(shortcutTemplate, "\n")
 	for i, line := range lines {
 		var kept []string
@@ -579,7 +579,7 @@ func shortcutReference() string {
 					missing = true
 					return ""
 				}
-				return shortcutText(c)
+				return p.shortcutText(c)
 			})
 			if !missing {
 				kept = append(kept, item)

@@ -157,7 +157,7 @@ func TestHeldZoomKeyDoesNotOutliveCanvasFocus(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := scaleSession(t)
-			a := &editorApp{doc: &harnessDocument{}, cv: s, sidebarTab: "Layers"}
+			a := &editorApp{doc: &stubDocument{}, cv: s, sidebarTab: "Layers"}
 			tt := newTester(a.view, 1200, 800)
 			settle(tt)
 			bounds, ok := tt.Find("Design canvas")

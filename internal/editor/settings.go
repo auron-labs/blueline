@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -29,15 +28,31 @@ import (
 type settingsTab struct {
 	name, description string
 	icon              func() *ui.SVG
+	show              func(s *settingsPage, p chromePalette, w *editorWindow)
 }
 
 // settingsTabs are the pages of Settings, in the order the nav lists them.
 var settingsTabs = []settingsTab{
-	{"General", "These settings apply to every project.", lucide.SlidersHorizontal},
-	{"Agents", "The agent and model new conversations start with. You can still switch in the Agent panel.", lucide.Bot},
-	{"Keyboard", "Click a shortcut, then press the keys you want. Esc cancels.", lucide.Keyboard},
-	{"Integrations", "Connect Blueline to your terminal and your browser.", lucide.Plug},
-	{"Troubleshooting", "Information to include when you report a problem.", lucide.LifeBuoy},
+	{
+		"General", "These settings apply to every project.", lucide.SlidersHorizontal,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.generalPage(p, w.sh.prefs) },
+	},
+	{
+		"Agents", "The agent and model new conversations start with. You can still switch in the Agent panel.", lucide.Bot,
+		(*settingsPage).agentsPage,
+	},
+	{
+		"Keyboard", "Click a shortcut, then press the keys you want. Esc cancels.", lucide.Keyboard,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.keyboardPage(p, w.sh) },
+	},
+	{
+		"Integrations", "Connect Blueline to your terminal and your browser.", lucide.Plug,
+		(*settingsPage).integrationsPage,
+	},
+	{
+		"Troubleshooting", "Information to include when you report a problem.", lucide.LifeBuoy,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.troubleshootingPage(p, w.sh.prefs) },
+	},
 }
 
 // settingsPage is the state of the Settings page.
@@ -63,8 +78,8 @@ func (s *settingsPage) current() string {
 
 // openSettings shows Settings in the app window, opening the window when it
 // is closed.
-func openSettings() {
-	w := openAppWindow()
+func (sh *shell) openSettings() {
+	w := sh.openWindow()
 	w.showSettings()
 	w.win.Show()
 	w.win.Focus()
@@ -74,7 +89,7 @@ func openSettings() {
 func (w *editorWindow) showSettings() {
 	w.home, w.settings = true, true
 	w.prefs.recording, w.prefs.shortcutErr = "", ""
-	w.prefs.agent.refreshProviders(w.win, settingsWorkDir)
+	w.prefs.agent.refreshProviders(w.sh.prefs, w.win, settingsWorkDir)
 	if w.dash != nil {
 		w.dash.cli.refresh(w.win)
 	}
@@ -105,7 +120,7 @@ const (
 
 // settingsView is Settings: the page's tabs, then the one chosen.
 func (w *editorWindow) settingsView() {
-	p, s := appPalette(), &w.prefs
+	p, s := palette, &w.prefs
 	s.tab = s.current()
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		// The spacer and the page share the room left over equally, which
@@ -149,18 +164,7 @@ func (s *settingsPage) page(p chromePalette, w *editorWindow, tab string) {
 		components.Text(tab).Style(style.FontSize(18), style.FontWeight(600))
 		components.Text(settingsTabs[i].description).Style(style.FontSize(13), style.TextColor(p.muted))
 	})
-	switch tab {
-	case "General":
-		s.generalPage(p)
-	case "Agents":
-		s.agentsPage(p, w)
-	case "Keyboard":
-		s.keyboardPage(p)
-	case "Integrations":
-		s.integrationsPage(p, w)
-	case "Troubleshooting":
-		s.troubleshootingPage(p)
-	}
+	settingsTabs[i].show(s, p, w)
 }
 
 // settingsList is the rows of one section, divided by lines.
@@ -236,23 +240,16 @@ func (l *settingsList) add(r settingsRow) {
 }
 
 // toggle is the row's switch for a saved on/off preference.
-func (l *settingsList) toggle(title, desc string, on *bool, after func()) {
+func (l *settingsList) toggle(title, desc string, on *ui.Signal[bool]) {
 	l.row(title, desc, func() {
-		components.Switch(bound(func() bool { return *on }, func(v bool) {
-			*on = v
-			after()
-		}), title, components.SwitchOptions{HideLabel: true, Compact: true})
+		components.Switch(on, title, components.SwitchOptions{HideLabel: true, Compact: true})
 	})
 }
 
 // distance is the row's field for a length in px.
-func (l *settingsList) distance(title, desc string, v *float64, lo, hi, step float64) {
+func (l *settingsList) distance(title, desc string, value *ui.Signal[float64], lo, hi, step float64) {
 	p := l.p
 	l.row(title, desc, func() {
-		value := bound(func() float64 { return *v }, func(x float64) {
-			*v = x
-			appPrefs.save()
-		})
 		field := components.NumberInput(value, lo, hi, step, components.NumberInputOptions{HideStepper: true}).Label(title)
 		field.Style(style.Width(72), style.Height(28), style.FontSize(13))
 		field.DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -261,19 +258,16 @@ func (l *settingsList) distance(title, desc string, v *float64, lo, hi, step flo
 	})
 }
 
-// appearanceNames are the choices of the theme setting by their saved value.
-var appearanceNames = [...]struct{ value, name string }{{"system", "System"}, {"dark", "Dark"}, {"light", "Light"}}
-
 // themeControl chooses the appearance from its segments.
-func themeControl(p chromePalette) {
+func themeControl(p chromePalette, prefs *prefs) {
 	current := bound(func() int {
 		for i, a := range appearanceNames {
-			if a.value == appPrefs.Appearance {
+			if a.value == prefs.Appearance {
 				return i
 			}
 		}
 		return -1
-	}, func(i int) { setAppearance(appearanceNames[i].value) })
+	}, func(i int) { prefs.setAppearance(appearanceNames[i].value) })
 	segments := ui.SegmentedBase(current)
 	segments.Group.Label("Theme").Key("settings-theme").Style(style.NoShrink(true), style.Height(28), style.Padding(2), style.Gap(2), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.strong))
 	segments.Group.Children(func() {
@@ -283,23 +277,22 @@ func themeControl(p chromePalette) {
 	})
 }
 
-func (s *settingsPage) generalPage(p chromePalette) {
-	save := func() { appPrefs.save() }
+func (s *settingsPage) generalPage(p chromePalette, prefs *prefs) {
 	settingsSection(p, "Appearance", func(l *settingsList) {
-		l.row("Theme", "Follow the system, or always use dark or light.", func() { themeControl(p) })
+		l.row("Theme", "Follow the system, or always use dark or light.", func() { themeControl(p, prefs) })
 	})
 	settingsSection(p, "Canvas", func(l *settingsList) {
-		l.distance("Nudge distance", "How far the arrow keys move a selection.", &appPrefs.NudgeSmall, 0.1, 100, 0.5)
-		l.distance("Shift-nudge distance", "How far Shift and an arrow key move a selection.", &appPrefs.NudgeBig, 1, 200, 1)
-		l.toggle("Snap to pixel", "Keep positions and sizes on whole pixels.", &appPrefs.SnapPixel, save)
-		l.toggle("Pixel grid", "Show the pixel grid when zoomed in closely.", &appPrefs.PixelGrid, save)
+		l.distance("Nudge distance", "How far the arrow keys move a selection.", pref(prefs, &prefs.NudgeSmall), 0.1, 100, 0.5)
+		l.distance("Shift-nudge distance", "How far Shift and an arrow key move a selection.", pref(prefs, &prefs.NudgeBig), 1, 200, 1)
+		l.toggle("Snap to pixel", "Keep positions and sizes on whole pixels.", pref(prefs, &prefs.SnapPixel))
+		l.toggle("Pixel grid", "Show the pixel grid when zoomed in closely.", pref(prefs, &prefs.PixelGrid))
 	})
 	settingsSection(p, "Zoom and scroll", func(l *settingsList) {
-		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", &appPrefs.WheelZoom, save)
-		l.toggle("Invert zoom direction", "Scroll down to zoom in.", &appPrefs.InvertWheel, save)
+		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", pref(prefs, &prefs.WheelZoom))
+		l.toggle("Invert zoom direction", "Scroll down to zoom in.", pref(prefs, &prefs.InvertWheel))
 	})
 	settingsSection(p, "Accessibility", func(l *settingsList) {
-		l.toggle("Reduce motion", "Turn off panel and zoom animations.", &appPrefs.ReduceMotion, save)
+		l.toggle("Reduce motion", "Turn off panel and zoom animations.", pref(prefs, &prefs.ReduceMotion))
 	})
 }
 
@@ -309,23 +302,16 @@ func settingsSelect(p chromePalette) style.Attr {
 }
 
 func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
-	a := &s.agent
+	a, prefs := &s.agent, w.sh.prefs
 	// The selects are made again only when the providers or models they list change.
 	type agentsKey struct {
 		providers, models, notice string
 		discovering, loading      bool
 	}
 	ui.DynamicOn(live(func() agentsKey {
-		names := make([]string, len(a.providers))
-		for i, provider := range a.providers {
-			names[i] = provider.Name
-		}
-		return agentsKey{strings.Join(names, "\x00"), strings.Join(choiceNames(a.options.Models), "\x00"), a.discoveryNotice, a.discovering, a.loadingOptions}
+		return agentsKey{strings.Join(providerNames(a.providers), "\x00"), strings.Join(choiceNames(a.options.Models), "\x00"), a.discoveryNotice, a.discovering, a.loadingOptions}
 	}), func(k agentsKey) {
-		names := make([]string, len(a.providers))
-		for i, provider := range a.providers {
-			names[i] = provider.Name
-		}
+		names := providerNames(a.providers)
 		settingsSection(p, "Default agent", func(l *settingsList) {
 			desc := "Agents installed on this computer."
 			switch {
@@ -337,11 +323,11 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 			l.row("Agent", desc, func() {
 				provider := bound(func() string { return a.provider }, func(v string) {
 					a.provider = v
-					appPrefs.DefaultAgent = v
-					appPrefs.save()
+					prefs.DefaultAgent = v
+					prefs.save()
 					a.loadOptions(w.win, settingsWorkDir)
 				})
-				outlinedIconButton(p, lucide.RefreshCw(), "Refresh local agents").Disabled(k.discovering).OnClick(func() { a.refreshProviders(w.win, settingsWorkDir) })
+				outlinedIconButton(p, lucide.RefreshCw(), "Refresh local agents").Disabled(k.discovering).OnClick(func() { a.refreshProviders(prefs, w.win, settingsWorkDir) })
 				ui.Select(provider, names).Key("settings-agent").Style(settingsSelect(p)).Label("Agent").Disabled(k.discovering || len(names) == 0)
 			})
 			if len(a.options.Models) == 0 && !k.loading {
@@ -356,17 +342,17 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 					return
 				}
 				name := bound(func() string {
-					model, _ := a.selection()
+					model, _ := a.selection(prefs)
 					return choiceName(a.options.Models, model)
 				}, func(v string) {
-					a.choose(a.options.Models, v, func(choice *agentChoice, id string) { choice.Model = id })
+					a.choose(prefs, a.options.Models, v, func(choice *agentChoice, id string) { choice.Model = id })
 				})
 				ui.Select(name, choiceNames(a.options.Models)).Key("settings-model").Style(settingsSelect(p)).Label("Model")
 			})
 		})
 	})
 	settingsSection(p, "Pictures", func(l *settingsList) {
-		l.toggle("Search for pictures", "Agents can fill a picture with a freely licensed photo from Openverse. Only the picture's subject is sent.", &appPrefs.ImageSearch, appPrefs.save)
+		l.toggle("Search for pictures", "Agents can fill a picture with a freely licensed photo from Openverse. Only the picture's subject is sent.", pref(prefs, &prefs.ImageSearch))
 	})
 }
 
@@ -405,7 +391,7 @@ func commandName(cmd *command) string { return strings.TrimSuffix(cmd.label, "�
 
 // keyboardPage lists the commands by section. Clicking a command's keys
 // records the next key press as its shortcut.
-func (s *settingsPage) keyboardPage(p chromePalette) {
+func (s *settingsPage) keyboardPage(p chromePalette, sh *shell) {
 	search := bound(func() string { return s.search }, func(v string) { s.search = v })
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		components.TextBox(search, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search shortcuts").Label("Search shortcuts").
@@ -418,9 +404,9 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 				return true
 			}).
 			Key("shortcut-search")
-		settingsButton(p, "Reset all").Disabled(live(func() bool { return len(appPrefs.Shortcuts) == 0 })).OnClick(func() {
+		settingsButton(p, "Reset all").Disabled(live(func() bool { return len(sh.prefs.Shortcuts) == 0 })).OnClick(func() {
 			s.recording, s.shortcutErr = "", ""
-			resetShortcuts()
+			sh.resetShortcuts()
 		})
 	})
 	// The list is made again when the search, the shortcut being recorded or
@@ -430,7 +416,7 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 		custom                                int
 	}
 	ui.DynamicOn(live(func() listKey {
-		return listKey{strings.ToLower(strings.TrimSpace(s.search)), s.recording, s.errFor, s.shortcutErr, len(appPrefs.Shortcuts)}
+		return listKey{strings.ToLower(strings.TrimSpace(s.search)), s.recording, s.errFor, s.shortcutErr, len(sh.prefs.Shortcuts)}
 	}), func(k listKey) {
 		groups := map[string][]*command{}
 		for i := range commands {
@@ -447,7 +433,7 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 			}
 			settingsSection(p, name, func(l *settingsList) {
 				for _, cmd := range groups[name] {
-					s.shortcutRow(l, cmd)
+					s.shortcutRow(l, sh, cmd)
 				}
 			})
 		}
@@ -457,17 +443,17 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 	})
 }
 
-func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
+func (s *settingsPage) shortcutRow(l *settingsList, sh *shell, cmd *command) {
 	p := l.p
 	name := commandName(cmd)
-	_, custom := appPrefs.Shortcuts[cmd.id]
+	_, custom := sh.prefs.Shortcuts[cmd.id]
 	recording := s.recording == cmd.id
 	desc, ink := "", p.tertiary
 	switch {
 	case recording && s.errFor == cmd.id && s.shortcutErr != "":
 		desc, ink = s.shortcutErr+". Press other keys, or Esc to cancel.", p.danger
 	case custom:
-		from := defaultShortcutText(cmd)
+		from := joinShortcuts(cmd.keys)
 		if from == "" {
 			from = "Not set"
 		}
@@ -482,7 +468,7 @@ func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
 		})
 		if recording {
 			components.Button("", components.ButtonGhost).Label("New shortcut for "+name).AutoFocus().
-				OnKey(func(ev ui.KeyEvent) bool { return s.record(cmd, ev) }).
+				OnKey(func(ev ui.KeyEvent) bool { return s.record(sh, cmd, ev) }).
 				Style(style.Height(26), style.Padding(0, 8), style.Radius(6), style.Background(p.subtle), style.BorderWidth(1), style.BorderColor(p.accent)).
 				Children(func() {
 					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
@@ -494,11 +480,11 @@ func (s *settingsPage) shortcutRow(l *settingsList, cmd *command) {
 		}
 		components.Button("", components.ButtonGhost).OnClick(func() { s.recording, s.shortcutErr = cmd.id, "" }).Label("Change shortcut for "+name).
 			Style(style.Height(26), style.Padding(0), style.Radius(4)).
-			Children(func() { keycaps(p, cmd.shortcuts()) })
+			Children(func() { keycaps(p, sh.prefs.shortcuts(cmd)) })
 		if custom {
 			outlinedIconButton(p, lucide.RotateCcw(), "Reset shortcut for "+name).OnClick(func() {
 				s.recording, s.shortcutErr = "", ""
-				if err := setShortcut(cmd, nil); err != nil {
+				if err := sh.setShortcut(cmd, nil); err != nil {
 					s.recording, s.errFor, s.shortcutErr = cmd.id, cmd.id, err.Error()
 				}
 			})
@@ -530,7 +516,7 @@ func keycaps(p chromePalette, shortcuts []shortcut) {
 
 // record makes a key press the recording command's shortcut. Esc stops
 // recording; keys a shortcut cannot use go on to the button.
-func (s *settingsPage) record(cmd *command, ev ui.KeyEvent) bool {
+func (s *settingsPage) record(sh *shell, cmd *command, ev ui.KeyEvent) bool {
 	if ev.Key == ui.KeyEscape {
 		s.recording, s.shortcutErr = "", ""
 		return true
@@ -544,19 +530,12 @@ func (s *settingsPage) record(cmd *command, ev ui.KeyEvent) bool {
 		return true
 	}
 	sc := shortcut{key: ev.Key, mods: ev.Mods}
-	if err := setShortcut(cmd, &sc); err != nil {
+	if err := sh.setShortcut(cmd, &sc); err != nil {
 		s.shortcutErr = err.Error()
 		return true
 	}
 	s.recording, s.shortcutErr = "", ""
 	return true
-}
-
-func shortcutModifiers() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘, ⌥ and ⇧"
-	}
-	return "Ctrl, Alt and Shift"
 }
 
 // settingsButton is the design system's outlined button.
@@ -602,7 +581,7 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 		})
 	})
 	settingsSection(p, "Browser extension", func(l *settingsList) {
-		if port := takenExtensionPort(); port != "" {
+		if port := w.sh.socket.takenExtensionPort(); port != "" {
 			l.add(settingsRow{title: "The extension can't connect", desc: "Another program is using port " + port + ". Close it, then restart Blueline.", ink: p.warning})
 		}
 		l.row("Pairing key", "Paste this key into the extension to connect it to Blueline.", func() {
@@ -624,12 +603,13 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 	})
 }
 
-func (s *settingsPage) troubleshootingPage(p chromePalette) {
+func (s *settingsPage) troubleshootingPage(p chromePalette, prefs *prefs) {
 	settingsSection(p, "Logging", func(l *settingsList) {
-		l.toggle("Debug logging", "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.", &appPrefs.DebugLogging, func() {
-			applog.SetDebug(appPrefs.DebugLogging)
-			appPrefs.save()
-		})
+		l.toggle("Debug logging", "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.", bound(func() bool { return prefs.DebugLogging }, func(on bool) {
+			prefs.DebugLogging = on
+			applog.SetDebug(on)
+			prefs.save()
+		}))
 		l.row("Log folder", "Open the folder Blueline writes its logs to.", func() {
 			// Open the folder rather than select the file: Explorer's /select
 			// switch is ignored by replacement file managers.

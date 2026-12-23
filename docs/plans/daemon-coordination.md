@@ -19,7 +19,7 @@ What goes wrong, by situation:
 | An agent starts with the app closed, then the app opens. | The agent's process stays headless for its whole life, beside the app's own sessions of the same files. Two writers. |
 | An agent starts with the app open, then the app quits. | Every later call fails with "Blueline is not running" until the agent's MCP server is restarted. |
 | The app starts while anything else serves the shared socket. | `toolbus.ServeSocket` deletes whatever socket file exists and binds its own (`internal/toolbus/socket.go:50`). |
-| Two external agents on different projects, app open. | Project-level tools (`list_designs`, `create_design`, `create_design_system`, …) act on whichever project is focused in the app, not the caller's (`Host.project`, `internal/toolhost/project_tools.go:21`; `focusedProject`, `internal/editor/lifecycle.go:225`). The request carries no project. |
+| Two external agents on different projects, app open. | Project-level tools (`list_designs`, `create_design`, `create_design_system`, …) act on whichever project is focused in the app, not the caller's (`Host.project`, `internal/toolhost/project_tools.go:21`; `shell.ActiveProject`, `internal/editor/lifecycle.go`). The request carries no project. |
 | Any two external agents on one host. | Every external MCP process sends the same client id, `"blueline-mcp"` (`mcpserver.go:49`). `define_helpers` keys its state by client id, so agents overwrite each other's helpers. True in the app today. |
 
 ## Outcome
@@ -28,7 +28,7 @@ At any moment one process per user is the **owner** of the tool host: the app wh
 
 ## Does the app need the daemon?
 
-The app should not become a client of the daemon. Its designs are mygo documents owned by the UI thread, with undo, autosave and windows; its tool host (`appEnv`) is already the shared host for everything that reaches its socket. Moving that state into another process would be a rewrite with no benefit.
+The app should not become a client of the daemon. Its designs are mygo documents owned by the UI thread, with undo, autosave and windows; its tool host (the editor's `shell`) is already the shared host for everything that reaches its socket. Moving that state into another process would be a rewrite with no benefit.
 
 The app does need three things from this work:
 

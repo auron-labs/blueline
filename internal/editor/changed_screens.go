@@ -78,7 +78,7 @@ func (cv *canvas) changedWordRoom(boardW float32) float32 {
 
 // drawOutlines rings each screen; drawLabels says that it changed.
 func (cv *canvas) drawOutlines(p *ui.Painter) {
-	accent := appPalette().accent
+	accent := palette.accent
 	for _, e := range cv.outlinedScreens() {
 		box := cv.scrRect(cv.layout().Boxes[e])
 		p.Border(ui.Rect{X: box.X - outlineOutset, Y: box.Y - outlineOutset, W: box.W + 2*outlineOutset, H: box.H + 2*outlineOutset}, accent, 1, 6)
@@ -88,7 +88,7 @@ func (cv *canvas) drawOutlines(p *ui.Painter) {
 // outlinesNotice floats over the canvas while screens are outlined, with the
 // way to clear them.
 func (a *editorApp) outlinesNotice() {
-	p := appPalette()
+	p := palette
 	clearOutlines := act(func() { a.cv.clearOutlines() })
 	shown := func() bool { return a.showsCanvas() && len(a.cv.outlinedScreens()) > 0 }
 	ui.Show(live(shown), func() {

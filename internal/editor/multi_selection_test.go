@@ -21,8 +21,6 @@ const multiDoc = `{"version":"1","variables":{"brand":{"type":"color","value":"#
 
 func multiSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	doc, err := ble.Parse(strings.NewReader(multiDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

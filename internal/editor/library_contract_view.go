@@ -13,7 +13,7 @@ import (
 )
 
 func (a *editorApp) catalogueContract() {
-	p := appPalette()
+	p := palette
 	a.catalogueHeading(sectionContract, "Tokens this library needs from a design system. Each is a variable here; its value is the default used when no design system is bound.", a.modeControls)
 	ui.Row().Key("add-contract").Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		components.TextBox(bound(func() string { return a.catalogue.contractName }, func(v string) { a.catalogue.contractName = v }), components.TextBoxOptions{}).Label("New contract token name").Placeholder("token name").Style(s.Width(200))

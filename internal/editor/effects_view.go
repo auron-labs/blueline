@@ -99,7 +99,7 @@ func (a *editorApp) effectSection(e *ble.Expanded) {
 // effect to add.
 func (a *editorApp) addEffectButton(e *ble.Expanded) {
 	s := a.cv
-	components.IconButton(lucide.Plus(), "Add effect", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).PopoverMenuButton(func(m *ui.Menu) {
+	components.IconButton(lucide.Plus(), "Add effect", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).PopoverMenuButton(func(m *ui.Menu) {
 		for _, choice := range effectChoices {
 			m.Item(choice.label).OnClick(act(func() {
 				e := a.fresh(e)
@@ -112,7 +112,7 @@ func (a *editorApp) addEffectButton(e *ble.Expanded) {
 
 func (a *editorApp) effectRow(e *ble.Expanded, n, i, focus int) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	effect := a.effectAt(e, i)
 	enabled := ble.EffectEnabled(effect)
 	cell := inspectorCell(fmt.Sprintf("effect-%s-%d", e.Path(), i), colorRowHigh).Style(style.Width(style.Fill), style.Padding(0, 4, 0, 8), style.Gap(4))
@@ -167,7 +167,7 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 
 	ui.Column().Key("effect-detail-"+key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		if kind == ble.EffectShader {
-			components.Text("Shader effect").Style(style.TextColor(appPalette().muted))
+			components.Text("Shader effect").Style(style.TextColor(palette.muted))
 			return
 		}
 		labels := make([]string, len(effectChoices))
@@ -188,7 +188,7 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 				}
 			}
 		})
-		ui.Select(current, labels).Key("effect-type-"+key).Label("Effect type").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(appPalette().bg))
+		ui.Select(current, labels).Key("effect-type-"+key).Label("Effect type").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(palette.bg))
 
 		if !ble.IsShadowKind(kind) {
 			fieldRow(func() {

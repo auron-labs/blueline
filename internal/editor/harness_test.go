@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -6,52 +8,57 @@ import (
 
 func TestHarnessViewsRenderSeededContent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
+	fixtures := map[string]HarnessFixture{}
+	for _, f := range HarnessFixtures() {
+		fixtures[f.Name] = f
+	}
 	cases := []struct {
 		name  string
-		build func(string) (func(), func(), error)
 		texts []string
 	}{
-		{"home", HarnessHome, []string{"Projects", "blueline", "Agent running", "Unsaved changes", "Component libraries"}},
-		{"home first run", HarnessHomeFirstRun, []string{"No projects yet", "Add project"}},
-		{"editor", HarnessEditor, []string{"Romlin library", "Layers"}},
-		{"design system", HarnessDesignSystem(""), []string{"Catalogue", "Canvas", "Colours", "Import tokens"}},
-		{"design system agent", HarnessDesignSystem("agent"), []string{"Edit this system with your agent"}},
-		{"design system search", HarnessDesignSystem("search"), []string{"Colours", "Components"}},
-		{"sidebar", HarnessSidebar, []string{"openfactory", "OpenFactory", "Run detail", "feat/sidebar"}},
-		{"command palette", HarnessCommandPalette, []string{"Open projects", "Current", "blueline", "Recent files", "tab to switch"}},
-		{"agent", HarnessAgent, []string{"Agent conversations", "Worked for 48s", "Save", "GPT-6.1-Sol · Default"}},
-		{"agent working", HarnessAgentWorking, []string{"Bind the card fills to palette tokens", "Editing the design", "Step 4"}},
-		{"agent permission", HarnessAgentPermission, []string{"Needs you", "go test ./internal/editor/...", "Allow", "Deny", "Allow for this turn"}},
-		{"agent delete", HarnessAgentDelete, []string{"Delete design", "Settings.ble", "Allow", "Deny"}},
-		{"agent sidebar history", HarnessAgentSidebar("history"), []string{"Conversations", "Today", "Earlier", "Home dashboard"}},
-		{"agent slash menu", HarnessAgentSidebar("skills"), []string{"Skills", "brand-voice", "Review", "Comments only", "Comments on 2 selected layers"}},
-		{"agent slash menu no match", HarnessAgentSidebar("skills-none"), []string{"No skills or passes match"}},
-		{"agent sidebar permission", HarnessAgentSidebar("permission"), []string{"Needs you"}},
-		{"agent sidebar permissions answered", HarnessAgentSidebar("permission-done"), []string{"Allowed for this turn", "gofmt -l ."}},
-		{"agent sidebar sub-agents", HarnessAgentSidebar("subagents"), []string{"3 sub-agents", "2 running", "1 done", "Welcome screen", "Add camera permission card", "4 steps", "Editing Onboarding.ble", "Label each screen"}},
-		{"agent sidebar sub-agent permission", HarnessAgentSidebar("subagent-permission"), []string{"Working", "Waiting for permission to edit Blueline.lib.ble", "Needs you", "Edit a file"}},
-		{"agent sidebar sub-agents done", HarnessAgentSidebar("subagents-done"), []string{"Worked for 2m 14s", "First project screen did not finish"}},
-		{"agent model menu", HarnessAgentSidebar("levels"), []string{"Model", "Reasoning", "Extra high"}},
-		{"agent model menu models only", HarnessAgentSidebar("models"), []string{"Model", "Haiku 5.5"}},
-		{"assets components", HarnessAssets("components"), []string{"Controls", "Icon button", "Primary", "Click to place, or drag onto the canvas"}},
-		{"assets tokens", HarnessAssets("tokens"), []string{"Colours", "onAccent", "This design's variables", "Showing"}},
-		{"assets search", HarnessAssets("search"), []string{"Sidebar tabs", "Active"}},
-		{"assets empty", HarnessAssets("empty"), []string{"No components yet", "Add starter kit"}},
-		{"design check", HarnessChecks, []string{"Missing tokens", "Not using tokens", "Spills past its frame", "Suggestions"}},
-		{"missing font", HarnessMissingFont, []string{"Nonexistent Sans is not installed. Showing the system font."}},
-		{"inspector instance", HarnessInspector("instance"), []string{"List row", "Overrides", "Reset all overrides", "Ignore auto layout"}},
-		{"fills", HarnessFills, []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
-		{"fills dragged", HarnessFillsDragged, []string{"Select fill 2, Linear gradient"}},
-		{"image crop", HarnessImageCrop, []string{"Drag the image to move it, or a corner to scale it.", "Done"}},
-		{"image crop dragged", HarnessImageCropDragged, []string{"Reset crop"}},
-		{"effects", HarnessEffects, []string{"Select effect 1, Drop shadow", "Select effect 2, Background blur", "Effect radius", "Add effect"}},
-		{"icons", HarnessIcons, []string{"Search icons", "arrow-right", "arrow-up-right"}},
+		{"Home", []string{"Projects", "blueline", "Agent running", "Unsaved changes", "Component libraries"}},
+		{"Home first run", []string{"No projects yet", "Add project"}},
+		{"Editor", []string{"Romlin library", "Layers"}},
+		{"Design system", []string{"Catalogue", "Canvas", "Colours", "Import tokens"}},
+		{"Design system agent", []string{"Edit this system with your agent"}},
+		{"Design system search", []string{"Colours", "Components"}},
+		{"Sidebar", []string{"openfactory", "OpenFactory", "Run detail", "feat/sidebar"}},
+		{"Command palette", []string{"Open projects", "Current", "blueline", "Recent files", "tab to switch"}},
+		{"Agent panel", []string{"Agent conversations", "Worked for 48s", "Save", "GPT-6.1-Sol · Default"}},
+		{"Agent working", []string{"Bind the card fills to palette tokens", "Editing the design", "Step 4"}},
+		{"Agent permission", []string{"Needs you", "go test ./internal/editor/...", "Allow", "Deny", "Allow for this turn"}},
+		{"Agent delete", []string{"Delete design", "Settings.ble", "Allow", "Deny"}},
+		{"Agent sidebar history", []string{"Conversations", "Today", "Earlier", "Home dashboard"}},
+		{"Agent slash menu", []string{"Skills", "brand-voice", "Review", "Comments only", "Comments on 2 selected layers"}},
+		{"Agent slash menu no match", []string{"No skills or passes match"}},
+		{"Agent sidebar permission", []string{"Needs you"}},
+		{"Agent sidebar permissions answered", []string{"Allowed for this turn", "gofmt -l ."}},
+		{"Agent sidebar sub-agents", []string{"3 sub-agents", "2 running", "1 done", "Welcome screen", "Add camera permission card", "4 steps", "Editing Onboarding.ble", "Label each screen"}},
+		{"Agent sidebar sub-agent permission", []string{"Working", "Waiting for permission to edit Blueline.lib.ble", "Needs you", "Edit a file"}},
+		{"Agent sidebar sub-agents done", []string{"Worked for 2m 14s", "First project screen did not finish"}},
+		{"Agent model menu levels", []string{"Model", "Reasoning", "Extra high"}},
+		{"Agent model menu models", []string{"Model", "Haiku 5.5"}},
+		{"Assets components", []string{"Controls", "Icon button", "Primary", "Click to place, or drag onto the canvas"}},
+		{"Assets tokens", []string{"Colours", "onAccent", "This design's variables", "Showing"}},
+		{"Assets search", []string{"Sidebar tabs", "Active"}},
+		{"Assets empty", []string{"No components yet", "Add starter kit"}},
+		{"Design check", []string{"Missing tokens", "Not using tokens", "Spills past its frame", "Suggestions"}},
+		{"Missing font", []string{"Nonexistent Sans is not installed. Showing the system font."}},
+		{"Inspector instance", []string{"List row", "Overrides", "Reset all overrides", "Ignore auto layout"}},
+		{"Fills", []string{"Select fill 1, #2F2A6B", "Select fill 2, Linear gradient", "Select fill 3, Image", "Add stop", "Add fill"}},
+		{"Fills dragged", []string{"Select fill 2, Linear gradient"}},
+		{"Image crop", []string{"Drag the image to move it, or a corner to scale it.", "Done"}},
+		{"Image crop dragged", []string{"Reset crop"}},
+		{"Effects", []string{"Select effect 1, Drop shadow", "Select effect 2, Background blur", "Effect radius", "Add effect"}},
+		{"Icons", []string{"Search icons", "arrow-right", "arrow-up-right"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			view, cleanup, err := tc.build("../../fixtures")
+			f, ok := fixtures[tc.name]
+			if !ok {
+				t.Fatalf("no fixture named %q", tc.name)
+			}
+			view, cleanup, err := f.Build("../../fixtures")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,8 +75,6 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 
 func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a, cleanup, err := newHarnessEditor("../../fixtures")
 	if err != nil {
 		t.Fatal(err)
@@ -97,8 +102,6 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 
 func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a, cleanup, err := newHarnessEditor("../../fixtures")
 	if err != nil {
 		t.Fatal(err)

@@ -22,7 +22,7 @@ import (
 // and panels only.
 func (a *editorApp) header() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.TextColor(p.muted))
 	}
@@ -30,10 +30,11 @@ func (a *editorApp) header() {
 	pressed := func(button ui.Element, on func() bool) ui.Element {
 		return button.Style(style.When(live(on), style.Background(p.raised), style.TextColor(p.text)))
 	}
-	besideSidebar := func() bool { return a.space != nil && navigatorShown() }
+	prefs := a.cv.sh.prefs
+	besideSidebar := func() bool { return a.space != nil && prefs.navigatorShown() }
 	titleRow(besideSidebar).Children(func() {
 		if a.space != nil {
-			ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
+			ui.Show(live(func() bool { return !prefs.navigatorShown() }), func() { showNavigatorButton(prefs) })
 		}
 		a.breadcrumb()
 		ui.Show(live(a.isSystem), a.systemViewSwitch)
@@ -112,7 +113,7 @@ func toolLabel(kind session.Tool) string {
 // shape tool last chosen and opens the others.
 func (a *editorApp) toolStrip() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Position(style.Absolute), style.Left(12), style.Top(12), style.Width(40), style.Padding(4), style.Gap(2), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(10), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: 0, Color: style.RGBA(0, 0, 0, .16)})).Children(func() {
 		for i, group := range toolGroups {
 			if i > 0 {
@@ -133,7 +134,7 @@ func (a *editorApp) toolStrip() {
 
 func (a *editorApp) shapeButton() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	active := func() bool { return slices.Contains(shapeTools, s.Tool) }
 	// The button shows the shape tool last chosen.
 	shown := func() session.Tool {
@@ -151,7 +152,7 @@ func (a *editorApp) shapeButton() {
 			PopoverMenuButton(func(m *ui.Menu) {
 				for _, kind := range shapeTools {
 					item := m.Item(toolLabel(kind)).Checked(s.Tool == kind).OnClick(act(func() { s.Tool = kind }))
-					commandShortcut(item, toolCommandID(kind))
+					commandShortcut(a.cv.sh.prefs, item, toolCommandID(kind))
 				}
 				m.Separator()
 				m.Item("Browser").OnClick(act(a.newBrowserNode))
@@ -163,7 +164,7 @@ func (a *editorApp) shapeButton() {
 // opens zooming, snapping and the editor's settings.
 func (a *editorApp) zoomControl() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
 		components.Button("", components.ButtonGhost).Style(style.Height(32), style.Padding(0, 8, 0, 12), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Label("Zoom level").
 			PopoverMenuButton(func(m *ui.Menu) {
@@ -173,14 +174,14 @@ func (a *editorApp) zoomControl() {
 				commandItem(m, "Zoom out", "zoomOut", s)
 				m.Separator()
 				m.Item("Snap to objects").Checked(s.snapOn).OnClick(act(func() { s.snapOn = !s.snapOn }))
-				m.Item("Pixel units").Checked(appPrefs.SnapPixel).OnClick(act(func() { commandByID("snapToPixel").do(s) }))
-				m.Item("Pixel grid").Checked(appPrefs.PixelGrid).OnClick(act(func() { commandByID("pixelGrid").do(s) }))
+				m.Item("Pixel units").Checked(a.cv.sh.prefs.SnapPixel).OnClick(act(func() { commandByID("snapToPixel").do(s) }))
+				m.Item("Pixel grid").Checked(a.cv.sh.prefs.PixelGrid).OnClick(act(func() { commandByID("pixelGrid").do(s) }))
 				m.Separator()
 				m.Item("Editor settings…").OnClick(act(func() {
 					s.showInspector = true
 					a.inspectorSettings = true
 				}))
-				m.Item("Keyboard shortcuts").OnClick(act(openShortcuts))
+				m.Item("Keyboard shortcuts").OnClick(act(a.cv.sh.openShortcuts))
 			}).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(live(func() string { return textfmt.Percent(s.zoom) })).Style(style.FontSize(13))
@@ -206,7 +207,7 @@ func (a *editorApp) statusNotice() {
 		}
 		return ""
 	}
-	p := appPalette()
+	p := palette
 	ui.Show(live(func() bool { return status() != "" }), func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Bottom(16), style.MaxWidth(480), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Children(func() {
 			ui.Text(live(status)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0))

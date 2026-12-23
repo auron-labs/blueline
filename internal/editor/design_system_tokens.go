@@ -137,7 +137,7 @@ func (a *editorApp) catalogueTokens(colors bool) {
 		if colors {
 			empty = "No colours yet."
 		}
-		components.Text(empty).Style(s.TextColor(appPalette().muted))
+		components.Text(empty).Style(s.TextColor(palette.muted))
 		return
 	}
 	// A token that copies none is added above the groups.
@@ -267,7 +267,7 @@ func (a *editorApp) namingField(n *tokenNaming, label string, submit func()) ui.
 	field := nameField(label, text, submit, func() { a.catalogue.naming = nil })
 	// The refusal stays by the field: later columns can be scrolled out of view.
 	ui.Show(live(func() bool { return n.err != "" }), func() {
-		ui.Text(live(func() string { return n.err })).Style(s.FontSize(11), s.TextColor(appPalette().danger))
+		ui.Text(live(func() string { return n.err })).Style(s.FontSize(11), s.TextColor(palette.danger))
 	})
 	return field
 }
@@ -278,7 +278,7 @@ func namingHint(n *tokenNaming) {
 	if n.renaming {
 		hint = "Enter to rename"
 	}
-	components.Text(hint).Style(s.Width(s.Fill), s.TextAlign(s.End), s.FontSize(12), s.TextColor(appPalette().muted))
+	components.Text(hint).Style(s.Width(s.Fill), s.TextAlign(s.End), s.FontSize(12), s.TextColor(palette.muted))
 }
 
 // namingOf is what is being typed for the listed token, "" being the one added.
@@ -294,7 +294,7 @@ func (a *editorApp) groupKey(group string) string { return a.catalogue.section +
 // groupToggle is a group's heading, which folds it, and reports whether it is
 // open.
 func (a *editorApp) groupToggle(group string, count int) bool {
-	p := appPalette()
+	p := palette
 	key := a.groupKey(group)
 	label := group
 	if label == "" {
@@ -352,7 +352,7 @@ func tokenTable(key string, columns []ui.TableColumn, rows func()) {
 // tokenRow is a token's row, or with name "" the row of the one being added.
 // Clicking selects the token and double-clicking renames it.
 func (a *editorApp) tokenRow(name string, cell func(col int)) {
-	p := appPalette()
+	p := palette
 	key, label, selected := name, "$"+name, a.selected(kindToken, name)
 	if name == "" {
 		key, label, selected = "new-token", "New token", func() bool { return true }
@@ -391,7 +391,7 @@ func (a *editorApp) tokenNoteCell(name string) {
 			return note
 		}
 		return "—"
-	})).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.MinWidth(0), s.SingleLine(true))
+	})).Style(s.FontSize(12), s.TextColor(palette.muted), s.MinWidth(0), s.SingleLine(true))
 }
 
 // matrixThemes are the modes of the axis the token sections list values by,
@@ -423,7 +423,7 @@ func (a *editorApp) shownToken(name string) string {
 // tokenValueCell shows the value the listed token has in theme's modes: a
 // colour's swatch, and for a link the token and what it resolves to.
 func (a *editorApp) tokenValueCell(name string, theme ble.Theme) {
-	p := appPalette()
+	p := palette
 	source := a.shownToken(name)
 	kind := ""
 	if variable := a.cv.Doc.Variables[source]; variable != nil {
@@ -571,7 +571,7 @@ func (a *editorApp) tokenModeValues(name string) {
 		}
 		for i, mode := range modes {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-				components.Text(mode).Style(s.FontSize(11), s.TextColor(appPalette().tertiary), s.SingleLine(true), s.NoShrink(true))
+				components.Text(mode).Style(s.FontSize(11), s.TextColor(palette.tertiary), s.SingleLine(true), s.NoShrink(true))
 				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() { a.tokenValueCell(name, themes[i]) })
 			})
 		}
@@ -651,14 +651,14 @@ func (a *editorApp) scaleBar(name string) {
 		return float32(max(0, min(number*4, 300)))
 	})
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-		ui.Box().Style(s.Width(width), s.Height(8), s.MinWidth(0), s.Shrink(1), s.Radius(2), s.Background(appPalette().accent))
+		ui.Box().Style(s.Width(width), s.Height(8), s.MinWidth(0), s.Shrink(1), s.Radius(2), s.Background(palette.accent))
 	})
 }
 
 // radiusTile is a radius token drawn on a square's corners, or with name "" the
 // tile of the one being added.
 func (a *editorApp) radiusTile(name string) {
-	p := appPalette()
+	p := palette
 	source := a.shownToken(name)
 	naming := a.namingOf(name)
 	look := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, 12, 12, 12), s.Radius(8), s.BorderWidth(1), s.BorderColor(p.border), s.TextAlign(s.Start))

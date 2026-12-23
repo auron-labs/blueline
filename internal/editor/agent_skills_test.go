@@ -23,18 +23,17 @@ func writeSkill(t *testing.T, dir, text string) string {
 }
 
 func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
-	appPrefs.Skills = nil
-	t.Cleanup(func() { appPrefs.Skills = nil })
+	prefs := loadPrefs("")
 	a := &editorApp{}
 	folder := filepath.Join(t.TempDir(), "brand-voice")
 	file := writeSkill(t, folder, "Be terse.")
 
-	skill, err := addSkill(folder)
+	skill, err := prefs.addSkill(folder)
 	if err != nil || skill.name != "brand-voice" || skill.path != file {
 		t.Fatalf("added %+v, %v", skill, err)
 	}
-	if again, _ := addSkill(file); again != skill || len(appPrefs.Skills) != 1 {
-		t.Fatalf("adding the file again duplicated the skill: %v", appPrefs.Skills)
+	if again, _ := prefs.addSkill(file); again != skill || len(prefs.Skills) != 1 {
+		t.Fatalf("adding the file again duplicated the skill: %v", prefs.Skills)
 	}
 	writeSkill(t, folder, "Be warm.")
 	chosen, err := a.chosenSkill(skill)
@@ -52,25 +51,24 @@ func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 }
 
 func TestAddSkillRejectsOtherFiles(t *testing.T) {
+	prefs := loadPrefs("")
 	dir := t.TempDir()
 	other := filepath.Join(dir, "notes.md")
 	_ = os.WriteFile(other, []byte("x"), 0o644)
-	if _, err := addSkill(other); err == nil {
+	if _, err := prefs.addSkill(other); err == nil {
 		t.Fatal("accepted a file that is not SKILL.md")
 	}
-	if _, err := addSkill(dir); err == nil {
+	if _, err := prefs.addSkill(dir); err == nil {
 		t.Fatal("accepted a folder with no SKILL.md")
 	}
 }
 
 func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
-	appPrefs.Skills = nil
-	t.Cleanup(func() { appPrefs.Skills = nil })
-	added, err := addSkill(writeSkill(t, filepath.Join(t.TempDir(), "tone"), "Be kind."))
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	added, err := a.cv.sh.prefs.addSkill(writeSkill(t, filepath.Join(t.TempDir(), "tone"), "Be kind."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
 	if tt.HasText("Design system from code") {
@@ -105,7 +103,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	}
 	a.agent.prompt = "/tone"
 	settle(tt)
-	if err := tt.Click("Remove skill tone from the menu"); err != nil || len(appPrefs.Skills) != 0 {
+	if err := tt.Click("Remove skill tone from the menu"); err != nil || len(a.cv.sh.prefs.Skills) != 0 {
 		t.Fatalf("added skill not removed from the menu: %v", err)
 	}
 	a.agent.prompt = ""
@@ -123,7 +121,6 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 }
 
 func TestSlashMenuHighlightsTheFirstMatchOfANewQuery(t *testing.T) {
-	appPrefs.Skills = nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
@@ -145,7 +142,6 @@ func TestSlashMenuHighlightsTheFirstMatchOfANewQuery(t *testing.T) {
 }
 
 func TestSlashMenuOpenedByItsControlIgnoresTheDraft(t *testing.T) {
-	appPrefs.Skills = nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	a.agent.prompt = "a draft"
@@ -159,7 +155,6 @@ func TestSlashMenuOpenedByItsControlIgnoresTheDraft(t *testing.T) {
 }
 
 func TestSlashMenuLeavesTheKeyboardInTheMessage(t *testing.T) {
-	appPrefs.Skills = nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)

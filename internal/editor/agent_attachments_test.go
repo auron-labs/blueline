@@ -151,7 +151,7 @@ func TestLargePastedImageIsShrunk(t *testing.T) {
 
 func TestSendWaitsForAPastedImage(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "First · ACP"}}, nil)
 	main := make(chan func(), 1)
 	paste := func() {
 		a.agent.prompt = "Match this"

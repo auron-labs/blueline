@@ -41,7 +41,7 @@ func (a *editorApp) dropImage(path string, x, y int) {
 	if a.canvasEl != (ui.Element{}) && strings.ToLower(filepath.Ext(path)) != ".svg" {
 		if lx, ly, inside := a.canvasEl.WindowToLocal(float32(x), float32(y)); inside {
 			if e := a.cv.emptySlotAt(ble.Point{X: float64(lx), Y: float64(ly)}); e != nil {
-				a.showError(a.cv.fillPictureSlot(e, path))
+				a.cv.showError(a.cv.fillPictureSlot(e, path))
 				return
 			}
 		}
@@ -59,9 +59,9 @@ func (a *editorApp) choosePicture(path string) {
 		}
 		update(a.win, func() {
 			if err != nil {
-				a.showError(err)
+				a.cv.showError(err)
 			} else if e := a.cv.FindPath(path); e != nil {
-				a.showError(a.cv.fillPictureSlot(e, paths[0]))
+				a.cv.showError(a.cv.fillPictureSlot(e, paths[0]))
 			}
 		})
 	}()

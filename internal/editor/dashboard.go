@@ -27,6 +27,7 @@ import (
 )
 
 type dashboard struct {
+	sh       *shell
 	win      *mygo.Window
 	projects []projects.Project
 	// reads holds what was last read of the folders of projects shown, by path;
@@ -67,8 +68,8 @@ type dashboard struct {
 
 // openDashboard shows Home in the window, opening the window when it is
 // closed.
-func openDashboard() {
-	w := openAppWindow()
+func (sh *shell) openDashboard() {
+	w := sh.openWindow()
 	w.showHome()
 	w.win.Show()
 	w.win.Focus()
@@ -86,12 +87,12 @@ func (w *editorWindow) showHome() {
 
 // newDashboard builds Home with the registered projects. It shows once
 // attached to its window.
-func newDashboard() *dashboard {
+func newDashboard(sh *shell) *dashboard {
 	registered, err := projects.Load()
 	if err != nil {
 		reportError(err)
 	}
-	return &dashboard{projects: registered}
+	return &dashboard{sh: sh, projects: registered}
 }
 
 // attach starts Home in win: it watches the installed blueline-cli while win
@@ -147,16 +148,16 @@ func recentProjects(registered []projects.Project) []projects.Project {
 
 // homeView is Home.
 func (w *editorWindow) homeView() {
-	p := appPalette()
+	p := palette
 	d := w.dash
-	onCommandKeys("find", d.focusProjectSearch)
+	onCommandKeys(w.sh.prefs, "find", d.focusProjectSearch)
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(40, 24), style.Align(style.Center)).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.Gap(48)).Children(func() {
 					d.cliUpdateNotice(p)
-					if startupNotice != "" {
-						components.Text(startupNotice).Style(style.FontSize(12), style.TextColor(p.muted))
+					if w.sh.notice != "" {
+						components.Text(w.sh.notice).Style(style.FontSize(12), style.TextColor(p.muted))
 					}
 					ui.DynamicOn(live(func() bool { return len(d.projects) == 0 }), func(empty bool) {
 						if empty {
@@ -176,7 +177,7 @@ func (w *editorWindow) homeView() {
 
 // homeHeader is the title of Home before any project was added.
 func homeHeader(description string) {
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 		components.Text("Projects").Style(style.FontSize(28), style.FontWeight(700))
 		components.Text(description).Style(style.FontSize(13), style.TextColor(p.muted))
@@ -185,7 +186,7 @@ func homeHeader(description string) {
 
 // firstRun is Home before any project was added.
 func (w *editorWindow) firstRun() {
-	p := appPalette()
+	p := palette
 	if inBrowser {
 		homeHeader("Projects you add in the Blueline app on this computer appear here.")
 		return
@@ -208,13 +209,13 @@ func primaryButton(label string) ui.Element {
 
 // secondaryButton is the design system's Button.
 func secondaryButton(label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.Button(label, components.ButtonSecondary).Style(style.Height(28), style.Padding(0, 16), style.Radius(6), style.FontSize(12), style.FontWeight(500), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.border))
 }
 
 // iconButton is the design system's Icon button.
 func iconButton(icon *ui.SVG, label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.border), style.TextColor(p.muted))
 }
 
@@ -233,7 +234,7 @@ func (w *editorWindow) chooseProject(project projects.Project, missing, bare boo
 
 // reinitDialog offers to create the .blueline folder a project is without.
 func (w *editorWindow) reinitDialog() {
-	d, p := w.dash, appPalette()
+	d, p := w.dash, palette
 	open := bound(func() bool { return d.reinitOpen }, func(v bool) { d.reinitOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Set up project"}, func(panel ui.Element) {
 		observeChanges(panel)
@@ -265,25 +266,22 @@ func canonicalProject(p projects.Project) string { return docpath.Canonical(p.Pa
 func (w *editorWindow) importDesign(project projects.Project) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: w.win, Title: "Import design", Filters: designFileTypes})
 	if err != nil || len(paths) == 0 {
-		if err != nil && !errors.Is(err, mygo.ErrCanceled) {
-			reportError(err)
-		}
+		reportError(err)
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.importDesign", "editor")
+	inBackground(w.win, "editorWindow.importDesign", func() func() {
 		path, err := projects.ImportDesign(project, paths[0])
-		update(w.win, func() {
+		return func() {
 			if err == nil {
-				_, err = openProjectDesign(path)
+				_, err = w.sh.openProjectDesign(path)
 			}
 			if err != nil {
 				reportError(err)
 				return
 			}
 			w.leaveHome()
-		})
-	}()
+		}
+	})
 }
 
 // openedAgos word how long ago a project was opened.
@@ -316,8 +314,9 @@ func displayProjectPath(path string) string {
 	return path
 }
 
+// reportError shows err in a dialog, unless it is nil or a cancelled dialog.
 func reportError(err error) {
-	if err != nil {
+	if err != nil && !errors.Is(err, mygo.ErrCanceled) {
 		errorreport.Capture(err, "reportError", "editor")
 		mygo.Dialog.Error("Blueline", err.Error())
 	}
@@ -336,11 +335,11 @@ func (d *dashboard) projectIndex(path string) int {
 func (d *dashboard) openProjectSettings(project projects.Project) {
 	d.settings, d.settingsPath = true, project.Path
 	d.projectName = project.Name
-	file, _ := implementation.Load(project.Path)
+	file, loadErr := implementation.Load(project.Path)
 	d.tracking, d.uiPaths = file.Enabled, strings.Join(file.UIPaths, "\n")
 	d.projectError = ""
 	prompt, err := toolhost.ProjectPrompt(project)
-	if err != nil {
+	if err := errors.Join(loadErr, err); err != nil {
 		d.projectError = err.Error()
 	}
 	d.projectPrompt = prompt
@@ -350,7 +349,7 @@ func (d *dashboard) projectSettingsDialog() {
 	open := bound(func() bool { return d.settings }, func(v bool) { d.settings = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project settings"}, func(panel ui.Element) {
 		observeChanges(panel)
-		p := appPalette()
+		p := palette
 		rule := func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(p.border))
 		}
@@ -380,7 +379,7 @@ func (d *dashboard) projectSettingsDialog() {
 // projectSettingsFields is the body of the project settings dialog, its groups
 // divided by rule.
 func (d *dashboard) projectSettingsFields(rule func()) {
-	p := appPalette()
+	p := palette
 	text := func(field *string) *ui.Signal[string] {
 		return bound(func() string { return *field }, func(v string) { *field = v })
 	}
@@ -468,8 +467,8 @@ func (d *dashboard) saveProjectSettings() {
 		return
 	}
 	d.projects = ps
-	if appWindow != nil {
-		if s := appWindow.space(canonicalProject(ps[i])); s != nil {
+	if d.sh.window != nil {
+		if s := d.sh.window.space(canonicalProject(ps[i])); s != nil {
 			s.name = ps[i].Name
 		}
 	}
@@ -503,13 +502,13 @@ func (d *dashboard) relocateProject(path string) {
 		return
 	}
 	d.projects, d.settings, d.keys, d.stale = ps, false, nil, true
-	if appWindow == nil || was == canonicalProject(ps[i]) {
+	if d.sh.window == nil || was == canonicalProject(ps[i]) {
 		return
 	}
 	// The sidebar follows the project to its new folder.
-	if s := appWindow.space(was); s != nil {
-		appWindow.closeProject(s)
-		appWindow.openSpace(canonicalProject(ps[i]), ps[i].Name)
+	if s := d.sh.window.space(was); s != nil {
+		d.sh.window.closeProject(s)
+		d.sh.window.openSpace(canonicalProject(ps[i]), ps[i].Name)
 	}
 }
 
@@ -527,9 +526,9 @@ func (d *dashboard) removeProject(path string) {
 		return
 	}
 	d.projects, d.settings = next, false
-	if appWindow != nil {
-		if s := appWindow.space(canonicalProject(removed)); s != nil {
-			appWindow.closeProject(s)
+	if d.sh.window != nil {
+		if s := d.sh.window.space(canonicalProject(removed)); s != nil {
+			d.sh.window.closeProject(s)
 		}
 	}
 }
@@ -539,7 +538,7 @@ func (d *dashboard) projectLibrariesDialog() {
 	open := bound(func() bool { return d.libsOpen }, func(v bool) { d.libsOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project libraries"}, func(panel ui.Element) {
 		observeChanges(panel)
-		panel.Label(d.libsProject.Name+" libraries").Style(style.Width(720), style.Padding(28), style.Gap(16), style.Background(appPalette().panel))
+		panel.Label(d.libsProject.Name+" libraries").Style(style.Width(720), style.Padding(28), style.Gap(16), style.Background(palette.panel))
 		panel.Children(func() {
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(560)).Children(func() {
 				d.projectLibrariesView(d.libsProject)

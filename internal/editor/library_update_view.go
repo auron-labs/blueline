@@ -7,6 +7,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
 	"strings"
@@ -65,9 +66,9 @@ func (l *projectLibraries) closeUpdate() {
 	l.updates.plan, l.updates.confirm, l.updates.err = nil, false, ""
 }
 
-func (l *projectLibraries) applyUpdate(p projects.Project, store libraries.Store, overwrite bool) {
+func (l *projectLibraries) applyUpdate(tools *toolhost.Host, p projects.Project, store libraries.Store, overwrite bool) {
 	plan := l.updates.plan
-	result, err := appTools.ApplyLibraryUpdate(p, store, plan.Library.Slug, overwrite)
+	result, err := tools.ApplyLibraryUpdate(p, store, plan.Library.Slug, overwrite)
 	if _, ok := errors.AsType[*libraries.LocallyModifiedError](err); ok {
 		l.updates.confirm = true
 		return
@@ -127,7 +128,7 @@ func (d *dashboard) libraryUpdateView(p projects.Project, lib libraries.Vendored
 		return
 	}
 	plan := u.plan
-	colors := appPalette()
+	colors := palette
 	ui.Column().Key("update-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
 		components.Text(fmt.Sprintf("Update %s: revision %d to %d", lib.Name, plan.FromRevision, plan.ToRevision)).Style(style.FontWeight(style.Bold))
 		if plan.Diff.Empty() {
@@ -152,7 +153,7 @@ func (d *dashboard) libraryUpdateView(p projects.Project, lib libraries.Vendored
 			if u.confirm {
 				label = "Overwrite and update"
 			}
-			components.Button(label, components.ButtonPrimary).Label(label + " to " + lib.Name).OnClick(func() { d.projectLibs.applyUpdate(p, d.libs.store, u.confirm) })
+			components.Button(label, components.ButtonPrimary).Label(label + " to " + lib.Name).OnClick(func() { d.projectLibs.applyUpdate(d.sh.tools, p, d.libs.store, u.confirm) })
 			components.Button("Cancel", components.ButtonGhost).Label("Cancel update of " + lib.Name).OnClick(d.projectLibs.closeUpdate)
 		})
 	})

@@ -14,11 +14,9 @@ import (
 
 type shortcutRow struct{ category, keys string }
 
-var shortcutsWin *mygo.Window
-
-func openShortcuts() {
-	if shortcutsWin != nil && !shortcutsWin.IsDestroyed() {
-		shortcutsWin.Focus()
+func (sh *shell) openShortcuts() {
+	if sh.shortcutsWin != nil && !sh.shortcutsWin.IsDestroyed() {
+		sh.shortcutsWin.Focus()
 		return
 	}
 	var win *mygo.Window
@@ -28,9 +26,9 @@ func openShortcuts() {
 		Height:    740,
 		MinWidth:  420,
 		MinHeight: 300,
-		Content:   ui.View(func() { shortcutsView(shortcutRows(shortcutReference()), win.Close) }),
+		Content:   ui.View(func() { shortcutsView(sh.prefs.Appearance, shortcutRows(sh.prefs.shortcutReference()), win.Close) }),
 	})
-	shortcutsWin = win
+	sh.shortcutsWin = win
 }
 
 // shortcutRows splits the reference text into one row per line: the category
@@ -44,9 +42,9 @@ func shortcutRows(reference string) []shortcutRow {
 	return rows
 }
 
-func shortcutsView(rows []shortcutRow, closeWindow func()) {
-	applyAppearance()
-	colors := appPalette()
+func shortcutsView(appearance string, rows []shortcutRow, closeWindow func()) {
+	applyAppearance(appearance)
+	colors := palette
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colors.panel), s.Padding(24), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
 			ui.Row().Key("shortcuts-icon").Style(s.Width(48), s.Height(48), s.Radius(10), s.Background(colors.subtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {

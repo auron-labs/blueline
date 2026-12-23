@@ -102,11 +102,10 @@ func TestProjectTabMarksDesignsWithMissingFonts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{}, nav: editorNavigation{
 		projects: []projects.Project{project}, projectsLoaded: true, current: &project, designs: designs,
 	}}
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { a.projectPanel() })
 	}, 320, 700)
 	notice := "Missing fonts: Nonexistent Sans. Used by 1 design; fallbacks are shown instead."

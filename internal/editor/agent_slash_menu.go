@@ -32,8 +32,8 @@ func (p *agentPanel) skillMenuOpen() bool {
 	return !p.running && (p.skillMenu || slash)
 }
 
-func (a *editorApp) closeSkillMenu(prompt string) {
-	a.panel().skillMenu, a.panel().skillDismissed = false, prompt
+func (p *agentPanel) closeSkillMenu(prompt string) {
+	p.skillMenu, p.skillDismissed = false, prompt
 }
 
 // slashRows lists the menu's rows, skills first, and settles the highlight: a
@@ -70,13 +70,13 @@ func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 		switch i := p.skillIndex; {
 		case rows == 0:
 		case i < len(skills):
-			a.chooseSkill(skills[i])
+			a.panel().chooseSkill(skills[i])
 			k.SetText(p.prompt)
 		default:
-			a.chooseCommand(commands[i-len(skills)])
+			a.panel().chooseCommand(commands[i-len(skills)])
 		}
 	case ui.KeyEscape:
-		a.closeSkillMenu(k.Text())
+		a.panel().closeSkillMenu(k.Text())
 	default:
 		return false
 	}
@@ -86,7 +86,7 @@ func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 func (a *editorApp) skillMenuView(colors agentPalette) {
 	p := a.panel()
 	menu := ui.Column().Key("skill-menu").Style(s.Width(s.Fill), s.MinHeight(0), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline), s.Background(colors.bg))
-	menu.OnShortcut(0, ui.KeyEscape, func() { a.closeSkillMenu(p.prompt) })
+	menu.OnShortcut(0, ui.KeyEscape, func() { a.panel().closeSkillMenu(p.prompt) })
 	menu.Children(func() {
 		key := live(func() pickerKey {
 			skills, commands := a.slashRows()
@@ -116,7 +116,7 @@ func (a *editorApp) slashList(colors agentPalette, skills []agentSkill, commands
 	ui.ScrollView().Key("command-list").Style(s.Width(s.Fill), s.MaxHeight(slashListHeight), s.MinHeight(0), s.Padding(4, 4, 8), s.Gap(2)).Children(func() {
 		if len(skills) > 0 {
 			heading := slashHeading("Skills", colors, func() { a.addSkillButton(colors) })
-			a.revealHighlighted(heading, 0)
+			a.panel().revealHighlighted(heading, 0)
 		}
 		for i, skill := range skills {
 			a.skillRow(colors, skill, i)
@@ -131,7 +131,7 @@ func (a *editorApp) slashList(colors agentPalette, skills []agentSkill, commands
 						components.Text("Comments only").Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
 					}
 				})
-				a.revealHighlighted(heading, index)
+				a.panel().revealHighlighted(heading, index)
 			}
 			a.commandRow(colors, c, index)
 		}
@@ -188,7 +188,7 @@ func (a *editorApp) slashRow(colors agentPalette, key, label string, index int, 
 			changed()
 		}
 	})
-	a.revealHighlighted(row, index)
+	a.panel().revealHighlighted(row, index)
 	row.Children(func() {
 		pick := ui.ButtonBase().Key("pick").Label(label).Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(28), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6))
 		pick.Children(content)
@@ -199,8 +199,7 @@ func (a *editorApp) slashRow(colors agentPalette, key, label string, index int, 
 
 // revealHighlighted scrolls el into view when the keys or a new query highlight
 // the row at index.
-func (a *editorApp) revealHighlighted(el ui.Element, index int) {
-	p := a.panel()
+func (p *agentPanel) revealHighlighted(el ui.Element, index int) {
 	ui.Watch(live(func() bool { return p.skillReveal && p.skillIndex == index }), func(on, _ bool) {
 		if on {
 			revealRow(el)
@@ -225,7 +224,7 @@ func (a *editorApp) skillRow(colors agentPalette, skill agentSkill, index int) {
 	highlighted := live(func() bool { return p.skillIndex == index })
 	// An added skill under the pointer shows where it lives and how to remove it.
 	removable := func() bool { return skill.kind == addedSkill && p.skillHover == key }
-	a.slashRow(colors, key, "Use skill "+skill.name, index, func() { a.chooseSkill(skill) }, func() {
+	a.slashRow(colors, key, "Use skill "+skill.name, index, func() { a.panel().chooseSkill(skill) }, func() {
 		components.Icon(lucide.BookOpen()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted), s.When(highlighted, s.TextColor(colors.secondary)))
 		components.Text(skill.name).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(colors.text), s.When(highlighted, s.FontWeight(500)), s.SingleLine(true))
 		ui.Show(live(removable), func() {
@@ -251,7 +250,7 @@ func (a *editorApp) skillRow(colors agentPalette, skill agentSkill, index int) {
 func (a *editorApp) commandRow(colors agentPalette, c designCommand, index int) {
 	p := a.panel()
 	highlighted := live(func() bool { return p.skillIndex == index })
-	a.slashRow(colors, "command-"+c.verb, c.label+": "+c.hint, index, func() { a.chooseCommand(c) }, func() {
+	a.slashRow(colors, "command-"+c.verb, c.label+": "+c.hint, index, func() { a.panel().chooseCommand(c) }, func() {
 		components.Text(c.label).Style(s.MinWidth(72), s.FontSize(13), s.TextColor(colors.text), s.When(highlighted, s.FontWeight(500)), s.SingleLine(true))
 		components.Text(c.hint).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(colors.muted), s.When(highlighted, s.TextColor(colors.secondary)), s.SingleLine(true))
 		enterMark(colors, func() bool { return p.skillIndex == index })

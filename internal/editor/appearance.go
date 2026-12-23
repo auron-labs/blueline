@@ -31,8 +31,6 @@ var palette = func() chromePalette {
 	}
 }()
 
-func appPalette() chromePalette { return palette }
-
 // monoFont is the family of code-like text: tool names, paths and times.
 const monoFont = "JetBrains Mono, monospace"
 
@@ -70,8 +68,6 @@ var agentColors = func() agentPalette {
 	}
 }()
 
-func appAgentPalette() agentPalette { return agentColors }
-
 // chromeTheme is the theme of one appearance, Onevra's palette in the chrome's
 // own colours, following the desktop's text scale and higher contrast.
 func chromeTheme(dark bool, prefs ui.Preferences) *ui.Theme {
@@ -103,10 +99,11 @@ func chromeTheme(dark bool, prefs ui.Preferences) *ui.Theme {
 // applyAppearance gives the window the chrome's light and dark themes, which
 // follow the system's appearance (Settings picks it through
 // mygo.Theme.SetSource) and the desktop's preferences as they change. Call
-// it once, as the window's view is made.
-func applyAppearance() {
+// it once, as the window's view is made, with the appearance chosen in
+// Settings.
+func applyAppearance(appearance string) {
 	c := ui.Current()
-	switch appPrefs.Appearance {
+	switch appearance {
 	case "dark":
 		c.SetTheme(ui.DarkTheme())
 	case "light":
@@ -117,8 +114,11 @@ func applyAppearance() {
 	})
 }
 
-func setAppearance(appearance string) {
-	appPrefs.Appearance = appearance
+// appearanceNames are the choices of the theme setting by their saved value.
+var appearanceNames = [...]struct{ value, name string }{{"system", "System"}, {"dark", "Dark"}, {"light", "Light"}}
+
+func (p *prefs) setAppearance(appearance string) {
+	p.Appearance = appearance
 	mygo.Theme.SetSource(mygo.ThemeSource(appearance))
-	appPrefs.save()
+	p.save()
 }

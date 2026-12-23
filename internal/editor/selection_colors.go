@@ -228,7 +228,7 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 		if structure == "" {
 			return
 		}
-		p := appPalette()
+		p := palette
 		// group is the group a row stands for, found again by its id as the
 		// colours change.
 		group := func(id string) (colorGroup, bool) {
@@ -239,7 +239,7 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 			}
 			return colorGroup{}, false
 		}
-		sectionWith("Selection colours", sectionOptions{summary: strconv.Itoa(len(groups())), list: true}, func() {
+		a.sectionWith("Selection colours", sectionOptions{summary: strconv.Itoa(len(groups())), list: true}, func() {
 			ui.ScrollView().Key("selection-colors").Style(style.Width(style.Fill), style.MaxHeight(240), style.Gap(8)).Children(func() {
 				for _, g := range groups() {
 					id := g.uses[0].id
@@ -262,15 +262,15 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 							col := bound(func() style.Color { g, _ := group(id); return g.color }, func(c style.Color) {
 								s.WS.Coalesce("selection-color:" + id)
 								hex := colorHex(c)
-								a.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
+								a.cv.showError(s.recolor("Set colors", uses(), func(colorUse) any { return hex }))
 							})
 							ui.ColorWell(col).Key("well").Label(live(func() string { g, _ := group(id); return "Recolor " + colorHex(g.color) })).Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))
 							ui.Text(live(func() string { g, _ := group(id); return colorHex(g.color) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 						}
 						components.Text(strconv.Itoa(len(g.uses))).Label(fmt.Sprintf("%d uses", len(g.uses))).Style(style.FontSize(12), style.TextColor(p.muted))
 						tokenControls(s.Doc, cell, label, "color", token != "",
-							func(ref string) { a.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
-							func() { a.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
+							func(ref string) { a.cv.showError(s.recolor("Bind colors", uses(), func(colorUse) any { return ref })) },
+							func() { a.cv.showError(s.recolor("Unlink colors", uses(), s.literalColor)) })
 					})
 				}
 			})

@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/projects"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -97,21 +96,9 @@ func (w *editorWindow) addFolder(path string) error {
 // chooseFolder asks for a folder, "" when the person cancels.
 func chooseFolder(parent *mygo.Window, title string) string {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: title, Directory: true})
-	if err != nil {
-		if !errors.Is(err, mygo.ErrCanceled) {
-			reportError(err)
-		}
-		return ""
-	}
-	if len(paths) == 0 {
+	if err != nil || len(paths) == 0 {
+		reportError(err)
 		return ""
 	}
 	return paths[0]
-}
-
-func shortcutHint() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘"
-	}
-	return "Ctrl+"
 }

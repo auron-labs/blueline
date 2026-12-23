@@ -87,13 +87,12 @@ func (a *editorApp) agentPermissionCard(colors agentPalette) {
 	}
 	ui.DynamicOn(live(next), func(perm *agentchat.Question) {
 		if perm != nil {
-			a.permissionCard(colors, perm)
+			a.panel().permissionCard(colors, perm)
 		}
 	})
 }
 
-func (a *editorApp) permissionCard(colors agentPalette, perm *agentchat.Question) {
-	p := a.panel()
+func (p *agentPanel) permissionCard(colors agentPalette, perm *agentchat.Question) {
 	request := perm.Request
 	ui.Column().Key("agent-permission").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {

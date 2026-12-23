@@ -1,20 +1,18 @@
 package editor
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/auron-labs/mygo/ui"
 )
 
-// withPrefs gives the test its own prefs.json and puts appPrefs back after.
-func withPrefs(t *testing.T) {
+// withPrefs is an app whose preferences are kept in a prefs.json of the test's own.
+func withPrefs(t *testing.T) (sh *shell, file string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
-	saved := appPrefs
-	appPrefs.Shortcuts = nil
-	t.Cleanup(func() { appPrefs = saved })
+	file = filepath.Join(t.TempDir(), "prefs.json")
+	return newShellWith(loadPrefs(file)), file
 }
 
 func TestShortcutAcceleratorsRoundTrip(t *testing.T) {
@@ -35,38 +33,36 @@ func TestShortcutAcceleratorsRoundTrip(t *testing.T) {
 }
 
 func TestChosenShortcutReplacesTheDefaults(t *testing.T) {
-	withPrefs(t)
+	sh, file := withPrefs(t)
 	dup := commandByID("duplicate")
 	j := cmdShiftKey(ui.KeyJ)
-	if err := setShortcut(dup, &j); err != nil {
+	if err := sh.setShortcut(dup, &j); err != nil {
 		t.Fatal(err)
 	}
-	if c := keyCommand(ui.InputEvent{Key: ui.KeyJ, Mods: ui.Cmd | ui.Shift}); c != dup {
+	if c := sh.prefs.keyCommand(ui.InputEvent{Key: ui.KeyJ, Mods: ui.Cmd | ui.Shift}); c != dup {
 		t.Errorf("⌘⇧J runs %v, want duplicate", c)
 	}
-	if c := keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}); c != nil {
+	if c := sh.prefs.keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}); c != nil {
 		t.Errorf("⌘D still runs %s", c.id)
 	}
-	if !strings.Contains(shortcutReference(), j.String()+" duplicate") {
+	if !strings.Contains(sh.prefs.shortcutReference(), j.String()+" duplicate") {
 		t.Error("shortcut help does not show the new key")
 	}
 
-	appPrefs.Shortcuts = nil
-	loadPrefs()
-	if appPrefs.Shortcuts["duplicate"] != "CmdOrCtrl+Shift+J" {
-		t.Errorf("saved shortcuts = %v", appPrefs.Shortcuts)
+	if saved := loadPrefs(file).Shortcuts; saved["duplicate"] != "CmdOrCtrl+Shift+J" {
+		t.Errorf("saved shortcuts = %v", saved)
 	}
 
-	if err := setShortcut(dup, nil); err != nil {
+	if err := sh.setShortcut(dup, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := appPrefs.Shortcuts["duplicate"]; ok || keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup {
+	if _, ok := sh.prefs.Shortcuts["duplicate"]; ok || sh.prefs.keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup {
 		t.Error("reset did not give duplicate back ⌘D")
 	}
 }
 
 func TestShortcutTakenElsewhereIsRefused(t *testing.T) {
-	withPrefs(t)
+	sh, _ := withPrefs(t)
 	group := commandByID("group")
 	for _, tc := range []struct {
 		sc   shortcut
@@ -78,33 +74,33 @@ func TestShortcutTakenElsewhereIsRefused(t *testing.T) {
 		{cmdKey(ui.Key3), "used by Switch project"},
 		{plain(ui.KeyZ), "used by Zoom (hold Z)"},
 	} {
-		err := setShortcut(group, &tc.sc)
+		err := sh.setShortcut(group, &tc.sc)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.sc, err, tc.want)
 		}
 	}
-	if len(appPrefs.Shortcuts) != 0 {
-		t.Errorf("refused shortcuts were saved: %v", appPrefs.Shortcuts)
+	if len(sh.prefs.Shortcuts) != 0 {
+		t.Errorf("refused shortcuts were saved: %v", sh.prefs.Shortcuts)
 	}
 
 	// Resetting to a default another command has taken since is refused too.
 	dup := commandByID("duplicate")
 	j := cmdKey(ui.KeyJ)
-	if err := setShortcut(dup, &j); err != nil {
+	if err := sh.setShortcut(dup, &j); err != nil {
 		t.Fatal(err)
 	}
 	d := cmdKey(ui.KeyD)
-	if err := setShortcut(group, &d); err != nil {
+	if err := sh.setShortcut(group, &d); err != nil {
 		t.Fatal(err)
 	}
-	if err := setShortcut(dup, nil); err == nil || !strings.Contains(err.Error(), "used by Group") {
+	if err := sh.setShortcut(dup, nil); err == nil || !strings.Contains(err.Error(), "used by Group") {
 		t.Errorf("reset err = %v", err)
 	}
 }
 
 func TestSettingsRecordsAShortcut(t *testing.T) {
-	withPrefs(t)
-	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	sh, _ := withPrefs(t)
+	w := testWindow(&editorWindow{sh: sh, dash: &dashboard{}, home: true, settings: true})
 	w.prefs.tab = "Keyboard"
 	tt := newTester(w.settingsView, 1440, 6000)
 	if err := tt.Click("Change shortcut for Duplicate"); err != nil {
@@ -115,7 +111,7 @@ func TestSettingsRecordsAShortcut(t *testing.T) {
 		t.Fatalf("no conflict shown; texts %q", tt.Texts())
 	}
 	tt.Key(ui.Cmd|ui.Alt, ui.KeyJ)
-	if got := appPrefs.Shortcuts["duplicate"]; got != "CmdOrCtrl+Alt+J" {
+	if got := sh.prefs.Shortcuts["duplicate"]; got != "CmdOrCtrl+Alt+J" {
 		t.Fatalf("duplicate saved as %q", got)
 	}
 	// With only Duplicate listed, its keys are the ones drawn.
@@ -129,13 +125,13 @@ func TestSettingsRecordsAShortcut(t *testing.T) {
 	if err := tt.Click("Reset shortcut for Duplicate"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := appPrefs.Shortcuts["duplicate"]; ok {
+	if _, ok := sh.prefs.Shortcuts["duplicate"]; ok {
 		t.Error("reset kept the chosen shortcut")
 	}
 }
 
 func TestResetAllShortcutsFreesSwappedKeys(t *testing.T) {
-	withPrefs(t)
+	sh, _ := withPrefs(t)
 	dup, group := commandByID("duplicate"), commandByID("group")
 	d, g := cmdKey(ui.KeyD), cmdKey(ui.KeyG)
 	// Swapping two commands' keys goes through a free key, then each takes the other's.
@@ -144,17 +140,17 @@ func TestResetAllShortcutsFreesSwappedKeys(t *testing.T) {
 		c  *command
 		sc shortcut
 	}{{dup, free}, {group, d}, {dup, g}} {
-		if err := setShortcut(step.c, &step.sc); err != nil {
+		if err := sh.setShortcut(step.c, &step.sc); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Neither command can take its default while the other holds it, one at a time.
-	if setShortcut(dup, nil) == nil || setShortcut(group, nil) == nil {
+	if sh.setShortcut(dup, nil) == nil || sh.setShortcut(group, nil) == nil {
 		t.Fatal("a swapped command was reset on its own")
 	}
-	resetShortcuts()
-	if len(appPrefs.Shortcuts) != 0 || keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup || keyCommand(ui.InputEvent{Key: ui.KeyG, Mods: ui.Cmd}) != group {
-		t.Errorf("reset all left %v", appPrefs.Shortcuts)
+	sh.resetShortcuts()
+	if len(sh.prefs.Shortcuts) != 0 || sh.prefs.keyCommand(ui.InputEvent{Key: ui.KeyD, Mods: ui.Cmd}) != dup || sh.prefs.keyCommand(ui.InputEvent{Key: ui.KeyG, Mods: ui.Cmd}) != group {
+		t.Errorf("reset all left %v", sh.prefs.Shortcuts)
 	}
 }
 

@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -131,7 +133,7 @@ func TestChecksListAFrameOverlappingTwoOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
+	a := &editorApp{doc: &stubDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
 	if err := tt.Click("Show Overlapping screens"); err != nil {
@@ -154,7 +156,7 @@ func TestDesignTabCountsErrorsAfterEachChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc)}
+	a := &editorApp{doc: &stubDocument{}, cv: newCanvas(doc)}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
 	settle(tt)

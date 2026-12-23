@@ -41,7 +41,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := newCanvas(d)
+	s := source.cv.sh.newCanvas(d)
 	sample := parseFixture(t, "romlin.ble")
 	if err := s.WS.EditSimple("Draw example", func(d *ble.Document) {
 		d.Variables = sample.Clone().Variables
@@ -115,9 +115,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	if len(d.Children) != 2 || d.Children[1].RefID() != "romlin:game-card" {
 		t.Fatal("drag did not insert the linked nested component")
 	}
-	oldTools := appTools
-	appTools = newTestHost(map[string]*session.Session{systemPath: source.cv.Session, consumerPath: s.Session})
-	t.Cleanup(func() { appTools = oldTools })
+	source.cv.sh.tools = newTestHost(map[string]*session.Session{systemPath: source.cv.Session, consumerPath: s.Session})
 	source.cv.systemSavedPath = docpath.Canonical(systemPath)
 	source.cv.systemSavedBytes, _ = os.ReadFile(systemPath)
 	beforeConsumer, _ := d.Bytes()

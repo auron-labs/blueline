@@ -51,69 +51,70 @@ type navigatorState struct {
 // search is the query the tree is filtered by.
 func (n *navigatorState) search() string { return strings.TrimSpace(n.query) }
 
-func navigatorShown() bool { return !appPrefs.NavigatorCollapsed }
+func (p *prefs) navigatorShown() bool { return !p.NavigatorCollapsed }
 
-func setNavigatorShown(shown bool) {
-	appPrefs.NavigatorCollapsed = !shown
-	appPrefs.save()
+func (p *prefs) setNavigatorShown(shown bool) {
+	p.NavigatorCollapsed = !shown
+	p.save()
 }
 
 // rowExpanded reports whether the project or folder row at key is open, as the
 // person left it, else byDefault.
-func rowExpanded(key string, byDefault bool) bool {
-	if open, ok := appPrefs.NavigatorRows[key]; ok {
+func (p *prefs) rowExpanded(key string, byDefault bool) bool {
+	if open, ok := p.NavigatorRows[key]; ok {
 		return open
 	}
 	return byDefault
 }
 
 // setRowsExpanded opens or folds rows, and saves that.
-func setRowsExpanded(open bool, keys ...string) {
-	if appPrefs.NavigatorRows == nil {
-		appPrefs.NavigatorRows = map[string]bool{}
+func (p *prefs) setRowsExpanded(open bool, keys ...string) {
+	if p.NavigatorRows == nil {
+		p.NavigatorRows = map[string]bool{}
 	}
 	for _, key := range keys {
-		appPrefs.NavigatorRows[key] = open
+		p.NavigatorRows[key] = open
 	}
-	appPrefs.save()
+	p.save()
 }
 
 // revealInSidebar shows the sidebar with the row of folder in the project at
 // root, "" for the project's own row, in view and the rows above it open.
 func (w *editorWindow) revealInSidebar(root, folder string) {
-	if !navigatorShown() {
-		setNavigatorShown(true)
+	prefs := w.sh.prefs
+	if !prefs.navigatorShown() {
+		prefs.setNavigatorShown(true)
 	}
 	keys := folderChain(root, folder)
-	setRowsExpanded(true, keys...)
+	prefs.setRowsExpanded(true, keys...)
 	w.nav.query = "" // the search may be hiding the row
 	w.nav.reveal = keys[len(keys)-1]
 	changed()
 }
 
 // showNavigatorButton brings the collapsed sidebar back, from the title bar.
-func showNavigatorButton() {
-	navButton(lucide.PanelLeft(), "Show sidebar", 28).OnClick(func() { setNavigatorShown(true) })
+func showNavigatorButton(prefs *prefs) {
+	navButton(lucide.PanelLeft(), "Show sidebar", 28).OnClick(func() { prefs.setNavigatorShown(true) })
 }
 
 // navButton is a quiet icon button of the sidebar, size square.
 func navButton(icon *ui.SVG, label string, size float32) ui.Element {
-	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(appPalette().tertiary))
+	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(palette.tertiary))
 }
 
 func navIcon(icon *ui.SVG, size float32) ui.Element {
-	return components.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.TextColor(appPalette().tertiary))
+	return components.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.TextColor(palette.tertiary))
 }
 
 // navCaption is the small grey text of the sidebar.
 func navCaption(text string) {
-	components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true), style.NoShrink(true))
+	components.Text(text).Style(style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true), style.NoShrink(true))
 }
 
 // navRowButton is the face of a row, raised while selected and under the
 // pointer.
 func navRowButton(label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.Button("", components.ButtonGhost).Label(label).
 		Style(style.Width(style.Fill), style.Height(navRowHeight), style.Padding(0, 8), style.Radius(6), style.Justify(style.Start), style.TextAlign(style.Start),
 			style.GroupHover(style.Background(p.raised)), style.Checked(style.Background(p.raised), style.TextColor(p.text)))
@@ -126,7 +127,7 @@ func navContent(content func()) {
 
 // navLink is one of the sidebar's fixed rows: Home and Settings.
 func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
-	p := appPalette()
+	p := palette
 	chosen := live(selected)
 	ui.Row().Style(style.Width(style.Fill)).Group().Children(func() {
 		navRowButton(label).Selected(chosen).OnClick(open).Children(func() {
@@ -140,15 +141,15 @@ func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
 
 // navigator is the sidebar.
 func (w *editorWindow) navigator() {
-	p := appPalette()
-	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded, w.nav.search()) }), slices.Equal[[]navRow])
+	p := palette
+	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, w.sh.prefs.rowExpanded, w.nav.search()) }), slices.Equal[[]navRow])
 	cursor := ui.NewMemo(live(func() string {
 		if w.nav.search() == "" {
 			return ""
 		}
 		return searchCursor(rows.Get(), w.nav.cursor, w.editor())
 	}))
-	column := ui.Column().Label("Sidebar").Style(style.Width(live(func() float32 { return navigatorSize.width(appPrefs.NavigatorWidth) })), style.Height(style.Fill), style.MinWidth(navigatorSize.min), style.Background(p.bg), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border))
+	column := ui.Column().Label("Sidebar").Style(style.Width(live(func() float32 { return navigatorSize.width(w.sh.prefs.NavigatorWidth) })), style.Height(style.Fill), style.MinWidth(navigatorSize.min), style.Background(p.bg), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border))
 	column.OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyEscape || k.Mods != 0 || w.nav.query == "" {
 			return false
@@ -157,10 +158,10 @@ func (w *editorWindow) navigator() {
 		return true
 	})
 	column.Children(func() {
-		resizeHandle("navigator-resize", "Resize sidebar", navigatorSize, &appPrefs.NavigatorWidth, true, nil)
+		resizeHandle(w.sh.prefs, "navigator-resize", "Resize sidebar", navigatorSize, &w.sh.prefs.NavigatorWidth, true, nil)
 		ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center)).DragWindow().Children(func() {
 			ui.Spacer().Style(style.Grow(1), style.Height(style.Fill)).DragWindow()
-			navButton(lucide.PanelLeft(), "Hide sidebar", 28).OnClick(func() { setNavigatorShown(false) })
+			navButton(lucide.PanelLeft(), "Hide sidebar", 28).OnClick(func() { w.sh.prefs.setNavigatorShown(false) })
 		})
 		w.navigatorSearch(rows, cursor)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8, 8, 0)).Children(func() {
@@ -189,7 +190,7 @@ func (w *editorWindow) clearSearch() {
 // navigatorSearch is the field that filters the tree. The arrows move among
 // the results, Enter shows the one they are on and Escape clears it.
 func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[string]) {
-	p := appPalette()
+	p := palette
 	searching := live(func() bool { return w.nav.search() != "" })
 	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised),
@@ -225,7 +226,7 @@ func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[
 			})
 			ui.Show(searching, func() {
 				ui.Text(live(func() string { return matchCount(rows.Get()) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
-			}, func() { navCaption(shortcutHint() + "K") })
+			}, func() { navCaption(searchKey.String()) })
 		})
 	})
 }
@@ -263,9 +264,9 @@ func (w *editorWindow) navigatorTree(rows *ui.Memo[[]navRow], cursor *ui.Memo[st
 			return
 		}
 		// The project's row is open by default, its folders' are folded.
-		folded := slices.DeleteFunc(app.space.revealKeys(app), func(key string) bool { return rowExpanded(key, key == app.space.key) })
+		folded := slices.DeleteFunc(app.space.revealKeys(app), func(key string) bool { return w.sh.prefs.rowExpanded(key, key == app.space.key) })
 		if len(folded) > 0 {
-			setRowsExpanded(true, folded...)
+			w.sh.prefs.setRowsExpanded(true, folded...)
 			changed()
 			ui.Flush()
 		}
@@ -284,7 +285,7 @@ func (w *editorWindow) navigatorRow(r navRow, cursor *ui.Memo[string]) {
 	case navGap:
 		ui.Box().Style(style.Width(style.Fill), style.Height(8))
 	case navNote:
-		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true))
+		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true))
 	case navDesign, navSystem:
 		w.navigatorDesignRow(r, cursor)
 	}
@@ -310,7 +311,7 @@ func navIndent(depth int) {
 // unfolded, and leaves what was folded as it was.
 func (w *editorWindow) toggleRow(r navRow) {
 	if w.nav.search() == "" {
-		setRowsExpanded(!r.open, r.key)
+		w.sh.prefs.setRowsExpanded(!r.open, r.key)
 	}
 }
 
@@ -334,7 +335,7 @@ func (w *editorWindow) trackFocus(button ui.Element, key string) {
 }
 
 func (w *editorWindow) navigatorFolderRow(r navRow) {
-	p := appPalette()
+	p := palette
 	icon := lucide.Folder()
 	if r.open {
 		icon = lucide.FolderOpen()
@@ -364,7 +365,7 @@ func (w *editorWindow) navigatorFolderRow(r navRow) {
 // navigatorDesignRow is a design or design system. Clicking it shows it,
 // opening it when it is not; double-clicking it renames its file.
 func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
-	p := appPalette()
+	p := palette
 	// While searching, the row raised is the one Enter shows.
 	selected := live(func() bool {
 		if w.nav.search() != "" {
@@ -428,7 +429,7 @@ func navDot(label string, color style.Color, shown func() bool) {
 
 // agentStatus marks a reply not yet seen and a running turn.
 func agentStatus(s *workspace) {
-	navDot("Agent replied", appPalette().danger, func() bool { return s.unseenReply })
+	navDot("Agent replied", palette.danger, func() bool { return s.unseenReply })
 	ui.Show(live(s.running), func() {
 		components.Spinner(components.SpinnerRing).Label("Agent running").Style(style.Width(14), style.Height(14))
 	})
@@ -437,7 +438,7 @@ func agentStatus(s *workspace) {
 // navigatorProjectRow is a project: folded or not, its agent and branch show.
 // Under the pointer its menu takes the branch's place.
 func (w *editorWindow) navigatorProjectRow(r navRow) {
-	p := appPalette()
+	p := palette
 	s := r.space
 	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Group()
 	row.ContextMenu(func(m *ui.Menu) { w.projectMenu(m, s) })
@@ -483,7 +484,7 @@ func branchChip(s *workspace) {
 
 // branchLabel is a branch in its outlined chip.
 func branchLabel(branch func() string) ui.Element {
-	p := appPalette()
+	p := palette
 	chip := ui.Row().Style(style.Padding(2, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong))
 	chip.Children(func() {
 		navIcon(lucide.GitBranch(), 12)

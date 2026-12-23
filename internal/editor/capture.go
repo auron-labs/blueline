@@ -1,11 +1,15 @@
 package editor
 
 // capture.go: "Capture Window…" imports a screenshot of another app's window.
+// Each platform's file (capture_darwin.go, capture_windows.go and
+// capture_other.go) defines captureSupported, captureGlobal, captureKey and
+// runScreenCapture.
 
 import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io/fs"
 	"os"
 
 	"github.com/auron-labs/mygo"
@@ -42,7 +46,11 @@ var errOwnWindow = errors.New("own window")
 // selects it. An absent or empty file means the user cancelled.
 func (s *canvas) importCapture(path string, scale float64) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: reads the image path the caller passed
-	if err != nil || len(data) == 0 {
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(data) == 0) {
+		return
+	}
+	if err != nil {
+		s.Status = err.Error()
 		return
 	}
 	pl := imagePlacement{scale: scale, name: "Screenshot", selectNew: true}
@@ -59,13 +67,16 @@ func (s *canvas) captureWindow() {
 		s.Status = err.Error()
 		return
 	}
-	_ = tmp.Close()
+	if err := tmp.Close(); err != nil {
+		s.Status = err.Error()
+		return
+	}
 	go func() {
 		scale, err := runScreenCapture(tmp.Name())
 		s.runOnMain(func() {
 			defer func() { _ = os.Remove(tmp.Name()) }()
 			if errors.Is(err, errOwnWindow) {
-				s.Status = "Switch to the window you want, then press " + shortcutText(commandByID("captureWindow"))
+				s.Status = "Switch to the window you want, then press " + s.sh.prefs.shortcutText(commandByID("captureWindow"))
 				return
 			}
 			if err != nil {
@@ -79,9 +90,9 @@ func (s *canvas) captureWindow() {
 
 // captureMenuItem is the Edit menu entry, or a hidden item where capture
 // is unavailable.
-func captureMenuItem() *mygo.MenuItem {
+func (sh *shell) captureMenuItem() *mygo.MenuItem {
 	if !captureSupported {
 		return &mygo.MenuItem{Hidden: true}
 	}
-	return menuItem("captureWindow")
+	return sh.menuItem("captureWindow")
 }

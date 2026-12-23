@@ -62,12 +62,12 @@ func (s *workspace) watch(win *mygo.Window) {
 func (s *workspace) publish(scan projectScan) {
 	var folded []string
 	for _, key := range arrivedRows(s.key, s.scan, scan) {
-		if !rowExpanded(key, false) {
+		if !s.window.sh.prefs.rowExpanded(key, false) {
 			folded = append(folded, key)
 		}
 	}
 	if len(folded) > 0 {
-		setRowsExpanded(true, folded...)
+		s.window.sh.prefs.setRowsExpanded(true, folded...)
 	}
 	s.scan = scan
 }

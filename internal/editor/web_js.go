@@ -10,6 +10,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
+	"blueline/internal/toolhost"
 	"blueline/internal/webapp/wire"
 	"bytes"
 	"context"
@@ -31,7 +32,7 @@ import (
 )
 
 // relayRetry is how long the relay waits after the server could not be
-// reached.
+// reached or refused the request.
 const relayRetry = 2 * time.Second
 
 // inBrowser tells that the editor runs in a browser, where it works on the
@@ -50,7 +51,7 @@ func lockProject(root string) (release func(), err error) {
 
 // startToolHost keeps the tab's own state apart from the app's on the same
 // machine, and runs the tool calls the server relays.
-func startToolHost() {
+func startToolHost(sh *shell) {
 	// mygo keeps recovered designs and recent documents here, which an app
 	// with its own lock on them would share otherwise.
 	if dir, err := appdata.Dir(); err == nil {
@@ -64,7 +65,7 @@ func startToolHost() {
 		mygo.App.SetPath(mygo.PathCache, filepath.Join(dir, "web"))
 	}
 	origin := js.Global().Get("location").Get("origin").String()
-	go relayToolCalls(origin, os.Getenv(wire.SessionEnv))
+	go relayToolCalls(sh.tools, origin, os.Getenv(wire.SessionEnv))
 }
 
 type relayedCall struct {
@@ -78,7 +79,7 @@ type relayedCall struct {
 // relayToolCalls takes the tool calls the server holds for this tab, one
 // request at a time, and runs each as the app runs a call from its socket.
 // It stops once the server has ended the tab's session.
-func relayToolCalls(origin, session string) {
+func relayToolCalls(tools *toolhost.Host, origin, session string) {
 	defer errorreport.RecoverAndRepanicWithTags("relayToolCalls", "editor")
 	for {
 		req, err := http.NewRequest(http.MethodGet, origin+wire.CallsPath, nil) //nolint:noctx // waits as long as the tab lives
@@ -102,23 +103,27 @@ func relayToolCalls(origin, session string) {
 		switch {
 		case status == http.StatusGone:
 			return
+		case status == http.StatusNoContent:
+			continue
 		case status != http.StatusOK:
+			slog.Warn("tool calls: unexpected status", "status", status)
+			time.Sleep(relayRetry)
 			continue
 		case err != nil:
 			errorreport.Capture(err, "relayToolCalls", "editor")
 			continue
 		}
-		go runRelayedCall(origin, session, c)
+		go runRelayedCall(tools, origin, session, c)
 	}
 }
 
-func runRelayedCall(origin, session string, c relayedCall) {
+func runRelayedCall(tools *toolhost.Host, origin, session string, c relayedCall) {
 	defer errorreport.RecoverAndRepanicWithTags("runRelayedCall", "editor")
 	var reply struct {
 		Result json.RawMessage `json:"result,omitempty"`
 		Error  string          `json:"error,omitempty"`
 	}
-	result, err := appTools.Serve(c.ClientID, c.Root, c.Name, c.Payload)
+	result, err := tools.Serve(c.ClientID, c.Root, c.Name, c.Payload)
 	if err != nil {
 		reply.Error = err.Error()
 	} else {
@@ -143,6 +148,9 @@ func runRelayedCall(origin, session string, c relayedCall) {
 		return
 	}
 	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		slog.Warn("tool call reply refused", "tool", c.Name, "status", resp.StatusCode)
+	}
 }
 
 // postServer sends a JSON request for the tab to the server that sent the page.
@@ -300,5 +308,8 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 	}
 }
 
+// toolSocket is nothing in a browser: the server relays the tab's tool calls.
+type toolSocket struct{}
+
 // takenExtensionPort is "" in a browser: the page has no extension API to bind.
-func takenExtensionPort() string { return "" }
+func (*toolSocket) takenExtensionPort() string { return "" }

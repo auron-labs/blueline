@@ -22,7 +22,7 @@ type command struct {
 	keys   []shortcut
 	run    func(cv *canvas)
 	try    func(cv *canvas) bool
-	window func(w *mygo.Window)
+	window func(sh *shell, w *mygo.Window)
 	global bool
 }
 
@@ -71,11 +71,11 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			run: (*canvas).openFind,
 			// The menu takes the key over the whole window, so it finds in
 			// whatever the editor shows (see editorApp.findInView), or on Home.
-			window: func(w *mygo.Window) {
-				if app := editorFor(w); app != nil {
+			window: func(sh *shell, w *mygo.Window) {
+				if app := sh.editorFor(w); app != nil {
 					update(w, app.findInView)
-				} else if appWindow != nil && appWindow.win == w && !appWindow.settings {
-					update(w, appWindow.dash.focusProjectSearch)
+				} else if sh.window != nil && sh.window.win == w && !sh.window.settings {
+					update(w, sh.window.dash.focusProjectSearch)
 				}
 			},
 		},
@@ -119,20 +119,20 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 
 		{
 			id: "home", label: "Home", keys: []shortcut{cmdShiftKey(ui.KeyD)},
-			window: func(*mygo.Window) { openDashboard() },
+			window: func(sh *shell, _ *mygo.Window) { sh.openDashboard() },
 		},
 		{
 			id: "settings", label: "Settings…", keys: []shortcut{cmdKey(ui.KeyComma)},
-			window: func(*mygo.Window) { openSettings() },
+			window: func(sh *shell, _ *mygo.Window) { sh.openSettings() },
 		},
 		{
 			// Closes the design shown, not the app window, which Home
 			// keeps open; other windows close.
 			id: "closeTab", label: "Close Design", keys: []shortcut{cmdKey(ui.KeyW)},
-			window: func(w *mygo.Window) {
-				if app := editorFor(w); app != nil {
+			window: func(sh *shell, w *mygo.Window) {
+				if app := sh.editorFor(w); app != nil {
 					app.doc.Close()
-				} else if w != nil && (appWindow == nil || w != appWindow.win) {
+				} else if w != nil && (sh.window == nil || w != sh.window.win) {
 					w.Close()
 				}
 			},
@@ -143,10 +143,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 		},
 		{
 			id: "browser", label: "Browser", keys: []shortcut{cmdShiftKey(ui.KeyB)},
-			window: func(w *mygo.Window) {
-				if app := editorFor(w); app != nil {
+			window: func(sh *shell, w *mygo.Window) {
+				if app := sh.editorFor(w); app != nil {
 					app.toggleBrowser()
-					refreshViews()
+					sh.refreshViews()
 				}
 			},
 		},
@@ -254,18 +254,18 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 
 		{
 			id: "pixelGrid", label: "Pixel Grid", keys: []shortcut{ignoring(cmdKey(ui.KeyQuote), ui.Alt)},
-			run: func(_ *canvas) {
-				appPrefs.PixelGrid = !appPrefs.PixelGrid
-				appPrefs.save()
+			run: func(cv *canvas) {
+				cv.sh.prefs.PixelGrid = !cv.sh.prefs.PixelGrid
+				cv.sh.prefs.save()
 			},
 		},
 		{
 			id: "snapToPixel", label: "Snap to Pixel", keys: []shortcut{ignoring(cmdShiftKey(ui.KeyQuote), ui.Alt)},
 			run: func(cv *canvas) {
-				appPrefs.SnapPixel = !appPrefs.SnapPixel
-				appPrefs.save()
+				cv.sh.prefs.SnapPixel = !cv.sh.prefs.SnapPixel
+				cv.sh.prefs.save()
 				cv.Status = "Snap to pixel off"
-				if appPrefs.SnapPixel {
+				if cv.sh.prefs.SnapPixel {
 					cv.Status = "Snap to pixel on"
 				}
 			},
@@ -298,13 +298,13 @@ func toolCommands() []command {
 
 // keyCommand is the command a key press in the canvas runs. Global commands
 // take their key before it reaches the window.
-func keyCommand(ev ui.InputEvent) *command {
+func (p *prefs) keyCommand(ev ui.InputEvent) *command {
 	for i := range commands {
 		c := &commands[i]
 		if c.run == nil && c.try == nil || c.global {
 			continue
 		}
-		for _, sc := range c.shortcuts() {
+		for _, sc := range p.shortcuts(c) {
 			if sc.matches(ev) {
 				return c
 			}
@@ -313,20 +313,20 @@ func keyCommand(ev ui.InputEvent) *command {
 	return nil
 }
 
-func menuItem(id string) *mygo.MenuItem {
+func (sh *shell) menuItem(id string) *mygo.MenuItem {
 	c := commandByID(id)
 	if c == nil {
 		panic("no command " + id)
 	}
 	item := &mygo.MenuItem{Label: c.label}
-	if keys := c.shortcuts(); len(keys) > 0 {
+	if keys := sh.prefs.shortcuts(c); len(keys) > 0 {
 		item.Accelerator = keys[0].accelerator()
 	}
 	if c.window != nil {
-		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }
+		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(sh, w) }
 	} else {
 		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) {
-			commandFromMenu(w, func(cv *canvas) { c.do(cv) })
+			sh.commandFromMenu(w, func(cv *canvas) { c.do(cv) })
 		}
 	}
 	return item

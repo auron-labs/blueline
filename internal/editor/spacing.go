@@ -19,8 +19,8 @@ func (m spacingMark) Value() float64 { return m.To - m.From }
 
 // pixelRound rounds a position or size a drag sets: to whole pixels with Snap
 // to pixel on, else to half pixels.
-func pixelRound(v float64) float64 {
-	if appPrefs.SnapPixel {
+func (p *prefs) pixelRound(v float64) float64 {
+	if p.SnapPixel {
 		return math.Round(v)
 	}
 	return math.Round(v*2) / 2

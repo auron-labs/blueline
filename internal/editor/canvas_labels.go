@@ -98,7 +98,7 @@ func (cv *canvas) sectionTitles(view ui.Rect) labelSet {
 	selected := cv.SelectedSection()
 	if selected != nil && selected.ID != cv.titleEdit {
 		title := cv.sectionLabel(selected)
-		title.color = appPalette().accentText
+		title.color = palette.accentText
 		titles = append(titles, title)
 	}
 	for _, n := range slices.Backward(cv.Doc.Sections()) {
@@ -172,7 +172,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		}
 		name := cv.nameLabel(e, box, width, color)
 		// Backed, to read over a title or the design.
-		name.at.X, name.at.W, name.fill = name.at.X-4, name.at.W+8, appPalette().canvas
+		name.at.X, name.at.W, name.fill = name.at.X-4, name.at.W+8, palette.canvas
 		if several && e != hovered {
 			labels.add(name)
 		} else {
@@ -184,7 +184,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		box := cv.scrRect(laid.Boxes[e])
 		if room := cv.changedWordRoom(box.W); room > 0 && labelledIn(view, box) {
 			at := ui.Rect{X: box.X + box.W - room + 8, Y: box.Y - nameRise, W: room - 8, H: nameHeight}
-			labels.add(canvasLabel{text: changedWord, color: appPalette().accentText, at: at, x: at.X, y: at.Y})
+			labels.add(canvasLabel{text: changedWord, color: palette.accentText, at: at, x: at.X, y: at.Y})
 		}
 	}
 	if cv.zoom < screenNamesZoom {
@@ -241,10 +241,10 @@ func (cv *canvas) nameLabel(e *ble.Expanded, box ui.Rect, width float32, color s
 // zoomed far out, else above it.
 func (cv *canvas) sectionLabel(n *ble.Node) canvasLabel {
 	box := cv.scrRect(n.SectionBox())
-	l := canvasLabel{look: lookSectionTitle, color: appPalette().muted, section: n}
+	l := canvasLabel{look: lookSectionTitle, color: palette.muted, section: n}
 	if cv.zoom < screenNamesZoom {
 		text, w := cv.labels.fit(n.Name(), l.look, max(frameLabelMinWidth, box.W-24))
-		l.text, l.fill = text, appPalette().canvas
+		l.text, l.fill = text, palette.canvas
 		l.at = ui.Rect{X: box.X + 10, Y: box.Y - 9, W: w + 12, H: 18}
 		l.x, l.y = l.at.X+6, l.at.Y+2
 		return l

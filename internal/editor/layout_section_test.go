@@ -9,13 +9,16 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func layoutTester(t *testing.T, frame string) (*canvas, *ui.Tester) {
+func layoutTester(t *testing.T, frame string, setPrefs ...func(*prefs)) (*canvas, *ui.Tester) {
 	t.Helper()
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[`+frame+`]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := newCanvas(doc)
+	for _, set := range setPrefs {
+		set(s.sh.prefs)
+	}
 	s.Sel = []string{"f"}
 	a := &editorApp{cv: s}
 	tt := newTester(func() { a.inspector() }, 384, 1600)
@@ -114,11 +117,8 @@ func TestSizeFieldKeepsTheFocusWhileAHuggingFrameBecomesFixed(t *testing.T) {
 }
 
 func TestNarrowPanelFieldsTakeAPressOnTheirValue(t *testing.T) {
-	width := appPrefs.InspectorWidth
-	t.Cleanup(func() { appPrefs.InspectorWidth = width })
-	appPrefs.InspectorWidth = inspectorSize.min
 	for _, field := range []string{"W", "H", "Gap", "Padding"} {
-		_, tt := layoutTester(t, `{"id":"f","type":"frame","width":300,"height":300}`)
+		_, tt := layoutTester(t, `{"id":"f","type":"frame","width":300,"height":300}`, func(p *prefs) { p.InspectorWidth = inspectorSize.min })
 		if err := tt.Click(field); err != nil {
 			t.Fatal(err)
 		}

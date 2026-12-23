@@ -23,7 +23,7 @@ func (w *editorWindow) showDesign(s *workspace, app *editorApp, path string) {
 	s.remember()
 	if app != nil {
 		app.doc.Select()
-	} else if _, err := openProjectDesign(path); err != nil {
+	} else if _, err := w.sh.openProjectDesign(path); err != nil {
 		reportError(err)
 		return
 	}
@@ -32,7 +32,7 @@ func (w *editorWindow) showDesign(s *workspace, app *editorApp, path string) {
 
 // showDesignFile opens the design at path, of any project, and shows it.
 func (w *editorWindow) showDesignFile(path string) {
-	if _, err := openProjectDesign(path); err != nil {
+	if _, err := w.sh.openProjectDesign(path); err != nil {
 		reportError(err)
 		return
 	}
@@ -50,7 +50,7 @@ func rowEditor(r navRow) *editorApp {
 	if r.app != nil {
 		return r.app
 	}
-	opened, err := openDesignInBackground(r.path)
+	opened, err := r.space.window.sh.OpenDesign(r.path)
 	if err != nil {
 		reportError(err)
 		return nil
@@ -118,7 +118,7 @@ func (w *editorWindow) projectMenu(m *ui.Menu, s *workspace) {
 	m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).Disabled(missing).OnClick(act(func() { w.newProjectDesign(s, "") }))
 	m.Item("New folder").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).Disabled(missing).OnClick(act(func() { w.startNewFolder(s, "") }))
 	m.Item("Open design…").Disabled(missing).OnClick(with(func(p projects.Project) {
-		if err := openDesignDialog(w.win, &p); err != nil {
+		if err := w.sh.openDesignDialog(w.win, &p); err != nil {
 			reportError(err)
 		}
 	}))
@@ -159,8 +159,8 @@ func (w *editorWindow) registeredProject(key string) (projects.Project, bool) {
 // the sidebar row with the focus, else that of the design shown. It reports
 // false when neither is in a project.
 func (w *editorWindow) currentFolder() (*workspace, string, bool) {
-	if w.nav.focused != "" && w.nav.focusedOn == w.page() && navigatorShown() {
-		rows := navigatorRows(w.spaces, rowExpanded, w.nav.search())
+	if w.nav.focused != "" && w.nav.focusedOn == w.page() && w.sh.prefs.navigatorShown() {
+		rows := navigatorRows(w.spaces, w.sh.prefs.rowExpanded, w.nav.search())
 		i := slices.IndexFunc(rows, func(r navRow) bool { return r.key == w.nav.focused })
 		if i >= 0 && rows[i].space.key != "" {
 			return rows[i].space, rows[i].folder, true
@@ -181,7 +181,7 @@ func (w *editorWindow) newDesign() {
 	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newDesign", "editor")
-		docs.New()
+		w.sh.docs.New()
 	}()
 }
 
@@ -190,18 +190,17 @@ func (w *editorWindow) newDesign() {
 func (w *editorWindow) newProjectDesign(s *workspace, folder string) {
 	w.nav.query = "" // the search would hide it
 	project := projects.Project{Name: s.name, Path: s.key}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newProjectDesign", "editor")
+	inBackground(w.win, "editorWindow.newProjectDesign", func() func() {
 		path, err := projects.CreateDesignIn(project, folder, "Untitled")
-		update(w.win, func() {
+		return func() {
 			if err != nil {
 				reportError(err)
 				return
 			}
 			s.rescanNow()
 			w.showDesign(s, nil, path)
-		})
-	}()
+		}
+	})
 }
 
 // moveDesign asks for the folder to move a design's file to.
@@ -253,7 +252,7 @@ func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
 // namePopover is a field below anchor, open while open is, that submits the
 // name typed into it and closes.
 func namePopover(anchor ui.Element, open *ui.Signal[bool], title func() string, label string, name *string, submit func(string)) {
-	p := appPalette()
+	p := palette
 	components.Popover(anchor, open, func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(style.Width(280), style.Padding(8), style.Gap(6), style.Background(p.raised)).Children(func() {
@@ -283,7 +282,7 @@ func renameDesign(doc documentHandle, name string) error {
 
 // deleteDesignDialog confirms deleting the file of the design whose row asked.
 func (w *editorWindow) deleteDesignDialog() {
-	p := appPalette()
+	p := palette
 	open := bound(func() bool { return w.nav.deleting != "" }, func(v bool) {
 		if !v {
 			w.nav.deleting = ""
@@ -298,7 +297,7 @@ func (w *editorWindow) deleteDesignDialog() {
 		deleteConfirmation(panel, open, "Delete "+filepath.Base(path)+"?", "Delete file", func() {
 			components.Text("This deletes the file from the project. A final version stays in its version history.").Style(style.TextColor(p.muted), style.FontSize(13))
 		}, func() {
-			if err := deleteDesignFile(path); err != nil {
+			if err := w.sh.deleteDesignFile(path); err != nil {
 				reportError(err)
 			}
 			for _, s := range w.spaces {
@@ -312,7 +311,7 @@ func (w *editorWindow) deleteDesignDialog() {
 // Cancel and the button, returned, that does it.
 func deleteConfirmation(panel ui.Element, open *ui.Signal[bool], title, action string, body, confirm func()) ui.Element {
 	var button ui.Element
-	p := appPalette()
+	p := palette
 	panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
 	panel.Children(func() {
 		components.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(20))
@@ -330,12 +329,12 @@ func deleteConfirmation(panel ui.Element, open *ui.Signal[bool], title, action s
 
 // deleteDesignFile deletes a design's file as the agent's delete_design tool
 // does.
-func deleteDesignFile(path string) error {
+func (sh *shell) deleteDesignFile(path string) error {
 	// A design that is not open has its project free for another session.
 	key, _ := workspaceFor(path)
-	if err := holdProject(key); err != nil {
+	if err := sh.holdProject(key); err != nil {
 		return err
 	}
-	defer letGoOfProject(key)
-	return openDesigns().Delete(path)
+	defer sh.letGoOfProject(key)
+	return sh.openDesigns().Delete(path)
 }

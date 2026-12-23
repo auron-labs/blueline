@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
@@ -150,7 +149,7 @@ func (p *agentPanel) newConversation() {
 }
 
 func (a *editorApp) agentView() {
-	p, colors := a.panel(), appAgentPalette()
+	p, colors := a.panel(), agentColors
 	dragging := ui.NewSignal(false)
 	panel := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Background(colors.bg))
 	// Claiming the drop here keeps it from also reaching the window's import handler.
@@ -167,7 +166,7 @@ func (a *editorApp) agentView() {
 		})
 		ui.DynamicOn(current, func(string) {
 			a.agentDesignSystem(colors)
-			a.conversationMenu(colors)
+			a.panel().conversationMenu(colors)
 			ui.Show(live(func() bool { return p.historyOpen }), func() {
 				a.conversationList(colors)
 			}, func() {
@@ -220,17 +219,12 @@ var (
 	}}
 )
 
-// writeMessageText puts a message on the clipboard; tests replace it. Not
-// c.WriteClipboard: on X11 that does not replace data written through
-// mygo.Clipboard (Copy as PNG / HTML).
-var writeMessageText = mygo.Clipboard.WriteText
-
 // copiedFor is how long a message's copy button shows a check after a copy.
 const copiedFor = 1500 * time.Millisecond
 
 // agentMessageFooter is a message's copy button and when it was sent, with the
 // tokens and cost of a reply, and the button on the side the message is aligned to.
-func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
+func agentMessageFooter(colors agentPalette, message *agentchat.Message, copyText func(string)) {
 	when := func() {
 		if text := replyFooterText(message, dateAndClock(message.At, time.Now())); text != "" {
 			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
@@ -239,23 +233,23 @@ func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		if message.Role == agentchat.RolePerson {
 			when()
-			agentCopyButton(colors, message)
+			agentCopyButton(colors, message, copyText)
 		} else {
-			agentCopyButton(colors, message)
+			agentCopyButton(colors, message, copyText)
 			when()
 		}
 	})
 }
 
 // agentCopyButton copies a message's Markdown, showing a check for a moment.
-func agentCopyButton(colors agentPalette, message *agentchat.Message) {
+func agentCopyButton(colors agentPalette, message *agentchat.Message, copyText func(string)) {
 	c := ui.Current()
 	icon, label := lucide.Copy(), "Copy message"
 	if time.Since(message.Copied) < copiedFor {
 		icon, label = lucide.Check(), "Copied"
 	}
 	components.IconButton(icon, label, components.IconButtonPlain).Key("copy").Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(colors.muted)).Tooltip(label).OnClick(func() {
-		writeMessageText(message.Text)
+		copyText(message.Text)
 		message.Copied = time.Now()
 		c.After(copiedFor, changed)
 	})
@@ -301,7 +295,7 @@ func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentCon
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
 				clock := turnClock(p.turn.Started)
-				a.liveTurnHeader(clock, colors)
+				a.panel().liveTurnHeader(clock, colors)
 				a.liveFeedView(clock, colors, markdownOptions)
 				a.agentPermissionCard(colors)
 			})
@@ -351,7 +345,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Mes
 						components.Text(message.Text).Style(style.FontSize(13), style.TextColor(colors.text))
 					}
 				})
-				agentMessageFooter(colors, message)
+				agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
 			})
 			return
 		}
@@ -366,7 +360,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Mes
 		}
 		agentOutcome(message, colors)
 		if message.Text != "" {
-			agentMessageFooter(colors, message)
+			agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
 		}
 		if len(message.Changed) > 0 {
 			a.agentChanged(message.Changed, colors)
@@ -403,7 +397,7 @@ func (p *agentPanel) escapeKey(now time.Time) bool {
 }
 
 // stop ends the panel's running turn when its window closes.
-func (p *agentPanel) stop() {
+func (p *agentPanel) stop(tools *toolhost.Host) {
 	p.closed = true
 	if p.cancel != nil {
 		p.cancel()
@@ -412,7 +406,7 @@ func (p *agentPanel) stop() {
 		conversation.endSession()
 	}
 	if p.turnID != "" {
-		appTools.EndTurn(p.turnID)
+		tools.EndTurn(p.turnID)
 		p.turnID = ""
 	}
 }
@@ -420,7 +414,7 @@ func (p *agentPanel) stop() {
 // agentBusyElsewhere reports whether another window's agent is already
 // working in this window's project; a project runs one agent at a time.
 func (a *editorApp) agentBusyElsewhere() bool {
-	return a.doc != nil && appTools.ProjectBusy(a.activeProject(), a.doc.Path())
+	return a.doc != nil && a.cv.sh.tools.ProjectBusy(a.activeProject(), a.doc.Path())
 }
 
 // sendBlocked reports whether the panel cannot start a turn now: the prompt is
@@ -455,7 +449,7 @@ func (a *editorApp) composerKey(k ui.TextKey) bool {
 			return a.panel().continueList(k.Text())
 		}
 	}
-	return a.recallKey(k)
+	return a.panel().recallKey(k)
 }
 
 func (a *editorApp) sendFromComposer() {
@@ -500,11 +494,11 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	model, effort := p.selection()
+	model, effort := p.selection(a.cv.sh.prefs)
 	ctx, cancel := context.WithCancel(context.Background())
 	post := func(fn func()) { update(a.win, fn) }
 	var token string
-	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
+	token, req, err := a.cv.sh.tools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
 		Messages: conversation.PromptMessages(), Request: request + attached, Selection: layers, Skill: skill, Designs: mentionedDesigns,
 		Images: images, Model: model, Effort: effort,
@@ -581,10 +575,10 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	reply := p.turn.Finish(time.Now(), summary, err)
 	slog.Debug("agent turn finished", "turn", token, "took", reply.Took, "error", err, "summary", summary)
 	p.running, p.cancel, p.turnID, p.turn = false, nil, "", agentchat.Turn{}
-	reply.Changed = appTools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
+	reply.Changed = a.cv.sh.tools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
 	// Other windows in the project were waiting on this turn; nothing else
 	// would redraw them to enable their Send.
-	appTools.InvalidateSessions()
+	a.cv.sh.tools.InvalidateSessions()
 	if reply.Ended == agentchat.Failed {
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
 	}

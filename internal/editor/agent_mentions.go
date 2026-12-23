@@ -104,9 +104,9 @@ func mentionCandidates(root string, project *projects.Project) []mentionCandidat
 	return list
 }
 
-func (a *editorApp) mentionChoices(query string) []mentionCandidate {
+func (p *agentPanel) mentionChoices(query string) []mentionCandidate {
 	var choices []mentionCandidate
-	for _, c := range a.panel().mentionFiles {
+	for _, c := range p.mentionFiles {
 		if matchesQuery(c.rel, query) {
 			choices = append(choices, c)
 			if len(choices) == maxMentionRows {
@@ -117,13 +117,12 @@ func (a *editorApp) mentionChoices(query string) []mentionCandidate {
 	return choices
 }
 
-func (a *editorApp) mentionMenuOpen() bool {
-	_, _, ok := a.panel().mentionQuery()
+func (p *agentPanel) mentionMenuOpen() bool {
+	_, _, ok := p.mentionQuery()
 	return ok
 }
 
-func (a *editorApp) chooseMention(c mentionCandidate) {
-	p := a.panel()
+func (p *agentPanel) chooseMention(c mentionCandidate) {
 	start, query, ok := p.mentionQuery()
 	if !ok {
 		return
@@ -141,7 +140,7 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 	if !ok {
 		return false
 	}
-	choices := a.mentionChoices(query)
+	choices := a.panel().mentionChoices(query)
 	if stepHighlight(k.Key, &p.mentionIndex, len(choices)) {
 		return true
 	}
@@ -150,7 +149,7 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 		if k.Mods != 0 || len(choices) == 0 {
 			return false
 		}
-		a.chooseMention(choices[min(p.mentionIndex, len(choices)-1)])
+		a.panel().chooseMention(choices[min(p.mentionIndex, len(choices)-1)])
 	case ui.KeyEscape:
 		p.mentionDismissed, p.mentionIndex = p.prompt, 0
 	default:
@@ -188,17 +187,17 @@ func (a *editorApp) mentionMenuView(colors agentPalette) {
 	menu.Children(func() {
 		key := live(func() pickerKey {
 			_, query, _ := p.mentionQuery()
-			p.mentionIndex = max(0, min(p.mentionIndex, len(a.mentionChoices(query))-1))
+			p.mentionIndex = max(0, min(p.mentionIndex, len(a.panel().mentionChoices(query))-1))
 			return pickerKey{query: query, index: p.mentionIndex}
 		})
 		ui.DynamicOn(key, func(k pickerKey) {
-			choices := a.mentionChoices(k.query)
+			choices := a.panel().mentionChoices(k.query)
 			for i, choice := range choices {
 				row := components.Button(choice.rel, components.ButtonGhost).Key("mention-"+choice.rel).Style(s.Width(s.Fill), s.TextAlign(s.Start)).Label("Reference " + choice.rel)
 				if i == k.index {
 					row.Style(s.Background(colors.line))
 				}
-				row.OnClick(func() { a.chooseMention(choice) })
+				row.OnClick(func() { a.panel().chooseMention(choice) })
 			}
 			if len(choices) == 0 {
 				components.Text("No files or designs match.").Style(s.FontSize(12), s.TextColor(colors.muted))

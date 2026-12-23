@@ -43,7 +43,7 @@ func (a *editorApp) openModeForm(axis string) {
 }
 
 func (a *editorApp) systemInspector() {
-	p := appPalette()
+	p := palette
 	title := func() string { return a.cv.Doc.DesignSystem().Title }
 	path := a.systemPath()
 	kind := "Design system"
@@ -92,7 +92,7 @@ func quietAction(icon *ui.SVG, label string, color s.Color, run func()) ui.Eleme
 
 // modeList is each axis with its modes, the first being the default.
 func (a *editorApp) modeList() {
-	p := appPalette()
+	p := palette
 	d := a.cv.Doc
 	form := a.catalogue.inspector.modeForm
 	for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
@@ -124,7 +124,7 @@ func (a *editorApp) modeList() {
 }
 
 func (a *editorApp) modeRow(m themeMode, isDefault bool) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key("mode-"+m.mode).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 4, 0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Background(p.raised)).Children(func() {
 		if a.catalogue.inspector.renaming == m {
 			done := func() { a.catalogue.inspector.renaming = themeMode{} }
@@ -151,7 +151,7 @@ func (a *editorApp) modeRow(m themeMode, isDefault bool) {
 }
 
 func (a *editorApp) modeFormView(form *modeForm) {
-	p := appPalette()
+	p := palette
 	cancel := func() { a.catalogue.inspector.modeForm = nil }
 	submit := func() {
 		axis, name := strings.TrimSpace(form.axis), strings.TrimSpace(form.name)
@@ -213,7 +213,7 @@ func renameTheme(d *ble.Document, m themeMode, target string) error {
 
 // themeUses lists the designs of the project that name the mode or axis.
 func (a *editorApp) themeUses(m themeMode) ([]toolhost.SystemConsumer, []string, error) {
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -280,7 +280,7 @@ func (a *editorApp) renameThemeEverywhere(m themeMode, target string, inConsumer
 	case readErr != nil:
 		a.catalogue.prompt = &consumerPrompt{message: "Renamed in this system only: " + readErr.Error(), failed: true}
 	default:
-		changed, failed := appTools.RenameThemeInConsumers(consumers, m.axis, m.mode, target)
+		changed, failed := a.cv.sh.tools.RenameThemeInConsumers(consumers, m.axis, m.mode, target)
 		a.catalogue.prompt = renameOutcome(len(changed), failed)
 	}
 	return nil

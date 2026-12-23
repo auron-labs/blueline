@@ -164,9 +164,6 @@ func TestRecolorLeavesTokenBoundColorsUntilDeliberate(t *testing.T) {
 }
 
 func TestSelectionColorsSectionAppearsOnlyForSeveralColours(t *testing.T) {
-	folded := collapsedSections["Selection colours"]
-	t.Cleanup(func() { collapsedSections["Selection colours"] = folded })
-	collapsedSections["Selection colours"] = true
 	s := selectionColorsSession(t, "screen")
 	tt, _ := multiInspectorTester(s)
 	if err := tt.Click("Selection colours"); err != nil {

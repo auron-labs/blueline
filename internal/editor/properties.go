@@ -19,14 +19,14 @@ import (
 )
 
 func tokenIcon() {
-	components.Icon(lucide.Hexagon()).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().accent))
+	components.Icon(lucide.Hexagon()).Style(style.Width(14), style.Height(14), style.TextColor(palette.accent))
 }
 
 // tokenCell shows a field whose value comes from a token. Choosing it opens
 // the choices to swap the token, detach the value from it or go to where it is
 // defined. leading and trailing add to the cell's two ends.
 func (a *editorApp) tokenCell(key, label, name, kind, resolved string, height float32, leading, trailing func(), bind func(ref string), unlink func()) ui.Element {
-	p := appPalette()
+	p := palette
 	cell := components.Button("", components.ButtonGhost).Key(key).Label("Bound "+label+" to $"+name).Tooltip("$"+name+" = "+resolved).
 		Style(style.Height(height), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.MinWidth(0))
 	cell.PopoverMenuButton(func(m *ui.Menu) {
@@ -99,7 +99,7 @@ func (a *editorApp) nodeInspector(e *ble.Expanded) {
 // with its visibility and the actions on it as a whole.
 func (a *editorApp) layerHeader(e *ble.Expanded) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ref, path := e.InstanceOwner()
 	kind := textfmt.Capitalise(e.Node.Type)
 	ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(0, 0, 12), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
@@ -107,7 +107,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 			components.Icon(layerIcon(e.Node)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 			name := bound(func() string { return propStr(s.Session, a.fresh(e), "name") }, func(v string) {
 				s.WS.Coalesce("prop:name:" + e.Path())
-				a.showError(s.editProps("Set Name", func() { s.setProp(a.fresh(e), "name", v) }))
+				a.cv.showError(s.editProps("Set Name", func() { s.setProp(a.fresh(e), "name", v) }))
 			})
 			ui.TextInputBase(name).Placeholder(live(func() string { return a.fresh(e).Node.Name() })).Key("layer-name-"+e.Path()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 			a.visibilityButton(e)
@@ -131,7 +131,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 
 // componentLink names the component an instance comes from and goes to it.
 func (a *editorApp) componentLink(ref *ble.Node) {
-	p := appPalette()
+	p := palette
 	name := ref.RefID()
 	if origin := a.cv.Doc.Reusable(name); origin != nil {
 		name = origin.Name()
@@ -155,9 +155,9 @@ func (a *editorApp) visibilityButton(e *ble.Expanded) {
 		if !on {
 			icon, label = lucide.EyeOff(), "Show selection"
 		}
-		components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(appPalette().muted)).OnClick(func() {
+		components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(palette.muted)).OnClick(func() {
 			e := a.fresh(e)
-			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", !on) }))
+			a.cv.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", !on) }))
 		})
 	})
 }
@@ -199,21 +199,21 @@ func (a *editorApp) kindSections(e *ble.Expanded) {
 	s := a.cv
 	switch e.Node.Type {
 	case "icon":
-		propertySection("Icon", func() { a.iconPicker(e) })
+		a.propertySection("Icon", func() { a.iconPicker(e) })
 	case "text", "note":
-		propertySection("Typography", func() { a.typographyFields(e) })
+		a.propertySection("Typography", func() { a.typographyFields(e) })
 	case "polygon":
-		propertySection("Geometry", func() {
+		a.propertySection("Geometry", func() {
 			fieldRow(func() { a.numField(e, "polygonCount", "Sides", 3, 24) })
 		})
 	case "path":
-		propertySection("Geometry", func() {
+		a.propertySection("Geometry", func() {
 			components.Button("Edit points", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() { s.enterPathEdit(e) })
 		})
 	case "browser":
-		propertySection("Browser", func() { a.browserFields(e) })
+		a.propertySection("Browser", func() { a.browserFields(e) })
 	case "script":
-		propertySection("Script", func() { a.scriptFields(e) })
+		a.propertySection("Script", func() { a.scriptFields(e) })
 	}
 }
 
@@ -252,21 +252,21 @@ func (a *editorApp) browserFields(e *ble.Expanded) {
 			width, height float64
 		}{{"Desktop", 1280, 800}, {"Tablet", 768, 1024}, {"Phone", 390, 844}} {
 			components.Button(d.label, components.ButtonSecondary).Key("dev-" + d.label).OnClick(func() {
-				s.SetBrowserDevice(cur(), d.width, d.height)
+				s.setBrowserDevice(cur(), d.width, d.height)
 			})
 		}
 	})
 	components.Button("Open live view", components.ButtonSecondary).OnClick(func() {
-		s.OpenBrowserWindow(cur())
+		s.openBrowserWindow(cur())
 	})
-	ui.Show(live(func() bool { return s.BrowserPage(cur()) != nil }), func() {
+	ui.Show(live(func() bool { return s.browserPage(cur()) != nil }), func() {
 		components.Button("Import page as layers", components.ButtonSecondary).OnClick(func() {
 			if e := cur(); e != nil {
-				a.importNodePage(s.BrowserPage(e), e)
+				a.importNodePage(s.browserPage(e), e)
 			}
 		})
 		ui.Text(live(func() string {
-			if p := s.BrowserPage(cur()); p != nil {
+			if p := s.browserPage(cur()); p != nil {
 				return "Live: " + p.URL()
 			}
 			return ""
@@ -291,7 +291,7 @@ func (a *editorApp) scriptFields(e *ble.Expanded) {
 // is, the modes its frame shows and whether it clips what it holds.
 func (a *editorApp) appearanceSection(e *ble.Expanded) {
 	s := a.cv
-	sectionWith("Appearance", sectionOptions{quiet: true, summary: percentSummary(e.Node)}, func() {
+	a.sectionWith("Appearance", sectionOptions{quiet: true, summary: percentSummary(e.Node)}, func() {
 		fieldRow(func() {
 			a.inspectorField(e, "opacity", "Opacity", "percent", 0, 100)
 			a.numField(e, "cornerRadius", "Radius", 0, 500)
@@ -299,7 +299,7 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 		a.frameThemeSection([]*ble.Expanded{e})
 		clip := bound(func() bool { return a.fresh(e).Node.BoolOr("clip", false) }, func(v bool) {
 			e := a.fresh(e)
-			a.showError(s.editProps("Set clip", func() { s.setProp(e, "clip", v) }))
+			a.cv.showError(s.editProps("Set clip", func() { s.setProp(e, "clip", v) }))
 		})
 		components.Checkbox(clip, "Clip content")
 	})
@@ -307,7 +307,7 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 
 // effectsSection is the layer's effects.
 func (a *editorApp) effectsSection(e *ble.Expanded) {
-	sectionWith("Effects", sectionOptions{
+	a.sectionWith("Effects", sectionOptions{
 		empty:  func() bool { return len(ble.EffectList(a.fresh(e).Node.Value("effect"))) == 0 },
 		action: func() { a.addEffectButton(e) },
 	}, func() { a.effectSection(e) })
@@ -335,7 +335,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 	o := sectionOptions{
 		empty: func() bool { return len(s.Doc.LayerMetadata(id)) == 0 && a.layerMetaAdding != id },
 		action: func() {
-			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 				if strings.TrimSpace(a.layerMetaKey) != "" {
 					add()
 					return
@@ -343,13 +343,13 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 				// A fresh key field takes the focus when it is created.
 				a.layerMetaAdding = id
 				a.layerMetaFocus++
-				collapsedSections["Metadata"] = false
+				a.cv.sh.folded["Metadata"] = false
 			})
 		},
 	}
-	p := appPalette()
+	p := palette
 	metaKeys := func() string { return strings.Join(slices.Sorted(maps.Keys(s.Doc.LayerMetadata(id))), "\x00") }
-	sectionWith("Metadata", o, func() {
+	a.sectionWith("Metadata", o, func() {
 		ui.DynamicOn(live(metaKeys), func(keys string) {
 			if keys == "" {
 				return
@@ -379,7 +379,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 // pointer over the row swaps who set it for the button that removes it.
 func (a *editorApp) metadataRow(id, key string) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	entry := func() ble.MetadataEntry { return s.Doc.LayerMetadata(id)[key] }
 	cell := inspectorCell("layer-meta-"+id+"-"+key, cellHeight).Style(style.Width(style.Fill), style.Gap(8))
 	cell.Children(func() {

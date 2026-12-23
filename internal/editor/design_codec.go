@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/history"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -88,7 +89,7 @@ func writeDesign(w io.Writer, d *ble.Document) error {
 		return nil
 	}
 	// text is the bytes Write just wrote, so what the file holds.
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err == nil {
 		err = store.SaveUndo(path, text, steps)
 	}

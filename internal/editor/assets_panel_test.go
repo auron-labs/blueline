@@ -12,7 +12,6 @@ import (
 func assetsTester(t *testing.T, a *editorApp) *ui.Tester {
 	t.Helper()
 	return newTester(func() {
-		applyAppearance()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.assets() })
 	}, 360, 734)
 }

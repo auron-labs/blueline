@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded left-sidebar states for the mygo-mcp development harness.
@@ -12,9 +14,9 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// HarnessLayers builds the editor with a nested layer tree, a hidden layer and
+// harnessLayers builds the editor with a nested layer tree, a hidden layer and
 // a selected layer.
-func HarnessLayers(fixtures string) (view func(), cleanup func(), err error) {
+func harnessLayers(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -26,13 +28,13 @@ func HarnessLayers(fixtures string) (view func(), cleanup func(), err error) {
 	doc.AddChild(detail, ble.NewNode("note-spacing", "rectangle", map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}))
 	a.cv.InvalidateLayout()
 	_ = a.cv.SelectByID([]string{"resume-card"})
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessComments builds the editor on the Comments tab with open and resolved
+// harnessComments builds the editor on the Comments tab with open and resolved
 // comments and a layer selected. With composing set, a new comment is being
 // written on it.
-func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup func(), err error) {
+func harnessComments(composing bool) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
@@ -64,14 +66,14 @@ func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup
 			cv.startCommentDraft("body-copy", nil)
 			cv.comments.draft.text = "Make the copy shorter."
 		}
-		return inWindow(a.view), cleanup, nil
+		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}
 }
 
-// HarnessAssets builds the left sidebar on its Assets tab with the project's
+// harnessAssets builds the left sidebar on its Assets tab with the project's
 // own design system attached, in one state: "components", "tokens" or
 // "search"; "empty" has no system and no components.
-func HarnessAssets(state string) func(string) (func(), func(), error) {
+func harnessAssets(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
@@ -84,7 +86,7 @@ func HarnessAssets(state string) func(string) (func(), func(), error) {
 		dir := filepath.Dir(a.nav.path)
 		doc := ble.NewDocument()
 		doc.SetDir(dir)
-		a.cv, a.sidebarTab = newCanvas(doc), "Assets"
+		a.cv, a.sidebarTab = a.cv.sh.newCanvas(doc), "Assets"
 		if state != "empty" {
 			data, err := os.ReadFile(filepath.Join(fixtures, "..", ".blueline", "Blueline.lib.ble")) //nolint:gosec // G304: reads a harness fixture file
 			if err != nil {
@@ -109,7 +111,7 @@ func HarnessAssets(state string) func(string) (func(), func(), error) {
 		case "search":
 			a.assetsTab.componentQuery = "tab"
 		}
-		view := inWindow(func() {
+		view := inWindow(a.cv.sh.prefs, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 		})
 		return view, cleanup, nil

@@ -120,7 +120,7 @@ func (s *canvas) applyOrientedResize(g *gesture, dp ble.Point, constrain bool) {
 		return
 	}
 	from, to := o.ancestors.ToLayout(g.start), o.ancestors.ToLayout(dp)
-	nb := resizedBox(o.own, g.handle, to.Sub(from), constrain, pixelRound)
+	nb := resizedBox(o.own, g.handle, to.Sub(from), constrain, s.sh.prefs.pixelRound)
 	s.showError(s.WS.EditSimple("Resize", func(_ *ble.Document) {
 		s.setPosition(e, nb.X, nb.Y)
 		s.setProp(e, "width", nb.W)

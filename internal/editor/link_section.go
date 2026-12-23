@@ -77,27 +77,27 @@ func (a *editorApp) linkSection(e *ble.Expanded) {
 		e := a.fresh(e)
 		for _, c := range s.linkChoices(e) {
 			if c.name == name {
-				a.showError(s.setLink(e, c.link))
+				a.cv.showError(s.setLink(e, c.link))
 				return
 			}
 		}
 	})
 	add := func() {
 		ui.Show(live(unlinked), func() {
-			components.IconButton(lucide.Plus(), "Add link", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).PopoverMenuButton(func(m *ui.Menu) {
+			components.IconButton(lucide.Plus(), "Add link", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).PopoverMenuButton(func(m *ui.Menu) {
 				for _, c := range s.linkChoices(a.fresh(e)) {
 					if c.link == (ble.Link{}) {
 						continue
 					}
 					m.Item(c.name).OnClick(act(func() {
-						collapsedSections["Link"] = false
-						a.showError(s.setLink(a.fresh(e), c.link))
+						a.cv.sh.folded["Link"] = false
+						a.cv.showError(s.setLink(a.fresh(e), c.link))
 					}))
 				}
 			})
 		})
 	}
-	sectionWith("Link", sectionOptions{empty: unlinked, action: add}, func() {
-		ui.Select(chosen, live(names)).Key("link-to").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label("Link to")
+	a.sectionWith("Link", sectionOptions{empty: unlinked, action: add}, func() {
+		ui.Select(chosen, live(names)).Key("link-to").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(palette.raised), style.BorderWidth(1), style.BorderColor(palette.raised)).Label("Link to")
 	})
 }

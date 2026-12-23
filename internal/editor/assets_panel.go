@@ -152,7 +152,7 @@ func (a *editorApp) assetsSystemRow() {
 		}
 		return k
 	}), func(k rowKey) {
-		p := appPalette()
+		p := palette
 		status := k.status
 		if k.linked == "" {
 			status = "None"
@@ -217,7 +217,7 @@ func (a *editorApp) assetsSystemMenu(m *components.Menu) {
 }
 
 func (a *editorApp) assetsViewSwitch(componentCount, tokenCount func() int) {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("assets-view").Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(12, 16, 8)).Children(func() {
 		ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(32), mygostyle.Padding(2), mygostyle.Gap(2), mygostyle.Radius(6), mygostyle.BorderWidth(1), mygostyle.BorderColor(p.border)).Children(func() {
 			for _, view := range []struct {
@@ -242,13 +242,13 @@ func (a *editorApp) assetsViewSwitch(componentCount, tokenCount func() int) {
 
 // assetCaption is the small quiet text of counts and hints.
 func assetCaption[V ui.StringValue](text V) ui.Element {
-	return ui.Text(text).Style(mygostyle.FontSize(12), mygostyle.FontWeight(500), mygostyle.TextColor(appPalette().tertiary))
+	return ui.Text(text).Style(mygostyle.FontSize(12), mygostyle.FontWeight(500), mygostyle.TextColor(palette.tertiary))
 }
 
 // assetsSearchRow filters the view shown; Components also makes a component of
 // the selection here.
 func (a *editorApp) assetsSearchRow() {
-	p := appPalette()
+	p := palette
 	ui.Row().Key("assets-search").Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.Padding(0, 16, 8)).Children(func() {
 		ui.DynamicOn(live(func() bool { return a.assetsTab.tokens }), func(tokens bool) {
 			query, label, key := &a.assetsTab.componentQuery, "Search components", "component-search"
@@ -276,7 +276,7 @@ func (a *editorApp) assetsSearchRow() {
 
 // assetsEmpty is the Components view of a design that has none.
 func (a *editorApp) assetsEmpty() {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("assets-empty").Style(mygostyle.Grow(1), mygostyle.Width(mygostyle.Fill), mygostyle.MinHeight(0), mygostyle.Gap(8), mygostyle.Justify(mygostyle.Center), mygostyle.Align(mygostyle.Center), mygostyle.Padding(0, 24, 80)).
 		Children(func() {
 			ui.Box().Style(mygostyle.Width(40), mygostyle.Height(40), mygostyle.Radius(10), mygostyle.Background(p.raised), mygostyle.Justify(mygostyle.Center), mygostyle.Align(mygostyle.Center)).Children(func() {
@@ -293,7 +293,7 @@ func (a *editorApp) assetsEmpty() {
 
 // assetsFooter says what a click does, or which theme the token values are of.
 func (a *editorApp) assetsFooter() {
-	p := appPalette()
+	p := palette
 	// modes are the modes the token values are of, and whether one is light.
 	modes := func() (names []string, light bool) {
 		_, shown := designTheme(a.cv.Doc)
@@ -329,7 +329,7 @@ func (a *editorApp) assetsFooter() {
 // assetSection is a foldable heading and its rows. action, when there is one,
 // sits after the heading. A section forced open cannot be folded.
 func (a *editorApp) assetSection(key string, icon *ui.SVG, title string, count func() int, startsOpen bool, forceOpen func() bool, action, rows func()) {
-	p := appPalette()
+	p := palette
 	open := live(func() bool { return forceOpen() || a.assetsTab.open(key, startsOpen) })
 	ui.Column().Key(key).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(2)).Children(func() {
 		ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(4), mygostyle.Align(mygostyle.Center)).Children(func() {
@@ -360,15 +360,15 @@ func (a *editorApp) assetSection(key string, icon *ui.SVG, title string, count f
 // assetChevron points down while open, else right.
 func assetChevron(open func() bool) {
 	ui.Show(open, func() {
-		components.Icon(lucide.ChevronDown()).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(appPalette().tertiary))
+		components.Icon(lucide.ChevronDown()).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(palette.tertiary))
 	}, func() {
-		components.Icon(lucide.ChevronRight()).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(appPalette().tertiary))
+		components.Icon(lucide.ChevronRight()).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(palette.tertiary))
 	})
 }
 
 // assetButton is one row under a section.
 func assetButton(key, label string, indent float32) ui.Element {
-	return ui.ButtonBase().Key(key).Label(label).Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Height(28), mygostyle.Padding(0, 8, 0, indent), mygostyle.Radius(6), mygostyle.Gap(8), mygostyle.Justify(mygostyle.Start), mygostyle.Align(mygostyle.Center), mygostyle.Hover(mygostyle.Background(appPalette().raised)))
+	return ui.ButtonBase().Key(key).Label(label).Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Height(28), mygostyle.Padding(0, 8, 0, indent), mygostyle.Radius(6), mygostyle.Gap(8), mygostyle.Justify(mygostyle.Start), mygostyle.Align(mygostyle.Center), mygostyle.Hover(mygostyle.Background(palette.raised)))
 }
 
 // componentGroup is a heading of the Components view.
@@ -610,7 +610,7 @@ func (a *editorApp) componentFamilyRows(family componentFamily, searching func()
 // componentRow places the component on a click, or where it is dragged to.
 // label is its full name; a variant shows only item.name.
 func (a *editorApp) componentRow(item componentItem, label string, indent float32, icon bool, trailing func()) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key("component-"+item.id).Group().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Radius(6), mygostyle.Align(mygostyle.Center), mygostyle.Hover(mygostyle.Background(p.raised))).Children(func() {
 		place := ui.ButtonBase().Label(label).Style(mygostyle.Width(0), mygostyle.Grow(1), mygostyle.Height(28), mygostyle.Padding(0, 8, 0, indent), mygostyle.Radius(6), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center))
 		place.Children(func() {
@@ -649,7 +649,7 @@ func (a *editorApp) placeComponent(id string) {
 
 func (a *editorApp) stopUsingLibraryButton(name, alias string) {
 	components.IconButton(lucide.Unplug(), "Stop using "+name, components.IconButtonCompact).
-		Tooltip("Remove " + name + " from this design").Style(mygostyle.TextColor(appPalette().tertiary)).OnClick(func() {
+		Tooltip("Remove " + name + " from this design").Style(mygostyle.TextColor(palette.tertiary)).OnClick(func() {
 		a.libraryError = libraryFailure{library: name, err: a.cv.WS.StopUsingLibrary(a.cv.Doc.ImportPath(alias))}
 	})
 }
@@ -689,7 +689,7 @@ func (a *editorApp) vendoredLibraryUses() {
 			return lib.Err != nil || a.cv.Doc.ImportsPath(lib.Path)
 		})
 	}), func(lib libraries.Vendored) string { return lib.Slug }, func(lib libraries.Vendored) {
-		components.Button("Use "+lib.Name, components.ButtonGhost).Style(mygostyle.Height(28), mygostyle.Padding(0, 8), mygostyle.Radius(6), mygostyle.TextColor(appPalette().muted)).Tooltip("Add " + lib.Name + " components to this design").OnClick(func() {
+		components.Button("Use "+lib.Name, components.ButtonGhost).Style(mygostyle.Height(28), mygostyle.Padding(0, 8), mygostyle.Radius(6), mygostyle.TextColor(palette.muted)).Tooltip("Add " + lib.Name + " components to this design").OnClick(func() {
 			if _, err := a.cv.WS.UseLibrary(lib.Path); err != nil {
 				a.systemError = err.Error()
 			}
@@ -779,7 +779,7 @@ func (a *editorApp) assetTokens(m *assetsModel) {
 		}
 		a.systemApplyAssets(k.alias, k.owner, m)
 		ui.Show(live(func() bool { return !a.tokenSearching() }), func() {
-			ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(1), mygostyle.NoShrink(true), mygostyle.Background(appPalette().border))
+			ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(1), mygostyle.NoShrink(true), mygostyle.Background(palette.border))
 		})
 	})
 	a.variables()
@@ -812,7 +812,7 @@ func (a *editorApp) matchingTokens(t tokenCatalogue) tokenCatalogue {
 // theme. A colour or a text style applies to the selection on a click.
 func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *assetsModel) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	prefix := ""
 	if alias != "" {
 		prefix = alias + ":"
@@ -842,7 +842,7 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 				s.Status = "Select a layer to apply a colour."
 				return
 			}
-			a.showError(s.applyToken(property, reference))
+			a.cv.showError(s.applyToken(property, reference))
 		}
 		row := assetTokenRow("system-token-"+reference, "Apply fill "+name, func() { tokenSwatch(liveValue(name), 14, 4) }, label, liveValue(name))
 		row.ContextMenu(func(m *ui.Menu) {
@@ -928,7 +928,7 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 						s.Status = "Select a text layer to apply a text style."
 						return
 					}
-					a.showError(s.applyTextStyle(alias, name))
+					a.cv.showError(s.applyTextStyle(alias, name))
 				})
 			})
 		})
@@ -984,7 +984,7 @@ func (a *editorApp) colourSubgroup(group string, values func() []string, forceOp
 }
 
 func tokenSwatch(value func() string, size, radius float32) {
-	ui.Box().Style(mygostyle.Width(size), mygostyle.Height(size), mygostyle.NoShrink(true), mygostyle.Radius(radius), mygostyle.BorderWidth(1), mygostyle.BorderColor(appPalette().strong),
+	ui.Box().Style(mygostyle.Width(size), mygostyle.Height(size), mygostyle.NoShrink(true), mygostyle.Radius(radius), mygostyle.BorderWidth(1), mygostyle.BorderColor(palette.strong),
 		mygostyle.Background(func() mygostyle.Color {
 			colour, _ := mygostyle.ParseHex(value())
 			return colour
@@ -1003,14 +1003,14 @@ func tokenRowContent(row ui.Element, leading func(), name string, value func() s
 	row.Children(func() {
 		leading()
 		components.Text(name).Style(mygostyle.FontSize(13), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
-		ui.Text(value).Style(mygostyle.Font(monoFont), mygostyle.FontSize(12), mygostyle.TextColor(appPalette().muted), mygostyle.MaxWidth(150), mygostyle.SingleLine(true))
+		ui.Text(value).Style(mygostyle.Font(monoFont), mygostyle.FontSize(12), mygostyle.TextColor(palette.muted), mygostyle.MaxWidth(150), mygostyle.SingleLine(true))
 	})
 }
 
 // variables is the section of values only this design uses, edited in place.
 func (a *editorApp) variables() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	searching := live(a.tokenSearching)
 	names := live(func() []string { return a.matchingNames(slices.Sorted(maps.Keys(s.Doc.Variables))) })
 	ui.Show(live(func() bool { return !a.tokenSearching() || len(names()) > 0 }), func() {

@@ -3,7 +3,7 @@ package editor
 // browser.go implements the built-in browser workflows:
 // browser nodes keep persisted url/zoom/scroll state in the document
 // and can open a real webview window that writes its live state back;
-// DOM capture (dom_import.go) turns a loaded page into editable layers.
+// DOM capture (browser_import.go) turns a loaded page into editable layers.
 
 import (
 	"blueline/internal/ble"
@@ -22,7 +22,7 @@ var browserPageOptions = mygo.PageOptions{Untrusted: true}
 // open (file:, javascript:, plain http beyond loopback) and tells onBlock.
 func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 	p.OnWillNavigate(func(e *mygo.NavigateEvent) {
-		if browserURLAllowed(e.URL) {
+		if _, err := pagecapture.NormalizeURL(e.URL); err == nil {
 			return
 		}
 		e.PreventDefault()
@@ -30,10 +30,10 @@ func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 	})
 }
 
-// OpenBrowserWindow opens the browser node's persisted URL in a real
+// openBrowserWindow opens the browser node's persisted URL in a real
 // webview window sized to the node, restores its zoom and scroll, and
 // writes live state back when the window navigates or closes.
-func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
+func (cv *canvas) openBrowserWindow(e *ble.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
@@ -91,16 +91,16 @@ func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
 	})
 }
 
-func (cv *canvas) BrowserPage(e *ble.Expanded) *mygo.Page {
+func (cv *canvas) browserPage(e *ble.Expanded) *mygo.Page {
 	if win := cv.browserWins[e.Node.ID]; win != nil && win.Page() != nil {
 		return win.Page()
 	}
 	return nil
 }
 
-// SetBrowserDevice applies a device preset's viewport size to a browser
+// setBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
-func (cv *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
+func (cv *canvas) setBrowserDevice(e *ble.Expanded, w, h float64) {
 	n := e.Node
 	cv.showError(cv.WS.EditSimple("Set device", func(_ *ble.Document) {
 		n.Set("width", w)
@@ -110,4 +110,15 @@ func (cv *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
 
 func (cv *canvas) setNodeProp(n *ble.Node, key string, v any) {
 	cv.showError(cv.WS.EditSimple("Browser state", func(_ *ble.Document) { n.Set(key, v) }))
+}
+
+func (a *editorApp) newBrowserNode() {
+	s := a.cv
+	s.showError(s.WS.EditSimple("New browser node", func(d *ble.Document) {
+		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
+			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
+			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
+			"cornerRadius": 12.0, "stroke": newInk, "strokeWidth": 1.0,
+		}))
+	}))
 }

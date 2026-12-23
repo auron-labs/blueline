@@ -64,9 +64,7 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 
 	// The finished turn keeps its steps behind how long it worked.
 	h := newTestHost(nil)
-	saved := appTools
-	appTools = h
-	defer func() { appTools = saved }()
+	a.cv.sh.tools = h
 	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
 	a.agent.turnID = token
 	conversation := a.agent.conversation()
@@ -102,12 +100,8 @@ func TestFormatTook(t *testing.T) {
 func TestAgentModelAndEffortSelection(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	saved := appPrefs
-	defer func() { appPrefs = saved }()
-	appPrefs.AgentChoices = nil
-
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.setProviders([]agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
+	a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "Codex · CLI"}, {Name: "Other · ACP"}}, nil)
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	if tt.HasText("Default") {
 		t.Fatal("model button shown for a provider that exposes none")
@@ -119,7 +113,7 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 		ByModel:      map[string]agent.Efforts{"small": {Choices: []agent.Choice{{ID: "medium", Name: "Medium"}}, Default: "medium"}},
 	}
 	settle(tt)
-	if model, effort := a.agent.selection(); model != "big" || effort != "low" {
+	if model, effort := a.agent.selection(a.cv.sh.prefs); model != "big" || effort != "low" {
 		t.Fatalf("default selection=%q/%q", model, effort)
 	}
 	if err := tt.Click("Model"); err != nil {
@@ -135,14 +129,14 @@ func TestAgentModelAndEffortSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An effort the new model lacks falls back to its default; the choice is kept per provider.
-	if model, effort := a.agent.selection(); model != "small" || effort != "medium" {
+	if model, effort := a.agent.selection(a.cv.sh.prefs); model != "small" || effort != "medium" {
 		t.Fatalf("selection=%q/%q", model, effort)
 	}
-	if got := appPrefs.AgentChoices["Codex · CLI"]; got != (agentChoice{Model: "small", Effort: "high"}) {
+	if got := a.cv.sh.prefs.AgentChoices["Codex · CLI"]; got != (agentChoice{Model: "small", Effort: "high"}) {
 		t.Fatalf("saved choice=%+v", got)
 	}
 	a.agent.provider = "Other · ACP"
-	if model, _ := a.agent.selection(); model != "big" {
+	if model, _ := a.agent.selection(a.cv.sh.prefs); model != "big" {
 		t.Fatalf("another provider inherited the choice: %q", model)
 	}
 }

@@ -132,8 +132,8 @@ func (cv *canvas) moveSection(g *gesture, dx, dy float64) {
 		return
 	}
 	base := g.basePos[g.section]
-	n.Set("x", pixelRound(base.X+dx))
-	n.Set("y", pixelRound(base.Y+dy))
+	n.Set("x", cv.sh.prefs.pixelRound(base.X+dx))
+	n.Set("y", cv.sh.prefs.pixelRound(base.Y+dy))
 }
 
 // rejoinSections puts each top-level layer a move dropped into the section
@@ -257,12 +257,12 @@ func (a *editorApp) sectionTitleOverlay(canvasEl ui.Element, id string) {
 // sectionInspector is the Properties of a selected section.
 func (a *editorApp) sectionInspector(n *ble.Node) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		components.Icon(layerIcon(n)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 		name := bound(func() string { return n.Str("name") }, func(v string) {
 			s.WS.Coalesce("prop:name:" + n.ID)
-			a.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
+			a.cv.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
 		})
 		ui.TextInputBase(name).Placeholder(n.Name()).Key("section-name-"+n.ID).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 		components.Text("Section").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
@@ -277,7 +277,7 @@ func (a *editorApp) sectionInspector(n *ble.Node) {
 // sectionRow is a section's row in the Layers panel.
 func (a *editorApp) sectionRow(n *ble.Node) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	id := n.ID
 	sel := func() bool { return s.SelectedSection() == n }
 	row := ui.Row().Key("layer-"+id).Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, 4), style.Radius(6),

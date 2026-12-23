@@ -266,7 +266,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp ble.Point, mods ui.Modifiers) 
 	if !h.gap && (h.side == 1 || h.side == 2) {
 		delta = -delta // the right and bottom bands grow towards the frame's centre
 	}
-	v := max(pixelRound(d.startVal+delta), 0)
+	v := max(cv.sh.prefs.pixelRound(d.startVal+delta), 0)
 	d.shown = v
 
 	label := "Set padding"

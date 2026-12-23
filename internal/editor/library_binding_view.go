@@ -11,6 +11,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"fmt"
 	"maps"
 	"slices"
@@ -98,20 +99,20 @@ func (b *bindingEditor) systemTitle(path string) string {
 
 // editLibrary applies fn to the library's document and refreshes what depends
 // on it.
-func (l *projectLibraries) editLibrary(lib libraries.Vendored, fn func(*ble.Workspace) error) {
+func (l *projectLibraries) editLibrary(tools *toolhost.Host, lib libraries.Vendored, fn func(*ble.Workspace) error) {
 	l.bind.err = ""
-	if err := appTools.EditLibrary(lib.Path, fn); err != nil {
+	if err := tools.EditLibrary(lib.Path, fn); err != nil {
 		l.bind.err = err.Error()
 	}
 	l.bind.reset()
 }
 
-func (l *projectLibraries) bindTokens(lib libraries.Vendored, systemPath string, targets map[string]ble.BindingTarget) {
-	l.editLibrary(lib, func(ws *ble.Workspace) error { return ws.BindContract(systemPath, targets) })
+func (l *projectLibraries) bindTokens(tools *toolhost.Host, lib libraries.Vendored, systemPath string, targets map[string]ble.BindingTarget) {
+	l.editLibrary(tools, lib, func(ws *ble.Workspace) error { return ws.BindContract(systemPath, targets) })
 }
 
-func (l *projectLibraries) unbindToken(lib libraries.Vendored, token string) {
-	l.editLibrary(lib, func(ws *ble.Workspace) error { return ws.UnbindContract(token) })
+func (l *projectLibraries) unbindToken(tools *toolhost.Host, lib libraries.Vendored, token string) {
+	l.editLibrary(tools, lib, func(ws *ble.Workspace) error { return ws.UnbindContract(token) })
 }
 
 func (l *projectLibraries) autoMatch(lib libraries.Vendored, doc *ble.Document, systemPath string) {
@@ -130,12 +131,12 @@ func (l *projectLibraries) autoMatch(lib libraries.Vendored, doc *ble.Document, 
 	}
 }
 
-func (l *projectLibraries) acceptProposals(lib libraries.Vendored, systemPath string, accepted []ble.BindingProposal) {
+func (l *projectLibraries) acceptProposals(tools *toolhost.Host, lib libraries.Vendored, systemPath string, accepted []ble.BindingProposal) {
 	targets := map[string]ble.BindingTarget{}
 	for _, p := range accepted {
 		targets[p.Contract] = ble.BindingTarget{Token: p.Token}
 	}
-	l.bindTokens(lib, systemPath, targets)
+	l.bindTokens(tools, lib, systemPath, targets)
 }
 
 // bindingRow is one contract token of a library as the binding editor shows it.
@@ -236,7 +237,7 @@ func (d *dashboard) bindingEditorView(p projects.Project, lib libraries.Vendored
 }
 
 func (d *dashboard) bindingEditorBody(lib libraries.Vendored, view bindingView) {
-	colors := appPalette()
+	colors := palette
 	b := &d.projectLibs.bind
 	ui.Column().Key("bindings-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
 		if len(view.systems) == 0 {
@@ -276,7 +277,7 @@ func (d *dashboard) proposalsView(lib libraries.Vendored, path string, proposals
 	if len(proposals) == 0 {
 		return
 	}
-	colors := appPalette()
+	colors := palette
 	ui.Column().Key("proposals-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(6), style.Padding(10), style.Radius(6), style.Background(colors.raised)).Children(func() {
 		components.Text("Proposed matches. Nothing is bound until you accept.").Style(style.FontSize(12), style.FontWeight(style.Bold))
 		for _, pr := range proposals {
@@ -288,19 +289,19 @@ func (d *dashboard) proposalsView(lib libraries.Vendored, path string, proposals
 				components.Text(fmt.Sprintf("$%s  →  %s", pr.Contract, pr.Token)).Style(style.Grow(1), style.SingleLine(true))
 				components.Text(why).Style(style.FontSize(11), style.TextColor(colors.muted))
 				components.Button("Accept", components.ButtonSecondary).Label("Accept " + pr.Contract + " to " + pr.Token).OnClick(func() {
-					d.projectLibs.acceptProposals(lib, path, []ble.BindingProposal{pr})
+					d.projectLibs.acceptProposals(d.sh.tools, lib, path, []ble.BindingProposal{pr})
 				})
 			})
 		}
 		ui.Row().Style(style.Gap(8)).Children(func() {
-			components.Button("Accept all", components.ButtonPrimary).OnClick(func() { d.projectLibs.acceptProposals(lib, path, proposals) })
+			components.Button("Accept all", components.ButtonPrimary).OnClick(func() { d.projectLibs.acceptProposals(d.sh.tools, lib, path, proposals) })
 			components.Button("Dismiss", components.ButtonGhost).OnClick(func() { delete(b.proposals, lib.Slug) })
 		})
 	})
 }
 
 func (d *dashboard) bindingRow(lib libraries.Vendored, path string, row bindingRow) {
-	colors := appPalette()
+	colors := palette
 	token := row.token
 	key := lib.Slug + "/" + token.Name
 	ui.Column().Key("binding-"+key).Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
@@ -313,11 +314,11 @@ func (d *dashboard) bindingRow(lib libraries.Vendored, path string, row bindingR
 			choiceSelect("Bind "+token.Name+" in "+lib.Name, func() string { return row.choice }, row.options, func(value string) {
 				if value == libraryDefaultChoice {
 					if row.bound {
-						d.projectLibs.unbindToken(lib, token.Name)
+						d.projectLibs.unbindToken(d.sh.tools, lib, token.Name)
 					}
 					return
 				}
-				d.projectLibs.bindTokens(lib, path, map[string]ble.BindingTarget{token.Name: {Token: value}})
+				d.projectLibs.bindTokens(d.sh.tools, lib, path, map[string]ble.BindingTarget{token.Name: {Token: value}})
 			}, 140)
 			d.literalBox(lib, path, token, key, row.binding, row.isLiteral)
 		})
@@ -347,7 +348,7 @@ func (d *dashboard) literalBox(lib libraries.Vendored, path string, token ble.Co
 		if strings.TrimSpace(*draft) == "" {
 			return
 		}
-		d.projectLibs.bindTokens(lib, path, map[string]ble.BindingTarget{token.Name: {Literal: *draft}})
+		d.projectLibs.bindTokens(d.sh.tools, lib, path, map[string]ble.BindingTarget{token.Name: {Literal: *draft}})
 	}).Style(style.Width(110))
 }
 
@@ -368,7 +369,7 @@ func bindingSummary(token ble.ContractToken, bound, isToken bool, current string
 
 // bindingPreview is a swatch for a colour token and a plain tile otherwise.
 func bindingPreview(hex string) {
-	colors := appPalette()
+	colors := palette
 	fill := colors.raised
 	if hex != "" {
 		fill = style.Hex(hex)

@@ -21,8 +21,6 @@ import (
 
 func newBenchEditor(tb testing.TB) *editorApp {
 	tb.Helper()
-	before := appPrefs
-	tb.Cleanup(func() { appPrefs = before })
 	paths, err := benchdoc.MultiScreen(tb.TempDir())
 	if err != nil {
 		tb.Fatal(err)
@@ -36,7 +34,7 @@ func newBenchEditor(tb testing.TB) *editorApp {
 		tb.Fatal(err)
 	}
 	s := newCanvas(doc)
-	return &editorApp{doc: &harnessDocument{}, cv: s}
+	return &editorApp{doc: &stubDocument{}, cv: s}
 }
 
 // BenchmarkViewFrame builds, lays out and paints the whole editor window once
@@ -161,8 +159,7 @@ func BenchmarkInspectorTyping(b *testing.B) {
 func BenchmarkAutosave(b *testing.B) {
 	a := newBenchEditor(b)
 	ws := a.cv.WS
-	trackCommittedText(ws)
-	b.Cleanup(func() { openWorkspaces.Delete(ws.Doc) })
+	a.cv.sh.designs.trackCommittedText(ws)
 	layer := ws.Doc.Children[0]
 	n := 0
 	edit := func() {
@@ -179,10 +176,10 @@ func BenchmarkAutosave(b *testing.B) {
 	b.Run("Snapshot", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			sealedSnapshot(ws.Doc)
+			a.cv.sh.designs.sealedSnapshot(ws.Doc)
 		}
 	})
-	snap := sealedSnapshot(ws.Doc)
+	snap := a.cv.sh.designs.sealedSnapshot(ws.Doc)
 	b.Run("Write", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
@@ -193,14 +190,14 @@ func BenchmarkAutosave(b *testing.B) {
 		edit()
 		b.ReportAllocs()
 		for b.Loop() {
-			documentsEqual(ws.Doc, snap)
+			a.cv.sh.designs.documentsEqual(ws.Doc, snap)
 		}
 	})
 	b.Run("VersionAndPrune", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			for range 2 { // recordDocumentVersion and pruneImages
-				if _, err := designBytes(ws.Doc); err != nil {
+				if _, err := a.cv.sh.designs.designBytes(ws.Doc); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -209,14 +206,14 @@ func BenchmarkAutosave(b *testing.B) {
 	b.Run("Cycle", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			s := sealedSnapshot(ws.Doc)
+			s := a.cv.sh.designs.sealedSnapshot(ws.Doc)
 			write(s)
 			b.StopTimer()
 			edit()
 			b.StartTimer()
-			documentsEqual(ws.Doc, s)
+			a.cv.sh.designs.documentsEqual(ws.Doc, s)
 			for range 2 {
-				if _, err := designBytes(ws.Doc); err != nil {
+				if _, err := a.cv.sh.designs.designBytes(ws.Doc); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -230,8 +227,7 @@ func BenchmarkUndoHistory(b *testing.B) {
 	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
 	a := newBenchEditor(b)
 	ws := a.cv.WS
-	trackCommittedText(ws)
-	b.Cleanup(func() { openWorkspaces.Delete(ws.Doc); workspacePaths.Delete(ws) })
+	a.cv.sh.designs.trackCommittedText(ws)
 	path := filepath.Join(b.TempDir(), "Bench.ble")
 	layer := ws.Doc.Children[0]
 	n := 0
@@ -249,31 +245,31 @@ func BenchmarkUndoHistory(b *testing.B) {
 		b.StopTimer()
 		edit()
 		b.StartTimer()
-		if err := writeDesign(io.Discard, sealedSnapshot(ws.Doc)); err != nil {
+		if err := writeDesign(io.Discard, a.cv.sh.designs.sealedSnapshot(ws.Doc)); err != nil {
 			b.Fatal(err)
 		}
 	}
 	b.Run("SaveWithoutHistory", func(b *testing.B) {
-		workspacePaths.Delete(ws)
+		a.cv.sh.designs.paths.Delete(ws)
 		for b.Loop() {
 			save(b)
 		}
 	})
 	b.Run("SaveWithHistory", func(b *testing.B) {
-		workspacePaths.Store(ws, path)
+		a.cv.sh.designs.paths.Store(ws, path)
 		for b.Loop() {
 			save(b)
 		}
 	})
 	b.Run("Snapshot", func(b *testing.B) {
 		for b.Loop() {
-			sealedSnapshot(ws.Doc)
+			a.cv.sh.designs.sealedSnapshot(ws.Doc)
 		}
 	})
 	b.Run("Open", func(b *testing.B) {
 		text := ws.Commit()
 		sum := sha256.Sum256(text)
-		snap := sealedSnapshot(ws.Doc)
+		snap := a.cv.sh.designs.sealedSnapshot(ws.Doc)
 		if err := writeDesign(io.Discard, snap); err != nil {
 			b.Fatal(err)
 		}

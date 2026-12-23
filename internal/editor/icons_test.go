@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -59,8 +61,6 @@ func TestUnknownIconDrawsAPlaceholderAndIsReported(t *testing.T) {
 func TestIconPickerSearchesAndSetsTheIcon(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	var searched string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/search" {
