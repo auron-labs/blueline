@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"testing"
 	"time"
 )
@@ -32,15 +33,15 @@ func TestReplyFooterShowsOnlyWhatWasReported(t *testing.T) {
 	at := time.Now()
 	for _, tc := range []struct {
 		name    string
-		message agentMessage
+		message agentchat.Message
 		want    string
 	}{
-		{"all", agentMessage{at: at, usage: agent.Usage{InputTokens: 30_000, OutputTokens: 11_200, Cost: 0.31, Currency: "USD"}}, "when · 41.2k tokens · $0.31"},
-		{"tokens only", agentMessage{at: at, usage: agent.Usage{InputTokens: 900, OutputTokens: 50}}, "when · 950 tokens"},
-		{"cost only", agentMessage{at: at, usage: agent.Usage{Cost: 1, Currency: "USD"}}, "when · $1.00"},
-		{"no usage", agentMessage{at: at}, "when"},
-		{"no time", agentMessage{usage: agent.Usage{InputTokens: 2000}}, "2k tokens"},
-		{"nothing", agentMessage{}, ""},
+		{"all", agentchat.Message{At: at, Usage: agent.Usage{InputTokens: 30_000, OutputTokens: 11_200, Cost: 0.31, Currency: "USD"}}, "when · 41.2k tokens · $0.31"},
+		{"tokens only", agentchat.Message{At: at, Usage: agent.Usage{InputTokens: 900, OutputTokens: 50}}, "when · 950 tokens"},
+		{"cost only", agentchat.Message{At: at, Usage: agent.Usage{Cost: 1, Currency: "USD"}}, "when · $1.00"},
+		{"no usage", agentchat.Message{At: at}, "when"},
+		{"no time", agentchat.Message{Usage: agent.Usage{InputTokens: 2000}}, "2k tokens"},
+		{"nothing", agentchat.Message{}, ""},
 	} {
 		if got := replyFooterText(&tc.message, "when"); got != tc.want {
 			t.Errorf("%s: footer %q, want %q", tc.name, got, tc.want)

@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,10 +18,10 @@ import (
 )
 
 // subagentCalls are the steps taken inside the sub-agent call id.
-func subagentCalls(steps []agentStep, id string) []*agentStep {
-	var calls []*agentStep
+func subagentCalls(steps []agentchat.Step, id string) []*agentchat.Step {
+	var calls []*agentchat.Step
 	for i := range steps {
-		if steps[i].call != nil && steps[i].call.Parent == id {
+		if steps[i].Call != nil && steps[i].Call.Parent == id {
 			calls = append(calls, &steps[i])
 		}
 	}
@@ -28,19 +29,19 @@ func subagentCalls(steps []agentStep, id string) []*agentStep {
 }
 
 // subagentLabel is the task of the sub-agent call id among a turn's steps.
-func subagentLabel(steps []agentStep, id string) string {
+func subagentLabel(steps []agentchat.Step, id string) string {
 	for _, step := range steps {
-		if step.call != nil && step.call.ID == id {
-			return step.call.Label()
+		if step.Call != nil && step.Call.ID == id {
+			return step.Call.Label()
 		}
 	}
 	return ""
 }
 
 // waitingOn is the sub-agent's first unanswered request, or nil.
-func (p *agentPanel) waitingOn(id string) *agentPermission {
-	for _, perm := range p.pending {
-		if perm.request.Parent == id {
+func (p *agentPanel) waitingOn(id string) *agentchat.Question {
+	for _, perm := range p.turn.Pending {
+		if perm.Request.Parent == id {
 			return perm
 		}
 	}
@@ -105,11 +106,11 @@ func waitingFor(request agent.Permission) string {
 
 // agentSubagents is the card of a turn's sub-agents: how many stand where,
 // then their lanes in the order they were started.
-func (a *editorApp) agentSubagents(group []*agentStep, steps []agentStep, clock *ui.Signal[time.Time], colors agentPalette) {
+func (a *editorApp) agentSubagents(group []*agentchat.Step, steps []agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
 	p := a.panel()
 	var states [laneStopped + 1]int
 	for _, step := range group {
-		states[p.laneState(step.call, clock != nil)]++
+		states[p.laneState(step.Call, clock != nil)]++
 	}
 	chrome := appPalette()
 	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
@@ -130,27 +131,27 @@ func (a *editorApp) agentSubagents(group []*agentStep, steps []agentStep, clock 
 			tally(states[laneStopped], number(laneStopped, "stopped"), colors.muted)
 		})
 		for _, step := range group {
-			a.agentLane(step, subagentCalls(steps, step.call.ID), clock, colors)
+			a.agentLane(step, subagentCalls(steps, step.Call.ID), clock, colors)
 		}
 	})
 }
 
 // agentLane is one sub-agent: a finished one on one line, another with its
 // latest step under it. A lane with a brief or calls opens to them.
-func (a *editorApp) agentLane(step *agentStep, calls []*agentStep, clock *ui.Signal[time.Time], colors agentPalette) {
-	p, call, chrome := a.panel(), step.call, appPalette()
+func (a *editorApp) agentLane(step *agentchat.Step, calls []*agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
+	p, call, chrome := a.panel(), step.Call, appPalette()
 	state := p.laneState(call, clock != nil)
 	icon, tint, word, wordTint := lucide.LoaderCircle(), colors.accent, "Running", chrome.accentText
-	nameTint, elapsed, latest := colors.text, fixedTime(step.took), ""
+	nameTint, elapsed, latest := colors.text, fixedTime(step.Took), ""
 	if len(calls) > 0 {
-		latest = calls[len(calls)-1].call.Label()
+		latest = calls[len(calls)-1].Call.Label()
 	}
 	switch state {
 	case laneRunning:
-		elapsed = runningTime(clock, step.started)
+		elapsed = runningTime(clock, step.Started)
 	case laneWaiting:
 		icon, tint, word, wordTint = lucide.Hand(), colors.warning, "Needs you", colors.warning
-		elapsed, latest = runningTime(clock, step.started), waitingFor(p.waitingOn(call.ID).request)
+		elapsed, latest = runningTime(clock, step.Started), waitingFor(p.waitingOn(call.ID).Request)
 	case laneDone:
 		icon, tint, word, wordTint = lucide.Check(), colors.muted, "Done", colors.muted
 		nameTint, latest = colors.secondary, ""
@@ -161,7 +162,7 @@ func (a *editorApp) agentLane(step *agentStep, calls []*agentStep, clock *ui.Sig
 		icon, tint, word, wordTint = lucide.Square(), colors.muted, "Stopped", colors.muted
 	}
 	openable := call.Prompt != "" || len(calls) > 0
-	open := openable && step.toggled
+	open := openable && step.Toggled
 	row := func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(20), s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -194,7 +195,7 @@ func (a *editorApp) agentLane(step *agentStep, calls []*agentStep, clock *ui.Sig
 			action = "Hide sub-agent: "
 		}
 		components.Button("", components.ButtonGhost).Key("toggle").Label(action+call.Label()).Style(s.Width(s.Fill), s.Height(s.Auto), s.Padding(0), s.Radius(6), s.Justify(s.Start), s.TextAlign(s.Start)).
-			OnClick(func() { step.toggled = !step.toggled }).Children(row)
+			OnClick(func() { step.Toggled = !step.Toggled }).Children(row)
 		if open {
 			laneBody(step, calls, colors)
 		}
@@ -203,10 +204,10 @@ func (a *editorApp) agentLane(step *agentStep, calls []*agentStep, clock *ui.Sig
 
 // laneBody is what an opened sub-agent shows: its brief, its calls and, if it
 // failed, why.
-func laneBody(step *agentStep, calls []*agentStep, colors agentPalette) {
+func laneBody(step *agentchat.Step, calls []*agentchat.Step, colors agentPalette) {
 	timelineGuide(colors, 8, func() {
-		if step.call.Prompt != "" {
-			components.Text(step.call.Prompt).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(colors.muted))
+		if step.Call.Prompt != "" {
+			components.Text(step.Call.Prompt).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(colors.muted))
 		}
 		if len(calls) > 0 {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
@@ -215,35 +216,35 @@ func laneBody(step *agentStep, calls []*agentStep, colors agentPalette) {
 				}
 			})
 		}
-		if step.call.Error != "" {
-			callDetails(step.call, colors)
+		if step.Call.Error != "" {
+			callDetails(step.Call, colors)
 		}
 	})
 }
 
 // agentUnfinished is the row a folded turn keeps for a sub-agent that did not
 // finish.
-func agentUnfinished(step *agentStep, calls []*agentStep, colors agentPalette) {
-	call := step.call
+func agentUnfinished(step *agentchat.Step, calls []*agentchat.Step, colors agentPalette) {
+	call := step.Call
 	openable := call.Prompt != "" || call.Error != "" || len(calls) > 0
 	var chevron *ui.SVG
 	action := "Show sub-agent: "
 	switch {
-	case openable && step.toggled:
+	case openable && step.Toggled:
 		chevron, action = lucide.ChevronDown(), "Hide sub-agent: "
 	case openable:
 		chevron = lucide.ChevronRight()
 	}
 	row := func() {
-		timelineRow(colors, lucide.CircleX(), appPalette().danger, call.Label()+" did not finish", colors.secondary, chevron, fixedTime(step.took), func() {})
+		timelineRow(colors, lucide.CircleX(), appPalette().danger, call.Label()+" did not finish", colors.secondary, chevron, fixedTime(step.Took), func() {})
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		if !openable {
 			row()
 			return
 		}
-		timelineToggle(action+call.Label(), func() { step.toggled = !step.toggled }).Children(row)
-		if step.toggled {
+		timelineToggle(action+call.Label(), func() { step.Toggled = !step.Toggled }).Children(row)
+		if step.Toggled {
 			laneBody(step, calls, colors)
 		}
 	})

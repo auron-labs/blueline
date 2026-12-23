@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"fmt"
 	"strings"
 
@@ -43,17 +44,17 @@ func planEntryIcon(status agent.PlanStatus, colors agentPalette) (*ui.SVG, s.Col
 
 // agentPlan is the turn's plan: a card listing its entries, or its one-line
 // form with the entry under way. The person can flip either way.
-func agentPlan(step *agentStep, compact bool, colors agentPalette) {
-	compact = compact != step.toggled
-	reached, current, finished := planProgress(step.plan)
-	progress := fmt.Sprintf("%d of %d", reached, len(step.plan))
+func agentPlan(step *agentchat.Step, compact bool, colors agentPalette) {
+	compact = compact != step.Toggled
+	reached, current, finished := planProgress(step.Plan)
+	progress := fmt.Sprintf("%d of %d", reached, len(step.Plan))
 	chevron, action := lucide.ChevronDown(), "Hide plan"
 	if compact {
 		chevron, action = lucide.ChevronRight(), "Show plan"
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
 		components.Button("", components.ButtonGhost).Key("toggle").Label(action+": "+progress).Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(10), s.Justify(s.Start)).
-			OnClick(func() { step.toggled = !step.toggled }).Children(func() {
+			OnClick(func() { step.Toggled = !step.Toggled }).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 				components.Icon(lucide.ListTodo()).Style(s.Width(14), s.Height(14), s.TextColor(colors.secondary))
 				components.Text("Plan").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
@@ -76,7 +77,7 @@ func agentPlan(step *agentStep, compact bool, colors agentPalette) {
 			return
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(4, 12, 8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(colors.line)).Children(func() {
-			for i, e := range step.plan {
+			for i, e := range step.Plan {
 				icon, tint := planEntryIcon(e.Status, colors)
 				text := colors.secondary
 				switch e.Status {
@@ -147,7 +148,7 @@ func decisionLabel(d agent.Decision) string {
 // agentPermissionDone is a permission request the person answered: what was
 // asked for and how long it waited. from names the sub-agent that asked, if one
 // did, and shows on hover.
-func agentPermissionDone(trace *agentPermissionTrace, from string, colors agentPalette) {
+func agentPermissionDone(trace *agentchat.PermissionTrace, from string, colors agentPalette) {
 	icon := lucide.ShieldCheck()
 	if trace.Decision == agent.Deny {
 		icon = lucide.ShieldX()

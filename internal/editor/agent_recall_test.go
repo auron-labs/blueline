@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"testing"
 
@@ -10,10 +11,10 @@ import (
 func TestAgentComposerUpRecallsProjectMessagesAndDownRestoresDraft(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversations = []*agentConversation{
-		{id: "older", messages: []agentMessage{{Role: "You", Text: "first"}, {Role: "Agent", Text: "ok"}}},
-		{id: "newer", messages: []agentMessage{{Role: "You", Text: "second\nSelection: Card"}, {Role: "You", Text: "third\nline two"}}},
+		{ID: "older", Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: "first"}, {Role: agentchat.RoleAgent, Text: "ok"}}},
+		{ID: "newer", Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: "second\nSelection: Card"}, {Role: agentchat.RolePerson, Text: "third\nline two"}}},
 	}
-	a.agent.conversations[0].updated = a.agent.conversations[1].updated.Add(-1)
+	a.agent.conversations[0].Updated = a.agent.conversations[1].Updated.Add(-1)
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
 	if err := tt.Click("Message to agent"); err != nil {

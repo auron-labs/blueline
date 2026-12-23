@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/toolhost"
 	"fmt"
 	"os"
@@ -48,53 +49,53 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 		harnessAgentOptions(p)
 		now := time.Now()
 		conversation := func(id, title string, age time.Duration) *agentConversation {
-			return &agentConversation{id: id, created: now.Add(-age), updated: now.Add(-age), messages: []agentMessage{{Role: "You", Text: title}, {Role: "Agent", Text: "Done."}}}
+			return &agentConversation{ID: id, Created: now.Add(-age), Updated: now.Add(-age), Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: title}, {Role: agentchat.RoleAgent, Text: "Done."}}}
 		}
 		current := conversation("current", "Add a settings page", time.Minute)
-		current.messages = []agentMessage{{Role: "You", Text: "Add a settings page to Project.ble"}}
+		current.Messages = []agentchat.Message{{Role: agentchat.RolePerson, Text: "Add a settings page to Project.ble"}}
 		p.conversations, p.selected = []*agentConversation{current}, "current"
 		switch state {
 		case "new":
-			current.messages = nil
+			current.Messages = nil
 		case "running":
-			current.messages[0].Text = "Add a settings window to the project"
+			current.Messages[0].Text = "Add a settings window to the project"
 			p.running = true
-			p.live = []agentStep{
-				{thought: true, text: "The project has a Sidebar component to reuse.", took: 6 * time.Second},
-				{text: "Sure. I'll lay out the window with a sidebar of sections and a form, using the Blueline tokens."},
-				{call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "execute.md", Status: agent.ToolDone}},
-				{call: &agent.Call{ID: "2", Name: "mcp__blueline__get_style", Detail: "Settings.ble", Status: agent.ToolDone}},
-				{call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}},
+			p.turn.Steps = []agentchat.Step{
+				{Thought: true, Text: "The project has a Sidebar component to reuse.", Took: 6 * time.Second},
+				{Text: "Sure. I'll lay out the window with a sidebar of sections and a form, using the Blueline tokens."},
+				{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "execute.md", Status: agent.ToolDone}},
+				{Call: &agent.Call{ID: "2", Name: "mcp__blueline__get_style", Detail: "Settings.ble", Status: agent.ToolDone}},
+				{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}},
 			}
 		case "thinking":
-			current.messages[0].Text = "Add a settings window to the project"
+			current.Messages[0].Text = "Add a settings window to the project"
 			p.running = true
-			p.live = []agentStep{{thought: true, thinking: true, started: now, text: "The project already has a Sidebar component in Project.ble, so the settings window can reuse it for the section list. The form needs labelled fields, and Blueline has no text field component yet, so I'll check get_style before building one."}}
+			p.turn.Steps = []agentchat.Step{{Thought: true, Thinking: true, Started: now, Text: "The project already has a Sidebar component in Project.ble, so the settings window can reuse it for the section list. The form needs labelled fields, and Blueline has no text field component yet, so I'll check get_style before building one."}}
 		case "failed":
-			current.messages[0].Text = "Add a profile screen with the account details"
+			current.Messages[0].Text = "Add a profile screen with the account details"
 			p.running = true
-			p.live = []agentStep{
-				{thought: true, text: "Start from the craft guide.", took: 4 * time.Second},
-				{call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
-				{call: &agent.Call{ID: "2", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolFailed, Error: "Unknown token $Blueline:color.surface.card. Nothing was changed."}},
-				{text: "Blueline has no card surface token, so I'll use color.surface.panel and try again."},
-				{call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolRunning}},
+			p.turn.Steps = []agentchat.Step{
+				{Thought: true, Text: "Start from the craft guide.", Took: 4 * time.Second},
+				{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
+				{Call: &agent.Call{ID: "2", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolFailed, Error: "Unknown token $Blueline:color.surface.card. Nothing was changed."}},
+				{Text: "Blueline has no card surface token, so I'll use color.surface.panel and try again."},
+				{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolRunning}},
 			}
 		case "finished":
-			current.messages = []agentMessage{
-				{Role: "You", Text: "Add a settings window and a profile screen"},
+			current.Messages = []agentchat.Message{
+				{Role: agentchat.RolePerson, Text: "Add a settings window and a profile screen"},
 				{
-					Role: "Agent", Text: "Added Settings.ble with the sections and form, and Profile.ble with the account details.", took: 72 * time.Second,
-					Steps:   []agentStep{{call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolDone}}},
+					Role: agentchat.RoleAgent, Text: "Added Settings.ble with the sections and form, and Profile.ble with the account details.", Took: 72 * time.Second,
+					Steps:   []agentchat.Step{{Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolDone}}},
 					Changed: []toolhost.Change{{Path: "/project/.blueline/Settings.ble", Screens: []string{"window"}}, {Path: "/project/.blueline/Profile.ble", Screens: []string{"account", "security"}}},
 				},
 			}
 		case "permission":
 			p.running = true
-			p.live = harnessAgentSteps(true)[:2]
+			p.turn.Steps = harnessAgentSteps(true)[:2]
 			request := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "~/Code/blueline/.blueline/Untitled.ble", ForTurn: true}
 			for range 3 {
-				p.pending = append(p.pending, newAgentPermission(request, turnAllowance{}))
+				p.turn.Pending = append(p.turn.Pending, agentchat.NewQuestion(request, agentchat.Allowance{}, time.Now()))
 			}
 		case "subagents", "subagent-permission", "subagents-done":
 			harnessSubagents(p, current, state, now)
@@ -105,7 +106,7 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 		case "feed-plan-done", "feed-plan-collapsed", "feed-notices", "feed-folded", "feed-opened", "feed-ended", "usage", "usage-tokens":
 			harnessFeedItems(p, current, state, now)
 		case "skills", "skills-filtered", "skills-none", "skills-added":
-			current.messages = nil
+			current.Messages = nil
 			cleanup = harnessSkillMenu(a, state, cleanup)
 		case "history":
 			p.conversations = append(p.conversations,
@@ -123,10 +124,10 @@ func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
 			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
 		}
 		if p.running {
-			p.started = now.Add(-harnessElapsed)
-			harnessTime(p.live, p.started)
+			p.turn.Started = now.Add(-harnessElapsed)
+			harnessTime(p.turn.Steps, p.turn.Started)
 		}
-		for _, message := range p.conversation().messages {
+		for _, message := range p.conversation().Messages {
 			harnessTime(message.Steps, now.Add(-harnessElapsed))
 		}
 		view := inWindow(func() {
@@ -170,12 +171,12 @@ const harnessElapsed = 4*time.Minute + 12*time.Second
 
 // harnessTime times the steps that have no times of their own as one after
 // another from start.
-func harnessTime(steps []agentStep, start time.Time) {
+func harnessTime(steps []agentchat.Step, start time.Time) {
 	for i := range steps {
-		if step := &steps[i]; (step.call != nil || step.thought) && step.started.IsZero() {
-			step.started = start.Add(time.Duration(i) * 7 * time.Second)
-			if step.call != nil && step.call.Status != agent.ToolRunning {
-				step.took = 6 * time.Second
+		if step := &steps[i]; (step.Call != nil || step.Thought) && step.Started.IsZero() {
+			step.Started = start.Add(time.Duration(i) * 7 * time.Second)
+			if step.Call != nil && step.Call.Status != agent.ToolRunning {
+				step.Took = 6 * time.Second
 			}
 		}
 	}
@@ -202,60 +203,60 @@ func harnessAgentOptions(p *agentPanel) {
 // harnessSubagents seeds the panel with a turn that gave each onboarding screen
 // to its own sub-agent.
 func harnessSubagents(p *agentPanel, current *agentConversation, state string, now time.Time) {
-	current.messages[0].Text = "Design the onboarding screens"
+	current.Messages[0].Text = "Design the onboarding screens"
 	// inside makes the calls a sub-agent has made; the last one is its latest step.
-	inside := func(parent string, labels ...string) []agentStep {
-		steps := make([]agentStep, len(labels))
+	inside := func(parent string, labels ...string) []agentchat.Step {
+		steps := make([]agentchat.Step, len(labels))
 		for i, label := range labels {
-			steps[i] = agentStep{call: &agent.Call{ID: fmt.Sprintf("%s-%d", parent, i), Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: label, Parent: parent, Status: agent.ToolDone}}
+			steps[i] = agentchat.Step{Call: &agent.Call{ID: fmt.Sprintf("%s-%d", parent, i), Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: label, Parent: parent, Status: agent.ToolDone}}
 		}
 		if state != "subagents-done" {
-			steps[len(steps)-1].call.Status = agent.ToolRunning
+			steps[len(steps)-1].Call.Status = agent.ToolRunning
 		}
 		return steps
 	}
 	started := func(took time.Duration) time.Time { return now.Add(-took) }
-	welcome := agentStep{started: started(62 * time.Second), took: 62 * time.Second, call: &agent.Call{ID: "t1", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolDone}}
-	permissions := agentStep{started: started(48 * time.Second), call: &agent.Call{
+	welcome := agentchat.Step{Started: started(62 * time.Second), Took: 62 * time.Second, Call: &agent.Call{ID: "t1", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolDone}}
+	permissions := agentchat.Step{Started: started(48 * time.Second), Call: &agent.Call{
 		ID: "t2", Name: "Task", Subagent: true, Description: "Permissions screen", Status: agent.ToolRunning,
 		Prompt: "Build the permissions screen in Onboarding 2.ble: camera and notifications, each with Allow and Not now.",
 	}}
-	first := agentStep{started: started(31 * time.Second), call: &agent.Call{ID: "t3", Name: "Task", Subagent: true, Description: "First project screen", Status: agent.ToolRunning}}
-	steps := make([]agentStep, 0, 16)
+	first := agentchat.Step{Started: started(31 * time.Second), Call: &agent.Call{ID: "t3", Name: "Task", Subagent: true, Description: "First project screen", Status: agent.ToolRunning}}
+	steps := make([]agentchat.Step, 0, 16)
 	steps = append(steps,
-		agentStep{text: "I'll give each screen to its own sub-agent so they build in parallel, then review them together."},
-		agentStep{call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
+		agentchat.Step{Text: "I'll give each screen to its own sub-agent so they build in parallel, then review them together."},
+		agentchat.Step{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
 		welcome, permissions, first)
 	steps = append(steps, inside("t1", "Add hero", "Add value props", "Add Get started button")...)
 	steps = append(steps, inside("t2", "Read the design skill", "Read the design system", "Add notifications card", "Add camera permission card")...)
 	steps = append(steps, inside("t3", "Check the layout in a screenshot")...)
 	if state != "subagents-done" {
-		edit := func(id, label string, status agent.Status) agentStep {
-			return agentStep{call: &agent.Call{ID: id, Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: label, Detail: "Onboarding.ble", Status: status}}
+		edit := func(id, label string, status agent.Status) agentchat.Step {
+			return agentchat.Step{Call: &agent.Call{ID: id, Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: label, Detail: "Onboarding.ble", Status: status}}
 		}
 		steps = append(steps,
-			agentStep{text: "While they run, I'm lining up the screens on one board."},
+			agentchat.Step{Text: "While they run, I'm lining up the screens on one board."},
 			edit("m1", "Order the onboarding screens", agent.ToolDone),
 			edit("m2", "Label each screen", agent.ToolRunning))
 	}
 	for i := range steps {
-		if c := steps[i].call; c != nil && c.Parent == "t1" {
+		if c := steps[i].Call; c != nil && c.Parent == "t1" {
 			c.Status = agent.ToolDone
 		}
 	}
 	p.running = true
-	p.live = steps
+	p.turn.Steps = steps
 	switch state {
 	case "subagent-permission":
-		p.pending = []*agentPermission{newAgentPermission(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: ".blueline/Blueline.lib.ble", Parent: "t2", ForTurn: true}, turnAllowance{})}
+		p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: ".blueline/Blueline.lib.ble", Parent: "t2", ForTurn: true}, agentchat.Allowance{}, time.Now())}
 	case "subagents-done":
-		p.running, p.live = false, nil
+		p.running, p.turn.Steps = false, nil
 		for _, i := range []int{3, 4} {
-			steps[i].call.Status, steps[i].took = agent.ToolDone, 80*time.Second
+			steps[i].Call.Status, steps[i].Took = agent.ToolDone, 80*time.Second
 		}
-		steps[4].call.Status, steps[4].call.Error, steps[4].took = agent.ToolFailed, "Couldn't save: file is open elsewhere", 44*time.Second
-		current.messages = append(current.messages, agentMessage{
-			Role: "Agent", took: 134 * time.Second, at: now, Steps: steps,
+		steps[4].Call.Status, steps[4].Call.Error, steps[4].Took = agent.ToolFailed, "Couldn't save: file is open elsewhere", 44*time.Second
+		current.Messages = append(current.Messages, agentchat.Message{
+			Role: agentchat.RoleAgent, Took: 134 * time.Second, At: now, Steps: steps,
 			Text: "Built the welcome and permissions screens in Onboarding 1 and 2. The first-project screen wasn't saved because Onboarding 3.ble is open in another window.",
 		})
 	}
@@ -266,55 +267,55 @@ func harnessSubagents(p *agentPanel, current *agentConversation, state string, n
 // scroll back through.
 func harnessPermissions(p *agentPanel, current *agentConversation, state string, now time.Time) {
 	history := strings.Repeat("History now opens a popover under its button: versions grouped by day on the left, the selected one's preview on the right.\n\n", 5)
-	earlier := []agentMessage{{Role: "You", Text: "Design a versions popover"}, {Role: "Agent", Text: history, at: now}}
+	earlier := []agentchat.Message{{Role: agentchat.RolePerson, Text: "Design a versions popover"}, {Role: agentchat.RoleAgent, Text: history, At: now}}
 	if state == "subagents-back" {
 		harnessSubagents(p, current, "subagent-permission", now)
-		current.messages = append(earlier, current.messages...)
+		current.Messages = append(earlier, current.Messages...)
 		return
 	}
 	if state == "permission-back" {
-		current.messages = append(earlier, current.messages...)
+		current.Messages = append(earlier, current.Messages...)
 	}
-	current.messages[len(current.messages)-1].Text = "Hook the History button up to the new versions popover, then run the editor tests."
+	current.Messages[len(current.Messages)-1].Text = "Hook the History button up to the new versions popover, then run the editor tests."
 	p.running = true
-	p.live = []agentStep{
-		{call: &agent.Call{ID: "1", Name: "Read", Kind: agent.KindRead, Detail: "versions.go", Status: agent.ToolDone}},
-		{text: "The popover now opens under the History button and groups versions by day. I want to run the editor tests before I call it done."},
+	p.turn.Steps = []agentchat.Step{
+		{Call: &agent.Call{ID: "1", Name: "Read", Kind: agent.KindRead, Detail: "versions.go", Status: agent.ToolDone}},
+		{Text: "The popover now opens under the History button and groups versions by day. I want to run the editor tests before I call it done."},
 	}
 	command := agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./internal/editor/...", ForTurn: true}
 	if state == "permission-back" {
-		p.pending = []*agentPermission{newAgentPermission(command, turnAllowance{})}
+		p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(command, agentchat.Allowance{}, time.Now())}
 		return
 	}
-	answered := func(decision agent.Decision, detail string, took time.Duration) agentStep {
-		return agentStep{permission: &agentPermissionTrace{Title: command.Title, Detail: detail, Decision: decision, Took: took}}
+	answered := func(decision agent.Decision, detail string, took time.Duration) agentchat.Step {
+		return agentchat.Step{Permission: &agentchat.PermissionTrace{Title: command.Title, Detail: detail, Decision: decision, Took: took}}
 	}
-	p.live = append(p.live,
+	p.turn.Steps = append(p.turn.Steps,
 		answered(agent.Deny, ".blueline/Blueline.lib.ble", 91*time.Second),
 		answered(agent.AllowTurn, "gofmt -l .", 4*time.Second),
 		answered(agent.AllowOnce, command.Detail, 14*time.Second),
-		agentStep{call: &agent.Call{ID: "2", Name: "Bash", Kind: agent.KindCommand, Detail: command.Detail, Status: agent.ToolRunning}})
+		agentchat.Step{Call: &agent.Call{ID: "2", Name: "Bash", Kind: agent.KindCommand, Detail: command.Detail, Status: agent.ToolRunning}})
 }
 
 // harnessFeed seeds the panel with a running turn whose activity feed shows
 // one of the feed states.
 func harnessFeed(p *agentPanel, current *agentConversation, state string, now time.Time) {
 	done, running, failed := agent.ToolDone, agent.ToolRunning, agent.ToolFailed
-	design := func(tool, label, detail string, status agent.Status) agentStep {
-		return agentStep{call: &agent.Call{ID: tool + detail, Name: "mcp__blueline__" + tool, Kind: agent.KindDesign, Description: label, Detail: detail, Status: status}}
+	design := func(tool, label, detail string, status agent.Status) agentchat.Step {
+		return agentchat.Step{Call: &agent.Call{ID: tool + detail, Name: "mcp__blueline__" + tool, Kind: agent.KindDesign, Description: label, Detail: detail, Status: status}}
 	}
-	code := func(name string, kind agent.Kind, detail string, status agent.Status) agentStep {
-		return agentStep{call: &agent.Call{ID: name + detail, Name: name, Kind: kind, Detail: detail, Status: status}}
+	code := func(name string, kind agent.Kind, detail string, status agent.Status) agentchat.Step {
+		return agentchat.Step{Call: &agent.Call{ID: name + detail, Name: name, Kind: kind, Detail: detail, Status: status}}
 	}
-	say := func(text string) agentStep { return agentStep{text: text} }
+	say := func(text string) agentchat.Step { return agentchat.Step{Text: text} }
 	p.running = true
 	switch state {
 	case "feed-thinking":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		p.live = []agentStep{{thought: true, thinking: true, started: now, text: "The settings page should match the sections the app really has. internal/settings defines General, Agent, Appearance and Shortcuts, so I'll use those as the sidebar and start with General selected. The form fields should use the Blueline input components and the body text style."}}
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		p.turn.Steps = []agentchat.Step{{Thought: true, Thinking: true, Started: now, Text: "The settings page should match the sections the app really has. internal/settings defines General, Agent, Appearance and Shortcuts, so I'll use those as the sidebar and start with General selected. The form fields should use the Blueline input components and the body text style."}}
 	case "feed-live":
-		current.messages[0].Text = "Build a design system from the code"
-		p.live = []agentStep{
+		current.Messages[0].Text = "Build a design system from the code"
+		p.turn.Steps = []agentchat.Step{
 			code("Bash", agent.KindCommand, "ls frontend/src", done),
 			code("Bash", agent.KindCommand, "wc -l frontend/src/*.css", done),
 			code("Read", agent.KindRead, "frontend/src/theme.css", done),
@@ -327,89 +328,89 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 			code("Bash", agent.KindCommand, `rg -c "rounded-" frontend/src`, running),
 		}
 	case "feed-code":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		p.live = []agentStep{
-			{thought: true, text: "Look at what the settings package already exposes.", took: 4 * time.Second},
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		p.turn.Steps = []agentchat.Step{
+			{Thought: true, Text: "Look at what the settings package already exposes.", Took: 4 * time.Second},
 			code("Read", agent.KindRead, "internal/settings/settings.go", done),
 			code("Grep", agent.KindSearch, "type Settings struct", done),
 			code("Bash", agent.KindCommand, "go test ./internal/settings/...", done),
-			{call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "settings.go", Status: done, Added: 12, Removed: 3}},
-			{call: &agent.Call{ID: "e2", Name: "Write", Kind: agent.KindEdit, Detail: "settings_page.go", Status: done, Added: 38}},
+			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "settings.go", Status: done, Added: 12, Removed: 3}},
+			{Call: &agent.Call{ID: "e2", Name: "Write", Kind: agent.KindEdit, Writes: true, Detail: "settings_page.go", Status: done, Added: 38}},
 			code("WebSearch", agent.KindWeb, "settings window size", done),
-			code("WebFetch", agent.KindWeb, "developer.apple.com", done),
-			{call: &agent.Call{ID: "f1", Name: "Bash", Kind: agent.KindCommand, Detail: "go vet ./...", Status: failed, Error: "page.go:31:2: unreachable code"}},
+			code("WebFetch", agent.KindFetch, "developer.apple.com", done),
+			{Call: &agent.Call{ID: "f1", Name: "Bash", Kind: agent.KindCommand, Detail: "go vet ./...", Status: failed, Error: "page.go:31:2: unreachable code"}},
 			code("Bash", agent.KindCommand, "go build ./...", running),
 		}
-		p.live[0].groupOpen = true
+		p.turn.Steps[0].GroupOpen = true
 	case "feed-design":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		p.live = []agentStep{
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		p.turn.Steps = []agentchat.Step{
 			design("read_skill", "Read the design skill", "execute.md", done),
 			design("get_style", "Read the design system", "Blueline", done),
 			design("execute", "Add settings sections", "Project.ble", done),
 			design("execute", "Edit design", "Project.ble", done),
 			design("get_screenshot", "Take screenshot", "Settings", done),
 			design("check_design", "Check design", "Project.ble", done),
-			{call: &agent.Call{ID: "m1", Name: "mcp__github__search_issues", Kind: agent.KindMCP, Server: "github", Detail: "settings", Status: done}},
+			{Call: &agent.Call{ID: "m1", Name: "mcp__github__search_issues", Kind: agent.KindMCP, Server: "github", Detail: "settings", Status: done}},
 			code("Skill", agent.KindSkill, "design-review", done),
-			{call: &agent.Call{ID: "o1", Name: "lsp_hover", Detail: "lsp_hover", Status: done}},
+			{Call: &agent.Call{ID: "o1", Name: "lsp_hover", Detail: "lsp_hover", Status: done}},
 			design("save", "Save", "Project.ble", done),
 			design("get_screenshot", "Take screenshot", "Settings", running),
 		}
-		p.live[0].groupOpen = true
+		p.turn.Steps[0].GroupOpen = true
 	case "feed-output":
-		current.messages[0].Text = "Show token usage on finished turns"
+		current.Messages[0].Text = "Show token usage on finished turns"
 		exit := 1
-		p.live = []agentStep{
-			{call: &agent.Call{
+		p.turn.Steps = []agentchat.Step{
+			{Call: &agent.Call{
 				ID: "c1", Name: "Bash", Kind: agent.KindCommand, Detail: `rg -n "TurnDone" internal/agent`, Status: done,
 				Output: "agent.go:96:  a.emit(TurnDone{})\nfeed.go:41:  case TurnDone:\nfeed_test.go:12:  TurnDone{},\n" + strings.Repeat("feed_test.go:30:  TurnDone{},\n", 42),
-			}, toggled: true},
-			{call: &agent.Call{
+			}, Toggled: true},
+			{Call: &agent.Call{
 				ID: "c2", Name: "Bash", Kind: agent.KindCommand, Detail: "go test ./internal/agent/...", Status: failed, ExitCode: &exit,
 				Output: "--- FAIL: TestFeedGroups (0.00s)\n    feed_test.go:48: got 3, want 2\nFAIL  blueline/internal/agent\n" + strings.Repeat("FAIL\n", 6),
 			}},
 			say("The grouping test expects the old event order. Fixing it before adding usage."),
-			{call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1}},
+			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1}},
 			code("Bash", agent.KindCommand, "go test ./internal/agent/...", running),
 		}
-		p.live[0].groupOpen = true
+		p.turn.Steps[0].GroupOpen = true
 	case "feed-diff":
-		current.messages[0].Text = "Show token usage on finished turns"
+		current.Messages[0].Text = "Show token usage on finished turns"
 		diff := "@@ -88,7 +88,16 @@\n   usage := turn.Usage()\n- a.emit(TurnDone{})\n+ a.emit(TurnDone{\n+   Tokens: usage.Total(),\n+   Cost:   usage.Cost,\n+ })\n" + strings.Repeat("+ // more\n", 9)
-		p.live = []agentStep{
+		p.turn.Steps = []agentchat.Step{
 			say("I'll add the usage to the turn's end event, then show it in the footer."),
 			code("Read", agent.KindRead, "internal/agent/agent.go", done),
-			{call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "agent.go", Status: done, Added: 12, Removed: 3, Diff: diff}, toggled: true},
-			{call: &agent.Call{ID: "e2", Name: "Write", Kind: agent.KindEdit, Detail: "usage.go", Status: done, Added: 38}},
-			{call: &agent.Call{ID: "e3", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1, Diff: "+ x"}},
+			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "agent.go", Status: done, Added: 12, Removed: 3, Diff: diff}, Toggled: true},
+			{Call: &agent.Call{ID: "e2", Name: "Write", Kind: agent.KindEdit, Writes: true, Detail: "usage.go", Status: done, Added: 38}},
+			{Call: &agent.Call{ID: "e3", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1, Diff: "+ x"}},
 			code("Bash", agent.KindCommand, "go test ./internal/agent/...", running),
 		}
-		p.live[1].groupOpen = true
+		p.turn.Steps[1].GroupOpen = true
 	case "feed-args":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		p.live = []agentStep{
-			{call: &agent.Call{
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		p.turn.Steps = []agentchat.Step{
+			{Call: &agent.Call{
 				ID: "d1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings sections", Detail: "Project.ble", Status: done,
 				Input: "file: Project.ble\ndescription: Add settings sections\ncode: 38 lines", Output: "Created 14 layers in Settings / General",
-			}, toggled: true},
-			{call: &agent.Call{
+			}, Toggled: true},
+			{Call: &agent.Call{
 				ID: "m1", Name: "mcp__github__search_issues", Kind: agent.KindMCP, Server: "github", Detail: "settings", Status: done,
 				Input: "repo: blueline\nquery: settings page", Output: "#142 Settings window\n#157 Remember panel widths\n#163 Shortcut editor",
-			}, toggled: true},
+			}, Toggled: true},
 			say("Created the sections and found three related issues."),
 		}
-		p.live[0].groupOpen = true
+		p.turn.Steps[0].GroupOpen = true
 	case "feed-failed":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		p.live = []agentStep{
-			{thought: true, text: "General has four fields and the others have two or three, so one form column at 480px works for every section.", took: 6 * time.Second, toggled: true},
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		p.turn.Steps = []agentchat.Step{
+			{Thought: true, Text: "General has four fields and the others have two or three, so one form column at 480px works for every section.", Took: 6 * time.Second, Toggled: true},
 			design("execute", "Add settings sections", "Project.ble", done),
-			{call: &agent.Call{ID: "s1", Name: "mcp__blueline__save", Kind: agent.KindDesign, Description: "Save", Detail: "Project.ble", Status: failed, Error: "Project.ble has unsaved changes in another window."}},
+			{Call: &agent.Call{ID: "s1", Name: "mcp__blueline__save", Kind: agent.KindDesign, Description: "Save", Detail: "Project.ble", Status: failed, Error: "Project.ble has unsaved changes in another window."}},
 			design("get_screenshot", "Take screenshot", "Settings", done),
 			say("Project.ble has unsaved changes in another window. Save or close it there and I'll save again."),
 		}
-		p.live[0].groupOpen = true
+		p.turn.Steps[0].GroupOpen = true
 	}
 }
 
@@ -417,105 +418,105 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 // answered permission requests and the ways a turn ends.
 func harnessFeedItems(p *agentPanel, current *agentConversation, state string, now time.Time) {
 	done, running, failed := agent.ToolDone, agent.ToolRunning, agent.ToolFailed
-	design := func(tool, label, detail string, status agent.Status) agentStep {
-		return agentStep{call: &agent.Call{ID: tool + detail + label, Name: "mcp__blueline__" + tool, Kind: agent.KindDesign, Description: label, Detail: detail, Status: status}}
+	design := func(tool, label, detail string, status agent.Status) agentchat.Step {
+		return agentchat.Step{Call: &agent.Call{ID: tool + detail + label, Name: "mcp__blueline__" + tool, Kind: agent.KindDesign, Description: label, Detail: detail, Status: status}}
 	}
-	read := func(detail string) agentStep {
-		return agentStep{call: &agent.Call{ID: "read" + detail, Name: "Read", Kind: agent.KindRead, Detail: detail, Status: done}}
+	read := func(detail string) agentchat.Step {
+		return agentchat.Step{Call: &agent.Call{ID: "read" + detail, Name: "Read", Kind: agent.KindRead, Detail: detail, Status: done}}
 	}
-	plan := func(statuses ...agent.PlanStatus) agentStep {
+	plan := func(statuses ...agent.PlanStatus) agentchat.Step {
 		names := []string{"Collect colours and type from the code", "Build tokens and text styles", "Build buttons, inputs and menus", "Check against the editor screens", "Save the system"}
 		entries := make([]agent.PlanEntry, len(statuses))
 		for i, status := range statuses {
 			entries[i] = agent.PlanEntry{Content: names[i], Status: status}
 		}
-		return agentStep{plan: entries}
+		return agentchat.Step{Plan: entries}
 	}
 	const pending, active, complete = agent.PlanPending, agent.PlanActive, agent.PlanDone
-	trace := func(decision agent.Decision) agentStep {
-		return agentStep{permission: &agentPermissionTrace{Title: "Delete design", Detail: "Untitled.ble", Decision: decision}}
+	trace := func(decision agent.Decision) agentchat.Step {
+		return agentchat.Step{Permission: &agentchat.PermissionTrace{Title: "Delete design", Detail: "Untitled.ble", Decision: decision}}
 	}
-	settings := []agentStep{
+	settings := []agentchat.Step{
 		plan(complete, complete, complete, complete, complete),
 		read("settings.go"), read("prefs.go"), read("window.go"),
-		{text: "Four sections: General, Agent, Appearance and Shortcuts. Building the page now."},
+		{Text: "Four sections: General, Agent, Appearance and Shortcuts. Building the page now."},
 		design("execute", "Add settings page", "Project.ble", done), design("execute", "Edit design", "Project.ble", done), design("execute", "Edit design", "Project.ble", failed),
 		design("save", "Save", "Project.ble", failed),
 		trace(agent.AllowOnce),
 	}
-	settings[8].call.Error = "Project.ble has unsaved changes in another window."
-	settings[7].call.Error = "Unknown token $Blueline:color.surface.card."
-	finished := agentMessage{
-		Role: "Agent", Text: "Added the Settings page to Project.ble.", Steps: settings, took: 134 * time.Second, at: now, Changed: []toolhost.Change{{Path: "/project/.blueline/Project.ble", Screens: []string{"settings"}}},
-		usage: agent.Usage{InputTokens: 33_000, OutputTokens: 8_200, ContextUsed: 76_400, ContextSize: 200_000, Cost: 0.31, Currency: "USD"},
+	settings[8].Call.Error = "Project.ble has unsaved changes in another window."
+	settings[7].Call.Error = "Unknown token $Blueline:color.surface.card."
+	finished := agentchat.Message{
+		Role: agentchat.RoleAgent, Text: "Added the Settings page to Project.ble.", Steps: settings, Took: 134 * time.Second, At: now, Changed: []toolhost.Change{{Path: "/project/.blueline/Project.ble", Screens: []string{"settings"}}},
+		Usage: agent.Usage{InputTokens: 33_000, OutputTokens: 8_200, ContextUsed: 76_400, ContextSize: 200_000, Cost: 0.31, Currency: "USD"},
 	}
 	switch state {
 	case "feed-plan-done":
-		current.messages[0].Text = "Build a design system from the code"
-		finished.Text, finished.took, finished.open = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second, true
-		finished.Steps = []agentStep{
+		current.Messages[0].Text = "Build a design system from the code"
+		finished.Text, finished.Took, finished.Open = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second, true
+		finished.Steps = []agentchat.Step{
 			plan(complete, complete, complete, complete, complete),
 			read("theme.css"), read("type.css"), read("App.tsx"), read("tailwind.config.js"),
 			design("update_design_system", "", "App.lib.ble", done), design("update_design_system", "", "App.lib.ble", done),
 		}
 		finished.Changed = nil
-		current.messages = append(current.messages, finished)
+		current.Messages = append(current.Messages, finished)
 	case "feed-plan-collapsed":
-		current.messages[0].Text = "Build a design system from the code"
+		current.Messages[0].Text = "Build a design system from the code"
 		first := finished
-		first.Text, first.took, first.Steps, first.Changed = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second, []agentStep{
+		first.Text, first.Took, first.Steps, first.Changed = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second, []agentchat.Step{
 			plan(complete, complete, complete, complete, complete), read("theme.css"), design("update_design_system", "", "App.lib.ble", done),
 		}, nil
-		current.messages = append(current.messages, first, agentMessage{Role: "You", Text: "Add dark mode to the system", at: now})
+		current.Messages = append(current.Messages, first, agentchat.Message{Role: agentchat.RolePerson, Text: "Add dark mode to the system", At: now})
 		p.running = true
-		p.live = []agentStep{
-			{plan: []agent.PlanEntry{{Content: "Read the design system", Status: complete}, {Content: "Pick dark values", Status: active}, {Content: "Bind the tokens", Status: pending}, {Content: "Check the screens", Status: pending}}, toggled: true},
+		p.turn.Steps = []agentchat.Step{
+			{Plan: []agent.PlanEntry{{Content: "Read the design system", Status: complete}, {Content: "Pick dark values", Status: active}, {Content: "Bind the tokens", Status: pending}, {Content: "Check the screens", Status: pending}}, Toggled: true},
 			design("get_style", "Read the design system", "", done),
 			design("execute", "Add Dark mode", "App.lib.ble", running),
 		}
 	case "feed-notices":
-		current.messages[0].Text = "Build a design system from the code"
+		current.Messages[0].Text = "Build a design system from the code"
 		p.running = true
-		p.live = []agentStep{
+		p.turn.Steps = []agentchat.Step{
 			read("theme.css"), read("type.css"),
-			{call: &agent.Call{ID: "s1", Name: "Grep", Kind: agent.KindSearch, Detail: "color", Status: done}},
-			{notice: &agent.Notice{Kind: agent.NoticeCompacted}},
+			{Call: &agent.Call{ID: "s1", Name: "Grep", Kind: agent.KindSearch, Detail: "color", Status: done}},
+			{Notice: &agent.Notice{Kind: agent.NoticeCompacted}},
 			trace(agent.AllowOnce),
 			design("update_design_system", "", "App.lib.ble", done), design("update_design_system", "", "App.lib.ble", done),
-			{notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Rate limited, retry 2 of 10 in 8s"}},
-			{notice: &agent.Notice{Kind: agent.NoticeInfo, Text: "Reconnected to Claude Agent ACP"}},
-			{notice: &agent.Notice{Kind: agent.NoticeWarning, Text: "The context is nearly full."}},
-			{notice: &agent.Notice{Kind: agent.NoticeError, Text: "Anthropic's servers are overloaded: 529 overloaded_error: Overloaded"}},
+			{Notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Rate limited, retry 2 of 10 in 8s"}},
+			{Notice: &agent.Notice{Kind: agent.NoticeInfo, Text: "Reconnected to Claude Agent ACP"}},
+			{Notice: &agent.Notice{Kind: agent.NoticeWarning, Text: "The context is nearly full."}},
+			{Notice: &agent.Notice{Kind: agent.NoticeError, Text: "Anthropic's servers are overloaded: 529 overloaded_error: Overloaded"}},
 		}
-		p.pending = []*agentPermission{newAgentPermission(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "npm run build:css", ForTurn: true}, turnAllowance{})}
+		p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "npm run build:css", ForTurn: true}, agentchat.Allowance{}, time.Now())}
 	case "feed-folded":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		current.messages = append(current.messages, finished)
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		current.Messages = append(current.Messages, finished)
 	case "feed-opened":
-		current.messages[0].Text = "Add a settings page to Project.ble"
-		finished.open = true
-		current.messages = append(current.messages, finished)
+		current.Messages[0].Text = "Add a settings page to Project.ble"
+		finished.Open = true
+		current.Messages = append(current.Messages, finished)
 	case "usage", "usage-tokens":
-		current.messages[0].Text, current.messages[0].at = "Add a settings page to Project.ble", now
+		current.Messages[0].Text, current.Messages[0].At = "Add a settings page to Project.ble", now
 		// The earlier turn brings the conversation to 412.6k tokens in, 38.1k out.
-		earlier := agentMessage{Role: "Agent", Text: "Done.", usage: agent.Usage{InputTokens: 379_600, OutputTokens: 29_900, Cost: 2.53, Currency: "USD"}}
+		earlier := agentchat.Message{Role: agentchat.RoleAgent, Text: "Done.", Usage: agent.Usage{InputTokens: 379_600, OutputTokens: 29_900, Cost: 2.53, Currency: "USD"}}
 		if state == "usage-tokens" {
 			// Codex reports tokens only: no context window, no cost.
-			earlier.usage = agent.Usage{InputTokens: 381_900, OutputTokens: 29_900}
-			finished.usage = agent.Usage{InputTokens: 30_700, OutputTokens: 8_200}
+			earlier.Usage = agent.Usage{InputTokens: 381_900, OutputTokens: 29_900}
+			finished.Usage = agent.Usage{InputTokens: 30_700, OutputTokens: 8_200}
 		}
-		finished.Steps = []agentStep{design("execute", "Add settings page", "Project.ble", done), design("save", "Save", "Project.ble", done)}
-		current.messages = append([]agentMessage{earlier}, current.messages...)
-		current.messages = append(current.messages, finished)
+		finished.Steps = []agentchat.Step{design("execute", "Add settings page", "Project.ble", done), design("save", "Save", "Project.ble", done)}
+		current.Messages = append([]agentchat.Message{earlier}, current.Messages...)
+		current.Messages = append(current.Messages, finished)
 		p.usageOpen = true
 	case "feed-ended":
-		current.messages[0].Text = "Make the sidebar narrower"
-		current.messages = append(current.messages,
-			agentMessage{Role: "Agent", ended: endStopped, took: 48 * time.Second, at: now, Steps: []agentStep{
-				read("sidebar.go"), {text: "Down to 240px. Checking the layer names still fit."}, design("get_screenshot", "Take screenshot", "Project", done),
+		current.Messages[0].Text = "Make the sidebar narrower"
+		current.Messages = append(current.Messages,
+			agentchat.Message{Role: agentchat.RoleAgent, Ended: agentchat.Stopped, Took: 48 * time.Second, At: now, Steps: []agentchat.Step{
+				read("sidebar.go"), {Text: "Down to 240px. Checking the layer names still fit."}, design("get_screenshot", "Take screenshot", "Project", done),
 			}},
-			agentMessage{Role: "You", Text: "Try 280px instead", at: now},
-			agentMessage{Role: "Agent", ended: endFailed, endErr: "Anthropic's servers are overloaded\n529 overloaded_error", took: 20 * time.Second, at: now, Steps: []agentStep{
+			agentchat.Message{Role: agentchat.RolePerson, Text: "Try 280px instead", At: now},
+			agentchat.Message{Role: agentchat.RoleAgent, Ended: agentchat.Failed, Error: "Anthropic's servers are overloaded\n529 overloaded_error", Took: 20 * time.Second, At: now, Steps: []agentchat.Step{
 				design("execute", "Set sidebar width to 280px", "Project.ble", done),
 			}},
 		)
@@ -539,11 +540,11 @@ func HarnessChangedScreens(fixtures string) (view func(), cleanup func(), err er
 	p := a.panel()
 	harnessAgentOptions(p)
 	now := time.Now()
-	p.conversations, p.selected, p.scope = []*agentConversation{{id: "changed", created: now, updated: now, messages: []agentMessage{
-		{Role: "You", Text: "Clean up the other run screens and make them all cohesive.", at: now},
+	p.conversations, p.selected, p.scope = []*agentConversation{{ID: "changed", Created: now, Updated: now, Messages: []agentchat.Message{
+		{Role: agentchat.RolePerson, Text: "Clean up the other run screens and make them all cohesive.", At: now},
 		{
-			Role: "Agent", Text: "The Runs list and Run detail now share one timeline.", took: 760 * time.Second, at: now,
-			Steps:   []agentStep{{call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Align the run screens", Status: agent.ToolDone}}},
+			Role: agentchat.RoleAgent, Text: "The Runs list and Run detail now share one timeline.", Took: 760 * time.Second, At: now,
+			Steps:   []agentchat.Step{{Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Align the run screens", Status: agent.ToolDone}}},
 			Changed: []toolhost.Change{{Path: a.doc.Path(), Screens: changed}},
 		},
 	}}}, "changed", a.agentHistoryDir()

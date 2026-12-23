@@ -7,10 +7,10 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/applog"
 	"blueline/internal/toolhost"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -29,72 +29,13 @@ import (
 	"github.com/auron-labs/mygo/ui/markdown"
 )
 
-type agentMessage struct {
-	Role  string      `json:"role"`
-	Text  string      `json:"text"`
-	Steps []agentStep `json:"-"` // what the agent said and did before its closing message
-	// Changed holds the designs the turn changed. Only the latest turn keeps it.
-	Changed []toolhost.Change `json:"-"`
-	took    time.Duration     // how long the agent worked on the turn; zero when unknown
-	usage   agent.Usage       // tokens and cost of the turn
-	ended   agentEnd          // how the turn ended when it did not finish
-	endErr  string            // why a failed turn stopped
-	open    bool              // the turn's steps are shown
-	copied  time.Time         // when the message was last copied
-	at      time.Time         // when the message was sent; zero in older saved conversations
-}
-
-// agentEnd is how a turn that did not finish ended.
-type agentEnd string
-
-const (
-	endStopped agentEnd = "stopped" // the person stopped it
-	endFailed  agentEnd = "failed"
-)
-
-// agentPermissionTrace records a permission request the person answered.
-type agentPermissionTrace struct {
-	Title    string         `json:"title"`
-	Detail   string         `json:"detail,omitempty"`
-	Parent   string         `json:"parent,omitempty"` // ID of the sub-agent call that asked
-	Decision agent.Decision `json:"decision"`
-	Took     time.Duration  `json:"took,omitempty"` // how long the request waited
-}
-
-// agentStep is one thing the agent did during a turn: say something (text),
-// think (a thought), call a tool, update its plan, report a notice or have a
-// permission request answered.
-type agentStep struct {
-	text       string
-	thought    bool // text is the agent's reasoning
-	call       *agent.Call
-	plan       []agent.PlanEntry
-	notice     *agent.Notice
-	permission *agentPermissionTrace
-	// A thought is timed from the agent's previous activity until its next; a
-	// call from when it was first reported until it finished.
-	started  time.Time
-	took     time.Duration
-	thinking bool // the thought is still arriving
-	asking   bool // the call waits for the person to allow it
-	toggled  bool // the person flipped whether the step's details show
-	// groupOpen and groupClosed are set on the first step of a work group the
-	// person opened or closed, overriding how the group starts.
-	groupOpen, groupClosed bool
-}
-
+// agentConversation is a conversation as the panel shows it.
 type agentConversation struct {
-	id               string
-	dir              string // where it is saved; empty when it is not kept
-	created, updated time.Time
-	messages         []agentMessage
-	scroll           *ui.ScrollState // made with the first view of the conversation
-	// session is the provider's session for the conversation, kept so that
-	// the next turn continues it rather than starting over; sessionProvider
-	// is the provider it belongs to.
-	session, sessionProvider string
-	token                    string // this run's tool host token for the conversation's turns
+	agentchat.Conversation
+	scroll *ui.ScrollState // made with the first view of the conversation
+	token  string          // this run's tool host token for the conversation's turns
 }
+
 type agentPanel struct {
 	prompt, selected, provider, notice string
 	attachments                        []toolhost.Attachment
@@ -134,115 +75,22 @@ type agentPanel struct {
 	discoveryNotice                    string
 	running                            bool
 	cancel                             context.CancelFunc
-	turn                               string             // tool host token of the running turn
-	live                               []agentStep        // activity of the running turn so far
-	usage                              agent.Usage        // tokens and cost of the running turn so far
-	started, activity                  time.Time          // when the running turn started and last reported activity
-	escaped                            time.Time          // when Esc was last pressed in the message field of the running turn
-	options                            agent.Options      // models and efforts of the selected provider
-	optionsFor                         string             // provider whose options are loaded or loading
-	loadingOptions                     bool               // the provider is still reporting its models
-	pending                            []*agentPermission // questions the running turn waits on
+	turnID                             string         // tool host token of the running turn
+	turn                               agentchat.Turn // the running turn
+	escaped                            time.Time      // when Esc was last pressed in the message field of the running turn
+	options                            agent.Options  // models and efforts of the selected provider
+	optionsFor                         string         // provider whose options are loaded or loading
+	loadingOptions                     bool           // the provider is still reporting its models
 	closed                             bool
-}
-
-// apply adds provider activity reported at the given time to the running
-// turn: text continues the last message or thought, and a call updates the
-// step with the same ID. Any other activity ends the thought in progress.
-func (p *agentPanel) apply(event agent.Event, at time.Time) {
-	if event.Usage != nil {
-		p.usage = p.usage.Merge(*event.Usage)
-	}
-	if event.Text == "" && !event.NewMessage && event.Call == nil && event.Plan == nil && event.Notice == nil {
-		return
-	}
-	last := len(p.live) - 1
-	continues := event.Text != "" && event.Call == nil && !event.NewMessage && last >= 0 && p.live[last].call == nil && !p.live[last].meta() && p.live[last].thought == event.Thought
-	if !continues {
-		p.endThought(at)
-	}
-	since := p.activity
-	p.activity = at
-	if event.Plan != nil {
-		p.setPlan(event.Plan)
-	}
-	if event.Notice != nil {
-		p.live = append(p.live, agentStep{notice: event.Notice})
-	}
-	if call := event.Call; call != nil {
-		for i := range p.live {
-			if step := &p.live[i]; step.call != nil && step.call.ID == call.ID {
-				running := step.call.Status == agent.ToolRunning
-				step.call = step.call.Merge(*call)
-				if running && step.call.Status != agent.ToolRunning {
-					step.took = at.Sub(step.started)
-				}
-				return
-			}
-		}
-		p.live = append(p.live, agentStep{call: call, started: at})
-		return
-	}
-	if continues {
-		p.live[last].text += event.Text
-		return
-	}
-	if event.Text == "" && !event.NewMessage {
-		return
-	}
-	p.live = append(p.live, agentStep{text: event.Text, thought: event.Thought, thinking: event.Thought, started: since})
-}
-
-// setPlan keeps the turn's single plan step: the first plan appends it, later
-// ones replace its entries in place, and an empty one removes it.
-func (p *agentPanel) setPlan(plan []agent.PlanEntry) {
-	i := slices.IndexFunc(p.live, func(s agentStep) bool { return s.plan != nil })
-	switch {
-	case len(plan) == 0 && i >= 0:
-		p.live = slices.Delete(p.live, i, i+1)
-	case len(plan) == 0:
-	case i >= 0:
-		p.live[i].plan = plan
-	default:
-		p.live = append(p.live, agentStep{plan: plan})
-	}
-}
-
-// endThought times the running turn's thought in progress, if any, as ending at.
-func (p *agentPanel) endThought(at time.Time) {
-	if last := len(p.live) - 1; last >= 0 && p.live[last].thinking {
-		step := &p.live[last]
-		// A finished thought starts collapsed, whatever was done to it while it arrived.
-		step.thinking, step.took, step.toggled = false, at.Sub(step.started), false
-	}
-}
-
-// endCalls times the calls still running when the turn ends at. None is
-// waiting for an answer any more.
-func (p *agentPanel) endCalls(at time.Time) {
-	for i := range p.live {
-		p.live[i].asking = false
-		if step := &p.live[i]; step.call != nil && step.call.Status == agent.ToolRunning {
-			step.took = at.Sub(step.started)
-		}
-	}
 }
 
 // turnToken identifies the conversation to the tool host. A kept agent session
 // launches its MCP server once, so every turn of the conversation uses it.
 func (c *agentConversation) turnToken() string {
 	if c.token == "" {
-		c.token = newConversationID()
+		c.token = agentchat.NewID()
 	}
 	return c.token
-}
-
-// sessionFor is the provider session to continue, if it is the provider's own.
-func (c *agentConversation) sessionFor(provider string) string {
-	if c.sessionProvider != provider {
-		return ""
-	}
-	return c.session
 }
 
 // scrollState is where the conversation's transcript is scrolled, kept as the
@@ -256,15 +104,7 @@ func (c *agentConversation) scrollState() *ui.ScrollState {
 
 // endSession shuts down the agent session kept for the conversation; the
 // provider can resume it later from its ID.
-func (c *agentConversation) endSession() { closeAgentSession(c.id) }
-
-func (c *agentConversation) promptMessages() []toolhost.Message {
-	messages := make([]toolhost.Message, len(c.messages))
-	for i, m := range c.messages {
-		messages[i] = toolhost.Message{Role: m.Role, Text: m.Text}
-	}
-	return messages
-}
+func (c *agentConversation) endSession() { closeAgentSession(c.ID) }
 
 // endSession shuts down the selected conversation's agent session, for when
 // the provider or model it was started with changes.
@@ -284,7 +124,7 @@ func (p *agentPanel) conversation() *agentConversation {
 
 func (p *agentPanel) find(id string) *agentConversation {
 	for _, conversation := range p.conversations {
-		if conversation.id == id {
+		if conversation.ID == id {
 			return conversation
 		}
 	}
@@ -298,15 +138,15 @@ func (p *agentPanel) newConversation() {
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
 	for _, conversation := range p.conversations {
-		if len(conversation.messages) == 0 {
-			p.selected = conversation.id
+		if len(conversation.Messages) == 0 {
+			p.selected = conversation.ID
 			return
 		}
 	}
-	conversation := &agentConversation{id: newConversationID(), dir: p.scope, created: time.Now()}
-	conversation.updated = conversation.created
+	conversation := &agentConversation{ID: agentchat.NewID(), Dir: p.scope, Created: time.Now()}
+	conversation.Updated = conversation.Created
 	p.conversations = append(p.conversations, conversation)
-	p.selected = conversation.id
+	p.selected = conversation.ID
 }
 
 func (a *editorApp) agentView() {
@@ -323,7 +163,7 @@ func (a *editorApp) agentView() {
 	panel.Children(func() {
 		current := live(func() string {
 			a.syncAgentScope()
-			return p.conversation().id
+			return p.conversation().ID
 		})
 		ui.DynamicOn(current, func(string) {
 			a.agentDesignSystem(colors)
@@ -390,14 +230,14 @@ const copiedFor = 1500 * time.Millisecond
 
 // agentMessageFooter is a message's copy button and when it was sent, with the
 // tokens and cost of a reply, and the button on the side the message is aligned to.
-func agentMessageFooter(colors agentPalette, message *agentMessage) {
+func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
 	when := func() {
-		if text := replyFooterText(message, formatVersionTime(message.at, time.Now())); text != "" {
+		if text := replyFooterText(message, formatVersionTime(message.At, time.Now())); text != "" {
 			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
 		}
 	}
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-		if message.Role == "You" {
+		if message.Role == agentchat.RolePerson {
 			when()
 			agentCopyButton(colors, message)
 		} else {
@@ -408,15 +248,15 @@ func agentMessageFooter(colors agentPalette, message *agentMessage) {
 }
 
 // agentCopyButton copies a message's Markdown, showing a check for a moment.
-func agentCopyButton(colors agentPalette, message *agentMessage) {
+func agentCopyButton(colors agentPalette, message *agentchat.Message) {
 	c := ui.Current()
 	icon, label := lucide.Copy(), "Copy message"
-	if time.Since(message.copied) < copiedFor {
+	if time.Since(message.Copied) < copiedFor {
 		icon, label = lucide.Check(), "Copied"
 	}
 	components.IconButton(icon, label, components.IconButtonPlain).Key("copy").Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(colors.muted)).Tooltip(label).OnClick(func() {
 		writeMessageText(message.Text)
-		message.copied = time.Now()
+		message.Copied = time.Now()
 		c.After(copiedFor, changed)
 	})
 }
@@ -439,7 +279,7 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 		messages, pending int
 		content           uint64
 	}
-	ui.Watch(live(func() shown { return shown{len(conversation.messages), len(p.pending), content.Get()} }), func(shown, shown) {
+	ui.Watch(live(func() shown { return shown{len(conversation.Messages), len(p.turn.Pending), content.Get()} }), func(shown, shown) {
 		if scroll.Y() >= scroll.MaxY() {
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
@@ -449,18 +289,18 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 // transcriptScroll is the transcript's scrolling content.
 func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, markdownOptions *markdown.Options) {
 	p := a.panel()
-	ui.ScrollView().Key("agent-transcript-"+conversation.id).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
+	ui.ScrollView().Key("agent-transcript-"+conversation.ID).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
-			ui.Show(live(func() bool { return len(conversation.messages) == 0 }), func() { agentEmptyState(colors, p, a.agentStart()) })
-			ui.DynamicOn(live(func() int { return len(conversation.messages) }), func(count int) {
+			ui.Show(live(func() bool { return len(conversation.Messages) == 0 }), func() { agentEmptyState(colors, p, a.agentStart()) })
+			ui.DynamicOn(live(func() int { return len(conversation.Messages) }), func(count int) {
 				for i := range count {
-					ui.DynamicOn(live(func() uint64 { return a.messageKey(&conversation.messages[i]) }), func(uint64) {
-						a.agentMessageView(colors, &conversation.messages[i], i, markdownOptions)
+					ui.DynamicOn(live(func() uint64 { return a.messageKey(&conversation.Messages[i]) }), func(uint64) {
+						a.agentMessageView(colors, &conversation.Messages[i], i, markdownOptions)
 					})
 				}
 			})
 			ui.Show(live(func() bool { return p.running }), func() {
-				clock := turnClock(p.started)
+				clock := turnClock(p.turn.Started)
 				a.liveTurnHeader(clock, colors)
 				a.liveFeedView(clock, colors, markdownOptions)
 				a.agentPermissionCard(colors)
@@ -500,9 +340,9 @@ func agentEmptyState(colors agentPalette, p *agentPanel, start agentStart) {
 
 // agentMessageView is one message of the transcript: a person's request, or an
 // agent's turn with what it did, said and changed.
-func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage, i int, markdownOptions *markdown.Options) {
+func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Message, i int, markdownOptions *markdown.Options) {
 	ui.Column().Key(fmt.Sprintf("message-%d", i)).Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-		if message.Role == "You" {
+		if message.Role == agentchat.RolePerson {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.End)).Children(func() {
 				ui.Column().Style(style.MaxWidth(280), style.Padding(8, 12), style.Radius(10), style.Background(colors.raised)).Children(func() {
 					if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
@@ -515,10 +355,10 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage,
 			})
 			return
 		}
-		if message.ended == "" && (len(message.Steps) > 0 || message.took > 0) {
+		if message.Ended == "" && (len(message.Steps) > 0 || message.Took > 0) {
 			agentWorked(message, colors)
 		}
-		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), nil, message.folded(), colors, markdownOptions)
+		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), nil, message.Folded(), colors, markdownOptions)
 		// A turn that ended on a tool call has no closing message.
 		if message.Text != "" {
 			text, _ := linkDesigns(message.Text, a.nav.designs, false)
@@ -538,7 +378,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentMessage,
 func (p *agentPanel) stopTurn() {
 	if p.cancel != nil {
 		p.cancel()
-		p.pending = nil
+		p.turn.Pending = nil
 		p.notice = "Stopping…"
 	}
 }
@@ -571,9 +411,9 @@ func (p *agentPanel) stop() {
 	for _, conversation := range p.conversations {
 		conversation.endSession()
 	}
-	if p.turn != "" {
-		appTools.EndTurn(p.turn)
-		p.turn = ""
+	if p.turnID != "" {
+		appTools.EndTurn(p.turnID)
+		p.turnID = ""
 	}
 }
 
@@ -662,23 +502,23 @@ func (a *editorApp) startAgent() {
 	var token string
 	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
-		Messages: conversation.promptMessages(), Request: request + attached + designReferences(mentionedDesigns), Selection: selectionPrompt(layers), Skill: skill,
+		Messages: conversation.PromptMessages(), Request: request + attached + designReferences(mentionedDesigns), Selection: selectionPrompt(layers), Skill: skill,
 		Images: images, Model: model, Effort: effort,
-		Conversation: conversation.id, SessionID: conversation.sessionFor(provider.Name), Token: conversation.turnToken(),
+		Conversation: conversation.ID, SessionID: conversation.SessionFor(provider.Name), Token: conversation.turnToken(),
 		OnSession: func(id string) {
 			post(func() {
-				conversation.session, conversation.sessionProvider = id, provider.Name
-				conversation.save(ctx)
+				conversation.Session, conversation.SessionProvider = id, provider.Name
+				saveConversation(ctx, conversation)
 			})
 		},
 		Permit: a.turnPermit(post, conversation.turnToken()),
 		OnEvent: func(event agent.Event) {
 			at := time.Now()
 			post(func() {
-				shown := !p.closed && p.turn == token
+				shown := !p.closed && p.turnID == token
 				slog.Debug("agent event", "turn", token, "shown", shown, "event", applog.JSON{V: event})
 				if shown {
-					p.apply(event, at)
+					p.turn.Apply(event, at)
 				}
 			})
 		},
@@ -688,26 +528,24 @@ func (a *editorApp) startAgent() {
 		p.notice = err.Error()
 		return
 	}
-	slog.Debug("agent turn started", "turn", token, "provider", provider.Name, "model", model, "effort", effort, "session", conversation.sessionFor(provider.Name), "request", request)
-	shown := request
+	slog.Debug("agent turn started", "turn", token, "provider", provider.Name, "model", model, "effort", effort, "session", conversation.SessionFor(provider.Name), "request", request)
+	var carried agentchat.RequestContext
 	if len(layers) > 0 {
-		shown += "\nSelection: " + summarizeLayers(layers)
+		carried.Selection = summarizeLayers(layers)
 	}
 	if p.skill != nil {
-		shown += "\nSkill: " + p.skill.name
+		carried.Skill = p.skill.name
 	}
 	if len(p.attachments) > 0 {
-		shown += "\nAttached: " + attachmentNames(p.attachments)
+		carried.Attached = attachmentNames(p.attachments)
 	}
-	conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: shown, at: time.Now()})
-	conversation.save(ctx)
+	conversation.Messages = append(conversation.Messages, agentchat.Message{Role: agentchat.RolePerson, Text: agentchat.RequestText(request, carried), At: time.Now()})
+	saveConversation(ctx, conversation)
 	sent := p.attachments
 	// The turn shows in the transcript, where it may ask for permission.
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
-	p.cancel, p.running, p.turn, p.live, p.usage = cancel, true, token, nil, agent.Usage{}
-	p.started = time.Now()
-	p.activity = p.started
+	p.cancel, p.running, p.turnID, p.turn = cancel, true, token, agentchat.NewTurn(time.Now())
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.startAgent", "editor")
 		defer discardPasted(sent)
@@ -733,100 +571,31 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	if p.closed {
 		return
 	}
-	now := time.Now()
-	p.endThought(now)
-	p.endCalls(now)
-	steps, took, usage := p.live, now.Sub(p.started), p.usage
-	slog.Debug("agent turn finished", "turn", token, "took", took, "error", err, "summary", summary)
-	p.running, p.cancel, p.turn, p.live, p.pending, p.usage = false, nil, "", nil, nil, agent.Usage{}
-	changed := appTools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
-	// Other windows in the project were waiting on this turn; nothing else
-	// would redraw them to enable their Send.
-	appTools.InvalidateSessions()
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
-	var ended agentEnd
-	var endErr string
-	switch {
-	case errors.Is(err, context.Canceled):
-		ended, summary = endStopped, ""
-	case err != nil:
+	reply := p.turn.Finish(time.Now(), summary, err)
+	slog.Debug("agent turn finished", "turn", token, "took", reply.Took, "error", err, "summary", summary)
+	p.running, p.cancel, p.turnID, p.turn = false, nil, "", agentchat.Turn{}
+	reply.Changed = appTools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
+	// Other windows in the project were waiting on this turn; nothing else
+	// would redraw them to enable their Send.
+	appTools.InvalidateSessions()
+	if reply.Ended == agentchat.Failed {
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
-		shown := err.Error()
-		if diagnostic := (*agent.DiagnosticError)(nil); errors.As(err, &diagnostic) {
-			shown = diagnostic.Shown()
-		}
-		ended, endErr, summary = endFailed, shown, ""
-	}
-	// The agent's closing message is its last one; earlier ones stay with the steps.
-	text, steps := closingMessage(steps, summary)
-	if text == "" && ended == "" {
-		text = "Done."
 	}
 	p.notice = ""
-	for i := range conversation.messages {
-		conversation.messages[i].Changed = nil
+	for i := range conversation.Messages {
+		conversation.Messages[i].Changed = nil
 	}
-	conversation.messages = append(conversation.messages, agentMessage{Role: "Agent", Text: text, Steps: steps, Changed: changed, took: took, usage: usage, ended: ended, endErr: endErr, at: now})
-	conversation.save(ctx)
-	if ended == endFailed {
-		text = "The agent stopped: " + endErr
+	conversation.Messages = append(conversation.Messages, reply)
+	saveConversation(ctx, conversation)
+	text := reply.Text
+	if reply.Ended == agentchat.Failed {
+		text = "The agent stopped: " + reply.Error
 	}
-	if ended != endStopped {
+	if reply.Ended != agentchat.Stopped {
 		a.notifyAgent("The agent has finished", text)
 		a.space.markUnseenReply()
 	}
-}
-
-// closingMessage splits a finished turn into its closing message and the
-// steps before it. With no streamed text it is the provider's summary.
-func closingMessage(steps []agentStep, summary string) (string, []agentStep) {
-	// Plan, notice and permission steps may trail the closing message.
-	last := len(steps) - 1
-	for last >= 0 && steps[last].meta() {
-		last--
-	}
-	if last >= 0 && steps[last].said() {
-		return strings.TrimSpace(steps[last].text), slices.Delete(slices.Clone(steps), last, last+1)
-	}
-	for _, step := range steps {
-		if step.said() {
-			// The turn spoke but ended on a tool call; the summary would repeat it.
-			return "", steps
-		}
-	}
-	return summary, steps
-}
-
-// meta reports whether the step is a plan, notice or permission record rather
-// than text or a call.
-func (s agentStep) meta() bool { return s.plan != nil || s.notice != nil || s.permission != nil }
-
-// said reports whether the step is a message to the person.
-func (s agentStep) said() bool { return s.call == nil && !s.thought && !s.meta() }
-
-// totalUsage is the conversation's token use and cost, counting the running
-// turn's live usage. Context figures are the latest reported.
-func (c *agentConversation) totalUsage(live agent.Usage) agent.Usage {
-	var total agent.Usage
-	add := func(u agent.Usage) {
-		total.InputTokens += u.InputTokens
-		total.OutputTokens += u.OutputTokens
-		total.Cost += u.Cost
-		if u.Currency != "" {
-			total.Currency = u.Currency
-		}
-		if u.ContextUsed != 0 {
-			total.ContextUsed = u.ContextUsed
-		}
-		if u.ContextSize != 0 {
-			total.ContextSize = u.ContextSize
-		}
-	}
-	for _, m := range c.messages {
-		add(m.usage)
-	}
-	add(live)
-	return total
 }

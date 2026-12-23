@@ -684,6 +684,15 @@ func TestClaudeTurnReportsToolInputOutputAndDiff(t *testing.T) {
 	}
 }
 
+func TestClaudeWriteWritesAWholeFile(t *testing.T) {
+	events := claudeEvents(t, &claudeTurn{},
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"Write","input":{"file_path":"/a/new.go","content":"package a\n"}},{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/a/b.go","old_string":"x","new_string":"y"}}]}}`,
+	)
+	if write, edit := events[0].Call, events[1].Call; !write.Writes || write.Removed != 0 || edit.Writes {
+		t.Fatalf("write %+v, edit %+v", write, edit)
+	}
+}
+
 func TestClaudeTurnReportsTodoWriteAsPlan(t *testing.T) {
 	events := claudeEvents(t, &claudeTurn{},
 		`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","id":"w1","name":"TodoWrite"}}}`,

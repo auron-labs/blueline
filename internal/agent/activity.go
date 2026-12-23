@@ -30,8 +30,9 @@ const (
 	KindRead    Kind = "read"
 	KindEdit    Kind = "edit" // file changes
 	KindSearch  Kind = "search"
-	KindWeb     Kind = "web" // web search and fetch
-	KindMCP     Kind = "mcp" // another MCP server's tool
+	KindWeb     Kind = "web"   // web search
+	KindFetch   Kind = "fetch" // fetching a web page
+	KindMCP     Kind = "mcp"   // another MCP server's tool
 	KindSkill   Kind = "skill"
 	KindDesign  Kind = "design" // Blueline's own MCP tools
 )
@@ -57,6 +58,7 @@ type Call struct {
 	Diff        string `json:"diff,omitempty"`     // a file change as lines prefixed "+", "-" or " "
 	Added       int    `json:"added,omitempty"`    // lines Diff adds
 	Removed     int    `json:"removed,omitempty"`  // lines Diff removes
+	Writes      bool   `json:"writes,omitempty"`   // the edit writes whole files rather than changing lines in them
 }
 
 // Label is the call's display text: its description, or a readable tool name.
@@ -94,6 +96,7 @@ func (c Call) Merge(update Call) *Call {
 	}
 	c.Subagent = c.Subagent || update.Subagent
 	c.Background = c.Background || update.Background
+	c.Writes = c.Writes || update.Writes
 	if update.Parent != "" {
 		c.Parent = update.Parent
 	}
@@ -130,8 +133,10 @@ func classify(name string) (kind Kind, server string) {
 		return KindEdit, ""
 	case "Grep", "Glob", "LS":
 		return KindSearch, ""
-	case "WebSearch", "WebFetch":
+	case "WebSearch":
 		return KindWeb, ""
+	case "WebFetch":
+		return KindFetch, ""
 	case "Skill":
 		return KindSkill, ""
 	}
@@ -140,6 +145,10 @@ func classify(name string) (kind Kind, server string) {
 	}
 	return "", ""
 }
+
+// writesWholeFile reports whether Claude Code's tool of that name writes a
+// whole file, which is how it creates one.
+func writesWholeFile(name string) bool { return name == "Write" }
 
 // mcpKind is the Kind of a call to a tool of the MCP server named server and,
 // for another server than Blueline's, that server.

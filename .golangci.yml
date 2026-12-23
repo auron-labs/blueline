@@ -99,6 +99,7 @@ linters:
           files:
             - "**/internal/toolhost/**"
             - "**/internal/pagecapture/**"
+            - "**/internal/agentchat/**"
             - "**/internal/toolbus/**"
             - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"

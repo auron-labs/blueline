@@ -272,6 +272,7 @@ func (t *claudeTurn) toolUse(block claudeBlock, parent string) {
 	call.ID, call.Name, call.Status, call.Parent = block.ID, block.Name, ToolRunning, parent
 	call.Subagent = isSubagentTool(block.Name)
 	call.Kind, call.Server = classify(block.Name)
+	call.Writes = writesWholeFile(block.Name)
 	call.Input = inputJSON(args)
 	call.Diff, call.Added, call.Removed = editDiff(block.Name, args)
 	t.report(Event{Call: &call})

@@ -2,11 +2,11 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/toolhost"
 	"context"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -14,7 +14,7 @@ import (
 func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	start := time.Now().Add(-time.Minute)
-	a.agent.running, a.agent.turn, a.agent.started, a.agent.activity = true, "turn", start, start
+	a.agent.running, a.agent.turnID, a.agent.turn.Started, a.agent.turn.Activity = true, "turn", start, start
 	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
 	for i, event := range []agent.Event{
 		{Text: "Plan the ", NewMessage: true, Thought: true},
@@ -27,12 +27,12 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 		{Call: &agent.Call{ID: "2", Status: agent.ToolFailed, Error: "node frame-1 not found"}},
 		{Text: "Retry with ", NewMessage: true, Thought: true},
 	} {
-		a.agent.apply(event, at(2*i+2))
+		a.agent.turn.Apply(event, at(2*i+2))
 	}
-	live := a.agent.live
-	if len(live) != 5 || !live[0].thought || live[0].text != "Plan the card." || live[0].took != 6*time.Second || live[0].thinking ||
-		live[1].text != "Looking at the project." || live[2].call.Label() != "Get app state" || live[2].call.Status != agent.ToolDone ||
-		live[3].call.Status != agent.ToolFailed || !live[4].thinking || live[4].started != at(16) {
+	live := a.agent.turn.Steps
+	if len(live) != 5 || !live[0].Thought || live[0].Text != "Plan the card." || live[0].Took != 6*time.Second || live[0].Thinking ||
+		live[1].Text != "Looking at the project." || live[2].Call.Label() != "Get app state" || live[2].Call.Status != agent.ToolDone ||
+		live[3].Call.Status != agent.ToolFailed || !live[4].Thinking || live[4].Started != at(16) {
 		t.Fatalf("steps=%+v", live)
 	}
 
@@ -68,20 +68,20 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	appTools = h
 	defer func() { appTools = saved }()
 	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
-	a.agent.turn = token
+	a.agent.turnID = token
 	conversation := a.agent.conversation()
-	a.agent.apply(agent.Event{Text: "That edit failed.", NewMessage: true}, time.Now())
+	a.agent.turn.Apply(agent.Event{Text: "That edit failed.", NewMessage: true}, time.Now())
 	a.finishAgent(context.Background(), conversation, token, "That edit failed.", nil)
-	message := conversation.messages[len(conversation.messages)-1]
-	if message.Text != "That edit failed." || len(message.Steps) != 5 || message.Steps[4].thinking || message.took <= 0 || a.agent.live != nil {
-		t.Fatalf("message=%+v live=%v", message, a.agent.live)
+	message := conversation.Messages[len(conversation.Messages)-1]
+	if message.Text != "That edit failed." || len(message.Steps) != 5 || message.Steps[4].Thinking || message.Took <= 0 || a.agent.turn.Steps != nil {
+		t.Fatalf("message=%+v live=%v", message, a.agent.turn.Steps)
 	}
 	settle(tt)
 	// A finished turn keeps only its failed call beside the reply.
 	if tt.HasText("Get app state") || !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
 		t.Fatalf("finished transcript: %v", tt.Texts())
 	}
-	if err := tt.Click("Show steps: Worked for " + formatTook(message.took)); err != nil {
+	if err := tt.Click("Show steps: Worked for " + formatTook(message.Took)); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Get app state") {
@@ -95,29 +95,6 @@ func TestFormatTook(t *testing.T) {
 	} {
 		if got := formatTook(d); got != want {
 			t.Errorf("%v: got %q, want %q", d, got, want)
-		}
-	}
-}
-
-func TestClosingMessage(t *testing.T) {
-	say := func(text string) agentStep { return agentStep{text: text} }
-	call := agentStep{call: &agent.Call{ID: "1"}}
-	for _, tc := range []struct {
-		name  string
-		steps []agentStep
-		want  string
-		rest  int
-	}{
-		{"not streamed", nil, "summary", 0},
-		{"only tools", []agentStep{call}, "summary", 1},
-		{"ends with a message", []agentStep{say("first"), call, say("last ")}, "last", 2},
-		{"ends on a tool call", []agentStep{say("first"), call}, "", 2},
-		{"ends on a thought", []agentStep{say("first"), {text: "hmm", thought: true}}, "", 2},
-		{"only thoughts", []agentStep{{text: "hmm", thought: true}}, "summary", 1},
-	} {
-		text, rest := closingMessage(tc.steps, "summary")
-		if text != tc.want || len(rest) != tc.rest {
-			t.Errorf("%s: text=%q rest=%d", tc.name, text, len(rest))
 		}
 	}
 }
@@ -204,19 +181,19 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 func TestIdleTurnShowsWorking(t *testing.T) {
 	a := &editorApp{}
 	now := time.Now()
-	if !idle(a.agent.live) {
+	if !idle(a.agent.turn.Steps) {
 		t.Fatal("a turn with no activity yet is not idle")
 	}
-	a.agent.apply(agent.Event{Thought: true, NewMessage: true}, now)
-	if idle(a.agent.live) {
+	a.agent.turn.Apply(agent.Event{Thought: true, NewMessage: true}, now)
+	if idle(a.agent.turn.Steps) {
 		t.Fatal("a thought in progress counts as idle")
 	}
-	a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "execute", Status: agent.ToolRunning}}, now)
-	if idle(a.agent.live) {
+	a.agent.turn.Apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "execute", Status: agent.ToolRunning}}, now)
+	if idle(a.agent.turn.Steps) {
 		t.Fatal("a running call counts as idle")
 	}
-	a.agent.apply(agent.Event{Call: &agent.Call{ID: "c1", Status: agent.ToolDone}}, now)
-	if !idle(a.agent.live) {
+	a.agent.turn.Apply(agent.Event{Call: &agent.Call{ID: "c1", Status: agent.ToolDone}}, now)
+	if !idle(a.agent.turn.Steps) {
 		t.Fatal("a turn between steps is not idle")
 	}
 }
@@ -227,8 +204,8 @@ func TestCallLabelTense(t *testing.T) {
 		running, done string
 	}{
 		{agent.Call{Kind: agent.KindCommand}, "Running", "Ran"},
-		{agent.Call{Kind: agent.KindWeb, Name: "WebFetch"}, "Fetching", "Fetched"},
-		{agent.Call{Kind: agent.KindEdit, Name: "Write"}, "Creating", "Created"},
+		{agent.Call{Kind: agent.KindFetch}, "Fetching", "Fetched"},
+		{agent.Call{Kind: agent.KindEdit, Writes: true}, "Creating", "Created"},
 		{agent.Call{Kind: agent.KindEdit, Name: "Edit"}, "Editing", "Edited"},
 		{agent.Call{Kind: agent.KindMCP, Name: "mcp__github__search_issues", Server: "github"}, "github · search_issues", "github · search_issues"},
 		{agent.Call{Kind: agent.KindDesign, Description: "Add hero"}, "Add hero", "Add hero"},
@@ -258,11 +235,11 @@ func TestLimitLines(t *testing.T) {
 func TestFinishedTurnsShowHowTheyEnded(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
-	read := agentStep{call: &agent.Call{ID: "r", Name: "Read", Kind: agent.KindRead, Detail: "a.go", Status: agent.ToolDone}}
-	p.conversations = []*agentConversation{{id: "c", messages: []agentMessage{
-		{Role: "You", Text: "go"},
-		{Role: "Agent", ended: endStopped, took: 48 * time.Second, Steps: []agentStep{read}},
-		{Role: "Agent", ended: endFailed, endErr: "Servers are overloaded\n529 overloaded_error", took: 5 * time.Second, Steps: []agentStep{read}},
+	read := agentchat.Step{Call: &agent.Call{ID: "r", Name: "Read", Kind: agent.KindRead, Detail: "a.go", Status: agent.ToolDone}}
+	p.conversations = []*agentConversation{{ID: "c", Messages: []agentchat.Message{
+		{Role: agentchat.RolePerson, Text: "go"},
+		{Role: agentchat.RoleAgent, Ended: agentchat.Stopped, Took: 48 * time.Second, Steps: []agentchat.Step{read}},
+		{Role: agentchat.RoleAgent, Ended: agentchat.Failed, Error: "Servers are overloaded\n529 overloaded_error", Took: 5 * time.Second, Steps: []agentchat.Step{read}},
 	}}}
 	p.selected = "c"
 	tt := newTester(func() { a.agentView() }, 360, 900)
@@ -281,7 +258,7 @@ func TestPlanCardReportsProgressAndFolds(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
 	p.running = true
-	p.live = []agentStep{{plan: plan}}
+	p.turn.Steps = []agentchat.Step{{Plan: plan}}
 	tt := newTester(func() { a.agentView() }, 360, 900)
 	if !tt.HasText("2 of 3") || !tt.HasText("three") {
 		t.Fatalf("card: %v", tt.Texts())
@@ -297,11 +274,11 @@ func TestPlanCardReportsProgressAndFolds(t *testing.T) {
 func TestSubagentLaneOpensToItsBriefAndCalls(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
-	p.running, p.started = true, time.Now()
-	p.live = []agentStep{
-		{call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Prompt: "Build the welcome screen.", Status: agent.ToolRunning}},
-		{call: &agent.Call{ID: "r", Parent: "t", Name: "Read", Kind: agent.KindRead, Detail: "theme.css", Status: agent.ToolDone}},
-		{call: &agent.Call{ID: "e", Parent: "t", Name: "execute", Kind: agent.KindDesign, Description: "Add the hero", Status: agent.ToolRunning}},
+	p.running, p.turn.Started = true, time.Now()
+	p.turn.Steps = []agentchat.Step{
+		{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Prompt: "Build the welcome screen.", Status: agent.ToolRunning}},
+		{Call: &agent.Call{ID: "r", Parent: "t", Name: "Read", Kind: agent.KindRead, Detail: "theme.css", Status: agent.ToolDone}},
+		{Call: &agent.Call{ID: "e", Parent: "t", Name: "execute", Kind: agent.KindDesign, Description: "Add the hero", Status: agent.ToolRunning}},
 	}
 	tt := newTester(func() { a.agentView() }, 360, 900)
 	if tt.HasText("Build the welcome screen.") || tt.HasText("theme.css") || !tt.HasText("Add the hero") || !tt.HasText("2 steps") {
@@ -320,19 +297,19 @@ func TestSubagentLaneOpensToItsBriefAndCalls(t *testing.T) {
 func TestTurnHeaderSaysWhatWaitsOnThePerson(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
-	p.running, p.started = true, time.Now()
-	p.live = []agentStep{{call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}}
+	p.running, p.turn.Started = true, time.Now()
+	p.turn.Steps = []agentchat.Step{{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}}
 	tt := newTester(func() { a.agentView() }, 360, 900)
 	if !tt.HasText("Working") || !tt.HasText("Step 1") {
 		t.Fatalf("running header: %v", tt.Texts())
 	}
-	p.pending = []*agentPermission{{request: agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t", ForTurn: true}}}
+	p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t", ForTurn: true}, agentchat.Allowance{}, time.Now())}
 	changed()
 	settle(tt)
 	if !tt.HasText("Working") || !tt.HasText("1 needs you") || !tt.HasText("Waiting for permission to edit App.lib.ble") {
 		t.Fatalf("sub-agent asking: %v", tt.Texts())
 	}
-	p.pending = []*agentPermission{{request: agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./...", ForTurn: true}}}
+	p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./...", ForTurn: true}, agentchat.Allowance{}, time.Now())}
 	changed()
 	settle(tt)
 	if !tt.HasText("Waiting for you") || tt.HasText("Working") {
@@ -341,34 +318,33 @@ func TestTurnHeaderSaysWhatWaitsOnThePerson(t *testing.T) {
 }
 
 func TestStepTimingSurvivesSaving(t *testing.T) {
-	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	p := a.panel()
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	p.activity = start
+	turn := agentchat.NewTurn(start)
 	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
 	call := func(id string, status agent.Status) agent.Event {
 		return agent.Event{Call: &agent.Call{ID: id, Status: status}}
 	}
-	p.apply(call("1", agent.ToolRunning), at(0))
-	p.apply(call("1", agent.ToolDone), at(20))
-	p.apply(call("2", agent.ToolRunning), at(25))
-	p.apply(call("1", agent.ToolDone), at(30)) // a late repeat keeps the first finish
-	p.endCalls(at(65))
-	conversation := &agentConversation{id: "0123456789abcdef", dir: t.TempDir(), messages: []agentMessage{{Role: "Agent", Steps: p.live}}}
-	conversation.save(context.Background())
-	loaded, err := readConversation(filepath.Join(conversation.dir, conversation.id+".json"))
-	if err != nil {
+	turn.Apply(call("1", agent.ToolRunning), at(0))
+	turn.Apply(call("1", agent.ToolDone), at(20))
+	turn.Apply(call("2", agent.ToolRunning), at(25))
+	turn.Apply(call("1", agent.ToolDone), at(30)) // a late repeat keeps the first finish
+	conversation := agentchat.Conversation{ID: agentchat.NewID(), Dir: t.TempDir(), Messages: []agentchat.Message{turn.Finish(at(65), "", nil)}}
+	if err := conversation.Save(); err != nil {
 		t.Fatal(err)
 	}
-	steps := loaded.messages[0].Steps
-	if steps[0].took != 20*time.Second || steps[1].took != 40*time.Second {
-		t.Fatalf("took=%v, %v", steps[0].took, steps[1].took)
+	loaded, err := agentchat.Load(conversation.Dir)
+	if err != nil || len(loaded) != 1 {
+		t.Fatal(loaded, err)
+	}
+	steps := loaded[0].Messages[0].Steps
+	if steps[0].Took != 20*time.Second || steps[1].Took != 40*time.Second {
+		t.Fatalf("took=%v, %v", steps[0].Took, steps[1].Took)
 	}
 	if got := stepsSpan(steps, []int{0, 1}); got != 65*time.Second {
 		t.Fatalf("span=%v", got)
 	}
 	// Steps saved without their start have no span to show.
-	steps[0].started = time.Time{}
+	steps[0].Started = time.Time{}
 	if got := stepsSpan(steps, []int{0, 1}); got != 0 {
 		t.Fatalf("untimed span=%v", got)
 	}
@@ -377,17 +353,17 @@ func TestStepTimingSurvivesSaving(t *testing.T) {
 func TestOpeningALiveGroupOrLaneDoesNotScroll(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
-	p.running, p.started = true, time.Now()
+	p.running, p.turn.Started = true, time.Now()
 	conversation := p.conversation()
 	for range 20 {
-		conversation.messages = append(conversation.messages, agentMessage{Role: "You", Text: "Again"})
+		conversation.Messages = append(conversation.Messages, agentchat.Message{Role: agentchat.RolePerson, Text: "Again"})
 	}
 	for _, call := range []agent.Call{
 		{ID: "a", Name: "Read", Kind: agent.KindRead, Detail: "x.css", Status: agent.ToolDone},
 		{ID: "b", Name: "Read", Kind: agent.KindRead, Detail: "y.css", Status: agent.ToolDone},
 		{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Prompt: "Build the welcome screen.", Status: agent.ToolRunning},
 	} {
-		p.apply(agent.Event{Call: &call}, time.Now())
+		p.turn.Apply(agent.Event{Call: &call}, time.Now())
 	}
 	tt := newTester(func() { a.agentView() }, 360, 600)
 	settle(tt)
@@ -411,8 +387,8 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
 	start := time.Now().Add(-time.Minute)
-	p.running, p.started, p.activity = true, start, start
-	p.apply(agent.Event{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}, start)
+	p.running, p.turn.Started, p.turn.Activity = true, start, start
+	p.turn.Apply(agent.Event{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}, start)
 	tt := newTester(func() { a.agentView() }, 360, 900)
 	if tt.Timers() != 1 {
 		t.Fatalf("running turn has %d timers", tt.Timers())
@@ -422,9 +398,9 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 	a.finishAgent(ctx, p.conversation(), "turn", "", nil)
 	changed()
 	settle(tt)
-	steps := p.conversation().messages[0].Steps
-	if steps[0].took < time.Minute {
-		t.Fatalf("took=%v", steps[0].took)
+	steps := p.conversation().Messages[0].Steps
+	if steps[0].Took < time.Minute {
+		t.Fatalf("took=%v", steps[0].Took)
 	}
 	if !tt.HasText("Stopped") || tt.HasText("Working") || tt.Timers() != 0 {
 		t.Fatalf("stopped turn: %d timers, %v", tt.Timers(), tt.Texts())
@@ -436,17 +412,17 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
-	p.running, p.started = true, time.Now()
+	p.running, p.turn.Started = true, time.Now()
 	for _, call := range []agent.Call{
 		{ID: "a", Name: "Read", Kind: agent.KindRead, Detail: "x.css", Status: agent.ToolDone},
 		{ID: "b", Name: "Read", Kind: agent.KindRead, Detail: "y.css", Status: agent.ToolDone},
 	} {
-		p.apply(agent.Event{Call: &call}, time.Now())
+		p.turn.Apply(agent.Event{Call: &call}, time.Now())
 	}
 	tt := newTester(func() { a.agentView() }, 360, 600)
 	settle(tt)
 	for i := range 40 {
-		update(nil, func() { p.apply(agent.Event{Text: fmt.Sprintf("Part %d. ", i), NewMessage: i%8 == 0}, time.Now()) })
+		update(nil, func() { p.turn.Apply(agent.Event{Text: fmt.Sprintf("Part %d. ", i), NewMessage: i%8 == 0}, time.Now()) })
 		settle(tt)
 	}
 	if !tt.HasText("Part 39.") {
@@ -456,7 +432,7 @@ func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt)
-	if !tt.HasText("y.css") || !p.live[0].groupOpen {
+	if !tt.HasText("y.css") || !p.turn.Steps[0].GroupOpen {
 		t.Fatalf("the group did not open: %v", tt.Texts())
 	}
 }

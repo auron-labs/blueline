@@ -12,7 +12,7 @@ func TestClassify(t *testing.T) {
 		{"NotebookRead", KindRead, ""},
 		{"MultiEdit", KindEdit, ""},
 		{"Glob", KindSearch, ""},
-		{"WebFetch", KindWeb, ""},
+		{"WebFetch", KindFetch, ""},
 		{"Skill", KindSkill, ""},
 		{"mcp__blueline__execute", KindDesign, ""},
 		{"mcp__github__create_issue", KindMCP, "github"},

@@ -27,22 +27,22 @@ type liveStatus struct {
 // liveStatus is what the running turn does now, with how its sub-agents stand,
 // or the request it is blocked on.
 func (p *agentPanel) liveStatus() liveStatus {
-	for _, perm := range p.pending {
-		if perm.request.Parent != "" {
+	for _, perm := range p.turn.Pending {
+		if perm.Request.Parent != "" {
 			continue
 		}
-		asked := capitalise(requestedAction(perm.request))
-		if asked == "" {
-			asked = perm.request.Title
+		asked := perm.Request.Title
+		if action := requestedAction(perm.Request); action != "" {
+			asked = capitalise(action)
 		}
 		return liveStatus{blocked: true, action: "Waiting for you", detail: asked}
 	}
 	running, waiting := 0, 0
-	for _, step := range p.live {
-		if step.call == nil || !step.call.Subagent {
+	for _, step := range p.turn.Steps {
+		if step.Call == nil || !step.Call.Subagent {
 			continue
 		}
-		switch p.laneState(step.call, true) {
+		switch p.laneState(step.Call, true) {
 		case laneRunning:
 			running++
 		case laneWaiting:
@@ -55,13 +55,13 @@ func (p *agentPanel) liveStatus() liveStatus {
 
 // currentAction names the agent's own latest work in progress.
 func (p *agentPanel) currentAction() string {
-	for i := len(p.live) - 1; i >= 0; i-- {
-		step := &p.live[i]
-		if step.thinking {
+	for i := len(p.turn.Steps) - 1; i >= 0; i-- {
+		step := &p.turn.Steps[i]
+		if step.Thinking {
 			return "Thinking"
 		}
-		call := step.call
-		if call == nil || call.Status != agent.ToolRunning || call.Parent != "" || call.Subagent || step.asking {
+		call := step.Call
+		if call == nil || call.Status != agent.ToolRunning || call.Parent != "" || call.Subagent || step.Asking {
 			continue
 		}
 		if call.Description != "" {
@@ -91,7 +91,7 @@ func subagentTally(running, waiting int) string {
 func (a *editorApp) agentLiveBar(scroll *ui.ScrollState, colors agentPalette) {
 	p := a.panel()
 	ui.Show(live(func() bool { return p.running && scroll.MaxY()-scroll.Y() > liveBarSlack }), func() {
-		clock := turnClock(p.started)
+		clock := turnClock(p.turn.Started)
 		// The strip behind the bar keeps the transcript from showing below it.
 		dock := ui.Row().Key("live-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(10), s.Bottom(0), s.Padding(6, 6, 8, 16), s.Background(colors.bg))
 		dock.Children(func() { a.liveBar(scroll, clock, colors) })
@@ -116,7 +116,7 @@ func (a *editorApp) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time],
 				})
 			})
 		})
-		ui.Text(runningTime(clock, p.started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
+		ui.Text(runningTime(clock, p.turn.Started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
 		outlinedIconButton(appPalette(), lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
 	})
 }

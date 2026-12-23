@@ -1,68 +1,30 @@
 package editor
 
 import (
-	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
-	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
 
-func savedConversation(t *testing.T, dir, request string, age time.Duration) *agentConversation {
+func savedConversation(t *testing.T, dir, request string) *agentchat.Conversation {
 	t.Helper()
-	at := time.Now().Add(-age)
-	c := &agentConversation{id: newConversationID(), dir: dir, created: at, messages: []agentMessage{
-		{Role: "You", Text: request + "\nReference: gone.png"},
-		{Role: "Agent", Text: "Partway there", ended: endFailed, endErr: "boom", Steps: []agentStep{
-			{text: "Looking"},
-			{call: &agent.Call{ID: "1", Name: "execute", Description: "Recolour", Status: agent.ToolFailed, Error: "no such node"}},
-		}},
+	c := &agentchat.Conversation{ID: agentchat.NewID(), Dir: dir, Created: time.Now(), Messages: []agentchat.Message{
+		{Role: agentchat.RolePerson, Text: request},
+		{Role: agentchat.RoleAgent, Text: "Partway there", Ended: agentchat.Failed, Error: "boom"},
 	}}
-	c.save(context.Background())
-	c.updated = at
-	c.save(context.Background())
-	return c
-}
-
-func TestSavedConversationsReopenWithTranscriptAndSkipCorruptFiles(t *testing.T) {
-	dir := t.TempDir()
-	older := savedConversation(t, dir, "Design a sign-in screen", time.Hour)
-	newer := savedConversation(t, dir, "Add a dashboard", time.Minute)
-	if err := os.WriteFile(filepath.Join(dir, "0123456789abcdef.json"), []byte("{not json"), 0o600); err != nil {
+	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
-
-	loaded := loadConversations(dir)
-	if len(loaded) != 2 {
-		t.Fatalf("loaded %d conversations, want the 2 readable ones", len(loaded))
-	}
-	var got *agentConversation
-	for _, c := range loaded {
-		if c.id == older.id {
-			got = c
-		}
-	}
-	if got == nil || got.title() != "Design a sign-in screen" {
-		t.Fatalf("older conversation not restored: %+v", got)
-	}
-	steps := got.messages[1].Steps
-	if len(steps) != 2 || steps[0].text != "Looking" || steps[1].call.Status != agent.ToolFailed || steps[1].call.Error != "no such node" {
-		t.Fatalf("tool rows not restored: %+v", steps)
-	}
-	if newer.title() != "Add a dashboard" {
-		t.Fatalf("title %q", newer.title())
-	}
+	return c
 }
 
 func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	dir := t.TempDir()
-	first := savedConversation(t, dir, "Design a sign-in screen", time.Hour)
+	first := savedConversation(t, dir, "Design a sign-in screen")
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	a.agent.conversations = loadConversations(dir)
-	a.agent.selected = first.id
+	a.agent.selected = first.ID
 	tt := newTester(func() { a.agentView() }, 300, 720)
 	if !tt.HasText("Design a sign-in screen") || !tt.HasText("no such node") && !tt.HasText("Partway there") {
 		t.Fatalf("transcript missing: %v", tt.Texts())
@@ -98,30 +60,6 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	}
 }
 
-func TestConversationKeepsTimesAndThoughts(t *testing.T) {
-	dir := t.TempDir()
-	sent := time.Date(2026, time.March, 4, 15, 6, 0, 0, time.Local)
-	c := &agentConversation{id: newConversationID(), dir: dir, created: time.Now(), messages: []agentMessage{
-		{Role: "You", Text: "Add a settings page"},
-		{Role: "Agent", Text: "Done.", at: sent, took: 72 * time.Second, Steps: []agentStep{
-			{text: "Reuse the sidebar.", thought: true, took: 6 * time.Second},
-			{call: &agent.Call{ID: "1", Name: "execute", Detail: "Settings.ble", Status: agent.ToolDone}},
-		}},
-	}}
-	c.save(context.Background())
-	loaded := loadConversations(dir)
-	if len(loaded) != 1 {
-		t.Fatalf("loaded %d conversations", len(loaded))
-	}
-	reply := loaded[0].messages[1]
-	if reply.took != 72*time.Second || !reply.Steps[0].thought || reply.Steps[0].took != 6*time.Second || reply.Steps[1].call.Detail != "Settings.ble" {
-		t.Fatalf("reply=%+v", reply)
-	}
-	if !reply.at.Equal(sent) || !loaded[0].messages[0].at.IsZero() {
-		t.Fatalf("message times: reply %v, untimed %v", reply.at, loaded[0].messages[0].at)
-	}
-}
-
 func TestConversationAge(t *testing.T) {
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.Local)
 	for _, tc := range []struct {
@@ -152,61 +90,23 @@ func TestRelativeTime(t *testing.T) {
 
 func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
 	dir := t.TempDir()
-	c := savedConversation(t, dir, "Design a sign-in screen", time.Minute)
-	c.session, c.sessionProvider = "session-1", "Claude Code · ACP"
-	c.save(context.Background())
+	c := savedConversation(t, dir, "Design a sign-in screen")
+	c.Session, c.SessionProvider = "session-1", "Claude Code · ACP"
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
 
 	loaded := loadConversations(dir)
 	if len(loaded) != 1 {
 		t.Fatalf("loaded %d conversations", len(loaded))
 	}
-	if got := loaded[0].sessionFor("Claude Code · ACP"); got != "session-1" {
+	if got := loaded[0].SessionFor("Claude Code · ACP"); got != "session-1" {
 		t.Fatalf("session after restart = %q", got)
 	}
-	if got := loaded[0].sessionFor("Codex · CLI"); got != "" {
+	if got := loaded[0].SessionFor("Codex · CLI"); got != "" {
 		t.Fatalf("another agent was handed the session %q it cannot resume", got)
 	}
 	if first, second := loaded[0].turnToken(), loaded[0].turnToken(); first == "" || first != second {
 		t.Fatalf("turn token must be stable for a kept session: %q %q", first, second)
-	}
-}
-
-func TestSavedConversationKeepsPlanNoticePermissionUsageAndEnding(t *testing.T) {
-	dir := t.TempDir()
-	c := &agentConversation{id: newConversationID(), dir: dir, created: time.Now(), messages: []agentMessage{
-		{Role: "You", Text: "Go"},
-		{Role: "Agent", ended: endFailed, endErr: "boom", usage: agent.Usage{InputTokens: 3, Cost: 0.25, Currency: "USD"}, Steps: []agentStep{
-			{plan: []agent.PlanEntry{{Content: "Draw", Status: "in_progress"}}},
-			{notice: &agent.Notice{Kind: agent.NoticeRetry, Text: "Retrying"}},
-			{permission: &agentPermissionTrace{Title: "Run ls", Detail: "ls", Parent: "t1", Decision: agent.AllowTurn}},
-		}},
-	}}
-	c.save(context.Background())
-	got := loadConversations(dir)[0].messages[1]
-	if got.ended != endFailed || got.endErr != "boom" || got.usage != c.messages[1].usage || len(got.Steps) != 3 ||
-		got.Steps[0].plan[0].Content != "Draw" || got.Steps[1].notice.Text != "Retrying" || *got.Steps[2].permission != *c.messages[1].Steps[2].permission {
-		t.Fatalf("restored %+v", got)
-	}
-}
-
-func TestOldSavedConversationsStillLoad(t *testing.T) {
-	dir := t.TempDir()
-	old := `{"created":"2025-01-02T03:04:05Z","updated":"2025-01-02T03:04:05Z","messages":[` +
-		`{"role":"You","text":"Hi"},` +
-		`{"role":"Agent","text":"Stopped before finishing.","took":1000000000,"steps":[{"text":"Looking"},{"thought":true,"text":"hm"},{"call":{"id":"1","name":"execute","status":"done"}}]}]}`
-	if !json.Valid([]byte(old)) {
-		t.Fatal("bad fixture")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "0123456789abcdef.json"), []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	loaded := loadConversations(dir)
-	if len(loaded) != 1 {
-		t.Fatalf("loaded %d", len(loaded))
-	}
-	reply := loaded[0].messages[1]
-	if reply.Text != "Stopped before finishing." || reply.ended != "" || reply.usage != (agent.Usage{}) || len(reply.Steps) != 3 ||
-		reply.Steps[0].meta() || reply.Steps[2].call.Name != "execute" {
-		t.Fatalf("old conversation changed: %+v", reply)
 	}
 }

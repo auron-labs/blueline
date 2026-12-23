@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"strings"
@@ -95,9 +96,9 @@ func TestAgentChatLinksDesignNames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
 			a.nav.designs = tc.designs
-			a.agent.conversation().messages = []agentMessage{
-				{Role: "You", Text: "Open My Project File.ble"},
-				{Role: "Agent", Text: "Updated **My Project File.ble**"},
+			a.agent.conversation().Messages = []agentchat.Message{
+				{Role: agentchat.RolePerson, Text: "Open My Project File.ble"},
+				{Role: agentchat.RoleAgent, Text: "Updated **My Project File.ble**"},
 			}
 			tt := newTester(func() { a.agentView() }, 320, 720)
 			if tt.HasText("design:") || tt.HasText("](") {
