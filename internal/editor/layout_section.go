@@ -40,8 +40,8 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		e := a.fresh(e)
 		st := positionStructure{
 			flow:       s.inFlow(e),
-			widthFill:  sizingMode(e.Node, "width") == sizeFill,
-			heightFill: sizingMode(e.Node, "height") == sizeFill,
+			widthFill:  s.sizingMode(e, "width") == sizeFill,
+			heightFill: s.sizingMode(e, "height") == sizeFill,
 		}
 		st.inLayout = e.Parent != nil && e.Parent.Node.Type == "frame" && (st.flow || e.Node.Str("layoutPosition") == "absolute")
 		if st.flow {
@@ -68,7 +68,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		// A cell with a sizing choice takes its own row in a narrow panel,
 		// where half a row leaves no room for the value.
 		var minWidth float32
-		if len(sizingOptions(e.Node, "width", st.flow)) > 1 {
+		if len(s.sizingOptions(e, "width", st.flow)) > 1 {
 			minWidth = sizeCellMinWidth
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true)).Children(func() {
@@ -115,10 +115,10 @@ func layoutCell(key, label string, value func() string) {
 func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool) {
 	s := a.cv
 	var mode func()
-	if options := sizingOptions(e.Node, property, flow); len(options) > 1 {
+	if options := s.sizingOptions(e, property, flow); len(options) > 1 {
 		mode = func() { a.sizingSelect(e, property, label, options) }
 	}
-	if sizingMode(e.Node, property) != sizeFill {
+	if s.sizingMode(e, property) != sizeFill {
 		a.fieldWith(e, property, label, "number", numberOptions{Hi: 1e6}, mode)
 		return
 	}

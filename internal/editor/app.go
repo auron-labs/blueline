@@ -1404,7 +1404,7 @@ func (a *editorApp) newBrowserNode() {
 		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
 			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
 			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
-			"cornerRadius": 12.0, "stroke": "#202430", "strokeWidth": 1.0,
+			"cornerRadius": 12.0, "stroke": newInk, "strokeWidth": 1.0,
 		}))
 	}))
 }

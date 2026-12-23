@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/domimport"
+	"blueline/internal/imagestore"
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"blueline/internal/textfmt"
@@ -15,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -217,16 +217,14 @@ func (s *canvas) paste(replace bool) {
 		return
 	}
 	if data, err := clip.Data(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
-		tmp, err := os.CreateTemp("", "blueline-paste-*.png")
-		if err == nil {
-			_, _ = tmp.Write(data)
-			_ = tmp.Close()
-			defer func() { _ = os.Remove(tmp.Name()) }()
-			if err := s.importImage(tmp.Name(), imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"}); err != nil {
-				s.Status = err.Error()
-			}
-			return
+		url, cfg, err := imagestore.Store(s.Doc.Dir(), data)
+		if err != nil {
+			err = fmt.Errorf("image import: %w", err)
+		} else {
+			err = s.placeImage(url, cfg, imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"})
 		}
+		s.showError(err)
+		return
 	}
 	s.pasteRaw(clip.Text(), replace)
 }
@@ -319,7 +317,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		s.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID(nodeIDs(newNodes))
+	s.showError(s.SelectByID(nodeIDs(newNodes)))
 }
 
 // alignTarget returns the selected layers an align or distribute can move and
@@ -467,7 +465,7 @@ func (s *canvas) wrapFrame() {
 		s.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID([]string{f.ID})
+	s.showError(s.SelectByID([]string{f.ID}))
 }
 
 func (s *canvas) setFlex(on bool) {

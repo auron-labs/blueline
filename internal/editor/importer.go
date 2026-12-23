@@ -11,6 +11,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"path/filepath"
@@ -60,10 +61,14 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 	if err != nil {
 		return err
 	}
-	name := pl.name
-	if name == "" {
-		name = filepath.Base(src)
+	if pl.name == "" {
+		pl.name = filepath.Base(src)
 	}
+	return s.placeImage(url, cfg, pl)
+}
+
+// placeImage adds a layer showing the stored image at url, of size cfg.
+func (s *canvas) placeImage(url string, cfg image.Config, pl imagePlacement) error {
 	w, h := float64(cfg.Width)/pl.scale, float64(cfg.Height)/pl.scale
 	if pl.maxDim > 0 && (w > pl.maxDim || h > pl.maxDim) {
 		f := pl.maxDim / math.Max(w, h)
@@ -71,10 +76,10 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 	}
 	x, y := s.FreeSpot()
 	var id string
-	err = s.WS.Edit("Import image", func(d *ble.Document) error {
+	err := s.WS.Edit("Import image", func(d *ble.Document) error {
 		id = d.NewID("image")
 		n := ble.NewNode(id, "rectangle", map[string]any{
-			"name": name, "x": x, "y": y, "width": w, "height": h,
+			"name": pl.name, "x": x, "y": y, "width": w, "height": h,
 			"fill": []any{map[string]any{"type": "image", "url": url, "mode": "cover"}},
 		})
 		d.AddChild(s.DrawParent(), n)
@@ -230,7 +235,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	if err != nil {
 		return err
 	}
-	_ = s.SelectByID([]string{rootN.ID})
+	s.showError(s.SelectByID([]string{rootN.ID}))
 	return nil
 }
 

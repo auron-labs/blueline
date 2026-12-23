@@ -127,22 +127,17 @@ const (
 	sizeFill  = "Fill"
 )
 
-func sizingMode(n *ble.Node, property string) string {
-	raw, ok := n.Get(property)
-	if !ok {
-		if n.Type == "frame" {
+// sizingMode is how e's width or height is set, as the inspector names it.
+func (cv *canvas) sizingMode(e *ble.Expanded, property string) string {
+	mode, _ := cv.Doc.SizingMode(e.Node, property, cv.Doc.ThemeAt(e))
+	switch mode {
+	case "fit":
+		return sizeHug
+	case "fill":
+		return sizeFill
+	case "auto":
+		if e.Node.Type == "frame" {
 			return sizeHug
-		}
-		return sizeFixed
-	}
-	if str, isText := raw.(string); isText {
-		if _, bound := ble.VarName(raw); !bound {
-			if strings.HasPrefix(str, "fit") {
-				return sizeHug
-			}
-			if strings.HasPrefix(str, "fill") {
-				return sizeFill
-			}
 		}
 	}
 	return sizeFixed
@@ -151,12 +146,12 @@ func sizingMode(n *ble.Node, property string) string {
 // sizingOptions are the ways a layer's width or height can be set: fixed,
 // hugging its content or, for a layer placed by auto layout, filling the space
 // available.
-func sizingOptions(n *ble.Node, property string, flow bool) []string {
+func (cv *canvas) sizingOptions(e *ble.Expanded, property string, flow bool) []string {
 	options := []string{sizeFixed}
-	if n.Type == "frame" || n.Type == "group" || n.Type == "text" {
+	if t := e.Node.Type; t == "frame" || t == "group" || t == "text" {
 		options = append(options, sizeHug)
 	}
-	if flow || sizingMode(n, property) == sizeFill {
+	if flow || cv.sizingMode(e, property) == sizeFill {
 		options = append(options, sizeFill)
 	}
 	return options
@@ -168,7 +163,7 @@ func (a *editorApp) sizingSelect(e *ble.Expanded, property, label string, option
 	cur := a.current(e)
 	mode := bound(func() string {
 		if ce := cur(); ce != nil {
-			return sizingMode(ce.Node, property)
+			return s.sizingMode(ce, property)
 		}
 		return sizeFixed
 	}, func(mode string) {

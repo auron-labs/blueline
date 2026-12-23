@@ -1255,9 +1255,13 @@ func (cv *canvas) finishDraw(g *gesture) {
 	}
 	cv.Tool = session.ToolSelect
 	if created != nil {
-		_ = cv.SelectByID([]string{created.ID})
+		cv.showError(cv.SelectByID([]string{created.ID}))
 	}
 }
+
+// newInk and newStrokeWidth are what new text, icons, lines and pen paths are
+// drawn in.
+const newInk, newStrokeWidth = "#202430", 2.0
 
 func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node {
 	x, y := r.X, r.Y
@@ -1279,7 +1283,7 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		}
 		return ble.NewNode(d.NewID("ellipse"), "ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
 	case session.ToolText:
-		return ble.NewNode(d.NewID("text"), "text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": ble.DefaultFontSize, "fill": "#202430"})
+		return ble.NewNode(d.NewID("text"), "text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": ble.DefaultFontSize, "fill": newInk})
 	case session.ToolNote:
 		return ble.NewNode(d.NewID("note"), "note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
 	case session.ToolLine:
@@ -1289,8 +1293,8 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 				b.MoveTo(0, 0)
 				b.LineTo(r.W, r.H)
 			}),
-			"stroke":      "#202430",
-			"strokeWidth": 2.0,
+			"stroke":      newInk,
+			"strokeWidth": newStrokeWidth,
 		})
 		return n
 	case session.ToolPolygon:
@@ -1302,7 +1306,7 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		if clicked {
 			w, h = 24, 24
 		}
-		return ble.NewNode(d.NewID("icon"), "icon", map[string]any{"x": x, "y": y, "width": w, "height": h, "icon": "star", "fill": "#202430"})
+		return ble.NewNode(d.NewID("icon"), "icon", map[string]any{"x": x, "y": y, "width": w, "height": h, "icon": "star", "fill": newInk})
 	}
 	return nil
 }
@@ -1506,7 +1510,7 @@ func (cv *canvas) duplicate() {
 		}
 	}))
 	if len(created) > 0 {
-		_ = cv.SelectByID(nodeIDs(created))
+		cv.showError(cv.SelectByID(nodeIDs(created)))
 	}
 }
 
@@ -1525,7 +1529,7 @@ func (cv *canvas) groupSelection() {
 		cv.Status = err.Error()
 		return
 	}
-	_ = cv.SelectByID([]string{g.ID})
+	cv.showError(cv.SelectByID([]string{g.ID}))
 }
 
 func (cv *canvas) ungroup() {
@@ -1599,7 +1603,7 @@ func (cv *canvas) createComponent() {
 	cv.showError(cv.WS.EditSimple("Create component", func(_ *ble.Document) {
 		g.Set("reusable", true)
 	}))
-	_ = cv.SelectByID([]string{g.ID})
+	cv.showError(cv.SelectByID([]string{g.ID}))
 }
 
 // insertInstanceID places a ref by id, including library aliases
@@ -1611,7 +1615,7 @@ func (cv *canvas) insertInstanceID(id string, at ble.Point) {
 		cv.Status = err.Error()
 		return
 	}
-	_ = cv.SelectByID([]string{n.ID})
+	cv.showError(cv.SelectByID([]string{n.ID}))
 }
 
 func (cv *canvas) detachInstance() {
@@ -1628,7 +1632,7 @@ func (cv *canvas) detachInstance() {
 		}
 		done = append(done, n.ID)
 	}
-	_ = cv.SelectByID(done)
+	cv.showError(cv.SelectByID(done))
 }
 
 // goToComponent selects the selected instance's origin on the canvas.

@@ -36,5 +36,5 @@ func (s *canvas) runPathEdit(label string, edit func(d *ble.Document) (*ble.Node
 		s.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID([]string{created.ID})
+	s.showError(s.SelectByID([]string{created.ID}))
 }

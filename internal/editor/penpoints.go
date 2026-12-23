@@ -155,7 +155,7 @@ func (cv *canvas) commitPen() {
 		n := ble.NewNode(d.NewID("path"), "path", map[string]any{
 			"x": r.X - o.X, "y": r.Y - o.Y, "width": r.W, "height": r.H,
 			"geometry": penGeometry(pts, closed, r.X, r.Y),
-			"stroke":   "#202430", "strokeWidth": 2.0,
+			"stroke":   newInk, "strokeWidth": newStrokeWidth,
 		})
 		if closed {
 			n.Set("fill", ble.DefaultFillColor)
@@ -169,7 +169,7 @@ func (cv *canvas) commitPen() {
 		return
 	}
 	if created != nil {
-		_ = cv.SelectByID([]string{created.ID})
+		cv.showError(cv.SelectByID([]string{created.ID}))
 	}
 }
 
@@ -500,7 +500,7 @@ func (cv *canvas) splitAtPoint() {
 				"x": r2.X - o.X, "y": r2.Y - o.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),
 				"stroke":      n.Str("stroke"),
-				"strokeWidth": n.NumOr("strokeWidth", 2),
+				"strokeWidth": n.NumOr("strokeWidth", newStrokeWidth),
 			})
 			d.AddChild(n.Parent(), nn)
 		}
