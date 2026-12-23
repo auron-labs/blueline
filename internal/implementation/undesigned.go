@@ -90,7 +90,7 @@ func uiFiles(root string, paths []string) ([]string, error) {
 		}
 		return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
 	}
-	// shortcut: a project outside git walks every file, including dependency folders; upgrade if one shows up in practice.
+	// Outside git there is no ignore list, so dependency folders are walked too.
 	var files []string
 	for _, p := range paths {
 		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(p)), func(abs string, d fs.DirEntry, err error) error {
