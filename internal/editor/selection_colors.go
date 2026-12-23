@@ -228,7 +228,7 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 		if structure == "" {
 			return
 		}
-		p := appPalette()
+		p := palette
 		// group is the group a row stands for, found again by its id as the
 		// colours change.
 		group := func(id string) (colorGroup, bool) {

@@ -113,7 +113,7 @@ func (a *editorApp) agentSubagents(group []*agentchat.Step, steps []agentchat.St
 	for _, step := range group {
 		states[p.laneState(step.Call, clock != nil)]++
 	}
-	chrome := appPalette()
+	chrome := palette
 	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
 			components.Icon(lucide.GitFork()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
@@ -140,7 +140,7 @@ func (a *editorApp) agentSubagents(group []*agentchat.Step, steps []agentchat.St
 // agentLane is one sub-agent: a finished one on one line, another with its
 // latest step under it. A lane with a brief or calls opens to them.
 func (a *editorApp) agentLane(step *agentchat.Step, calls []*agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
-	p, call, chrome := a.panel(), step.Call, appPalette()
+	p, call, chrome := a.panel(), step.Call, palette
 	state := p.laneState(call, clock != nil)
 	icon, tint, word, wordTint := lucide.LoaderCircle(), colors.accent, "Running", chrome.accentText
 	nameTint, elapsed, latest := colors.text, fixedTime(step.Took), ""
@@ -237,7 +237,7 @@ func agentUnfinished(step *agentchat.Step, calls []*agentchat.Step, colors agent
 		chevron = lucide.ChevronRight()
 	}
 	row := func() {
-		timelineRow(colors, lucide.CircleX(), appPalette().danger, call.Label()+" did not finish", colors.secondary, chevron, fixedTime(step.Took), func() {})
+		timelineRow(colors, lucide.CircleX(), palette.danger, call.Label()+" did not finish", colors.secondary, chevron, fixedTime(step.Took), func() {})
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		if !openable {

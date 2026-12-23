@@ -179,7 +179,7 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 				if tokenKind != "" {
 					// Over the label, so that it takes no width from the value
 					// and no press meant for it.
-					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(5), mygostyle.Left(4), mygostyle.Radius(4), mygostyle.Background(appPalette().raised),
+					ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(5), mygostyle.Left(4), mygostyle.Radius(4), mygostyle.Background(palette.raised),
 						mygostyle.Opacity(0), mygostyle.GroupHover(mygostyle.Opacity(1)), mygostyle.FocusWithin(mygostyle.Opacity(1))).Children(func() {
 						tokenControls(s.Doc, cell, label, tokenKind, false, bind, unlink)
 					})

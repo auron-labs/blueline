@@ -188,7 +188,7 @@ func (a *editorApp) systemName() string {
 // token and says so when there is nothing to fix.
 func (a *editorApp) designSummary(view issueView) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	errs, warns := findingCounts(view.findings)
 	system := a.systemName()
 	if errs+warns == 0 {
@@ -235,7 +235,7 @@ func (a *editorApp) designSummary(view issueView) {
 }
 
 func nothingToFix(detail string) {
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			components.Icon(lucide.CircleCheck()).Style(style.Width(16), style.Height(16), style.TextColor(p.success))
@@ -247,7 +247,7 @@ func nothingToFix(detail string) {
 
 // selectionHeading names the layer the tab is narrowed to.
 func (a *editorApp) selectionHeading(view issueView) {
-	p := appPalette()
+	p := palette
 	muted := func(text string) {
 		components.Text(text).Style(style.FontSize(12), style.TextColor(p.muted), style.Width(style.Fill))
 	}
@@ -361,9 +361,9 @@ func (a *editorApp) issueGroups(view issueView) {
 		// A line ends the summary or heading, and another the errors.
 		ruled := i == 0 || !view.narrowed && errorsAbove && !isError
 		errorsAbove = isError
-		icon, tint := lucide.TriangleAlert(), appPalette().warning
+		icon, tint := lucide.TriangleAlert(), palette.warning
 		if isError {
-			icon, tint = lucide.CircleAlert(), appPalette().danger
+			icon, tint = lucide.CircleAlert(), palette.danger
 		}
 		head := groupHead{title: g.title, count: len(g.findings), icon: icon, tint: tint, open: g.open || view.narrowed, ruled: ruled}
 		for _, f := range g.findings {
@@ -445,7 +445,7 @@ type groupHead struct {
 
 // issueGroup is a group under its heading, which folds it.
 func (a *editorApp) issueGroup(view issueView, head groupHead, body func()) {
-	p := appPalette()
+	p := palette
 	key := head.title
 	if view.narrowed {
 		key += " (selection)"
@@ -519,7 +519,7 @@ func (a *editorApp) valueRows(findings []ble.Finding) {
 
 func (a *editorApp) valueRow(row literalGroup, done bool) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	listed := !done && a.issues.listed[row.key]
 	detail := textfmt.Count(len(row.layers), row.noun, row.noun+"s") + " · " + row.label
 	label := row.shownValue() + " to " + row.shownToken() + ", " + detail
@@ -583,7 +583,7 @@ func (a *editorApp) valueRow(row literalGroup, done bool) {
 // valueLayers lists the first layers of an open token row, each selectable.
 func (a *editorApp) valueLayers(row literalGroup) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	selected := map[string]bool{}
 	for _, e := range s.SelectionNodes() {
 		if s.DocNode(e) != nil {
@@ -627,14 +627,14 @@ func (a *editorApp) valueLayers(row literalGroup) {
 func linkButton(label string, click func()) {
 	link := components.Button("", components.ButtonGhost).Label(label).Style(style.Height(20), style.Padding(0, 4), style.Radius(4))
 	link.Children(func() {
-		components.Text(label).Style(style.FontSize(12), style.TextColor(appPalette().accent), style.SingleLine(true))
+		components.Text(label).Style(style.FontSize(12), style.TextColor(palette.accent), style.SingleLine(true))
 	})
 	link.OnClick(click)
 }
 
 // valueGlyph shows a row's colour, or what kind of value it is.
 func (a *editorApp) valueGlyph(row literalGroup) {
-	p := appPalette()
+	p := palette
 	if ble.PropertyTokenType(row.property) == "color" {
 		colorSquare(row.shownValue())
 		return
@@ -659,12 +659,12 @@ func (a *editorApp) valueGlyph(row literalGroup) {
 
 func colorSquare(value string) {
 	colour, _ := style.ParseHex(value)
-	ui.Box().Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Radius(4), style.BorderWidth(1), style.BorderColor(appPalette().strong), style.Background(colour))
+	ui.Box().Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Radius(4), style.BorderWidth(1), style.BorderColor(palette.strong), style.Background(colour))
 }
 
 // valueToToken is a literal and the token it should use.
 func valueToToken(row literalGroup) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4), style.Align(style.Center)).Children(func() {
 		components.Text(row.shownValue()).Style(style.FontSize(13), style.TextColor(p.muted), style.MinWidth(0), style.SingleLine(true))
 		components.Icon(lucide.ArrowRight()).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(p.muted))
@@ -686,7 +686,7 @@ func (a *editorApp) bindSelectionButton(findings []ble.Finding) {
 // propertyRow is one value of a selected layer and the token it should use.
 func (a *editorApp) propertyRow(view issueView, row literalGroup) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	layer := a.layerName(row.layers[0])
 	name := layer + " " + row.label
 	line := ui.Row().Key("property-"+row.key).Style(style.Width(style.Fill), style.MinHeight(32), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 0, 8))
@@ -756,7 +756,7 @@ func (a *editorApp) issueText(f ble.Finding) string {
 // rowGlyph is the icon of a row, level with the first line of its text.
 func rowGlyph(icon *ui.SVG) {
 	ui.Column().Style(style.NoShrink(true), style.Height(22), style.Justify(style.Center)).Children(func() {
-		components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().muted))
+		components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(palette.muted))
 	})
 }
 
@@ -764,7 +764,7 @@ func rowGlyph(icon *ui.SVG) {
 // done.
 func (a *editorApp) issueRow(view issueView, f ble.Finding, i int) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	// An overflow is about what spills, more than about the frame.
 	layers := []string{f.NodeID}
 	if len(f.Spilling) > 0 {
@@ -825,7 +825,7 @@ func (a *editorApp) suggestions(view issueView, advisory []ble.Finding, ruled bo
 	if count == 0 {
 		return
 	}
-	p := appPalette()
+	p := palette
 	head := groupHead{title: "Suggestions", count: count, icon: lucide.Lightbulb(), tint: p.muted, open: view.narrowed, ruled: ruled}
 	for _, f := range advisory {
 		head.layers = append(head.layers, f.NodeID)
@@ -842,7 +842,7 @@ func (a *editorApp) suggestions(view issueView, advisory []ble.Finding, ruled bo
 
 // repeatRow offers to make one component of layers that repeat.
 func (a *editorApp) repeatRow(c ble.ComponentCandidate) {
-	p := appPalette()
+	p := palette
 	ids := make([]string, len(c.Occurrences))
 	for i, o := range c.Occurrences {
 		ids[i] = o.NodeID

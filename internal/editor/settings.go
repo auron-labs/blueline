@@ -105,7 +105,7 @@ const (
 
 // settingsView is Settings: the page's tabs, then the one chosen.
 func (w *editorWindow) settingsView() {
-	p, s := appPalette(), &w.prefs
+	p, s := palette, &w.prefs
 	s.tab = s.current()
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		// The spacer and the page share the room left over equally, which

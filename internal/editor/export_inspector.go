@@ -39,7 +39,7 @@ func (a *editorApp) exportSection() {
 				if open {
 					icon, label = lucide.Minus(), "Remove export"
 				}
-				components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+				components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 					a.exportOpen = !open
 					collapsedSections["Export"] = false
 				})

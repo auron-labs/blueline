@@ -147,7 +147,7 @@ func recentProjects(registered []projects.Project) []projects.Project {
 
 // homeView is Home.
 func (w *editorWindow) homeView() {
-	p := appPalette()
+	p := palette
 	d := w.dash
 	onCommandKeys("find", d.focusProjectSearch)
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
@@ -176,7 +176,7 @@ func (w *editorWindow) homeView() {
 
 // homeHeader is the title of Home before any project was added.
 func homeHeader(description string) {
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 		components.Text("Projects").Style(style.FontSize(28), style.FontWeight(700))
 		components.Text(description).Style(style.FontSize(13), style.TextColor(p.muted))
@@ -185,7 +185,7 @@ func homeHeader(description string) {
 
 // firstRun is Home before any project was added.
 func (w *editorWindow) firstRun() {
-	p := appPalette()
+	p := palette
 	if inBrowser {
 		homeHeader("Projects you add in the Blueline app on this computer appear here.")
 		return
@@ -208,13 +208,13 @@ func primaryButton(label string) ui.Element {
 
 // secondaryButton is the design system's Button.
 func secondaryButton(label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.Button(label, components.ButtonSecondary).Style(style.Height(28), style.Padding(0, 16), style.Radius(6), style.FontSize(12), style.FontWeight(500), style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.border))
 }
 
 // iconButton is the design system's Icon button.
 func iconButton(icon *ui.SVG, label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.border), style.TextColor(p.muted))
 }
 
@@ -233,7 +233,7 @@ func (w *editorWindow) chooseProject(project projects.Project, missing, bare boo
 
 // reinitDialog offers to create the .blueline folder a project is without.
 func (w *editorWindow) reinitDialog() {
-	d, p := w.dash, appPalette()
+	d, p := w.dash, palette
 	open := bound(func() bool { return d.reinitOpen }, func(v bool) { d.reinitOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Set up project"}, func(panel ui.Element) {
 		observeChanges(panel)
@@ -350,7 +350,7 @@ func (d *dashboard) projectSettingsDialog() {
 	open := bound(func() bool { return d.settings }, func(v bool) { d.settings = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project settings"}, func(panel ui.Element) {
 		observeChanges(panel)
-		p := appPalette()
+		p := palette
 		rule := func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(p.border))
 		}
@@ -380,7 +380,7 @@ func (d *dashboard) projectSettingsDialog() {
 // projectSettingsFields is the body of the project settings dialog, its groups
 // divided by rule.
 func (d *dashboard) projectSettingsFields(rule func()) {
-	p := appPalette()
+	p := palette
 	text := func(field *string) *ui.Signal[string] {
 		return bound(func() string { return *field }, func(v string) { *field = v })
 	}
@@ -539,7 +539,7 @@ func (d *dashboard) projectLibrariesDialog() {
 	open := bound(func() bool { return d.libsOpen }, func(v bool) { d.libsOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project libraries"}, func(panel ui.Element) {
 		observeChanges(panel)
-		panel.Label(d.libsProject.Name+" libraries").Style(style.Width(720), style.Padding(28), style.Gap(16), style.Background(appPalette().panel))
+		panel.Label(d.libsProject.Name+" libraries").Style(style.Width(720), style.Padding(28), style.Gap(16), style.Background(palette.panel))
 		panel.Children(func() {
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(560)).Children(func() {
 				d.projectLibrariesView(d.libsProject)

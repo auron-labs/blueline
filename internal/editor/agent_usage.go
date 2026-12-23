@@ -157,7 +157,7 @@ func ringArc(path *ui.Path, cx, cy, radius float32, share float64) {
 // what the provider reported.
 func (a *editorApp) usageMenu(composer ui.Element, usage agent.Usage) {
 	p := a.panel()
-	colors, agentColors := appPalette(), appAgentPalette()
+	colors := palette
 	share, hasContext := contextShare(usage)
 	open := bound(func() bool { return p.usageOpen }, func(v bool) { p.usageOpen = v })
 	// Anchored to the composer, a press inside it outside the meter leaves the menu open.

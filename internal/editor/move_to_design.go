@@ -63,9 +63,9 @@ func (a *editorApp) moveDialogView() {
 			what = fmt.Sprintf("The %d selected layers move into the design you choose, which opens with them selected.", count)
 		}
 		target := bound(func() string { return d.target }, func(v string) { d.target = v })
-		panel.Style(style.Width(420), style.Padding(28), style.Gap(20), style.Background(appPalette().panel))
+		panel.Style(style.Width(420), style.Padding(28), style.Gap(20), style.Background(palette.panel))
 		components.Text("Move to design").Style(style.FontSize(20), style.FontWeight(style.Bold))
-		components.Text(what).Style(style.TextColor(appPalette().muted))
+		components.Text(what).Style(style.TextColor(palette.muted))
 		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 			components.Text("Design").Style(style.FontWeight(500))
 			ui.Select(target, names).Key("move-target").Label("Design").Style(style.Width(style.Fill))

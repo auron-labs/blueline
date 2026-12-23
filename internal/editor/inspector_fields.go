@@ -28,7 +28,7 @@ const (
 // an accent border while it holds the focus. Callers add what it holds with
 // Children. It is a group, so what it holds can show while it is hovered.
 func inspectorCell(key string, height float32) ui.Element {
-	p := appPalette()
+	p := palette
 	return ui.Row().Key(key).Group().Style(s.MinWidth(0), s.Height(height), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.raised),
 		s.FocusWithin(s.BorderColor(p.accent)))
 }
@@ -40,13 +40,13 @@ func fieldRow(body func()) {
 
 // cellChoice is a dropdown inside a cell, without a surface of its own.
 func cellChoice(value *ui.Signal[string], options []string, label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return ui.Select(value, options).Style(s.Width(cellChoiceWidth), s.MinWidth(0), s.NoShrink(true), s.Height(cellHeight-4), s.Padding(0, 2), s.Gap(4), s.Justify(s.End), s.FontSize(12), s.TextColor(p.muted), s.Background(s.RGBA(0, 0, 0, 0)), s.BorderWidth(0)).Label(label)
 }
 
 // cellLabel is the muted name at the left of a cell.
 func cellLabel(label string) ui.Element {
-	return components.Text(label).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
+	return components.Text(label).Style(s.FontSize(12), s.TextColor(palette.muted), s.SingleLine(true))
 }
 
 // tokenName is a token reference without its library alias, as the design
@@ -105,7 +105,7 @@ func numberCell(key, label string, value func() float64, set func(float64), o nu
 	cell := inspectorCell(key, cellHeight).Style(s.Width(0), s.Grow(1))
 	cell.Children(func() {
 		if o.Icon != nil {
-			components.Icon(o.Icon()).Style(s.Width(14), s.Height(14), s.TextColor(appPalette().muted))
+			components.Icon(o.Icon()).Style(s.Width(14), s.Height(14), s.TextColor(palette.muted))
 		} else if name := cellLabel(label); o.Bindable {
 			name.Style(s.GroupHover(s.Opacity(0)))
 		}
@@ -186,7 +186,7 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 			ui.Text(live(func() string {
 				_, col, _ := resolve()
 				return textfmt.Percent(float64(col.A) / 255)
-			})).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
+			})).Style(s.FontSize(12), s.TextColor(palette.muted), s.SingleLine(true))
 		})
 	}
 	mode := func() colorMode {
@@ -201,7 +201,7 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 		if m.bound {
 			_, col, _ := resolve()
 			a.tokenCell(key, label, m.name, "color", m.hex, colorRowHigh, func() {
-				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(4), s.BorderWidth(1), s.BorderColor(appPalette().border), s.Background(col))
+				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(4), s.BorderWidth(1), s.BorderColor(palette.border), s.Background(col))
 			}, opacity, bind, unlink).Style(s.Width(s.Fill))
 			return
 		}
@@ -234,6 +234,6 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 // pointer is over the row, in place of what the row shows there.
 func rowActions(row ui.Element, inset float32, buttons func()) {
 	row.Group()
-	ui.Row().Key("actions").Style(s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Right(1+inset), s.Gap(0), s.Align(s.Center), s.Padding(0, 4), s.Radius(5), s.Background(appPalette().bg),
+	ui.Row().Key("actions").Style(s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Right(1+inset), s.Gap(0), s.Align(s.Center), s.Padding(0, 4), s.Radius(5), s.Background(palette.bg),
 		s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusWithin(s.Opacity(1))).Children(buttons)
 }

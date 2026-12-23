@@ -257,7 +257,7 @@ func (a *editorApp) sectionTitleOverlay(canvasEl ui.Element, id string) {
 // sectionInspector is the Properties of a selected section.
 func (a *editorApp) sectionInspector(n *ble.Node) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		components.Icon(layerIcon(n)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 		name := bound(func() string { return n.Str("name") }, func(v string) {
@@ -277,7 +277,7 @@ func (a *editorApp) sectionInspector(n *ble.Node) {
 // sectionRow is a section's row in the Layers panel.
 func (a *editorApp) sectionRow(n *ble.Node) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	id := n.ID
 	sel := func() bool { return s.SelectedSection() == n }
 	row := ui.Row().Key("layer-"+id).Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, 4), style.Radius(6),

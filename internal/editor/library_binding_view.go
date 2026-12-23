@@ -236,7 +236,7 @@ func (d *dashboard) bindingEditorView(p projects.Project, lib libraries.Vendored
 }
 
 func (d *dashboard) bindingEditorBody(lib libraries.Vendored, view bindingView) {
-	colors := appPalette()
+	colors := palette
 	b := &d.projectLibs.bind
 	ui.Column().Key("bindings-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
 		if len(view.systems) == 0 {
@@ -276,7 +276,7 @@ func (d *dashboard) proposalsView(lib libraries.Vendored, path string, proposals
 	if len(proposals) == 0 {
 		return
 	}
-	colors := appPalette()
+	colors := palette
 	ui.Column().Key("proposals-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(6), style.Padding(10), style.Radius(6), style.Background(colors.raised)).Children(func() {
 		components.Text("Proposed matches. Nothing is bound until you accept.").Style(style.FontSize(12), style.FontWeight(style.Bold))
 		for _, pr := range proposals {
@@ -300,7 +300,7 @@ func (d *dashboard) proposalsView(lib libraries.Vendored, path string, proposals
 }
 
 func (d *dashboard) bindingRow(lib libraries.Vendored, path string, row bindingRow) {
-	colors := appPalette()
+	colors := palette
 	token := row.token
 	key := lib.Slug + "/" + token.Name
 	ui.Column().Key("binding-"+key).Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
@@ -368,7 +368,7 @@ func bindingSummary(token ble.ContractToken, bound, isToken bool, current string
 
 // bindingPreview is a swatch for a colour token and a plain tile otherwise.
 func bindingPreview(hex string) {
-	colors := appPalette()
+	colors := palette
 	fill := colors.raised
 	if hex != "" {
 		fill = style.Hex(hex)

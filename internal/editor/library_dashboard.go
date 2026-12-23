@@ -108,7 +108,7 @@ func (d *dashboard) librariesLayout() string {
 // with import and new in its header, opening one when chosen and its actions in
 // its right-click menu. Bundled starters not added yet are offered below.
 func (d *dashboard) librariesSection() {
-	p := appPalette()
+	p := palette
 	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			sectionTitle("Component libraries")
@@ -143,7 +143,7 @@ func (d *dashboard) librariesSection() {
 
 // libraryCard is a library on Home: what it is for, or why it cannot be read.
 func (d *dashboard) libraryCard(lib libraries.Library) {
-	p := appPalette()
+	p := palette
 	card := components.Button("", components.ButtonGhost).Label("Open library "+lib.Name).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(128), s.Padding(16), s.Radius(10), s.BorderWidth(1), s.BorderColor(p.border), s.Justify(s.Start), s.Align(s.Start), s.TextAlign(s.Start), s.Disabled(s.Opacity(1))).
 		Disabled(lib.Err != nil).Key("library-" + lib.ID)
@@ -179,7 +179,7 @@ func (d *dashboard) libraryCard(lib libraries.Library) {
 // starterOffer invites the person to add a bundled starter library. It is
 // shown only while the store has no copy, so it never replaces one.
 func (d *dashboard) starterOffer(starter seed.Starter) {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("starter-library-"+starter.Key).Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Radius(10), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border)).Children(func() {
 		components.Text(starter.Name).Style(s.FontSize(13), s.FontWeight(600))
 		components.Text(starter.Summary).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(p.tertiary))
@@ -207,7 +207,7 @@ func (d *dashboard) libraryMenu(m *ui.Menu, lib libraries.Library) {
 }
 
 func (d *dashboard) newLibraryDialog() {
-	colors := appPalette()
+	colors := palette
 	open := bound(func() bool { return d.libs.newOpen }, func(v bool) { d.libs.newOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "New library"}, func(panel ui.Element) {
 		observeChanges(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
@@ -233,7 +233,7 @@ func (d *dashboard) newLibraryDialog() {
 }
 
 func (d *dashboard) deleteLibraryDialog() {
-	colors := appPalette()
+	colors := palette
 	open := bound(func() bool { return d.libs.deleteOpen }, func(v bool) { d.libs.deleteOpen = v })
 	// The panel is built each time the dialog opens, after the library to delete is chosen.
 	components.Dialog(open, components.DialogOptions{Label: "Confirm library deletion"}, func(panel ui.Element) {

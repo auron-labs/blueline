@@ -182,7 +182,7 @@ type modelListKey struct {
 // move between the two columns while the search is empty.
 func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 	p := a.panel()
-	colors := appPalette()
+	colors := palette
 	// The menu opens upward, so its height must not follow the highlighted
 	// model's number of levels, or the rows would move under the pointer.
 	tallest := func() int {

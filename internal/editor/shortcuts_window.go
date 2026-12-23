@@ -46,7 +46,7 @@ func shortcutRows(reference string) []shortcutRow {
 
 func shortcutsView(rows []shortcutRow, closeWindow func()) {
 	applyAppearance()
-	colors := appPalette()
+	colors := palette
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(colors.panel), s.Padding(24), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
 			ui.Row().Key("shortcuts-icon").Style(s.Width(48), s.Height(48), s.Radius(10), s.Background(colors.subtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {

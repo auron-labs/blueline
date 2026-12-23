@@ -142,7 +142,7 @@ func (cv *canvas) commentWhere(c ble.Comment) string {
 }
 
 func (a *editorApp) commentsPanel() {
-	p := appPalette()
+	p := palette
 	ui.ScrollView().Key("sidebar-comments").Label("Comments").Style(style.Grow(1), style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
 		components.Text("Comments").Style(style.FontSize(12), style.TextColor(p.tertiary))
 		a.commentComposer()
@@ -220,7 +220,7 @@ func (a *editorApp) commentComposer() {
 
 func (a *editorApp) commentDraft(where string) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	text := func() string {
 		if d := s.comments.draft; d != nil {
 			return d.text
@@ -253,7 +253,7 @@ func (a *editorApp) commentDraft(where string) {
 
 func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	number := s.CommentNumber(cm.ID)
 	border := p.border
 	if s.comments.focus == cm.ID {

@@ -33,7 +33,7 @@ type iconSearch struct {
 
 func (a *editorApp) iconPicker(e *ble.Expanded) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	source := func() (library, name string) {
 		cur := a.fresh(e)
 		library, _ = s.Doc.EvalStr(cur.Node, "library", s.Doc.ThemeAt(cur))

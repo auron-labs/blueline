@@ -253,7 +253,7 @@ func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
 // namePopover is a field below anchor, open while open is, that submits the
 // name typed into it and closes.
 func namePopover(anchor ui.Element, open *ui.Signal[bool], title func() string, label string, name *string, submit func(string)) {
-	p := appPalette()
+	p := palette
 	components.Popover(anchor, open, func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(style.Width(280), style.Padding(8), style.Gap(6), style.Background(p.raised)).Children(func() {
@@ -283,7 +283,7 @@ func renameDesign(doc documentHandle, name string) error {
 
 // deleteDesignDialog confirms deleting the file of the design whose row asked.
 func (w *editorWindow) deleteDesignDialog() {
-	p := appPalette()
+	p := palette
 	open := bound(func() bool { return w.nav.deleting != "" }, func(v bool) {
 		if !v {
 			w.nav.deleting = ""
@@ -312,7 +312,7 @@ func (w *editorWindow) deleteDesignDialog() {
 // Cancel and the button, returned, that does it.
 func deleteConfirmation(panel ui.Element, open *ui.Signal[bool], title, action string, body, confirm func()) ui.Element {
 	var button ui.Element
-	p := appPalette()
+	p := palette
 	panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
 	panel.Children(func() {
 		components.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(20))

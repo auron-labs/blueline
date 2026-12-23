@@ -36,7 +36,7 @@ func (a *editorApp) designSettings() {
 
 // designHeader names the design, says what it is and counts its screens.
 func (a *editorApp) designHeader() {
-	p := appPalette()
+	p := palette
 	type header struct {
 		name, kind string
 		screens    int
@@ -76,7 +76,7 @@ func (a *editorApp) designSystemSection() {
 		linked, title := a.linkedSystem()
 		return state{linked, title, strings.Join(a.systemFailures(), "\n"), a.doc != nil && a.doc.Path() != "", a.pendingChoice()}
 	}), func(st state) {
-		p := appPalette()
+		p := palette
 		o := sectionOptions{quiet: true}
 		if st.linked != "" {
 			o.action = func() {
@@ -114,7 +114,7 @@ func (a *editorApp) designSystemSection() {
 // designSystemField names the system, or offers to attach one, and opens the
 // picker of systems.
 func (a *editorApp) designSystemField(linked, title string, saved bool, pending systemChoice) {
-	p := appPalette()
+	p := palette
 	open := bound(func() bool { return a.systemPicker.open }, func(v bool) {
 		a.systemPicker.open, a.systemPicker.query = v, ""
 	})
@@ -192,14 +192,14 @@ func (a *editorApp) systemContents() {
 		}
 		components.Text(strings.Join([]string{
 			textfmt.Count(tokens, "token", "tokens"), textfmt.Count(len(context.TextStyles), "text style", "text styles"), textfmt.Count(len(context.Components), "component", "components"),
-		}, " · ")).Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(style.Fill))
+		}, " · ")).Style(style.FontSize(12), style.TextColor(palette.muted), style.Width(style.Fill))
 	})
 }
 
 // boundValues says how much of the design is bound to its system, and leads
 // to the values that could be.
 func (a *editorApp) boundValues() {
-	p := appPalette()
+	p := palette
 	type counts struct{ bound, unbound int }
 	ui.DynamicOn(live(func() counts { c := a.checkedDesign(); return counts{c.bound, c.unbound} }), func(c counts) {
 		bound, unbound := c.bound, c.unbound
@@ -247,7 +247,7 @@ func (a *editorApp) designModes() {
 					segments[i] = segment{value: mode, label: "Theme " + axis + ": " + mode, text: mode}
 				}
 				ui.Row().Key("theme-"+axis).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-					components.Text(optionName(axis)).Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(56), style.SingleLine(true))
+					components.Text(optionName(axis)).Style(style.FontSize(12), style.TextColor(palette.muted), style.Width(56), style.SingleLine(true))
 					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 						segmented("mode-"+axis, shown[axis], segments, choose)
 					})
@@ -283,7 +283,7 @@ func (a *editorApp) usedLibraries() []usedLibrary {
 // designLibrariesSection lists the libraries the design takes components from
 // and adds the project's.
 func (a *editorApp) designLibrariesSection() {
-	p := appPalette()
+	p := palette
 	o := sectionOptions{
 		quiet: true,
 		empty: func() bool { return len(a.usedLibraries()) == 0 && a.libraryError.err == nil },

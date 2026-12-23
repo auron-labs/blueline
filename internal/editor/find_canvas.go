@@ -103,7 +103,7 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 	if len(matches) == 0 {
 		return
 	}
-	color := appPalette().warning
+	color := palette.warning
 	inView := ble.Rect{W: float64(view.W), H: float64(view.H)}
 	laid := cv.layout()
 	// A layer's matches follow one another: what they share is found once.

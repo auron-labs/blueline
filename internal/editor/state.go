@@ -111,7 +111,7 @@ func observeChanges(el ui.Element) ui.Element {
 func inWindow(content func()) func() {
 	return func() {
 		applyAppearance()
-		root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg))
+		root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.bg))
 		root.Children(content)
 		observeChanges(root)
 	}

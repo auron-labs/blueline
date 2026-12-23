@@ -56,7 +56,7 @@ func (s *canvas) pickableFonts(query string) []fontChoice {
 // It is made again when the font changes, which closes the picker.
 func (a *editorApp) fontPickerButton(e *ble.Expanded, current func() string) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	st := &a.fontPicker
 	open := bound(func() bool { return st.open }, func(v bool) { st.open = v })
 	ui.DynamicOn(live(current), func(current string) {

@@ -111,7 +111,7 @@ func (a *editorApp) canvasMenuEntries(e *ble.Expanded) []menuEntry {
 // canvasContextMenu draws the menu openCanvasMenu opened, at the click.
 func (a *editorApp) canvasContextMenu() {
 	menu := &a.canvasMenu
-	p := appPalette()
+	p := palette
 	open := bound(func() bool { return menu.open }, func(v bool) { menu.open = v })
 	anchor := ui.Box().Key("canvas-menu").Style(style.Position(style.Absolute), style.Width(0), style.Height(0),
 		style.Dynamic(live(func() style.Attr { return style.Left(float32(menu.at.X)) })),
@@ -142,7 +142,7 @@ func (a *editorApp) canvasContextMenu() {
 // canvasMenuItem is an item of the canvas's context menu, which runs run
 // when enabled.
 func canvasMenuItem(parts *ui.MenuParts, label string, enabled bool, run func()) ui.Element {
-	p := appPalette()
+	p := palette
 	item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
 	if !enabled {
 		item.Disabled(true).Style(style.TextColor(p.muted))
@@ -153,12 +153,12 @@ func canvasMenuItem(parts *ui.MenuParts, label string, enabled bool, run func())
 }
 
 func canvasMenuDivider() {
-	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(appPalette().border))
+	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(palette.border))
 }
 
 // designMenuGroup offers design passes for the selection the menu opened on.
 func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
-	p := appPalette()
+	p := palette
 	blocked := a.designCommandsBlocked()
 	item := func(label, request string) ui.Element {
 		return canvasMenuItem(parts, label, !blocked, func() { a.runDesignCommand(request) })

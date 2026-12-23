@@ -19,14 +19,14 @@ import (
 
 // chosenTabLook is a view segment or section tab: quiet until chosen.
 func chosenTabLook(height, radius float32) s.Attr {
-	p := appPalette()
+	p := palette
 	return s.Of(s.Direction(s.Horizontal), s.NoShrink(true), s.Height(height), s.Padding(0, 12), s.Gap(6), s.Align(s.Center), s.Radius(radius),
 		s.FontSize(13), s.TextColor(p.muted), s.Checked(s.Background(p.raised), s.TextColor(p.text), s.FontWeight(500)))
 }
 
 // systemViewSwitch chooses between a design system's catalogue and its canvas.
 func (a *editorApp) systemViewSwitch() {
-	p := appPalette()
+	p := palette
 	segments := ui.SegmentedBase(bound(func() int { return a.catalogue.view }, func(v int) { a.catalogue.view = v }))
 	segments.Group.Label("Design system view").Style(s.NoShrink(true), s.Height(30), s.Padding(2), s.Gap(2), s.Align(s.Center), s.Radius(6), s.BorderWidth(1), s.BorderColor(p.border))
 	segments.Group.Children(func() {
@@ -39,7 +39,7 @@ func (a *editorApp) systemViewSwitch() {
 // tokenActions import and export a design system's tokens in the catalogue's
 // header. The canvas has both in its menus.
 func (a *editorApp) tokenActions() {
-	p := appPalette()
+	p := palette
 	for _, action := range []struct {
 		name string
 		icon func() *ui.SVG
@@ -97,7 +97,7 @@ func (a *editorApp) designSystemView() {
 
 // catalogueAgent is the agent panel left of the catalogue.
 func (a *editorApp) catalogueAgent() {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("catalogue-agent").Style(s.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), s.MinWidth(sidebarSize.min), s.Height(s.Fill), s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.border)).Children(func() {
 		resizeHandle("catalogue-agent-resize", "Resize agent panel", sidebarSize, &appPrefs.SidebarWidth, true, nil)
 		a.agentView()
@@ -107,7 +107,7 @@ func (a *editorApp) catalogueAgent() {
 // catalogueBar is the row of section tabs over the catalogue, with its search.
 // Where narrow, the search and then the tabs wrap, so every tab stays in view.
 func (a *editorApp) catalogueBar() {
-	p := appPalette()
+	p := palette
 	ui.Row().Key("catalogue-bar").Style(s.Width(s.Fill), s.MinHeight(44), s.NoShrink(true), s.Padding(7, 24), s.Gap(12), s.Align(s.Center), s.Wrap(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.border)).Children(func() {
 		a.catalogueTabs()
 		ui.Row().Style(s.Grow(1), s.Basis(160), s.Justify(s.End)).Children(a.catalogueSearch)
@@ -125,7 +125,7 @@ func (a *editorApp) showSection(section string) {
 
 // catalogueTabs are the sections, each with how much of it the search finds.
 func (a *editorApp) catalogueTabs() {
-	p := appPalette()
+	p := palette
 	ui.DynamicOn(live(func() string { return strings.Join(a.catalogueSectionNames(), ",") }), func(string) {
 		names := a.catalogueSectionNames()
 		tabs := ui.TabsBase(bound(func() int { return slices.Index(names, a.catalogue.section) }, func(i int) { a.showSection(names[i]) }))
@@ -150,7 +150,7 @@ func (a *editorApp) catalogueTabs() {
 // catalogueSearch is the field that filters every section. The find command
 // focuses it.
 func (a *editorApp) catalogueSearch() {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(s.Width(280), s.MinWidth(160), s.Height(28), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.raised), s.FocusWithin(s.BorderColor(p.accent))).Children(func() {
 		navIcon(lucide.Search(), 14)
 		query := bound(func() string { return a.catalogue.query }, func(v string) { a.catalogue.query = v })
@@ -222,7 +222,7 @@ func (a *editorApp) matchingLine(text string) string {
 // catalogueResults lists what the search finds, under its section. Choosing a
 // result shows its section.
 func (a *editorApp) catalogueResults() {
-	p := appPalette()
+	p := palette
 	names := a.catalogueSectionNames()
 	found := make([][]catalogueMatch, len(names))
 	total := 0
@@ -271,7 +271,7 @@ func (a *editorApp) catalogueResult(section string, match catalogueMatch) {
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center)).Children(func() {
 			components.Text(match.name).Style(s.Font(monoFont), s.FontSize(13), s.SingleLine(true), s.NoShrink(true))
-			components.Text(match.note).Style(s.Grow(1), s.MinWidth(0), s.TextAlign(s.End), s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
+			components.Text(match.note).Style(s.Grow(1), s.MinWidth(0), s.TextAlign(s.End), s.FontSize(12), s.TextColor(palette.muted), s.SingleLine(true))
 		})
 	})
 }

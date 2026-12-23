@@ -22,7 +22,7 @@ import (
 // and panels only.
 func (a *editorApp) header() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	iconButton := func(icon *ui.SVG, label string) ui.Element {
 		return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(28), style.Height(28), style.Radius(6), style.TextColor(p.muted))
 	}
@@ -112,7 +112,7 @@ func toolLabel(kind session.Tool) string {
 // shape tool last chosen and opens the others.
 func (a *editorApp) toolStrip() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Position(style.Absolute), style.Left(12), style.Top(12), style.Width(40), style.Padding(4), style.Gap(2), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(10), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: 0, Color: style.RGBA(0, 0, 0, .16)})).Children(func() {
 		for i, group := range toolGroups {
 			if i > 0 {
@@ -133,7 +133,7 @@ func (a *editorApp) toolStrip() {
 
 func (a *editorApp) shapeButton() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	active := func() bool { return slices.Contains(shapeTools, s.Tool) }
 	// The button shows the shape tool last chosen.
 	shown := func() session.Tool {
@@ -163,7 +163,7 @@ func (a *editorApp) shapeButton() {
 // opens zooming, snapping and the editor's settings.
 func (a *editorApp) zoomControl() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
 		components.Button("", components.ButtonGhost).Style(style.Height(32), style.Padding(0, 8, 0, 12), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Label("Zoom level").
 			PopoverMenuButton(func(m *ui.Menu) {
@@ -206,7 +206,7 @@ func (a *editorApp) statusNotice() {
 		}
 		return ""
 	}
-	p := appPalette()
+	p := palette
 	ui.Show(live(func() bool { return status() != "" }), func() {
 		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Bottom(16), style.MaxWidth(480), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Children(func() {
 			ui.Text(live(status)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0))

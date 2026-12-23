@@ -127,7 +127,7 @@ func (d *dashboard) libraryUpdateView(p projects.Project, lib libraries.Vendored
 		return
 	}
 	plan := u.plan
-	colors := appPalette()
+	colors := palette
 	ui.Column().Key("update-"+lib.Slug).Style(style.Width(style.Fill), style.Gap(10), style.Padding(12), style.Radius(8), style.Background(colors.panel), style.BorderWidth(1), style.BorderColor(colors.border)).Children(func() {
 		components.Text(fmt.Sprintf("Update %s: revision %d to %d", lib.Name, plan.FromRevision, plan.ToRevision)).Style(style.FontWeight(style.Bold))
 		if plan.Diff.Empty() {

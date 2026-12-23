@@ -81,7 +81,7 @@ func (a *editorApp) selected(kind catalogueKind, name string) func() bool {
 
 // catalogueInspector is the panel right of the catalogue.
 func (a *editorApp) catalogueInspector() {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("catalogue-inspector").Style(s.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), s.MinWidth(inspectorSize.min), s.Height(s.Fill), s.Background(p.bg), s.BorderWidth(0, 0, 0, 1), s.BorderColor(p.border)).Children(func() {
 		resizeHandle("catalogue-inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false, nil)
 		ui.DynamicOn(live(a.inspectorKey), func(string) { a.inspectorBody() })
@@ -122,7 +122,7 @@ func (a *editorApp) inspectorBody() {
 // inspectorFrame lays out a selection's header, its blocks, and at the bottom
 // any question still to answer and the action that deletes it.
 func (a *editorApp) inspectorFrame(icon func(), title, subtitle func() string, menu func(*ui.Menu), blocks func(), remove string, onRemove func()) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(16, 16, 0), s.Gap(12), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Width(32), s.Height(32), s.NoShrink(true), s.Radius(6), s.Background(p.raised), s.Align(s.Center), s.Justify(s.Center)).Children(icon)
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
@@ -150,7 +150,7 @@ func (a *editorApp) inspectorFrame(icon func(), title, subtitle func() string, m
 
 // inspectorBlock is a part of the inspector below a divider, with its heading.
 func inspectorBlock(title string, body func()) {
-	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(appPalette().border))
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(palette.border))
 	ui.Column().Key("block-"+title).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(8)).Children(func() {
 		components.Text(title).Style(s.FontSize(13), s.FontWeight(500))
 		body()
@@ -159,12 +159,12 @@ func inspectorBlock(title string, body func()) {
 
 // inspectorCaption names a field or explains a block.
 func inspectorCaption(text string) {
-	components.Text(text).Style(s.FontSize(12), s.TextColor(appPalette().tertiary))
+	components.Text(text).Style(s.FontSize(12), s.TextColor(palette.tertiary))
 }
 
 // filledField is a catalogue field drawn as the inspector's fields are.
 func (a *editorApp) filledField(key, label string, source func() string, multiline bool, when fieldCommit, set func(string) error) ui.Element {
-	p := appPalette()
+	p := palette
 	return a.catalogueField(key, label, source, multiline, when, set).Style(s.Background(p.raised), s.BorderColor(p.raised), s.Radius(6), s.FontSize(13))
 }
 
@@ -282,7 +282,7 @@ func (a *editorApp) groupAndNotes(sel catalogueSelection) {
 
 // inspectorSelect is a choice drawn as the inspector's fields are.
 func inspectorSelect(label string, value func() string, options []string, set func(string)) {
-	p := appPalette()
+	p := palette
 	choiceSelect(label, value, options, set, 0).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(28), s.Background(p.raised), s.BorderColor(p.raised), s.FontSize(13))
 }
 
@@ -295,7 +295,7 @@ func inlineName(label, name string, submit func(string), cancel func()) {
 
 // nameField is inlineName's field over a name kept elsewhere.
 func nameField(label string, text *ui.Signal[string], submit, cancel func()) ui.Element {
-	p := appPalette()
+	p := palette
 	field := components.TextBox(text, components.TextBoxOptions{}).Label(label).Placeholder("Name")
 	field.OnSubmit(submit).AutoFocus().
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Background(p.raised), s.FontSize(13)).

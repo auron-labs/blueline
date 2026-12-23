@@ -163,7 +163,7 @@ func (a *editorApp) consumerPromptView() {
 	if prompt == nil {
 		return
 	}
-	p := appPalette()
+	p := palette
 	ui.Column().Key("consumer-prompt").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(12), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border), s.Radius(6)).Children(func() {
 		dismiss := func() { a.catalogue.prompt = nil }
 		if prompt.message != "" {

@@ -302,7 +302,7 @@ func (a *editorApp) versionPopover(anchor ui.Element) {
 		}
 	})
 	popover(anchor, open, func(panel ui.Element) {
-		p := appPalette()
+		p := palette
 		panel.Label("Versions").Style(style.Width(live(func() float32 {
 			if a.versions != nil && len(a.versions.versions) == 0 {
 				return 360
@@ -319,7 +319,7 @@ func (a *editorApp) versionPopover(anchor ui.Element) {
 }
 
 func (a *editorApp) versionContent(b *versionBrowser) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		components.Text("Versions").Style(style.FontSize(13), style.FontWeight(500), style.NoShrink(true))
 		ui.Spacer().Style(style.Grow(1))
@@ -345,13 +345,13 @@ func versionNotice(icon *ui.SVG, tint style.Color, title, detail string) {
 		components.Icon(icon).Style(style.Width(16), style.Height(16), style.TextColor(tint))
 		components.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.TextAlign(style.Center))
 		if detail != "" {
-			components.Text(detail).Style(style.Width(260), style.FontSize(12), style.TextColor(appPalette().muted), style.TextAlign(style.Center))
+			components.Text(detail).Style(style.Width(260), style.FontSize(12), style.TextColor(palette.muted), style.TextAlign(style.Center))
 		}
 	})
 }
 
 func (a *editorApp) versionList(b *versionBrowser) {
-	p := appPalette()
+	p := palette
 	ui.ScrollView().Style(style.Width(208), style.Height(style.Fill), style.NoShrink(true), style.Padding(8), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 			now := time.Now()
@@ -369,7 +369,7 @@ func (a *editorApp) versionList(b *versionBrowser) {
 }
 
 func (a *editorApp) versionRow(b *versionBrowser, i int, day string, v history.Version) {
-	p := appPalette()
+	p := palette
 	selected := live(func() bool { return b.selected == i })
 	clock := v.Time.Local().Format("15:04")
 	components.Button("", components.ButtonGhost).Key(fmt.Sprintf("version-%d-%s", i, v.SHA256)).
@@ -385,7 +385,7 @@ func (a *editorApp) versionRow(b *versionBrowser, i int, day string, v history.V
 
 // versionDetail shows the selected version and restores it.
 func (a *editorApp) versionDetail(b *versionBrowser) {
-	p := appPalette()
+	p := palette
 	selected := func() history.Version { return b.versions[b.selected] }
 	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(versionPreviewH), style.Radius(6), style.Overflow(style.Clip), style.Background(p.canvas), style.Align(style.Center), style.Justify(style.Center), style.Gap(4)).Children(func() {

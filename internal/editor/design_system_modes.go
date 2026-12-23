@@ -43,7 +43,7 @@ func (a *editorApp) openModeForm(axis string) {
 }
 
 func (a *editorApp) systemInspector() {
-	p := appPalette()
+	p := palette
 	title := func() string { return a.cv.Doc.DesignSystem().Title }
 	path := a.systemPath()
 	kind := "Design system"
@@ -92,7 +92,7 @@ func quietAction(icon *ui.SVG, label string, color s.Color, run func()) ui.Eleme
 
 // modeList is each axis with its modes, the first being the default.
 func (a *editorApp) modeList() {
-	p := appPalette()
+	p := palette
 	d := a.cv.Doc
 	form := a.catalogue.inspector.modeForm
 	for _, axis := range slices.Sorted(maps.Keys(d.Themes)) {
@@ -124,7 +124,7 @@ func (a *editorApp) modeList() {
 }
 
 func (a *editorApp) modeRow(m themeMode, isDefault bool) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key("mode-"+m.mode).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 4, 0, 8), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Background(p.raised)).Children(func() {
 		if a.catalogue.inspector.renaming == m {
 			done := func() { a.catalogue.inspector.renaming = themeMode{} }
@@ -151,7 +151,7 @@ func (a *editorApp) modeRow(m themeMode, isDefault bool) {
 }
 
 func (a *editorApp) modeFormView(form *modeForm) {
-	p := appPalette()
+	p := palette
 	cancel := func() { a.catalogue.inspector.modeForm = nil }
 	submit := func() {
 		axis, name := strings.TrimSpace(form.axis), strings.TrimSpace(form.name)

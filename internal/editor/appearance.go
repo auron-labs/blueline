@@ -31,8 +31,6 @@ var palette = func() chromePalette {
 	}
 }()
 
-func appPalette() chromePalette { return palette }
-
 // monoFont is the family of code-like text: tool names, paths and times.
 const monoFont = "JetBrains Mono, monospace"
 
@@ -69,8 +67,6 @@ var agentColors = func() agentPalette {
 		warning: pair(s.Hex("#B7790F"), s.Hex("#F5B547")), accent: s.Palette.Accent,
 	}
 }()
-
-func appAgentPalette() agentPalette { return agentColors }
 
 // chromeTheme is the theme of one appearance, Onevra's palette in the chrome's
 // own colours, following the desktop's text scale and higher contrast.

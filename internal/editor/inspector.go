@@ -39,7 +39,7 @@ type sectionOptions struct {
 }
 
 func sectionWith(title string, o sectionOptions, body func()) {
-	p := appPalette()
+	p := palette
 	open := live(func() bool { return !collapsedSections[title] })
 	shown := live(func() bool { return !collapsedSections[title] && (o.empty == nil || !o.empty()) })
 	ui.Column().Key("section-"+title).Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
@@ -215,7 +215,7 @@ func (a *editorApp) strokeGeometry(e *ble.Expanded) {
 	fieldRow(func() {
 		a.numField(e, "strokeWidth", "Width", 0, 200)
 		ui.Row().Style(style.Width(0), style.Grow(1), style.MinWidth(0)).Children(func() {
-			ui.Select(position, strokePositions).Key("stroke-position").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(appPalette().raised), style.BorderWidth(1), style.BorderColor(appPalette().raised)).Label("Stroke position")
+			ui.Select(position, strokePositions).Key("stroke-position").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(palette.raised), style.BorderWidth(1), style.BorderColor(palette.raised)).Label("Stroke position")
 		})
 	})
 	if session.PathEditable(e) {
@@ -239,8 +239,8 @@ func (a *editorApp) selectField(e *ble.Expanded, key, label, def string, options
 		}
 	})
 	ui.Row().Key("select-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-		components.Text(label).Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Grow(1))
-		ui.Select(value, options).Key("value").Style(style.Width(150), style.Height(cellHeight), style.Background(appPalette().bg)).Label(label)
+		components.Text(label).Style(style.FontSize(12), style.TextColor(palette.muted), style.Grow(1))
+		ui.Select(value, options).Key("value").Style(style.Width(150), style.Height(cellHeight), style.Background(palette.bg)).Label(label)
 	})
 }
 
@@ -295,7 +295,7 @@ type multiEditState struct {
 
 // multiHeader counts the selected layers and offers what to do with them.
 func (a *editorApp) multiHeader(count int) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 8), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		components.Text(fmt.Sprintf("%d layers selected", count)).Style(style.FontSize(14), style.FontWeight(500), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 		components.IconButton(lucide.Ellipsis(), "Layer actions", components.IconButtonCompact).Style(style.TextColor(p.muted)).PopoverMenuButton(a.layerActions)
@@ -442,7 +442,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 		ui.DynamicOn(live(mode), func(m string) {
 			switch m {
 			case "bound":
-				components.Text("Bound to tokens").Style(style.Grow(1), style.SingleLine(true), style.TextAlign(style.End), style.TextColor(appPalette().muted))
+				components.Text("Bound to tokens").Style(style.Grow(1), style.SingleLine(true), style.TextAlign(style.End), style.TextColor(palette.muted))
 			case "well":
 				col := bound(func() style.Color { c, _ := style.ParseHex(display()); return c }, func(c style.Color) { commit(colorHex(c)) })
 				ui.ColorWell(col).Key("well").Label(label+" colour").Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))

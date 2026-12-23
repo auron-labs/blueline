@@ -145,7 +145,7 @@ func (a *editorApp) tokenExchangeView() {
 				return "Export token JSON"
 			}
 			return "Import token JSON"
-		})).Style(style.Width(720), style.MaxHeight(func() float32 { return size.Get().Height - 32 }), style.Padding(24), style.Gap(16), style.Background(appPalette().panel), style.Radius(12))
+		})).Style(style.Width(720), style.MaxHeight(func() float32 { return size.Get().Height - 32 }), style.Padding(24), style.Gap(16), style.Background(palette.panel), style.Radius(12))
 		ui.DynamicOn(live(a.tokenExchangeLayout), func(string) { a.tokenExchangeBody() })
 	})
 }
@@ -196,7 +196,7 @@ func (a *editorApp) tokenExchangeBody() {
 		label = "Export token JSON"
 	}
 	components.Text(label).Style(style.FontSize(22), style.FontWeight(style.Bold))
-	components.Text("DTCG 2025.10 subset · colors, px dimensions, numbers and scalar font tokens. Native libraries retain all modes, components and notes.").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+	components.Text("DTCG 2025.10 subset · colors, px dimensions, numbers and scalar font tokens. Native libraries retain all modes, components and notes.").Style(style.FontSize(12), style.TextColor(palette.muted))
 	if x.sourcePath != "" {
 		components.Text(filepath.Base(x.sourcePath)).Style(style.FontWeight(style.Bold))
 	}
@@ -241,7 +241,7 @@ func (a *editorApp) tokenExchangeBody() {
 					components.TextBox(bound(func() string { return x.mode }, func(v string) { x.mode = v }), components.TextBoxOptions{}).Label("Import destination mode").Style(style.Width(style.Fill))
 				})
 			})
-			components.Text("Name an existing mode to update it, or a new mode to copy current values before importing. Top-level groups are token groups, not modes.").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+			components.Text("Name an existing mode to update it, or a new mode to copy current values before importing. Top-level groups are token groups, not modes.").Style(style.FontSize(12), style.TextColor(palette.muted))
 		}
 	}
 	if x.plan != nil {
@@ -258,7 +258,7 @@ func (a *editorApp) tokenExchangeBody() {
 			})
 		})
 		if x.exporting {
-			components.Text("Export contains one selected mode. Reported omissions make this a partial export, not a lossless library backup. sRGB and alpha use 8-bit channels (maximum rounding error 1/510).").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+			components.Text("Export contains one selected mode. Reported omissions make this a partial export, not a lossless library backup. sRGB and alpha use 8-bit channels (maximum rounding error 1/510).").Style(style.FontSize(12), style.TextColor(palette.muted))
 		}
 	}
 	if x.err != "" {

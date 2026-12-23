@@ -118,6 +118,6 @@ func (a *editorApp) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time],
 			})
 		})
 		ui.Text(runningTime(clock, p.turn.Started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
-		outlinedIconButton(appPalette(), lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
+		outlinedIconButton(palette, lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
 	})
 }

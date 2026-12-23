@@ -217,7 +217,7 @@ const browserSlide = 220 * time.Millisecond
 
 func (a *editorApp) browserPane() {
 	b := &a.browser
-	p := appPalette()
+	p := palette
 	device := func() browserDevice { return browserDeviceByLabel(b.device) }
 	view := func() browserView { return device().view(b.zoom, b.areaW, b.areaH) }
 	ui.Watch(live(func() float64 { return view().zoom }), func(zoom, _ float64) {

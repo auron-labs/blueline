@@ -105,7 +105,7 @@ func (a *editorApp) refresh() {
 
 func (a *editorApp) view() {
 	a.checked.loop = checkAfterShown(a)
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg)).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.bg)).Children(func() {
 		a.header()
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 			ui.Show(live(a.showsCatalogue), a.designSystemView, func() {
@@ -130,7 +130,7 @@ func (a *editorApp) isSystem() bool { return a.cv.Doc.DesignSystem() != nil }
 func (a *editorApp) showsCatalogue() bool { return a.isSystem() && a.catalogue.view == 0 }
 
 func (a *editorApp) sidebar() {
-	p := appPalette()
+	p := palette
 	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.MinWidth(sidebarSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
 		resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true, &a.canvasWidth)
 		bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
@@ -195,7 +195,7 @@ func (a *editorApp) leftTab() string {
 // the chosen tab on a raised fill in medium weight. While iconOnly holds the
 // name shows as a tooltip. extra adds to the label.
 func (a *editorApp) panelTab(key, name string, icon func() *ui.SVG, chosen, iconOnly func() bool, extra func()) ui.Element {
-	p := appPalette()
+	p := palette
 	picked, bare := live(chosen), live(iconOnly)
 	button := components.Button("", components.ButtonGhost).Key(key).Label(name).Style(style.Height(28), style.Padding(0, 6), style.Radius(6),
 		style.When(picked, style.Background(p.raised))).
@@ -365,19 +365,19 @@ func (a *editorApp) layerRows() []layerEntry {
 
 func (a *editorApp) layers() {
 	s := a.cv
-	components.Text("Layers").Style(style.FontSize(12), style.TextColor(appPalette().tertiary))
+	components.Text("Layers").Style(style.FontSize(12), style.TextColor(palette.tertiary))
 	ui.DynamicOn(live(a.layerFrame), func(f layersFrame) {
 		if f.enter != "" {
 			components.Button("← "+f.enterLabel, components.ButtonSecondary).OnClick(s.exitEnter)
 		}
 		if f.empty {
-			components.Text("Draw on the canvas to add your first layer.").Style(style.TextColor(appPalette().muted))
+			components.Text("Draw on the canvas to add your first layer.").Style(style.TextColor(palette.muted))
 			return
 		}
 		a.layerSearchBox()
 		rows := ui.NewMemoFunc(live(a.layerRows), slices.Equal[[]layerEntry])
 		ui.Show(live(func() bool { return a.layerQuery != "" && len(rows.Get()) == 0 }), func() {
-			components.Text("No layers match.").Style(style.TextColor(appPalette().muted))
+			components.Text("No layers match.").Style(style.TextColor(palette.muted))
 		}, func() {
 			// Only the rows in view are built; a large document has thousands.
 			list := ui.List(rows, func(en layerEntry) string { return en.id }, func(en layerEntry, _ ui.ListRow) {
@@ -395,7 +395,7 @@ func (a *editorApp) layers() {
 // layerSearchBox is the search field above the layers. Escape clears it.
 func (a *editorApp) layerSearchBox() {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	query := bound(func() string { return a.layerQuery }, func(v string) { a.layerQuery = v })
 	components.TextBox(query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search layers…").Label("Search layers").
 		Style(style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent)), style.Height(30), style.FontSize(14)).
@@ -472,7 +472,7 @@ func layerIcon(n *ble.Node) *ui.SVG {
 // rowLook is the fill of a Layers row: raised under the pointer, subtle while
 // the layer is selected and accent while it is the container entered.
 func rowLook(selected, entered bool) style.Attr {
-	p := appPalette()
+	p := palette
 	switch {
 	case entered:
 		fill := p.accent.Alpha(.32)
@@ -495,7 +495,7 @@ func (cv *canvas) renameField(id string, commit func()) {
 // and a context menu.
 func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	hidden := func() bool { return !e.Node.BoolOr("enabled", true) }
 	selected := func() bool { return slices.Contains(s.Sel, id) }
 	row := ui.Row().Key("layer-"+id).Group().Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, float32(4+depth*12)), style.Radius(6),
@@ -655,7 +655,7 @@ func (a *editorApp) canvas() {
 	ui.Column().Style(style.Grow(1), style.MinWidth(narrowCanvasWidth), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
 		ink := newCanvasInk()
 		a.postRefresh = func() { c.Post(changed) }
-		el := ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(appPalette().canvas), style.Overflow(style.Clip),
+		el := ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(palette.canvas), style.Overflow(style.Clip),
 			style.Cursor(live(func() style.CursorShape { return a.cv.cursor }))).
 			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, ink) }).
 			Focusable().
@@ -1218,7 +1218,7 @@ func (a *editorApp) inspectorPage() inspectorPage {
 }
 
 func (a *editorApp) inspector() {
-	p := appPalette()
+	p := palette
 	a.pollImplementation()
 	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), style.MinWidth(inspectorSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
 		resizeHandle("inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false, &a.canvasWidth)
@@ -1250,7 +1250,7 @@ func (a *editorApp) inspector() {
 
 // inspectorFooter holds the actions on the whole design, under every tab.
 func (a *editorApp) inspectorFooter() {
-	p := appPalette()
+	p := palette
 	button := func(label string) ui.Element {
 		return components.Button(label, components.ButtonOutline).Style(style.Grow(1), style.Height(28), style.Padding(0, 8))
 	}
@@ -1275,7 +1275,7 @@ func (a *editorApp) inspectorFooter() {
 // inspectorTabBar switches the right panel's view. The Design tab shows how
 // many errors the design has.
 func (a *editorApp) inspectorTabBar() {
-	p := appPalette()
+	p := palette
 	errorCount := func() int { return a.checkedDesign().errors }
 	bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 4), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 	width := bar.Size()
@@ -1368,7 +1368,7 @@ func (a *editorApp) propertiesPanel() {
 // settingsSection holds the app-level editor preferences (stored in
 // prefs.json, not in the document).
 func (a *editorApp) settingsSection() {
-	p := appPalette()
+	p := palette
 	labelled := func(label string, field func()) {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			components.Text(label).Style(style.FontSize(12), style.TextColor(p.muted))

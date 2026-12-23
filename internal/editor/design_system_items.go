@@ -75,7 +75,7 @@ func (a *editorApp) valueFieldView(f valueField) {
 }
 
 func (a *editorApp) linkedValue(f valueField, name string) {
-	p := appPalette()
+	p := palette
 	ui.Show(live(func() bool { _, ok := f.color(); return ok }), func() {
 		ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Radius(3), s.BorderWidth(1), s.BorderColor(p.strong), s.Background(live(func() s.Color { col, _ := f.color(); return col })))
 	})
@@ -97,7 +97,7 @@ func (a *editorApp) linkedValue(f valueField, name string) {
 }
 
 func (a *editorApp) literalValue(f valueField) {
-	p := appPalette()
+	p := palette
 	ui.Show(live(func() bool { _, ok := f.color(); return ok }), func() {
 		a.tokenColorPicker(f.key, f.label+" colour", func() s.Color { col, _ := f.color(); return col }, func(picked s.Color) {
 			if f.set(colorHex(picked)) == nil {
@@ -211,7 +211,7 @@ func (a *editorApp) itemSubtitle(kind string, sel catalogueSelection) func() str
 }
 
 func (a *editorApp) tokenInspector(name string) {
-	p := appPalette()
+	p := palette
 	sel := catalogueSelection{kindToken, name}
 	kind := a.cv.Doc.Variables[name].Type
 	modes := a.cv.Doc.Themes[a.catalogueMatrixAxis()]
@@ -365,7 +365,7 @@ func halfColumn(caption string, body func()) {
 }
 
 func (a *editorApp) textStyleInspector(name string) {
-	p := appPalette()
+	p := palette
 	sel := catalogueSelection{kindTextStyle, name}
 	remove := func() { _ = a.editSystem("Delete text style", "", ble.SystemOp{Op: "removeTextStyle", Name: name}) }
 	a.inspectorFrame(func() { components.Text("Aa").Style(s.FontSize(13), s.FontWeight(500)) }, func() string { return name }, a.itemSubtitle("Text style", sel), func(m *ui.Menu) {
@@ -429,7 +429,7 @@ func (a *editorApp) componentReference(id string) string {
 }
 
 func (a *editorApp) componentInspector(id string) {
-	p := appPalette()
+	p := palette
 	sel := catalogueSelection{kindComponent, id}
 	label := func() string {
 		if component := a.cv.Doc.Reusable(id); component != nil {

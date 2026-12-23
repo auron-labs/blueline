@@ -19,14 +19,14 @@ import (
 )
 
 func tokenIcon() {
-	components.Icon(lucide.Hexagon()).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().accent))
+	components.Icon(lucide.Hexagon()).Style(style.Width(14), style.Height(14), style.TextColor(palette.accent))
 }
 
 // tokenCell shows a field whose value comes from a token. Choosing it opens
 // the choices to swap the token, detach the value from it or go to where it is
 // defined. leading and trailing add to the cell's two ends.
 func (a *editorApp) tokenCell(key, label, name, kind, resolved string, height float32, leading, trailing func(), bind func(ref string), unlink func()) ui.Element {
-	p := appPalette()
+	p := palette
 	cell := components.Button("", components.ButtonGhost).Key(key).Label("Bound "+label+" to $"+name).Tooltip("$"+name+" = "+resolved).
 		Style(style.Height(height), style.Padding(0, 8), style.Radius(6), style.Background(p.raised), style.MinWidth(0))
 	cell.PopoverMenuButton(func(m *ui.Menu) {
@@ -99,7 +99,7 @@ func (a *editorApp) nodeInspector(e *ble.Expanded) {
 // with its visibility and the actions on it as a whole.
 func (a *editorApp) layerHeader(e *ble.Expanded) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ref, path := e.InstanceOwner()
 	kind := textfmt.Capitalise(e.Node.Type)
 	ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(0, 0, 12), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
@@ -131,7 +131,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 
 // componentLink names the component an instance comes from and goes to it.
 func (a *editorApp) componentLink(ref *ble.Node) {
-	p := appPalette()
+	p := palette
 	name := ref.RefID()
 	if origin := a.cv.Doc.Reusable(name); origin != nil {
 		name = origin.Name()
@@ -155,7 +155,7 @@ func (a *editorApp) visibilityButton(e *ble.Expanded) {
 		if !on {
 			icon, label = lucide.EyeOff(), "Show selection"
 		}
-		components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(appPalette().muted)).OnClick(func() {
+		components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(palette.muted)).OnClick(func() {
 			e := a.fresh(e)
 			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", !on) }))
 		})
@@ -335,7 +335,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 	o := sectionOptions{
 		empty: func() bool { return len(s.Doc.LayerMetadata(id)) == 0 && a.layerMetaAdding != id },
 		action: func() {
-			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 				if strings.TrimSpace(a.layerMetaKey) != "" {
 					add()
 					return
@@ -347,7 +347,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 			})
 		},
 	}
-	p := appPalette()
+	p := palette
 	metaKeys := func() string { return strings.Join(slices.Sorted(maps.Keys(s.Doc.LayerMetadata(id))), "\x00") }
 	sectionWith("Metadata", o, func() {
 		ui.DynamicOn(live(metaKeys), func(keys string) {
@@ -379,7 +379,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 // pointer over the row swaps who set it for the button that removes it.
 func (a *editorApp) metadataRow(id, key string) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	entry := func() ble.MetadataEntry { return s.Doc.LayerMetadata(id)[key] }
 	cell := inspectorCell("layer-meta-"+id+"-"+key, cellHeight).Style(style.Width(style.Fill), style.Gap(8))
 	cell.Children(func() {

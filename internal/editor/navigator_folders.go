@@ -136,7 +136,7 @@ func (w *editorWindow) askDeleteFolder(s *workspace, folder string) {
 
 // deleteFolderDialog confirms deleting the folder whose row asked.
 func (w *editorWindow) deleteFolderDialog() {
-	p := appPalette()
+	p := palette
 	asked := &w.nav.deletingFolder
 	open := bound(func() bool { return asked.space != nil }, func(v bool) {
 		if !v {

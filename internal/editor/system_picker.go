@@ -208,7 +208,7 @@ func (p systemPlan) lines(current string) []string {
 func (a *editorApp) systemConfirmation(choice systemChoice) {
 	// The counts follow edits made while it waits.
 	ui.DynamicOn(live(a.designStateKey), func(designStateKey) {
-		p := appPalette()
+		p := palette
 		_, current := a.linkedSystem()
 		plan, err := a.planDesignSystem(choice)
 		ui.Column().Key("switch-system").Style(style.Width(style.Fill), style.Padding(12), style.Gap(8), style.Radius(6), style.BorderWidth(1), style.BorderColor(p.border)).Children(func() {
@@ -257,7 +257,7 @@ func (a *editorApp) projectSystems(query string) []projectSystem {
 // the inspector.
 func (a *editorApp) systemPickerPopover(anchor ui.Element, open *ui.Signal[bool], linked string) {
 	popover(anchor, open, func(panel ui.Element) {
-		p := appPalette()
+		p := palette
 		panel.Style(style.Width(256), style.Padding(8), style.Gap(4), style.Background(p.panel))
 		query := bound(func() string { return a.systemPicker.query }, func(v string) { a.systemPicker.query = v })
 		components.TextBox(query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Placeholder("Search systems").Label("Search systems").AutoFocus().
@@ -286,7 +286,7 @@ func (a *editorApp) systemPickerPopover(anchor ui.Element, open *ui.Signal[bool]
 }
 
 func (a *editorApp) systemPickerChoices(query, linked string) {
-	p := appPalette()
+	p := palette
 	heading := func(title, note string) {
 		ui.Row().Style(style.Width(style.Fill), style.Padding(8, 8, 2), style.Gap(8)).Children(func() {
 			components.Text(title).Style(style.FontSize(12), style.TextColor(p.tertiary), style.Grow(1), style.SingleLine(true))

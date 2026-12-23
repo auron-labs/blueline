@@ -31,14 +31,14 @@ func (a *editorApp) catalogueOverview() {
 	ui.Show(live(func() bool { return overview() != "" }), func() {
 		markdown.View(live(overview), &markdown.Options{Theme: &markdown.Theme{FontSize: 13}}).Style(s.Width(s.Fill), s.MaxWidth(712))
 	}, func() {
-		components.Text("No guidance yet.").Style(s.TextColor(appPalette().muted))
+		components.Text("No guidance yet.").Style(s.TextColor(palette.muted))
 	})
 }
 
 // overviewCounts are how many of each thing the system holds, each opening its
 // section.
 func (a *editorApp) overviewCounts() {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Wrap(true)).Children(func() {
 		for _, card := range []struct {
 			section, one, many string
@@ -79,7 +79,7 @@ func (a *editorApp) numberCount() int {
 // guidanceEditor edits the guidance's Markdown; nothing is written until it is
 // saved.
 func (a *editorApp) guidanceEditor() {
-	p := appPalette()
+	p := palette
 	cancel := func() { a.catalogue.editingGuidance = false }
 	save := func() {
 		text := a.catalogue.guidance

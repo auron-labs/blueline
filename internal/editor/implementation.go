@@ -214,7 +214,7 @@ func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStandi
 // implementationStatus is the layer's standing in its header, with the actions
 // on the link to the code as its menu.
 func (a *editorApp) implementationStatus(e *ble.Expanded) {
-	p := appPalette()
+	p := palette
 	ui.DynamicOn(live(func() implementationStanding { return a.implementationStanding(e) }), func(standing implementationStanding) {
 		if !standing.shown {
 			return
@@ -248,7 +248,7 @@ func (a *editorApp) implementationStatus(e *ble.Expanded) {
 func (a *editorApp) implementationDetail(e *ble.Expanded) {
 	detail := func() string { return a.implementationStanding(e).detail }
 	ui.Show(live(func() bool { return detail() != "" }), func() {
-		ui.Text(live(detail)).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.Width(s.Fill))
+		ui.Text(live(detail)).Style(s.FontSize(12), s.TextColor(palette.muted), s.Width(s.Fill))
 	})
 }
 

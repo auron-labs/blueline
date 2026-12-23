@@ -158,7 +158,7 @@ func (a *editorApp) fillListSection(e *ble.Expanded) {
 // others.
 func (a *editorApp) addFillButton(e *ble.Expanded) {
 	s := a.cv
-	components.IconButton(lucide.Plus(), "Add fill", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+	components.IconButton(lucide.Plus(), "Add fill", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 		e := a.fresh(e)
 		s.fillFocus.index = len(ble.FillList(e.Node.Value("fill")))
 		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), ble.DefaultFillColor))
@@ -249,7 +249,7 @@ func (a *editorApp) colorPaintSection(e *ble.Expanded, property, title string, b
 	}
 	o := sectionOptions{empty: none, action: func() {
 		ui.Show(live(none), func() {
-			components.IconButton(lucide.Plus(), "Add "+name, components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(add)
+			components.IconButton(lucide.Plus(), "Add "+name, components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(add)
 		})
 	}}
 	sectionWith(title, o, func() {
@@ -309,7 +309,7 @@ type paintRow struct {
 // paintRowView is a paint's swatch, token or value and opacity, with its
 // visibility and removal.
 func (a *editorApp) paintRowView(e *ble.Expanded, row paintRow) {
-	p := appPalette()
+	p := palette
 	current := row.paint()
 	enabled := ble.PaintEnabled(current)
 	bound := fillBound(current)
@@ -371,7 +371,7 @@ func (a *editorApp) paintOpacity(e *ble.Expanded, paint any) string {
 // paintSwatch previews a fill, following it as it is edited.
 func (a *editorApp) paintSwatch(e *ble.Expanded, paint func() any) {
 	s := a.cv
-	ui.Box().Style(style.Width(18), style.Height(18), style.Radius(4), style.BorderWidth(1), style.BorderColor(appPalette().border),
+	ui.Box().Style(style.Width(18), style.Height(18), style.Radius(4), style.BorderWidth(1), style.BorderColor(palette.border),
 		style.Dynamic(live(func() style.Attr {
 			theme := s.Doc.ThemeAt(a.fresh(e))
 			paint := paint()

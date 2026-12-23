@@ -135,7 +135,7 @@ func (a *editorApp) designName() string {
 
 // findBar floats at the canvas's top right while find is open.
 func (a *editorApp) findBar() {
-	p := appPalette()
+	p := palette
 	closeFind := func() {
 		a.cv.closeFind()
 		a.canvasEl.Focus()
@@ -163,7 +163,7 @@ func (a *editorApp) findBar() {
 
 // findQueryRow is the field, the count of matches and the bar's buttons.
 func (a *editorApp) findQueryRow(closeFind func()) {
-	p := appPalette()
+	p := palette
 	none := func() bool { return len(a.cv.findMatches()) == 0 }
 	missed := func() bool { return a.cv.find.query != "" && none() }
 	button := func(icon *ui.SVG, label string, click func()) ui.Element {
@@ -233,7 +233,7 @@ func (a *editorApp) findQueryRow(closeFind func()) {
 
 // findList is every match by screen, and what acts on all of them.
 func (a *editorApp) findList() {
-	p := appPalette()
+	p := palette
 	rows := ui.NewMemoFunc(live(func() []findRow { return a.cv.findRows() }), slices.Equal[[]findRow])
 	list := ui.List(rows, func(r findRow) string { return r.key }, func(r findRow, _ ui.ListRow) { a.findListRow(r) })
 	list.Label("Matches").Style(style.Width(style.Fill), style.Height(live(func() float32 { return findListHeight(rows.Get()) })),
@@ -269,7 +269,7 @@ func (a *editorApp) findList() {
 }
 
 func (a *editorApp) findListRow(r findRow) {
-	p := appPalette()
+	p := palette
 	small := func(text string) {
 		components.Text(text).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true), style.NoShrink(true), style.MaxWidth(140), style.Overflow(style.Clip))
 	}

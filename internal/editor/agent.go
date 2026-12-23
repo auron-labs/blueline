@@ -150,7 +150,7 @@ func (p *agentPanel) newConversation() {
 }
 
 func (a *editorApp) agentView() {
-	p, colors := a.panel(), appAgentPalette()
+	p, colors := a.panel(), agentColors
 	dragging := ui.NewSignal(false)
 	panel := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Background(colors.bg))
 	// Claiming the drop here keeps it from also reaching the window's import handler.

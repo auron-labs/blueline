@@ -98,22 +98,22 @@ func showNavigatorButton() {
 
 // navButton is a quiet icon button of the sidebar, size square.
 func navButton(icon *ui.SVG, label string, size float32) ui.Element {
-	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(appPalette().tertiary))
+	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(palette.tertiary))
 }
 
 func navIcon(icon *ui.SVG, size float32) ui.Element {
-	return components.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.TextColor(appPalette().tertiary))
+	return components.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.TextColor(palette.tertiary))
 }
 
 // navCaption is the small grey text of the sidebar.
 func navCaption(text string) {
-	components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true), style.NoShrink(true))
+	components.Text(text).Style(style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true), style.NoShrink(true))
 }
 
 // navRowButton is the face of a row, raised while selected and under the
 // pointer.
 func navRowButton(label string) ui.Element {
-	p := appPalette()
+	p := palette
 	return components.Button("", components.ButtonGhost).Label(label).
 		Style(style.Width(style.Fill), style.Height(navRowHeight), style.Padding(0, 8), style.Radius(6), style.Justify(style.Start), style.TextAlign(style.Start),
 			style.GroupHover(style.Background(p.raised)), style.Checked(style.Background(p.raised), style.TextColor(p.text)))
@@ -126,7 +126,7 @@ func navContent(content func()) {
 
 // navLink is one of the sidebar's fixed rows: Home and Settings.
 func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
-	p := appPalette()
+	p := palette
 	chosen := live(selected)
 	ui.Row().Style(style.Width(style.Fill)).Group().Children(func() {
 		navRowButton(label).Selected(chosen).OnClick(open).Children(func() {
@@ -140,7 +140,7 @@ func navLink(icon *ui.SVG, label string, selected func() bool, open func()) {
 
 // navigator is the sidebar.
 func (w *editorWindow) navigator() {
-	p := appPalette()
+	p := palette
 	rows := ui.NewMemoFunc(live(func() []navRow { return navigatorRows(w.spaces, rowExpanded, w.nav.search()) }), slices.Equal[[]navRow])
 	cursor := ui.NewMemo(live(func() string {
 		if w.nav.search() == "" {
@@ -189,7 +189,7 @@ func (w *editorWindow) clearSearch() {
 // navigatorSearch is the field that filters the tree. The arrows move among
 // the results, Enter shows the one they are on and Escape clears it.
 func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[string]) {
-	p := appPalette()
+	p := palette
 	searching := live(func() bool { return w.nav.search() != "" })
 	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised),
@@ -284,7 +284,7 @@ func (w *editorWindow) navigatorRow(r navRow, cursor *ui.Memo[string]) {
 	case navGap:
 		ui.Box().Style(style.Width(style.Fill), style.Height(8))
 	case navNote:
-		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true))
+		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true))
 	case navDesign, navSystem:
 		w.navigatorDesignRow(r, cursor)
 	}
@@ -334,7 +334,7 @@ func (w *editorWindow) trackFocus(button ui.Element, key string) {
 }
 
 func (w *editorWindow) navigatorFolderRow(r navRow) {
-	p := appPalette()
+	p := palette
 	icon := lucide.Folder()
 	if r.open {
 		icon = lucide.FolderOpen()
@@ -364,7 +364,7 @@ func (w *editorWindow) navigatorFolderRow(r navRow) {
 // navigatorDesignRow is a design or design system. Clicking it shows it,
 // opening it when it is not; double-clicking it renames its file.
 func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
-	p := appPalette()
+	p := palette
 	// While searching, the row raised is the one Enter shows.
 	selected := live(func() bool {
 		if w.nav.search() != "" {
@@ -428,7 +428,7 @@ func navDot(label string, color style.Color, shown func() bool) {
 
 // agentStatus marks a reply not yet seen and a running turn.
 func agentStatus(s *workspace) {
-	navDot("Agent replied", appPalette().danger, func() bool { return s.unseenReply })
+	navDot("Agent replied", palette.danger, func() bool { return s.unseenReply })
 	ui.Show(live(s.running), func() {
 		components.Spinner(components.SpinnerRing).Label("Agent running").Style(style.Width(14), style.Height(14))
 	})
@@ -437,7 +437,7 @@ func agentStatus(s *workspace) {
 // navigatorProjectRow is a project: folded or not, its agent and branch show.
 // Under the pointer its menu takes the branch's place.
 func (w *editorWindow) navigatorProjectRow(r navRow) {
-	p := appPalette()
+	p := palette
 	s := r.space
 	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Group()
 	row.ContextMenu(func(m *ui.Menu) { w.projectMenu(m, s) })
@@ -483,7 +483,7 @@ func branchChip(s *workspace) {
 
 // branchLabel is a branch in its outlined chip.
 func branchLabel(branch func() string) ui.Element {
-	p := appPalette()
+	p := palette
 	chip := ui.Row().Style(style.Padding(2, 6), style.Gap(4), style.Align(style.Center), style.Radius(4), style.BorderWidth(1), style.BorderColor(p.strong))
 	chip.Children(func() {
 		navIcon(lucide.GitBranch(), 12)

@@ -40,7 +40,7 @@ func (s panelSize) width(stored float32) float32 {
 // sidebar. It stores the new width in *stored, and saves it when the drag ends.
 // canvasWidth, when given, keeps the canvas its least width.
 func resizeHandle(key, label string, size panelSize, stored *float32, right bool, canvasWidth *float32) {
-	p := appPalette()
+	p := palette
 	edge := style.Left(0)
 	if right {
 		edge = style.Right(0)

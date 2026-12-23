@@ -163,7 +163,7 @@ func (w *editorWindow) commandPalette() {
 		backdrop.Style(style.Justify(style.Start), style.Padding(96, 20, 20))
 		observeChanges(panel)
 		w.loadPalette(ui.Current())
-		p := appPalette()
+		p := palette
 		panel.Label("Command palette").KeepFocus().Style(
 			style.Width(640), style.MaxWidth(style.Fill), style.MaxHeight(style.Fill), style.MinHeight(0),
 			style.Radius(12), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.strong), style.Overflow(style.Clip),
@@ -241,12 +241,12 @@ func (w *editorWindow) setPaletteScope(scope paletteScope) {
 
 // paletteCaption is the small grey text of the palette.
 func paletteCaption(text string) ui.Element {
-	return components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.SingleLine(true), style.NoShrink(true))
+	return components.Text(text).Style(style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true), style.NoShrink(true))
 }
 
 // paletteKeycap is the outlined chip naming a key.
 func paletteKeycap(key string) {
-	ui.Row().Style(style.Padding(2, 6), style.Radius(4), style.BorderWidth(1), style.BorderColor(appPalette().strong), style.NoShrink(true)).Children(func() {
+	ui.Row().Style(style.Padding(2, 6), style.Radius(4), style.BorderWidth(1), style.BorderColor(palette.strong), style.NoShrink(true)).Children(func() {
 		paletteCaption(key)
 	})
 }
@@ -264,7 +264,7 @@ func (w *editorWindow) paletteQueryRow() *ui.TextInputElement {
 }
 
 func (w *editorWindow) paletteScopeRow(results *ui.Memo[paletteResults]) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(6, 8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1, 0), style.BorderColor(p.border)).Children(func() {
 		for i, label := range [paletteScopes]string{"All", "Projects", "Files"} {
 			scope := paletteScope(i)
@@ -287,7 +287,7 @@ func (w *editorWindow) paletteScopeRow(results *ui.Memo[paletteResults]) {
 // paletteEmpty stands in for a list with no rows: what did not match and how to
 // add a project that is not there.
 func (w *editorWindow) paletteEmpty() {
-	p := appPalette()
+	p := palette
 	things := func() string {
 		switch w.palette.scope {
 		case paletteProjects:
@@ -329,7 +329,7 @@ func (w *editorWindow) paletteEmpty() {
 }
 
 func (w *editorWindow) paletteFooter(rows *ui.Memo[[]paletteRow]) {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(style.Fill), style.Height(40), style.NoShrink(true), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.border)).Children(func() {
 		if !inBrowser {
 			components.Button("", components.ButtonGhost).Label("Open folder…").TabStop(false).Style(style.Padding(4, 8), style.Radius(6)).
@@ -356,7 +356,7 @@ func (w *editorWindow) paletteFooter(rows *ui.Memo[[]paletteRow]) {
 }
 
 func (w *editorWindow) paletteResultRow(r paletteRow, selected *ui.Memo[string], field *ui.TextInputElement) {
-	p := appPalette()
+	p := palette
 	if r.kind == paletteHeading {
 		ui.Row().Style(style.Width(style.Fill), style.Height(paletteHeadingHeight), style.Padding(8, 8, 4), style.Align(style.Center)).Children(func() {
 			paletteCaption(r.title)
@@ -395,7 +395,7 @@ func (w *editorWindow) paletteResultRow(r paletteRow, selected *ui.Memo[string],
 // matchedText is one line of text with the part query matches picked out.
 func matchedText(text, query string) ui.Element {
 	before, match, after := splitMatch(text, query)
-	return ui.Spans([]ui.Span{{Text: before}, {Text: match, Style: style.TextColor(appPalette().accentText)}, {Text: after}}).
+	return ui.Spans([]ui.Span{{Text: before}, {Text: match, Style: style.TextColor(palette.accentText)}, {Text: after}}).
 		Style(style.SingleLine(true), style.MinWidth(0))
 }
 
@@ -405,7 +405,7 @@ func paletteText(lines func()) {
 }
 
 func paletteProjectContent(r paletteRow) {
-	p := appPalette()
+	p := palette
 	project := r.project
 	projectAvatar(project.project.Name, 24, 4, 11)
 	paletteText(func() {
@@ -428,12 +428,12 @@ func paletteProjectContent(r paletteRow) {
 
 // projectStatus is what a project's row says of it.
 func projectStatus(p paletteProject, now time.Time) (string, style.Color) {
-	quiet := appPalette().tertiary
+	quiet := palette.tertiary
 	switch {
 	case p.missing:
-		return "Folder not found", appPalette().warning
+		return "Folder not found", palette.warning
 	case p.bare:
-		return "Not set up", appPalette().warning
+		return "Not set up", palette.warning
 	case p.current:
 		return "Current", quiet
 	case p.position > 0:
@@ -445,7 +445,7 @@ func projectStatus(p paletteProject, now time.Time) (string, style.Color) {
 }
 
 func paletteFileContent(r paletteRow) {
-	p := appPalette()
+	p := palette
 	file := r.file
 	icon := lucide.LayoutTemplate()
 	if file.system {

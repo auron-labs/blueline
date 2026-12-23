@@ -31,7 +31,7 @@ func (a *editorApp) metadataSection() {
 		quiet: true,
 		empty: func() bool { return len(s.Doc.Metadata()) == 0 && !a.metadataAdding },
 		action: func() {
-			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
+			components.IconButton(lucide.Plus(), "Add metadata", components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 				if strings.TrimSpace(a.metadataKey) != "" {
 					add()
 					return
@@ -79,7 +79,7 @@ func (a *editorApp) metadataSection() {
 			})
 			newValue := bound(func() string { return a.metadataValue }, func(v string) { a.metadataValue = v })
 			components.TextBox(newValue, components.TextBoxOptions{}).Label("Value").Placeholder("/login").OnSubmit(add).Style(style.Grow(1), style.MinWidth(0)).Key("metadata-new-value")
-			components.Icon(lucide.CornerDownLeft()).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().tertiary))
+			components.Icon(lucide.CornerDownLeft()).Style(style.Width(14), style.Height(14), style.TextColor(palette.tertiary))
 		})
 	})
 }

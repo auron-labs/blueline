@@ -63,7 +63,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 			a.fieldWith(e, "rotation", "Rotation", "number", numberOptions{Icon: lucide.RotateCw, Lo: -360, Hi: 360}, nil)
 		})
 		if st.flow {
-			components.Text("Placed by the "+st.parent+" frame's auto layout.").Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(style.Fill))
+			components.Text("Placed by the "+st.parent+" frame's auto layout.").Style(style.FontSize(12), style.TextColor(palette.muted), style.Width(style.Fill))
 		}
 		// A cell with a sizing choice takes its own row in a narrow panel,
 		// where half a row leaves no room for the value.
@@ -106,7 +106,7 @@ func (s *canvas) layoutNumber(e *ble.Expanded, property string) float64 {
 func layoutCell(key, label string, value func() string) {
 	ui.Row().Key(key).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Height(cellHeight), style.Padding(0, 8), style.Gap(8), style.Align(style.Center)).Children(func() {
 		cellLabel(label)
-		ui.Text(live(value)).Style(style.FontSize(13), style.TextColor(appPalette().muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
+		ui.Text(live(value)).Style(style.FontSize(13), style.TextColor(palette.muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
 	})
 }
 
@@ -159,7 +159,7 @@ func (a *editorApp) autoLayoutFields(e *ble.Expanded) {
 	}
 	ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
 		e := a.fresh(e)
-		components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+		components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(palette.muted))
 		segmented("direction", st.layout, []segment{
 			{value: "none", label: "No auto layout", text: "None"},
 			{value: "vertical", label: "Vertical layout", icon: lucide.ArrowDown},
@@ -189,7 +189,7 @@ type segment struct {
 
 // segmented is a row of choices of which current is chosen.
 func segmented(key, current string, segments []segment, choose func(value string)) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Padding(2), style.Gap(2), style.Radius(6), style.Background(p.raised)).Children(func() {
 		for _, c := range segments {
 			var b ui.Element
@@ -227,7 +227,7 @@ func (a *editorApp) alignment(e *ble.Expanded, key string) string {
 // them across it.
 func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Column().Key("align-grid").Style(style.NoShrink(true), style.Width(72), style.Height(72), style.Padding(3), style.Radius(6), style.Background(p.raised)).Children(func() {
 		for row, rowName := range []string{"top", "middle", "bottom"} {
 			ui.Row().Style(style.Width(style.Fill), style.Height(22)).Children(func() {
