@@ -6,7 +6,6 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/imagestore"
-	"blueline/internal/undostore"
 	"bytes"
 	"context"
 	"errors"
@@ -129,12 +128,7 @@ func keepUndoImages(designs []string, unused map[string]bool) {
 		return
 	}
 	for _, file := range designs {
-		undoDir, err := store.UndoDir(file)
-		if err != nil {
-			logging.ReportUnexpected(context.Background(), slog.Default(), "keepUndoImages", "session", fmt.Errorf("undo history: %w", err))
-			continue
-		}
-		names, err := undostore.Images(undoDir)
+		names, err := store.UndoImages(file)
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "keepUndoImages", "session", fmt.Errorf("undo history: %w", err))
 			continue

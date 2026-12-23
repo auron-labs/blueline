@@ -2,6 +2,7 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/implementation"
 	"blueline/internal/toolhost"
 	"os"
@@ -126,7 +127,7 @@ func TestMergeRenamesClashesAndUsesTheFirstSystem(t *testing.T) {
 
 func TestMergeRefusesAnExistingName(t *testing.T) {
 	root := writeMergeFiles(t, map[string]string{"A.ble": exportDoc, "B.ble": exportDoc, "Taken.ble": "keep"})
-	if code := Run([]string{"merge", "--project", root, "--output-name", "Taken.ble", "A", "B"}); code != exitFailed {
+	if code := Run([]string{"merge", "--project", root, "--output-name", "Taken.ble", "A", "B"}); code != cliexit.Failed {
 		t.Fatalf("exit %d", code)
 	}
 	if got, err := os.ReadFile(filepath.Join(root, ".blueline", "Taken.ble")); err != nil || string(got) != "keep" {

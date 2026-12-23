@@ -6,6 +6,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -44,7 +45,7 @@ func diffEntry(diff ble.LibraryDiff) map[string]any {
 	}
 }
 
-func breakingEntries(breaking []projects.DesignBreakage) []map[string]any {
+func breakingEntries(breaking []libraries.DesignBreakage) []map[string]any {
 	out := make([]map[string]any, 0, len(breaking))
 	for _, design := range breaking {
 		usages := []map[string]any{}
@@ -72,10 +73,10 @@ func lossEntries(losses []ble.BindingLoss) []map[string]any {
 }
 
 // updateTarget is the project and vendored library the update tools act on.
-func (c *toolCall) updateTarget(tool, projectPath, ref string) (projects.Project, projects.VendoredLibrary, error) {
+func (c *toolCall) updateTarget(tool, projectPath, ref string) (projects.Project, libraries.Vendored, error) {
 	project, err := c.projectAt(projectPath)
 	if err != nil {
-		return project, projects.VendoredLibrary{}, fmt.Errorf("%s: %w", tool, err)
+		return project, libraries.Vendored{}, fmt.Errorf("%s: %w", tool, err)
 	}
 	lib, err := findVendored(project, ref)
 	if err != nil {
@@ -100,7 +101,7 @@ func (c *toolCall) getLibraryUpdate() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get_library_update: %w", err)
 	}
-	plan, err := projects.PlanLibraryUpdate(project, store, lib.Slug)
+	plan, err := libraries.PlanUpdate(project, store, lib.Slug)
 	if err != nil {
 		return nil, fmt.Errorf("get_library_update: %w", err)
 	}
@@ -135,16 +136,16 @@ func (c *toolCall) applyLibraryUpdate() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("apply_library_update: %w", err)
 	}
-	if status, err := projects.CheckLibrary(lib, store); err == nil && status.UpToDate() {
+	if status, err := libraries.Check(lib, store); err == nil && status.UpToDate() {
 		return map[string]any{"ok": true, "updated": false, "library": lib.Name, "note": "Already up to date."}, nil
 	}
 	// The breakage is what the update leaves for the designs, so measure it first.
-	var breaking []projects.DesignBreakage
-	if plan, err := projects.PlanLibraryUpdate(project, store, lib.Slug); err == nil {
+	var breaking []libraries.DesignBreakage
+	if plan, err := libraries.PlanUpdate(project, store, lib.Slug); err == nil {
 		breaking = plan.Breaking
 	}
 	result, err := c.ApplyLibraryUpdate(project, store, lib.Slug, p.OverwriteLocal)
-	if _, ok := errors.AsType[*projects.LocallyModifiedError](err); ok {
+	if _, ok := errors.AsType[*libraries.LocallyModifiedError](err); ok {
 		return map[string]any{
 			"ok": false, "needsConfirmation": true, "library": lib.Name,
 			"message": lib.Name + " has local changes in this project that the update would overwrite. Ask the user whether to overwrite them; only if they agree, call apply_library_update again with overwriteLocal: true. Nothing was changed.",

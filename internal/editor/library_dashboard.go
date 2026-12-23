@@ -60,7 +60,7 @@ func (l *librarySection) refresh(force bool) {
 }
 
 func (l *librarySection) create() (libraries.Library, error) {
-	lib, err := l.store.Create(l.newName)
+	lib, err := l.store.CreateWith(l.newName, nil)
 	if err != nil {
 		return lib, err
 	}

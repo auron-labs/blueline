@@ -71,7 +71,7 @@ Open Blueline. It shows **Home**, with a **Projects** heading and an **Add proje
 Check it from a new terminal:
 
 ```sh
-blueline-cli version
+blueline-cli --version
 ```
 
 It prints the version and build revision, such as `blueline-cli 0.1.0 (2c851ffbb8ff)`.

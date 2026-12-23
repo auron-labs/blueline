@@ -7,10 +7,10 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
-	"blueline/internal/session"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -18,20 +18,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
-)
-
-const (
-	exitFailed      = 1
-	exitUsage       = 2
-	exitInterrupted = 130
+	"golang.org/x/term"
 )
 
 type agentFlags struct {
@@ -64,26 +57,24 @@ agent.`,
 		RunE: func(_ *cobra.Command, args []string) error {
 			if rest := strings.Join(args, " "); rest != "" {
 				if f.prompt != "" {
-					return exit(fail(exitUsage, "give the prompt with --prompt or after --, not both"))
+					return cliexit.Misuse("agent", "give the prompt with --prompt or after --, not both")
 				}
 				f.prompt = rest
 			}
 			f.prompt = strings.TrimSpace(f.prompt)
 			f.exportType = strings.ToLower(f.exportType)
 
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := cliexit.InterruptContext(context.Background())
 			defer stop()
-			// A second interrupt ends the process even if the agent is slow to stop.
-			go func() { <-ctx.Done(); stop() }()
 			switch {
 			case f.listAgents:
-				return exit(listAgents())
+				return listAgents()
 			case f.listModels:
-				return exit(listModels(ctx, f))
+				return listModels(ctx, f)
 			case f.prompt == "" && len(f.promptFiles) == 0 && f.export != "" && f.in != "":
-				return exit(exportDesign(f.in, f))
+				return exportDesign(f.in, f)
 			}
-			return exit(runAgentCommand(ctx, f))
+			return runAgentCommand(ctx, f)
 		},
 	}
 	// Stop at the first argument so everything after it is the prompt.
@@ -104,10 +95,7 @@ agent.`,
 	return cmd
 }
 
-func fail(code int, format string, a ...any) int {
-	fmt.Fprintf(os.Stderr, "agent: "+format+"\n", a...)
-	return code
-}
+var errNoAgents = errors.New("no supported local agents found; install an ACP harness or adapter and sign in with its CLI")
 
 func selectProvider(name string) (agent.Provider, error) {
 	providers, err := agent.DetectProviders()
@@ -115,7 +103,7 @@ func selectProvider(name string) (agent.Provider, error) {
 		return agent.Provider{}, err
 	}
 	if len(providers) == 0 {
-		return agent.Provider{}, errors.New("no supported local agents found; install an ACP harness or adapter and sign in with its CLI")
+		return agent.Provider{}, errNoAgents
 	}
 	if name == "" {
 		return providers[0], nil
@@ -137,31 +125,34 @@ func selectProvider(name string) (agent.Provider, error) {
 	return agent.Provider{}, fmt.Errorf("%q matches more than one local agent; use the full name from --list-agents", name)
 }
 
-func listAgents() int {
+func listAgents() error {
 	providers, err := agent.DetectProviders()
-	if err != nil {
-		return fail(exitFailed, "%v", err)
+	if err == nil && len(providers) == 0 {
+		err = errNoAgents
 	}
-	if len(providers) == 0 {
-		return fail(exitFailed, "no supported local agents found; install an ACP harness or adapter and sign in with its CLI")
+	if err != nil {
+		return cliexit.Fail("agent", err)
 	}
 	for _, p := range providers {
 		fmt.Println(p.Name)
 	}
-	return 0
+	return nil
 }
 
 // listModels prints the models and efforts the agent offers, one tab-separated
 // line each, with "default" marking the ones used when none is chosen.
-func listModels(ctx context.Context, f agentFlags) int {
+func listModels(ctx context.Context, f agentFlags) error {
 	provider, err := selectProvider(f.agent)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return cliexit.Fail("agent", err)
 	}
-	dir, _ := os.Getwd()
+	dir, err := os.Getwd()
+	if err != nil {
+		return cliexit.Fail("agent", err)
+	}
 	options, err := provider.Options(ctx, dir)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return cliexit.Fail("agent", err)
 	}
 	printChoices := func(kind, defaultID string, choices []agent.Choice) {
 		for _, c := range choices {
@@ -175,28 +166,21 @@ func listModels(ctx context.Context, f agentFlags) int {
 	printChoices("model", options.DefaultModel, options.Models)
 	efforts := options.EffortsFor(f.model)
 	printChoices("effort", efforts.Default, efforts.Choices)
-	return 0
+	return nil
 }
 
-func exportDesign(path string, f agentFlags) int {
-	d, err := toolhost.LoadDesign(path)
+// exportDesign exports the design at path as f's export flags say.
+func exportDesign(path string, f agentFlags) error {
+	s, err := toolhost.LoadSession(path)
 	if err != nil {
-		return fail(exitFailed, "%v", err)
+		return cliexit.Fail("agent", err)
 	}
-	s := session.New(d)
-	return exportAs(s, path, f)
-}
-
-func exportAs(s *session.Session, path string, f agentFlags) int {
-	s.LoadMissingFonts()
-	s.LoadMissingIconifyIcons()
 	out, err := runExport(s, path, exportOptions{out: f.export, format: f.exportType, scale: f.exportScale})
 	if err != nil {
-		errorreport.Capture(err, "exportAs", "cli")
-		return fail(exitFailed, "export: %v", err)
+		return cliexit.Fail("agent: export", err)
 	}
 	fmt.Println(out)
-	return 0
+	return nil
 }
 
 // agentRequestText is the request with the contents of the attached text
@@ -267,8 +251,7 @@ type agentStream struct {
 }
 
 func newAgentStream(w *os.File) *agentStream {
-	info, err := w.Stat()
-	return &agentStream{w: w, tty: err == nil && info.Mode()&os.ModeCharDevice != 0, calls: map[string]*agent.Call{}}
+	return &agentStream{w: w, tty: term.IsTerminal(int(w.Fd())), calls: map[string]*agent.Call{}}
 }
 
 func (s *agentStream) endLine() {
@@ -355,50 +338,51 @@ func describeRequest(p agent.Permission) string {
 	return p.Title + " (" + strings.Split(p.Detail, "\n")[0] + ")"
 }
 
-func runAgentCommand(ctx context.Context, f agentFlags) int {
-	out, h, code := runHeadlessAgent(ctx, f, newAgentStream(os.Stderr))
-	if code != 0 {
-		return code
+func runAgentCommand(ctx context.Context, f agentFlags) error {
+	out, err := runHeadlessAgent(ctx, f, newAgentStream(os.Stderr))
+	if err != nil {
+		return err
 	}
 	if f.export != "" {
-		if code := exportAs(h.Session(out), out, f); code != 0 { //nolint:contextcheck // export loads fonts without a request context
-			return code
+		// The design as the agent saved it.
+		if err := exportDesign(out, f); err != nil { //nolint:contextcheck // export loads fonts without a request context
+			return err
 		}
 	}
 	fmt.Println(out)
-	return 0
+	return nil
 }
 
 // runHeadlessAgent runs the agent on f.out, reporting its activity to stream,
-// and returns the canonical design path and the host that holds it.
-func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (string, *toolhost.Host, int) {
+// and returns the canonical design path. Its error is a cliexit.StatusError.
+func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (string, error) {
 	switch {
 	case f.prompt == "":
-		return "", nil, fail(exitUsage, "a prompt is required: --prompt text, or text after --")
+		return "", cliexit.Misuse("agent", "a prompt is required: --prompt text, or text after --")
 	case f.out == "":
-		return "", nil, fail(exitUsage, "--out is required")
+		return "", cliexit.Misuse("agent", "--out is required")
 	}
 	request, images, err := agentRequestText(f)
 	if err != nil {
-		return "", nil, fail(exitUsage, "%v", err)
+		return "", cliexit.Misuse("agent", "%v", err)
 	}
 	provider, err := selectProvider(f.agent)
 	if err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	out, err := filepath.Abs(f.out)
 	if err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	if project, _ := projectOfDesign(docpath.Canonical(out)); project != nil {
 		lock, err := projectlock.Acquire(project.Path, projectlock.Holder{Kind: projectlock.KindAgent})
 		if err != nil {
-			return "", nil, fail(exitFailed, "%v", err)
+			return "", cliexit.Fail("agent", err)
 		}
 		defer func() { _ = lock.Release() }()
 	}
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	out = docpath.Canonical(out)
 	project, workDir := projectOfDesign(out)
@@ -406,17 +390,17 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 	deny := toolhost.DenyPermission(func(p agent.Permission) { stream.notef("denied: %s; there is no one to ask", describeRequest(p)) })
 	h := toolhost.NewHeadlessHost(project, deny)
 	if _, err := h.OpenHeadless(out); err != nil { //nolint:contextcheck // the headless host manages its own turn contexts
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	sockDir, err := os.MkdirTemp("", "blueline-")
 	if err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	defer func() { _ = os.RemoveAll(sockDir) }()
 	sock := filepath.Join(sockDir, "tools.sock")
-	ln, err := toolbus.ServeSocket(toolbus.HostHandler(h), sock)
+	ln, err := toolbus.ServeSocket(h.Serve, sock)
 	if err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	defer func() { _ = ln.Close() }()
 
@@ -427,30 +411,27 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 		OnEvent: stream.event,
 	})
 	if err != nil {
-		return "", nil, fail(exitFailed, "%v", err)
+		return "", cliexit.Fail("agent", err)
 	}
 	summary, runErr := provider.Run(ctx, req)
 	h.EndTurn(token) //nolint:contextcheck // layout takes no context, and the turn's may already be cancelled
 	// Edits are validated one by one, so what the agent did before stopping is
 	// a valid design; keep it.
-	saveErr := h.SaveChanged()
-	if saveErr != nil {
-		errorreport.Capture(saveErr, "runAgentCommand", "cli")
-		fmt.Fprintln(os.Stderr, "agent:", saveErr)
+	if saveErr := h.SaveChanged(); saveErr != nil {
+		return "", cliexit.Fail("agent", saveErr)
 	}
 	switch {
 	case ctx.Err() != nil:
 		stream.notef("interrupted; the changes made so far are saved in %s", out)
-		return "", nil, exitInterrupted
+		return "", cliexit.StatusError(cliexit.Interrupted)
 	case runErr != nil:
-		errorreport.Capture(runErr, "runAgentCommand", "cli")
+		// The stream, not stderr: an eval run keeps it in the run's log.
+		errorreport.Capture(runErr, "agent", "cli")
 		stream.notef("agent: %v\nThe changes made so far are saved in %s", runErr, out)
-		return "", nil, exitFailed
-	case saveErr != nil:
-		return "", nil, exitFailed
+		return "", cliexit.StatusError(cliexit.Failed)
 	}
 	stream.summary(summary)
-	return out, h, 0
+	return out, nil
 }
 
 // projectOfDesign finds the project a design belongs to and the folder an

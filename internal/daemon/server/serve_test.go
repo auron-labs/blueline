@@ -1,6 +1,7 @@
-package daemon
+package server
 
 import (
+	"blueline/internal/daemon"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"context"
@@ -43,13 +44,7 @@ func TestServerRoutesHeldProjectsAndYieldsTheRest(t *testing.T) {
 		}
 	})
 	d := &testDaemon{sock: appSocket(t)}
-	deadline := time.Now().Add(5 * time.Second)
-	for !toolbus.Reachable(d.sock) {
-		if time.Now().After(deadline) {
-			t.Fatal("the server never listened")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitListening(t, d.sock)
 
 	if out := d.mustCall(t, "c", routed, "list_designs", map[string]any{}); out["relayed"] != "list_designs" {
 		t.Errorf("call on the routed project = %v, want it relayed", out)
@@ -82,7 +77,7 @@ func runServer(t *testing.T, route func(string) toolbus.Handler) (*Server, chan 
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	srv := NewServer(route, "http://127.0.0.1:7420")
+	srv := New(route, "http://127.0.0.1:7420", testAPIAddr)
 	ctx, cancel := context.WithCancel(context.Background())
 	exit := make(chan error, 1)
 	go func() { exit <- srv.Run(ctx) }()
@@ -119,7 +114,7 @@ func TestServerStatusReportsURLAndNeverIdlesOut(t *testing.T) {
 		t.Fatalf("the server left while idle: %v", err)
 	default:
 	}
-	st, err := Owner(context.Background())
+	st, err := daemon.Owner(context.Background())
 	if err != nil || st.Owner != toolbus.OwnerDaemon || st.URL != "http://127.0.0.1:7420" {
 		t.Fatalf("status = %+v, %v; want the daemon with the web UI URL", st, err)
 	}
@@ -130,7 +125,7 @@ func TestStopEndsAServingDaemon(t *testing.T) {
 	waitReady(t, srv)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := Stop(ctx); err != nil {
+	if _, err := daemon.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -149,7 +144,7 @@ func TestStopEndsAServingDaemon(t *testing.T) {
 
 func TestServerTakesOverARunningDaemon(t *testing.T) {
 	old := startDaemon(t)
-	srv := NewServer(nil, "http://x")
+	srv := New(nil, "http://x", testAPIAddr)
 	ctx, cancel := context.WithCancel(context.Background())
 	exit := make(chan error, 1)
 	go func() { exit <- srv.Run(ctx) }()
@@ -161,7 +156,7 @@ func TestServerTakesOverARunningDaemon(t *testing.T) {
 	})
 	waitReady(t, srv)
 	old.waitLeft(t)
-	if st, err := Owner(ctx); err != nil || st.URL != "http://x" {
+	if st, err := daemon.Owner(ctx); err != nil || st.URL != "http://x" {
 		t.Fatalf("owner after takeover = %+v, %v", st, err)
 	}
 }
@@ -175,8 +170,8 @@ func TestServerRefusesWhileTheAppOwnsTheSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = app.Close() })
-	if err := NewServer(nil, "").Run(context.Background()); !errors.Is(err, ErrAppRunning) {
-		t.Fatalf("Run = %v, want ErrAppRunning", err)
+	if err := New(nil, "", testAPIAddr).Run(context.Background()); !errors.Is(err, daemon.ErrAppRunning) {
+		t.Fatalf("Run = %v, want daemon.ErrAppRunning", err)
 	}
 }
 
@@ -193,8 +188,8 @@ func TestServerFailsWhenTheDaemonWillNotLeave(t *testing.T) {
 	old := takeoverWait
 	takeoverWait = 300 * time.Millisecond
 	t.Cleanup(func() { takeoverWait = old })
-	err = NewServer(nil, "").Run(context.Background())
-	if err == nil || errors.Is(err, ErrAppRunning) {
+	err = New(nil, "", testAPIAddr).Run(context.Background())
+	if err == nil || errors.Is(err, daemon.ErrAppRunning) {
 		t.Fatalf("Run = %v, want a takeover timeout error", err)
 	}
 }

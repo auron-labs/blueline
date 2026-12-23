@@ -4,7 +4,6 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/imagestore"
-	"blueline/internal/undostore"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,11 +131,11 @@ func TestPruneImagesKeepsWhatSavedUndoHistoryUses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	undoDir, err := hist.UndoDir(design)
+	undo, err := hist.Undo(design)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := undostore.Open(undoDir).Save("abc", ws.ExportHistory()); err != nil {
+	if err := undo.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
 	}
 

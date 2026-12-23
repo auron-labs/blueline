@@ -5,7 +5,6 @@ package toolbus
 
 import (
 	"blueline/internal/appdata"
-	"blueline/internal/toolhost"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -17,29 +16,28 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
-// request and response are the wire frames:
+// frame is the wire form of every message:
 // {"type":"tool_request","data":{"client_id","project_root","request_id","name","payload"}}.
-// A response with retry set means the call did not run and the owner should be
-// found again.
-type request struct {
+type frame[T any] struct {
 	Type string `json:"type"`
-	Data struct {
-		ClientID    string          `json:"client_id"`
-		ProjectRoot string          `json:"project_root,omitempty"`
-		RequestID   int             `json:"request_id"`
-		Name        string          `json:"name"`
-		Payload     json.RawMessage `json:"payload"`
-	} `json:"data"`
+	Data T      `json:"data"`
 }
 
-type response struct {
-	Type string `json:"type"`
-	Data struct {
-		RequestID int             `json:"request_id"`
-		Result    json.RawMessage `json:"result,omitempty"`
-		Error     string          `json:"error,omitempty"`
-		Retry     bool            `json:"retry,omitempty"`
-	} `json:"data"`
+type toolRequest struct {
+	ClientID    string          `json:"client_id"`
+	ProjectRoot string          `json:"project_root,omitempty"`
+	RequestID   int             `json:"request_id"`
+	Name        string          `json:"name"`
+	Payload     json.RawMessage `json:"payload"`
+}
+
+// toolResponse with Retry set means the call did not run and the owner should
+// be found again.
+type toolResponse struct {
+	RequestID int             `json:"request_id"`
+	Result    json.RawMessage `json:"result,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	Retry     bool            `json:"retry,omitempty"`
 }
 
 // Handler runs one tool call. projectRoot is the project folder the client was
@@ -50,13 +48,6 @@ type Handler func(clientID, projectRoot, name string, payload json.RawMessage) (
 // ErrRetry is returned by a Handler, and by Call, when the owner did not run
 // the call and the client should find the owner again.
 var ErrRetry = errors.New("the tool host is changing owner; retry")
-
-// HostHandler serves every call on h; a client's project root picks the project its project tools act on.
-func HostHandler(h *toolhost.Host) Handler {
-	return func(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
-		return h.Serve(clientID, projectRoot, name, payload)
-	}
-}
 
 // AppSocketPath is the running app's tool socket, ~/.blueline/socket/blueline.sock.
 func AppSocketPath() (string, error) {
@@ -82,9 +73,9 @@ func ServeSocket(h Handler, sockPath string) (net.Listener, error) {
 	return ln, nil
 }
 
-// serve answers connections on ln in the background. A nil ctl leaves control
+// serve answers connections on ln in the background. A nil own leaves control
 // frames unanswered.
-func serve(ln net.Listener, h Handler, ctl *Control) {
+func serve(ln net.Listener, h Handler, own *owner) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("serve", "toolbus")
 		for {
@@ -92,12 +83,12 @@ func serve(ln net.Listener, h Handler, ctl *Control) {
 			if err != nil {
 				return
 			}
-			go handleConn(h, ctl, c)
+			go handleConn(h, own, c)
 		}
 	}()
 }
 
-func handleConn(h Handler, ctl *Control, c net.Conn) {
+func handleConn(h Handler, own *owner, c net.Conn) {
 	defer func() { _ = c.Close() }()
 	defer errorreport.RecoverAndRepanicWithTags("handleConn", "toolbus")
 	sc := bufio.NewScanner(c)
@@ -113,14 +104,10 @@ func handleConn(h Handler, ctl *Control, c net.Conn) {
 		var replied func()
 		switch head.Type {
 		case "tool_request":
-			if resp := answerTool(h, sc.Bytes()); resp != nil {
-				out = resp
-			}
+			out = answerTool(h, sc.Bytes())
 		case "control_request":
-			if ctl != nil {
-				if resp, after := answerControl(ctl, sc.Bytes()); resp != nil {
-					out, replied = resp, after
-				}
+			if own != nil {
+				out, replied = own.answer(sc.Bytes())
 			}
 		}
 		if out == nil {
@@ -141,13 +128,15 @@ func handleConn(h Handler, ctl *Control, c net.Conn) {
 	}
 }
 
-func answerTool(h Handler, frame []byte) *response {
-	var req request
-	if err := json.Unmarshal(frame, &req); err != nil {
-		return nil
+// answerTool runs a tool_request. One that cannot be decoded is answered with
+// why, so its client does not wait for a reply.
+func answerTool(h Handler, raw []byte) frame[toolResponse] {
+	resp := frame[toolResponse]{Type: "tool_response"}
+	var req frame[toolRequest]
+	if err := json.Unmarshal(raw, &req); err != nil {
+		resp.Data.Error = "invalid tool request: " + err.Error()
+		return resp
 	}
-	var resp response
-	resp.Type = "tool_response"
 	resp.Data.RequestID = req.Data.RequestID
 	var err error
 	resp.Data.Result, err = h(req.Data.ClientID, req.Data.ProjectRoot, req.Data.Name, req.Data.Payload)
@@ -157,5 +146,5 @@ func answerTool(h Handler, frame []byte) *response {
 	case err != nil:
 		resp.Data.Error = err.Error()
 	}
-	return &resp
+	return resp
 }

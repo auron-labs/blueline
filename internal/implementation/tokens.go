@@ -6,6 +6,7 @@ package implementation
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,11 +114,7 @@ func compareCSS(d *ble.Document, abs string) (cmp cssTheme, ok bool) {
 		theme := ble.Theme{}
 		var mode string
 		if scope == "" {
-			for a, modes := range d.Themes {
-				if len(modes) > 0 {
-					theme[a] = modes[0]
-				}
-			}
+			theme = projects.DefaultModes(d)
 			mode = theme[axis]
 		} else if i := slices.IndexFunc(d.Themes[axis], func(m string) bool { return strings.EqualFold(m, scope) }); i >= 0 {
 			mode = d.Themes[axis][i]

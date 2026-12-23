@@ -7,18 +7,23 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/gitrepo"
+	"blueline/internal/penimport"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // DesignDir returns the folder holding the designs of the project at root.
@@ -61,6 +66,45 @@ func RootOf(path string) (string, bool) {
 		return "", false
 	}
 	return filepath.Dir(dir), true
+}
+
+// RootOfDir is the project a command started in dir works on: the git
+// repository holding dir (the main worktree's folder for a linked worktree,
+// so every checkout of a repository shares one project), else the nearest
+// folder at or above dir that has a .blueline folder or is a registered
+// project, which has none before its first design. It is "" when there is
+// none. The search stops at the home folder, whose .blueline is
+// appdata.RuntimeDir, not a design folder.
+func RootOfDir(dir string) string {
+	repo, inGit, err := gitrepo.Find(dir)
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", err)
+	}
+	if inGit {
+		return repo.Main
+	}
+	runtimeDir, err := appdata.RuntimeDir()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", err)
+	}
+	registered, err := Load()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", fmt.Errorf("find the project of %s: %w", dir, err))
+	}
+	for DesignDir(dir) != runtimeDir {
+		if fi, err := os.Stat(DesignDir(dir)); err == nil && fi.IsDir() {
+			return dir
+		}
+		if canonical := docpath.Canonical(dir); slices.ContainsFunc(registered, func(p Project) bool { return p.Path == canonical }) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return ""
 }
 
 // Contains reports whether path names a file inside the project's .blueline
@@ -174,6 +218,10 @@ func projectLocation(path string) (string, error) {
 	}
 	return p, nil
 }
+
+// Root is the project's folder, absolute and with symlinks resolved. It fails
+// when the folder is gone.
+func (p Project) Root() (string, error) { return projectLocation(p.Path) }
 
 // Register adds the project folder at path under name, or returns its index
 // when the folder is already registered. It makes no .blueline folder: that
@@ -354,49 +402,6 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	return d
 }
 
-// WatchDesigns keeps disk discovery off the UI thread and refreshes the
-// currently selected project until the dashboard closes.
-func WatchDesigns(selections <-chan Project, stop <-chan struct{}, interval time.Duration, publish func(Project, []Design, error)) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	var selected Project
-	var lastDesigns []Design
-	var lastErr error
-	haveLast := false
-	// A selection always publishes; ticks publish only when the result changed,
-	// so an idle window is not redrawn.
-	refresh := func(force bool) {
-		if selected.Path == "" {
-			return
-		}
-		designs, err := DiscoverDesigns(selected)
-		if !force && haveLast && reflect.DeepEqual(designs, lastDesigns) && reflect.DeepEqual(err, lastErr) {
-			return
-		}
-		lastDesigns, lastErr, haveLast = designs, err, true
-		publish(selected, designs, err)
-	}
-	for {
-		select {
-		case <-stop:
-			return
-		case selected = <-selections:
-			refresh(true)
-		case <-ticker.C:
-			refresh(false)
-		}
-	}
-}
-
-// CreateDesign writes a new empty design in the project.
-func CreateDesign(p Project) (string, error) { return CreateNamedDesign(p, "Untitled") }
-
-// CreateNamedDesign writes an empty design called name, adding a number when
-// that name is taken.
-func CreateNamedDesign(p Project, name string) (string, error) {
-	return CreateDesignIn(p, "", name)
-}
-
 // CreateProjectDesignSystem writes a new design system in the project: empty,
 // or from, a system document such as a starter look, under title.
 func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (string, error) {
@@ -407,7 +412,7 @@ func CreateProjectDesignSystem(p Project, title string, from *ble.Document) (str
 	title = strings.TrimSpace(title)
 	system := ble.NewDesignSystem(title)
 	if from != nil {
-		system = from
+		system = from.Clone()
 		system.DesignSystem().Title = title
 	}
 	data, err := system.Bytes()
@@ -444,7 +449,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	if err != nil {
 		return "", err
 	}
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -452,13 +457,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	doc.SetDir(DesignDir(root))
 	for axis, values := range system.Themes {
 		selected := modes[axis]
-		valid := false
-		for _, value := range values {
-			if value == selected {
-				valid = true
-			}
-		}
-		if !valid {
+		if !slices.Contains(values, selected) {
 			return "", fmt.Errorf("choose a valid initial %s mode", axis)
 		}
 		if doc.Themes == nil {
@@ -484,7 +483,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 // WriteProjectDesign writes data as a new .ble file in the project's design
 // folder, adding a number to name when the name is taken.
 func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -498,30 +497,24 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 // writeNewDesign writes data as a new .ble file in dir, adding a number to
 // name when the name is taken.
 func writeNewDesign(dir, name string, data []byte) (string, error) {
+	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(dir, numberedDesignFile(name, i))
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: path is a fresh name inside the project's design folder
-		if errors.Is(err, os.ErrExist) {
+		path := filepath.Join(dir, docpath.Numbered(title, " ", i)+ext)
+		err := CreateFile(path, data, 0o600)
+		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
-			return "", fmt.Errorf("create %s: %w", path, err)
-		}
-		_, err = f.Write(data)
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			_ = os.Remove(path)
-			return "", fmt.Errorf("write %s: %w", path, err)
+			return "", err
 		}
 		return path, nil
 	}
 }
 
-// numberedDesignFile is the file name of the i-th design called name.
-func numberedDesignFile(name string, i int) string {
-	ext := docpath.DocumentExt
+// designFileParts splits the file name a design is asked to be saved as into
+// its title and its extension, a design system's or a design's.
+func designFileParts(name string) (title, ext string) {
+	ext = docpath.DocumentExt
 	name = filepath.Base(name)
 	if docpath.IsLibrary(name) {
 		ext = docpath.LibraryExt
@@ -532,16 +525,29 @@ func numberedDesignFile(name string, i int) string {
 	if name == "" || name == "." {
 		name = "Untitled"
 	}
-	if i > 1 {
-		name = fmt.Sprintf("%s %d", name, i)
+	return name, ext
+}
+
+// CreateFile writes data to a new file at path. It fails with an error
+// matching fs.ErrExist when path is taken, and leaves no file behind when the
+// write fails.
+func CreateFile(path string, data []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm) //nolint:gosec // G304: callers pass a new file's path
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
 	}
-	return name + ext
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // NextDesignSystemPath is where CreateProjectDesignSystem would write a system
 // called title.
 func NextDesignSystemPath(p Project, title string) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -549,67 +555,13 @@ func NextDesignSystemPath(p Project, title string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(DesignDir(root), numberedDesignFile(name, i))
+		path := filepath.Join(DesignDir(root), docpath.Numbered(title, " ", i)+ext)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 			return path, nil
 		} else if err != nil {
 			return "", fmt.Errorf("check %s: %w", path, err)
-		}
-	}
-}
-
-// IsPenDevFile reports whether path names a pen.dev .pen file, which only
-// ImportDesign can bring into a project.
-func IsPenDevFile(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pen") }
-
-// nativeFileName is the .ble name an imported .pen file is stored under; .lib.pen
-// becomes .lib.ble. Other names are returned unchanged.
-func nativeFileName(name string) string {
-	if IsPenDevFile(name) {
-		return strings.TrimSuffix(name, filepath.Ext(name)) + docpath.DocumentExt
-	}
-	return name
-}
-
-// convertToNative turns a decoded pen.dev 2.22 document into a native one:
-// the format version is replaced, data under a `penpoc` key moves to `blueline`
-// and Material Symbols and Phosphor icons become their Iconify sets. Documents
-// that are already native pass through.
-func convertToNative(value map[string]any) error {
-	if v := value["version"]; v != ble.PenDevVersion && v != ble.FormatVersion {
-		return fmt.Errorf("unsupported version %v (supported: pen.dev %s, native %s)", v, ble.PenDevVersion, ble.FormatVersion)
-	}
-	value["version"] = ble.FormatVersion
-	if legacy, ok := value["penpoc"]; ok {
-		if _, native := value["blueline"]; !native {
-			value["blueline"] = legacy
-		}
-		delete(value, "penpoc")
-	}
-	convertPenDevIcons(value)
-	return nil
-}
-
-// convertPenDevIcons rewrites every node or override, at any depth, that sets
-// a pen.dev icon library and name.
-func convertPenDevIcons(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		library, _ := v["library"].(string)
-		icon, hasIcon := v["icon"].(string)
-		number, _ := v["weight"].(json.Number) // documents are decoded with UseNumber
-		weight, _ := number.Float64()
-		if lib, name, ok := penDevIcon(library, icon, weight); ok && hasIcon {
-			v["library"], v["icon"] = lib, name
-			delete(v, "weight")
-		}
-		for _, child := range v {
-			convertPenDevIcons(child)
-		}
-	case []any:
-		for _, child := range v {
-			convertPenDevIcons(child)
 		}
 	}
 }
@@ -619,7 +571,7 @@ func convertPenDevIcons(value any) {
 // directory. References are rewritten, so collisions and ../ paths cannot
 // overwrite project files.
 func ImportDesign(p Project, source string) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -670,7 +622,7 @@ func ImportDesign(p Project, source string) (string, error) {
 		}
 		name := filepath.Base(src)
 		if document {
-			name = nativeFileName(name)
+			name = penimport.NativeName(name)
 		}
 		dest := filepath.Join(bundle, fmt.Sprintf("%d-%s", len(copied)+1, name))
 		copied[src], visiting[src] = dest, true
@@ -682,11 +634,8 @@ func ImportDesign(p Project, source string) (string, error) {
 			if err := decoder.Decode(&value); err != nil {
 				return "", fmt.Errorf("read design: %w", err)
 			}
-			if err := convertToNative(value); err != nil {
+			if err := penimport.ToNative(value); err != nil {
 				return "", fmt.Errorf("import %s: %w", filepath.Base(src), err)
-			}
-			if IsPenDevFile(src) {
-				repairDuplicateIDs(value)
 			}
 			reference := func(uri string, isDocument bool) (string, error) {
 				if strings.Contains(uri, "://") && !strings.HasPrefix(uri, "file://") {
@@ -719,31 +668,17 @@ func ImportDesign(p Project, source string) (string, error) {
 					}
 				}
 			}
-			var rewrite func(any) error
-			rewrite = func(v any) error {
-				switch v := v.(type) {
-				case map[string]any:
-					for key, child := range v {
-						if uri, ok := child.(string); ok && uri != "" && (key == "url" || key == "scriptUri") {
-							v[key], err = reference(uri, false)
-							if err != nil {
-								return err
-							}
-						} else if err := rewrite(child); err != nil {
-							return err
-						}
-					}
-				case []any:
-					for _, child := range v {
-						if err := rewrite(child); err != nil {
-							return err
-						}
-					}
+			var refErr error
+			value["children"] = rewriteFileRefs("children", value["children"], func(uri string) string {
+				if refErr != nil {
+					return uri
 				}
-				return nil
-			}
-			if err := rewrite(value["children"]); err != nil {
-				return "", err
+				rewritten, err := reference(uri, false)
+				refErr = err
+				return rewritten
+			})
+			if refErr != nil {
+				return "", refErr
 			}
 			data, err = json.MarshalIndent(value, "", "  ")
 			if err != nil {
@@ -776,7 +711,7 @@ func ImportDesign(p Project, source string) (string, error) {
 		doc.Imports[alias] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), rel))
 	}
 	rewriteNodeFiles(doc, func(v string) string {
-		if v != "" && !strings.Contains(v, "://") && !missing[v] {
+		if !strings.Contains(v, "://") && !missing[v] {
 			return filepath.ToSlash(filepath.Join(filepath.Base(bundle), v))
 		}
 		return v
@@ -788,14 +723,18 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err := os.Remove(staged); err != nil {
 		return "", fmt.Errorf("remove %s: %w", staged, err)
 	}
-	path, err := WriteProjectDesign(p, nativeFileName(filepath.Base(source)), []byte(out.String()))
+	path, err := WriteProjectDesign(p, penimport.NativeName(filepath.Base(source)), []byte(out.String()))
 	if err != nil {
 		return "", err
 	}
 	keep = true
-	// The bundle holds the design's dependencies; with none it is empty and
-	// would be left behind as clutter, so remove it (Remove fails if not empty).
-	_ = os.Remove(bundle)
+	// The bundle holds the design's dependencies; without any it would be
+	// left behind empty.
+	if len(copied) == 1 {
+		if err := os.Remove(bundle); err != nil {
+			slog.Warn("empty import folder left behind", "path", bundle, "error", err)
+		}
+	}
 	return path, nil
 }
 
@@ -828,14 +767,16 @@ func selectedProjectPath() (string, error) {
 // project, or -1 when there are none.
 func LoadSelected(ps []Project) int {
 	path, err := selectedProjectPath()
+	var data []byte
 	if err == nil {
-		data, err := os.ReadFile(path) //nolint:gosec // G304: path is the app's own selected-project file
-		if err == nil {
-			for i, p := range ps {
-				if p.Path == string(data) {
-					return i
-				}
-			}
+		data, err = os.ReadFile(path) //nolint:gosec // G304: path is the app's own selected-project file
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("last selected project not read", "error", err)
+	}
+	if err == nil {
+		if i := slices.IndexFunc(ps, func(p Project) bool { return p.Path == string(data) }); i >= 0 {
+			return i
 		}
 	}
 	if len(ps) > 0 {
@@ -903,7 +844,7 @@ func DesignToOpen(p Project) (string, error) {
 	if system != "" {
 		return system, nil
 	}
-	return CreateDesign(p)
+	return CreateDesignIn(p, "", "Untitled")
 }
 
 // RememberDesign records path as the last opened design of its project.
@@ -956,38 +897,4 @@ func designProject(path string) ([]Project, int, string, error) {
 	}
 	i := slices.IndexFunc(ps, func(p Project) bool { return docpath.Canonical(p.Path) == found.Path })
 	return ps, i, rel, nil
-}
-
-// penDevIcon maps an icon node from a pen.dev file, whose Material Symbols and
-// Phosphor libraries select a style by library and weight, to the Iconify set
-// and name drawing the same icon. ok is false for any other library.
-func penDevIcon(library, icon string, weight float64) (string, string, bool) {
-	icon = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(icon)), "_", "-")
-	switch strings.ToLower(strings.TrimSpace(library)) {
-	case "phosphor":
-		switch {
-		case weight <= 0 || weight >= 350 && weight <= 500:
-		case weight < 200:
-			icon += "-thin"
-		case weight < 350:
-			icon += "-light"
-		default:
-			icon += "-bold"
-		}
-		return "ph", icon, true
-	case "material symbols outlined", "material symbols rounded", "material symbols sharp":
-		// pen.dev's styles are unfilled unless the name has a -fill suffix;
-		// Iconify's unsuffixed names are the filled ones.
-		suffix := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(library)), "material symbols ")
-		filled := strings.HasSuffix(icon, "-fill")
-		icon = strings.TrimSuffix(icon, "-fill")
-		if !filled {
-			icon += "-outline"
-		}
-		if suffix != "outlined" {
-			icon += "-" + suffix
-		}
-		return "material-symbols", icon, true
-	}
-	return "", "", false
 }

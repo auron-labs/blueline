@@ -22,7 +22,7 @@ import (
 // projectLibraries caches the scan of a project's .blueline/libraries folder.
 type projectLibraries struct {
 	project string
-	items   []projects.VendoredLibrary
+	items   []libraries.Vendored
 	scanned time.Time
 	err     string
 	bind    bindingEditor
@@ -41,7 +41,7 @@ func (l *projectLibraries) refresh(p projects.Project, force bool) {
 		l.updates = libraryUpdates{}
 	}
 	l.project, l.scanned = p.Path, time.Now()
-	items, err := projects.DiscoverLibraries(p)
+	items, err := libraries.DiscoverVendored(p)
 	if err != nil {
 		l.items = nil
 		l.err = err.Error()
@@ -60,15 +60,15 @@ func (l *projectLibraries) has(id string) bool {
 }
 
 func (l *projectLibraries) add(p projects.Project, store libraries.Store, id string) {
-	_, err := projects.AddLibrary(p, store, id)
+	_, err := libraries.AddToProject(p, store, id)
 	l.refresh(p, true)
 	if err != nil {
 		l.err = err.Error()
 	}
 }
 
-func (l *projectLibraries) remove(p projects.Project, lib projects.VendoredLibrary) {
-	err := projects.RemoveLibrary(p, lib.Slug)
+func (l *projectLibraries) remove(p projects.Project, lib libraries.Vendored) {
+	err := libraries.RemoveFromProject(p, lib.Slug)
 	l.refresh(p, true)
 	if err != nil {
 		l.err = err.Error()
@@ -154,7 +154,7 @@ func (d *dashboard) projectLibrariesView(p projects.Project) {
 }
 
 // themedBy names the design system a library's tokens are bound to, or "".
-func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
+func (l *projectLibraries) themedBy(lib libraries.Vendored) string {
 	doc := l.bind.doc(lib)
 	if doc == nil {
 		return ""
@@ -170,7 +170,7 @@ func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
 	return docpath.Title(filepath.Base(path))
 }
 
-func (d *dashboard) projectLibraryRow(p projects.Project, lib projects.VendoredLibrary) {
+func (d *dashboard) projectLibraryRow(p projects.Project, lib libraries.Vendored) {
 	colors := appPalette()
 	bind := &d.projectLibs.bind
 	ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8), s.Align(s.Center)).Children(func() {

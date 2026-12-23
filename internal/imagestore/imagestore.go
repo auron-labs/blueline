@@ -30,7 +30,12 @@ const Dir = "assets"
 // ErrNotImage is data that is not a bitmap the store takes.
 var ErrNotImage = errors.New("not a PNG, JPEG, GIF, WebP or BMP image")
 
-var storedName = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp|bmp)$`)
+// NamePattern matches the name of a stored image: the SHA-256 of its bytes
+// and the extension of its format. The undo history keeps the images its
+// steps name alive, so it finds them with this pattern.
+const NamePattern = `[0-9a-f]{64}\.(?:png|jpg|gif|webp|bmp)`
+
+var storedName = regexp.MustCompile("^" + NamePattern + "$")
 
 // IsName reports whether name is the file name of a stored image.
 func IsName(name string) bool { return storedName.MatchString(name) }

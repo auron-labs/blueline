@@ -1,23 +1,25 @@
-package projects
+package libraries
 
-// library_update.go: comparing a project's vendored component libraries with
+// vendored_update.go: comparing a project's vendored component libraries with
 // the global store, previewing what an update would change and applying it.
 
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
-	"blueline/internal/libraries"
+	"blueline/internal/docpath"
+	"blueline/internal/projects"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-// LibraryStatus is how a vendored library compares with its global source.
+// Status is how a vendored library compares with its global source.
 // UpdateAvailable and LocallyModified can both be set.
-type LibraryStatus struct {
+type Status struct {
 	Slug            string
 	Source          *ble.LibrarySource
 	GlobalRevision  int
@@ -30,13 +32,13 @@ type LibraryStatus struct {
 }
 
 // UpToDate reports that the copy matches its source and nothing is wrong.
-func (s LibraryStatus) UpToDate() bool {
+func (s Status) UpToDate() bool {
 	return !s.UpdateAvailable && !s.LocallyModified && !s.SourceMissing
 }
 
-// CheckLibrary compares the vendored library with its global source.
-func CheckLibrary(lib VendoredLibrary, store libraries.Store) (LibraryStatus, error) {
-	status := LibraryStatus{Slug: lib.Slug}
+// Check compares the vendored library with its global source.
+func Check(lib Vendored, store Store) (Status, error) {
+	status := Status{Slug: lib.Slug}
 	if lib.Err != nil {
 		return status, lib.Err
 	}
@@ -44,40 +46,43 @@ func CheckLibrary(lib VendoredLibrary, store libraries.Store) (LibraryStatus, er
 	if err != nil {
 		return status, err
 	}
-	status.fill(doc, store)
-	return status, nil
+	return status, status.fill(doc, store)
 }
 
-func (s *LibraryStatus) fill(doc *ble.Document, store libraries.Store) {
+func (s *Status) fill(doc *ble.Document, store Store) error {
 	meta := doc.ComponentLibrary()
 	if meta == nil || meta.Source == nil {
 		s.SourceMissing, s.SourceErr = true, errors.New("this copy does not record where it came from")
-		return
+		return nil
 	}
 	s.Source = meta.Source
-	if hash, err := doc.ComponentLibraryHash(); err == nil && hash != meta.Source.ContentHash {
-		s.LocallyModified = true
+	hash, err := doc.ComponentLibraryHash()
+	if err != nil {
+		return err
 	}
+	s.LocallyModified = hash != meta.Source.ContentHash
 	global, _, err := store.Read(meta.Source.ID)
 	if err != nil {
 		s.SourceMissing, s.SourceErr = true, err
-		return
+		return nil //nolint:nilerr // a source that cannot be read is a status, kept in SourceErr
 	}
 	s.GlobalRevision = global.Revision
 	src := meta.Source
 	s.UpdateAvailable = global.Revision > src.Revision || global.Revision == src.Revision && global.ContentHash != src.ContentHash
+	return nil
 }
 
-// LibrariesWithUpdates counts the project's vendored libraries that have an
+// CountUpdates counts the project's vendored libraries that have an
 // update available.
-func LibrariesWithUpdates(p Project, store libraries.Store) int {
-	vendored, err := DiscoverLibraries(p)
+func CountUpdates(p projects.Project, store Store) int {
+	vendored, err := DiscoverVendored(p)
 	if err != nil {
+		slog.Warn("library updates not counted", "project", p.Path, "error", err)
 		return 0
 	}
 	n := 0
 	for _, lib := range vendored {
-		if status, err := CheckLibrary(lib, store); err == nil && status.UpdateAvailable {
+		if status, err := Check(lib, store); err == nil && status.UpdateAvailable {
 			n++
 		}
 	}
@@ -91,11 +96,11 @@ type DesignBreakage struct {
 	Usages []ble.BreakingUsage
 }
 
-// LibraryUpdatePlan previews an update: what changes in the library, which
+// UpdatePlan previews an update: what changes in the library, which
 // mockup instances break and which bindings are dropped.
-type LibraryUpdatePlan struct {
-	Library       VendoredLibrary
-	Status        LibraryStatus
+type UpdatePlan struct {
+	Library       Vendored
+	Status        Status
 	FromRevision  int
 	ToRevision    int
 	Diff          ble.LibraryDiff
@@ -103,24 +108,26 @@ type LibraryUpdatePlan struct {
 	BindingLosses []ble.BindingLoss
 }
 
-// PlanLibraryUpdate reads the vendored library and its global source and
+// PlanUpdate reads the vendored library and its global source and
 // describes what updating would change. It writes nothing.
-func PlanLibraryUpdate(p Project, store libraries.Store, slug string) (LibraryUpdatePlan, error) {
-	root, err := projectLocation(p.Path)
+func PlanUpdate(p projects.Project, store Store, slug string) (UpdatePlan, error) {
+	root, err := p.Root()
 	if err != nil {
-		return LibraryUpdatePlan{}, err
+		return UpdatePlan{}, err
 	}
 	lib, err := vendoredBySlug(root, slug)
 	if err != nil {
-		return LibraryUpdatePlan{}, err
+		return UpdatePlan{}, err
 	}
 	vendored, err := parseFile(lib.Path)
 	if err != nil {
-		return LibraryUpdatePlan{}, err
+		return UpdatePlan{}, err
 	}
-	plan := LibraryUpdatePlan{Library: lib, FromRevision: vendored.ComponentLibrary().Revision}
+	plan := UpdatePlan{Library: lib, FromRevision: vendored.ComponentLibrary().Revision}
 	plan.Status.Slug = slug
-	plan.Status.fill(vendored, store)
+	if err := plan.Status.fill(vendored, store); err != nil {
+		return plan, err
+	}
 	if plan.Status.SourceMissing {
 		return plan, fmt.Errorf("%s has no global source: %w", lib.Name, plan.Status.SourceErr)
 	}
@@ -137,18 +144,18 @@ func PlanLibraryUpdate(p Project, store libraries.Store, slug string) (LibraryUp
 	return plan, err
 }
 
-func vendoredBySlug(root, slug string) (VendoredLibrary, error) {
+func vendoredBySlug(root, slug string) (Vendored, error) {
 	if slug == "" || slug != filepath.Base(slug) || strings.HasPrefix(slug, ".") {
-		return VendoredLibrary{}, fmt.Errorf("invalid library folder %q", slug)
+		return Vendored{}, fmt.Errorf("invalid library folder %q", slug)
 	}
-	lib := readVendored(filepath.Join(vendoredDir(root), slug))
+	lib := readVendored(filepath.Join(projects.VendoredDir(root), slug))
 	return lib, lib.Err
 }
 
 // breakingDesigns finds, in every design of the project that imports the
 // vendored library at path, the instances next would break.
 func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, error) {
-	files, err := DesignFiles(root)
+	files, err := projects.DesignFiles(root)
 	if err != nil {
 		return nil, fmt.Errorf("list designs: %w", err)
 	}
@@ -163,7 +170,7 @@ func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, e
 			usages = append(usages, doc.BreakingUsages(alias, next)...)
 		}
 		if len(usages) > 0 {
-			out = append(out, DesignBreakage{Design: designName(ShortPath(file)), Path: file, Usages: usages})
+			out = append(out, DesignBreakage{Design: docpath.Title(projects.ShortPath(file)), Path: file, Usages: usages})
 		}
 	}
 	return out, nil
@@ -177,68 +184,70 @@ func (e *LocallyModifiedError) Error() string {
 	return e.Library + " was modified in this project; confirm to overwrite those changes"
 }
 
-// LibraryUpdateResult reports an applied update.
-type LibraryUpdateResult struct {
-	Library      VendoredLibrary
+// UpdateResult reports an applied update.
+type UpdateResult struct {
+	Library      Vendored
 	FromRevision int
 	ToRevision   int
 	// Dropped are the bindings that could not be carried over.
 	Dropped []ble.BindingLoss
 }
 
-// ApplyLibraryUpdate replaces the vendored library with the current global
+// ApplyUpdate replaces the vendored library with the current global
 // revision, keeping its folder and file name so designs that import it stay
 // valid, replays its token bindings against the new revision and re-records
 // where it came from. A copy modified in the project is replaced only when
 // overwriteLocal is set.
-func ApplyLibraryUpdate(p Project, store libraries.Store, slug string, overwriteLocal bool) (LibraryUpdateResult, error) {
-	root, err := projectLocation(p.Path)
+func ApplyUpdate(p projects.Project, store Store, slug string, overwriteLocal bool) (UpdateResult, error) {
+	root, err := p.Root()
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
 	lib, err := vendoredBySlug(root, slug)
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
 	vendored, err := parseFile(lib.Path)
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
-	var status LibraryStatus
-	status.fill(vendored, store)
+	var status Status
+	if err := status.fill(vendored, store); err != nil {
+		return UpdateResult{}, err
+	}
 	switch {
 	case status.SourceMissing:
-		return LibraryUpdateResult{}, fmt.Errorf("%s has no global source: %w", lib.Name, status.SourceErr)
+		return UpdateResult{}, fmt.Errorf("%s has no global source: %w", lib.Name, status.SourceErr)
 	case status.LocallyModified && !overwriteLocal:
-		return LibraryUpdateResult{}, &LocallyModifiedError{Library: lib.Name}
+		return UpdateResult{}, &LocallyModifiedError{Library: lib.Name}
 	case !status.UpdateAvailable && !status.LocallyModified:
-		return LibraryUpdateResult{}, fmt.Errorf("%s is already up to date", lib.Name)
+		return UpdateResult{}, fmt.Errorf("%s is already up to date", lib.Name)
 	}
 	global, next, err := store.Read(status.Source.ID)
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
-	libsDir := vendoredDir(root)
+	libsDir := projects.VendoredDir(root)
 	stage, err := os.MkdirTemp(libsDir, ".vendor-")
 	if err != nil {
-		return LibraryUpdateResult{}, fmt.Errorf("stage library update: %w", err)
+		return UpdateResult{}, fmt.Errorf("stage library update: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stage) }() // gone already on success
 	dropped, err := stageUpdate(stage, global, next, vendored, filepath.Base(lib.Path))
 	if err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
 	if err := swapDir(libsDir, lib.Dir, stage); err != nil {
-		return LibraryUpdateResult{}, err
+		return UpdateResult{}, err
 	}
-	return LibraryUpdateResult{Library: readVendored(lib.Dir), FromRevision: vendored.ComponentLibrary().Revision, ToRevision: global.Revision, Dropped: dropped}, nil
+	return UpdateResult{Library: readVendored(lib.Dir), FromRevision: vendored.ComponentLibrary().Revision, ToRevision: global.Revision, Dropped: dropped}, nil
 }
 
 // stageUpdate builds the updated library folder in stage: the global folder's
 // files, and the document under fileName with the bindings replayed and the
 // source recorded.
-func stageUpdate(stage string, global libraries.Library, next, vendored *ble.Document, fileName string) ([]ble.BindingLoss, error) {
-	if err := libraries.CopyTree(global.Dir, stage); err != nil {
+func stageUpdate(stage string, global Library, next, vendored *ble.Document, fileName string) ([]ble.BindingLoss, error) {
+	if err := CopyTree(global.Dir, stage); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {

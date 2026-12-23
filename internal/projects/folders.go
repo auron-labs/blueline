@@ -7,6 +7,7 @@ package projects
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,9 +20,12 @@ import (
 )
 
 const (
-	// The folders beside a design that store its images and fonts.
-	imageStoreDirName = "assets"
-	fontsDirName      = "fonts"
+	// librariesDirName is the folder in .blueline holding the project's
+	// copies of component libraries, one folder each.
+	librariesDirName = "libraries"
+	// The folder beside a design that stores its fonts; imagestore.Dir
+	// stores its images.
+	fontsDirName = "fonts"
 	// An export for agents is a folder of frame images and this manifest.
 	exportManifestName = "manifest.json"
 )
@@ -30,12 +34,16 @@ const (
 // Blueline keeps for itself rather than designs.
 func reservedFolder(parent, name string) bool {
 	name = strings.ToLower(name)
-	if strings.HasPrefix(name, ".") || name == imageStoreDirName || name == fontsDirName {
+	if strings.HasPrefix(name, ".") || name == imagestore.Dir || name == fontsDirName {
 		return true
 	}
 	// Vendored libraries, and the files script layers read.
 	return parent == "" && slices.Contains([]string{librariesDirName, "scripts", "data", "types"}, name)
 }
+
+// VendoredDir is the folder of the project at root that holds its copies of
+// component libraries.
+func VendoredDir(root string) string { return filepath.Join(DesignDir(root), librariesDirName) }
 
 // parentFolder is the folder holding the entry at rel.
 func parentFolder(rel string) string {
@@ -152,7 +160,7 @@ func checkFolderName(parent, name string) error {
 // names, which must be a design folder reached without a symlink below
 // .blueline. Asking for .blueline itself creates it.
 func folderDir(p Project, folder string) (root, dir string, err error) {
-	if root, err = projectLocation(p.Path); err != nil {
+	if root, err = p.Root(); err != nil {
 		return "", "", err
 	}
 	design := DesignDir(root)

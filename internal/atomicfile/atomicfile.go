@@ -3,6 +3,7 @@
 package atomicfile
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,11 +17,29 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if info, err := os.Stat(path); err == nil {
 		perm = info.Mode().Perm()
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".blueline-*")
+	root, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}
-	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = root.Close() }()
+	return replace(root, filepath.Base(path), data, perm)
+}
+
+// WriteFileIn is WriteFile for name inside root, never reaching outside it.
+func WriteFileIn(root *os.Root, name string, data []byte, perm os.FileMode) error {
+	if info, err := root.Stat(name); err == nil {
+		perm = info.Mode().Perm()
+	}
+	return replace(root, name, data, perm)
+}
+
+func replace(root *os.Root, name string, data []byte, perm os.FileMode) error {
+	temp := filepath.Join(filepath.Dir(name), ".blueline-"+rand.Text())
+	f, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("create temp file: %w", err)
+	}
+	defer func() { _ = root.Remove(temp) }()
 	_, err = f.Write(data)
 	if err == nil {
 		err = f.Sync()
@@ -29,12 +48,12 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 		err = ce
 	}
 	if err == nil {
-		err = os.Chmod(f.Name(), perm)
+		err = root.Chmod(temp, perm)
 	}
 	if err != nil {
 		return fmt.Errorf("write file: %w", err)
 	}
-	if err := os.Rename(f.Name(), path); err != nil {
+	if err := root.Rename(temp, name); err != nil {
 		return fmt.Errorf("replace file: %w", err)
 	}
 	return nil

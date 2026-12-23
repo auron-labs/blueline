@@ -7,12 +7,14 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/projects"
 	"blueline/internal/session"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -158,6 +160,48 @@ func ExportForAgents(s *session.Session, design, dir string, scale float64) (str
 		return "", err
 	}
 	return filepath.Join(dir, agentManifestName), nil
+}
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// ExportProjectForAgents exports every design with screens in the project
+// holding path into <dir>/<folder>/<slugified design name>/, dir being
+// blueline-export in the project when empty, and returns dir.
+func ExportProjectForAgents(path, dir string, scale float64) (string, error) {
+	if scale <= 0 {
+		return "", fmt.Errorf("invalid scale %v", scale)
+	}
+	root, ok := projects.RootOf(path)
+	if !ok {
+		return "", fmt.Errorf("%s is not inside a project's %s folder", path, docpath.DesignDirName)
+	}
+	designs, err := projects.DiscoverDesigns(projects.Project{Path: root})
+	if err != nil {
+		return "", err
+	}
+	if dir == "" {
+		dir = filepath.Join(root, "blueline-export")
+	}
+	for _, d := range designs {
+		if d.Err != nil {
+			return "", fmt.Errorf("%s: %w", d.Path, d.Err)
+		}
+		if d.System || d.Screens == 0 {
+			continue
+		}
+		s, err := LoadSession(d.Path)
+		if err != nil {
+			return "", err
+		}
+		name := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(d.Name), "-"), "-")
+		if name == "" {
+			name = "design"
+		}
+		if _, err := ExportForAgents(s, d.Path, filepath.Join(dir, filepath.FromSlash(d.Folder), name), scale); err != nil {
+			return "", fmt.Errorf("%s: %w", d.Path, err)
+		}
+	}
+	return dir, nil
 }
 
 func defaultAgentExportDir(designPath string) string {

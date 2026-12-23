@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"blueline/internal/cliexit"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -26,7 +27,7 @@ func TestAgentCommandInterruptKeepsAValidDesign(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
-	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != exitInterrupted {
+	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != cliexit.Interrupted {
 		t.Fatalf("exit %d\n%s", code, stderr)
 	}
 	if names := frameNames(t, out); len(names) != 1 {

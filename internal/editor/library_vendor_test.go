@@ -18,7 +18,7 @@ import (
 // libraryWithButton is a global library whose Button fills with the $primary token default.
 func libraryWithButton(t *testing.T, store libraries.Store, name string) libraries.Library { //nolint:unparam // test helper kept general
 	t.Helper()
-	lib, err := store.Create(name)
+	lib, err := store.CreateWith(name, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestVendoredLibraryRendersWithoutDesignSystemAndSurvivesMoveAndGlobalDelete
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	global := libraryWithButton(t, store, "Kit")
 	p := newProjectDir(t)
-	vendored, err := projects.AddLibrary(p, store, global.ID)
+	vendored, err := libraries.AddToProject(p, store, global.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	global := libraryWithButton(t, store, "Kit")
 	p := newProjectDir(t)
-	vendored, err := projects.AddLibrary(p, store, global.ID)
+	vendored, err := libraries.AddToProject(p, store, global.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

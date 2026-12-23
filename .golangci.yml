@@ -68,7 +68,9 @@ linters:
             - "**/internal/appdata/**"
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
+            - "**/internal/gitrepo/**"
             - "**/internal/implementation/**"
+            - "**/internal/penimport/**"
             - "**/internal/projectlock/**"
             - "**/internal/webfetch/**"
             - "**/internal/imagestore/**"
@@ -104,6 +106,8 @@ linters:
             - "**/internal/mcpserver/**"
             - "**/internal/webapp/**"
             - "**/internal/cli/**"
+            - "**/internal/cliexit/**"
+            - "**/internal/evalharness/**"
             - "**/cmd/blueline-cli/**"
           deny:
             - pkg: github.com/auron-labs/mygo$

@@ -1,8 +1,8 @@
 package session
 
 import (
-	"blueline/internal/benchdoc"
 	"blueline/internal/ble"
+	"blueline/internal/testsupport/benchdoc"
 	"bytes"
 	"image"
 	"os"

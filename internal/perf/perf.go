@@ -105,7 +105,7 @@ func profile() {
 }
 
 func sendProfile(f ui.FrameTiming, before, during []byte) {
-	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
 	sentry.WithScope(func(scope *sentry.Scope) {
 		scope.SetTag("component", "ui")
 		scope.SetTag("frame.path", f.Path)

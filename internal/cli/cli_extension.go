@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"blueline/internal/cliexit"
 	"blueline/internal/extapi"
 	"fmt"
 
@@ -32,7 +33,7 @@ the old key stops being accepted.`,
 			}
 			key, err := keyFor()
 			if err != nil {
-				return failed("extension key", err)
+				return cliexit.Fail("extension key", err)
 			}
 			fmt.Println(key)
 			return nil

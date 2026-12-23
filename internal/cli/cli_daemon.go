@@ -1,14 +1,16 @@
 package cli
 
 import (
+	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
+	"blueline/internal/extapi"
 	"blueline/internal/toolbus"
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -58,17 +60,16 @@ default host unless you trust the network.`,
 func runDaemon(cmd *cobra.Command, opts *serveOptions) error {
 	name := cmd.CommandPath()
 	if err := opts.check(cmd); err != nil {
-		return failed(name, err)
+		return cliexit.Fail(name, err)
 	}
 	var err error
 	if opts.serve {
 		err = serve(cmd.Context(), opts)
 	} else {
-		err = daemon.Run()
+		err = server.Run(extapi.DefaultAddr)
 	}
 	if err != nil {
-		errorreport.Capture(err, "runDaemon", "cli")
-		return failed(name, err)
+		return cliexit.Fail(name, err)
 	}
 	return nil
 }
@@ -86,7 +87,7 @@ http://host:port, taking over from a running one. See ` + "`daemon run`" + `.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := opts.check(cmd); err != nil {
-				return failed("daemon start", err)
+				return cliexit.Fail("daemon start", err)
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), startWait)
 			defer cancel()
@@ -98,7 +99,7 @@ http://host:port, taking over from a running one. See ` + "`daemon run`" + `.`,
 				st, err = daemon.EnsureStarted(ctx)
 			}
 			if err != nil {
-				return failed("daemon start", err)
+				return cliexit.Fail("daemon start", err)
 			}
 			fmt.Println(describeOwner(st))
 			return nil
@@ -139,7 +140,7 @@ runs.`,
 			case errors.As(err, &dial):
 				fmt.Println("nothing is running")
 			case err != nil:
-				return failed("daemon stop", err)
+				return cliexit.Fail("daemon stop", err)
 			case st.Owner == toolbus.OwnerApp:
 				fmt.Println("the Blueline app runs tool calls; nothing to stop")
 			default:
@@ -162,7 +163,7 @@ func newDaemonStatusCmd() *cobra.Command {
 			case errors.As(err, &dial):
 				fmt.Println("nobody")
 			case err != nil:
-				return failed("daemon status", err)
+				return cliexit.Fail("daemon status", err)
 			default:
 				fmt.Println(describeOwner(st))
 			}

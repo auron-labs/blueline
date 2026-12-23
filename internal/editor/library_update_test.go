@@ -26,9 +26,9 @@ func (b *bindingProject) editGlobal(fn func(*ble.Document)) {
 	}
 }
 
-func (b *bindingProject) status() projects.LibraryStatus {
+func (b *bindingProject) status() libraries.Status {
 	b.t.Helper()
-	s, err := projects.CheckLibrary(b.library, b.store)
+	s, err := libraries.Check(b.library, b.store)
 	if err != nil {
 		b.t.Fatal(err)
 	}

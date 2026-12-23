@@ -6,12 +6,14 @@ package implementation
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
-	"blueline/internal/hideconsole"
+	"blueline/internal/gitrepo"
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"path"
 	"path/filepath"
@@ -65,33 +67,44 @@ type Detail struct {
 // Check. It runs git, so it is not for the inspector's poll.
 func (l Link) Detail(root string, design *ble.Document, check Check) Detail {
 	var d Detail
-	switch check.Status {
-	case Unverified:
+	if check.Status != Unverified && (check.Status != DesignAhead || design == nil) {
+		return d
+	}
+	if _, ok, err := gitrepo.Find(root); !ok {
+		if err != nil {
+			slog.Warn("implementation detail left out", "project", root, "error", err)
+		}
+		return d
+	}
+	var err error
+	if check.Status == DesignAhead {
+		d.Design, err = l.designChanges(root, design)
+	} else {
 		for i, c := range l.Code {
 			// A theme file compared by value has no stamped version to diff.
 			if state := check.Code[i]; (state.Changed || state.Missing) && !state.Compared {
-				if change, ok := codeChange(root, c); ok {
+				change, found, changeErr := codeChange(root, c)
+				if found {
 					d.Code = append(d.Code, change)
 				}
+				err = errors.Join(err, changeErr)
 			}
 		}
-	case DesignAhead:
-		if design != nil {
-			d.Design = l.designChanges(root, design)
-		}
-	case InSync, DesignMissing:
+	}
+	if err != nil {
+		slog.Warn("implementation detail incomplete", "project", root, "design", l.Design, "node", l.Node, "error", err)
 	}
 	return d
 }
 
-func codeChange(root string, c CodeFile) (CodeChange, bool) {
-	base := baseCommit(root, c.Path, c.Hash, func(data []byte) bool { return hashBytes(data) == c.Hash })
+func codeChange(root string, c CodeFile) (CodeChange, bool, error) {
+	base, err := baseCommit(root, c.Path, c.Hash, func(data []byte) bool { return hashBytes(data) == c.Hash })
 	if base == "" {
-		return CodeChange{}, false
+		return CodeChange{}, false, err
 	}
-	out, err := git(root, nil, "diff", "--numstat", base, "--", c.Path)
+	out, err := gitrepo.Run(context.Background(), root, nil, "diff", "--numstat", base, "--", c.Path)
 	if err != nil {
-		return CodeChange{}, false
+		return CodeChange{}, false, err
 	}
 	// "<added>\t<removed>\t<path>"; binary files count "-" and read as 0.
 	fields := strings.Fields(string(out))
@@ -100,22 +113,22 @@ func codeChange(root string, c CodeFile) (CodeChange, bool) {
 		change.Added, _ = strconv.Atoi(fields[0])
 		change.Removed, _ = strconv.Atoi(fields[1])
 	}
-	return change, true
+	return change, true, nil
 }
 
-func (l Link) designChanges(root string, current *ble.Document) *DesignChanges {
+func (l Link) designChanges(root string, current *ble.Document) (*DesignChanges, error) {
 	rel := path.Join(docpath.DesignDirName, l.Design)
 	matches := func(data []byte) bool {
 		hash, found, err := linkHash(l.parse(root, data), l.Node)
 		return err == nil && found && hash == l.DesignHash
 	}
-	base := baseCommit(root, rel, l.DesignHash, matches)
+	base, err := baseCommit(root, rel, l.DesignHash, matches)
 	if base == "" {
-		return nil
+		return nil, err
 	}
-	data, err := git(root, nil, "cat-file", "blob", base+":./"+rel)
+	data, err := gitrepo.Run(context.Background(), root, nil, "cat-file", "blob", base+":./"+rel)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	before := l.parse(root, data)
 	var changes []DesignChange
@@ -124,12 +137,12 @@ func (l Link) designChanges(root string, current *ble.Document) *DesignChanges {
 	} else {
 		was, now := before.FindLocal(l.Node), current.FindLocal(l.Node)
 		if was == nil || now == nil {
-			return nil
+			return nil, nil //nolint:nilnil // a layer missing from either version has no changes to list
 		}
 		changes = diffLayers(was, now)
 	}
 	total := len(changes)
-	return &DesignChanges{Total: total, Changes: changes[:min(total, maxDesignChanges)]}
+	return &DesignChanges{Total: total, Changes: changes[:min(total, maxDesignChanges)]}, nil
 }
 
 // parse reads a version of the link's design, nil when it cannot be parsed.
@@ -208,32 +221,32 @@ var (
 // root, satisfies matches, or "" when there is none. hash is the stamp, which
 // keys the cache; only found commits are cached, since a stamp may be
 // committed later.
-func baseCommit(root, file, hash string, matches func([]byte) bool) string {
+func baseCommit(root, file, hash string, matches func([]byte) bool) (string, error) {
 	key := root + "\x00" + file + "\x00" + hash
 	baseMu.Lock()
 	cached := baseCache[key]
 	baseMu.Unlock()
 	if cached != "" {
-		return cached
+		return cached, nil
 	}
-	out, err := git(root, nil, "log", "--format=%H", "-n", strconv.Itoa(historyDepth), "--", file)
+	out, err := gitrepo.Run(context.Background(), root, nil, "log", "--format=%H", "-n", strconv.Itoa(historyDepth), "--", file)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	commits := strings.Fields(string(out))
 	var specs strings.Builder
 	for _, c := range commits {
 		specs.WriteString(c + ":./" + file + "\n")
 	}
-	out, err = git(root, strings.NewReader(specs.String()), "cat-file", "--batch")
+	out, err = gitrepo.Run(context.Background(), root, strings.NewReader(specs.String()), "cat-file", "--batch")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	r := bufio.NewReader(bytes.NewReader(out))
 	for _, commit := range commits {
 		header, err := r.ReadString('\n')
 		if err != nil {
-			return ""
+			return "", fmt.Errorf("read git cat-file output: %w", err)
 		}
 		// "<oid> blob <size>" then the content and a newline; a version
 		// that does not exist reads "<spec> missing".
@@ -243,29 +256,18 @@ func baseCommit(root, file, hash string, matches func([]byte) bool) string {
 		}
 		size, err := strconv.Atoi(f[2])
 		if err != nil {
-			return ""
+			return "", fmt.Errorf("read git cat-file output: %w", err)
 		}
 		data := make([]byte, size+1)
 		if _, err := io.ReadFull(r, data); err != nil {
-			return ""
+			return "", fmt.Errorf("read git cat-file output: %w", err)
 		}
 		if matches(data[:size]) {
 			baseMu.Lock()
 			baseCache[key] = commit
 			baseMu.Unlock()
-			return commit
+			return commit, nil
 		}
 	}
-	return ""
-}
-
-// git runs git in the project folder.
-func git(root string, stdin io.Reader, args ...string) ([]byte, error) {
-	cmd := hideconsole.CommandContext(context.Background(), "git", args...)
-	cmd.Dir, cmd.Stdin = root, stdin
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return out, nil
+	return "", nil
 }

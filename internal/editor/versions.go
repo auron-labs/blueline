@@ -9,7 +9,6 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/render"
 	"blueline/internal/session"
-	"blueline/internal/undostore"
 	"bytes"
 	"cmp"
 	"context"
@@ -155,13 +154,6 @@ func moveVersions(from, to string) {
 	}
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "moveVersions", "editor", fmt.Errorf("history: move %s to %s: %w", from, to, err))
-		return
-	}
-	// Steps already loaded from the undo history read from where it moved to.
-	oldDir, err := store.UndoDir(from)
-	newDir, err2 := store.UndoDir(to)
-	if err == nil && err2 == nil {
-		undostore.Move(oldDir, newDir)
 	}
 }
 

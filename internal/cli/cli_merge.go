@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
@@ -21,7 +22,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -45,15 +45,14 @@ component of the same name. The project is chosen as for import.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := projectRoot(project)
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			path, notes, err := mergeDesigns(root, output, args, deleteMerged)
 			for _, note := range notes {
 				fmt.Fprintln(os.Stderr, "note:", note)
 			}
 			if err != nil {
-				errorreport.Capture(err, "newMergeCmd", "cli")
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(path)
 			return nil
@@ -168,17 +167,12 @@ func mergeDesigns(root, output string, names []string, deleteMerged bool) (strin
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
 		return "", notes, fmt.Errorf("create design folder: %w", err)
 	}
-	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // G302,G304: a design inside the project's design folder
+	err = projects.CreateFile(out, data, 0o644)
 	if errors.Is(err, fs.ErrExist) {
 		return "", notes, exists
 	}
 	if err != nil {
-		return "", notes, fmt.Errorf("create %s: %w", out, err)
-	}
-	_, err = f.Write(data)
-	if err = errors.Join(err, f.Close()); err != nil {
-		_ = os.Remove(out)
-		return "", notes, fmt.Errorf("write %s: %w", out, err)
+		return "", notes, err
 	}
 	if deleteMerged {
 		if err := removeMerged(root, out, s.Doc, sources, renamed); err != nil {

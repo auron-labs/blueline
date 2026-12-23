@@ -410,3 +410,51 @@ func TestLinksToFilesOutsideTheRootsAreRefused(t *testing.T) {
 		t.Errorf("link inside the project = %v", res)
 	}
 }
+
+func TestAFolderSwappedForALinkCannotLeadOutOfTheRoots(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("making links needs privileges on Windows")
+	}
+	ts := newTestServer(t)
+	id := ts.openSession(t)
+	folder := filepath.Join(ts.project, "folder")
+	outside := filepath.Join(filepath.Dir(ts.project), "outside")
+	for dir, content := range map[string]string{folder: "inside", outside: "secret"} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "file"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(folder, "file")
+	if _, data, _ := ts.call(t, id, "api/fs/open", map[string]any{"path": file}, nil); string(data) != "inside" {
+		t.Fatalf("open before the swap = %q", data)
+	}
+	// Swapped right after a call checked the path, as a racing call could.
+	if err := os.Rename(folder, folder+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, folder); err != nil {
+		t.Fatal(err)
+	}
+	if res, data, _ := ts.call(t, id, "api/fs/open", map[string]any{"path": file}, nil); res["error"] == nil || len(data) != 0 {
+		t.Fatalf("open through the swapped folder = %v %q, want an error", res, data)
+	}
+}
+
+func TestRenamingBetweenRootsIsACrossDeviceMove(t *testing.T) {
+	ts := newTestServer(t)
+	id := ts.openSession(t)
+	from := filepath.Join(ts.project, ".blueline", "home.ble")
+	if err := os.WriteFile(from, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	to := filepath.Join(ts.files.fixed[2], "home.ble")
+	if res, _, _ := ts.call(t, id, "api/fs/rename", map[string]any{"path": from, "to": to}, nil); res["error"] != "EXDEV" {
+		t.Fatalf("rename into the temporary folder = %v, want EXDEV", res)
+	}
+	if _, err := os.Stat(from); err != nil {
+		t.Fatalf("the design moved: %v", err)
+	}
+}

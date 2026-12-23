@@ -61,3 +61,39 @@ func TestForDocument(t *testing.T) {
 		t.Fatalf("linked design directory context = %v", got)
 	}
 }
+
+func TestRootOfDir(t *testing.T) {
+	mkdir := func(path string) string {
+		t.Helper()
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	project := t.TempDir()
+	mkdir(filepath.Join(project, ".blueline"))
+	repo := t.TempDir()
+	mkdir(filepath.Join(repo, ".git"))
+	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	registered, _, err := Register(nil, "Site", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	mkdir(filepath.Join(home, ".blueline", "socket"))
+
+	for name, c := range map[string]struct{ dir, want string }{
+		"inside a project":                             {mkdir(filepath.Join(project, "src", "ui")), project},
+		"inside a git repository":                      {mkdir(filepath.Join(repo, "src")), repo},
+		"a project before its first design":            {mkdir(filepath.Join(registered[0].Path, "src")), registered[0].Path},
+		"under home, whose .blueline holds no designs": {mkdir(filepath.Join(home, "Code", "app")), ""},
+	} {
+		if got := RootOfDir(c.dir); got != c.want {
+			t.Errorf("%s: RootOfDir(%s) = %q, want %q", name, c.dir, got, c.want)
+		}
+	}
+}

@@ -10,6 +10,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"fmt"
 	"os"
@@ -84,7 +85,7 @@ func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
 			consumers = append(consumers, SystemConsumer{path: design.Path, aliases: aliases, doc: doc})
 		}
 	}
-	vendored, err := projects.DiscoverLibraries(*project)
+	vendored, err := libraries.DiscoverVendored(*project)
 	if err != nil {
 		return nil, err
 	}

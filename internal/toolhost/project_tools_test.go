@@ -152,11 +152,11 @@ func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
 	}
 
 	// Designs that are not open open on demand, for open_design and for edits.
-	closedA, err := projects.CreateNamedDesign(projects.Project{Name: "Example", Path: root}, "Closed A")
+	closedA, err := projects.CreateDesignIn(projects.Project{Name: "Example", Path: root}, "", "Closed A")
 	if err != nil {
 		t.Fatal(err)
 	}
-	closedB, err := projects.CreateNamedDesign(projects.Project{Name: "Example", Path: root}, "Closed B")
+	closedB, err := projects.CreateDesignIn(projects.Project{Name: "Example", Path: root}, "", "Closed B")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,16 +5,15 @@
 package main
 
 import (
+	"blueline/internal/cliexit"
 	"blueline/internal/editor"
 	"blueline/internal/fonts"
 	"context"
 	"flag"
 	"log"
 	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"syscall"
 
 	mygomcp "github.com/auron-labs/mygo/mygomcp"
 )
@@ -157,11 +156,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	for _, name := range []string{"XDG_CONFIG_HOME", "HOME"} {
+		if err := os.Setenv(name, config); err != nil {
+			_ = os.RemoveAll(config)
+			log.Fatal(err)
+		}
+	}
 	defer func() { _ = os.RemoveAll(config) }()
-	_ = os.Setenv("XDG_CONFIG_HOME", config)
-	_ = os.Setenv("HOME", config)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := cliexit.InterruptContext(context.Background())
 	defer stop()
 	err = mygomcp.Run(ctx, *address, served)
 	if err != nil {

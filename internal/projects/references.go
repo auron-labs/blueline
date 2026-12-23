@@ -7,6 +7,7 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"bytes"
 	"errors"
 	"fmt"
@@ -19,35 +20,38 @@ import (
 	"strings"
 )
 
+// rewriteFileRefs is v, the value of the layer property key as decoded from
+// JSON, with each file it names, at any depth, replaced by rewrite's result:
+// an image's url and a script's scriptUri. v itself is left as it was.
+func rewriteFileRefs(key string, v any, rewrite func(string) string) any {
+	switch v := v.(type) {
+	case string:
+		if v != "" && (key == "url" || key == "scriptUri") {
+			return rewrite(v)
+		}
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, child := range v {
+			out[k] = rewriteFileRefs(k, child, rewrite)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, child := range v {
+			out[i] = rewriteFileRefs("", child, rewrite)
+		}
+		return out
+	}
+	return v
+}
+
 // rewriteNodeFiles replaces each image and script file the document's layers
 // name with rewrite's result.
 func rewriteNodeFiles(doc *ble.Document, rewrite func(string) string) {
-	var walk func(key string, v any) any
-	walk = func(key string, v any) any {
-		switch v := v.(type) {
-		case string:
-			if key == "url" || key == "scriptUri" {
-				return rewrite(v)
-			}
-		case map[string]any:
-			out := make(map[string]any, len(v))
-			for k, child := range v {
-				out[k] = walk(k, child)
-			}
-			return out
-		case []any:
-			out := make([]any, len(v))
-			for i, child := range v {
-				out[i] = walk("", child)
-			}
-			return out
-		}
-		return v
-	}
 	doc.EachNode(func(n *ble.Node) bool {
 		for k, v := range maps.Collect(n.Props()) {
 			if v != nil { // Set(k, nil) would delete a property that holds an explicit null
-				n.Set(k, walk(k, v))
+				n.Set(k, rewriteFileRefs(k, v, rewrite))
 			}
 		}
 		return true
@@ -121,23 +125,46 @@ func rewriteFile(file string, data []byte) error {
 	return nil
 }
 
-// projectDocuments lists the designs and vendored libraries of the project at
-// root.
+// projectDocuments lists the designs and the vendored library documents of
+// the project at root.
 func projectDocuments(root string) ([]string, error) {
 	files, err := DesignFiles(root)
 	if err != nil {
 		return nil, err
 	}
-	vendored, err := DiscoverLibraries(Project{Path: root})
+	vendored, err := os.ReadDir(VendoredDir(root))
+	if errors.Is(err, fs.ErrNotExist) {
+		return files, nil
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list vendored libraries: %w", err)
 	}
 	for _, lib := range vendored {
-		if lib.Err == nil {
-			files = append(files, lib.Path)
+		if !lib.IsDir() || strings.HasPrefix(lib.Name(), ".") {
+			continue
+		}
+		dir := filepath.Join(VendoredDir(root), lib.Name())
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			slog.Warn("references not updated in a vendored library that cannot be read", "path", dir, "error", err)
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && docpath.IsLibrary(e.Name()) {
+				files = append(files, filepath.Join(dir, e.Name()))
+			}
 		}
 	}
 	return files, nil
+}
+
+func parseFile(path string) (*ble.Document, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: path is a design of the project
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+	return ble.Parse(f, filepath.Dir(path))
 }
 
 // copyStored gives a design moved from fromDir to toDir its own copy of target
@@ -149,7 +176,7 @@ func copyStored(target, fromDir, toDir string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	if store, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); store != imageStoreDirName && store != fontsDirName {
+	if store, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); store != imagestore.Dir && store != fontsDirName {
 		return "", false
 	}
 	data, err := os.ReadFile(target) //nolint:gosec // G304: a file the design names in its own store
