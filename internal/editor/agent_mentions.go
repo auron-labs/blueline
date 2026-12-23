@@ -105,10 +105,9 @@ func mentionCandidates(root string, project *projects.Project) []mentionCandidat
 }
 
 func (a *editorApp) mentionChoices(query string) []mentionCandidate {
-	query = strings.ToLower(query)
 	var choices []mentionCandidate
 	for _, c := range a.panel().mentionFiles {
-		if strings.Contains(strings.ToLower(c.rel), query) {
+		if matchesQuery(c.rel, query) {
 			choices = append(choices, c)
 			if len(choices) == maxMentionRows {
 				break

@@ -102,7 +102,7 @@ func (d *dashboard) recentPage() recentPage {
 	recent := recentProjects(d.projects)
 	if q := strings.ToLower(strings.TrimSpace(d.search)); q != "" {
 		recent = slices.DeleteFunc(recent, func(p projects.Project) bool {
-			return !strings.Contains(strings.ToLower(p.Name+"\n"+p.Path), q)
+			return !matchesQuery(p.Name+"\n"+p.Path, q)
 		})
 	}
 	pages := (len(recent) + homePageSize - 1) / homePageSize

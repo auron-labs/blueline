@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -74,8 +73,7 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 	for _, file := range appPrefs.Skills {
 		skills = append(skills, agentSkill{name: filepath.Base(filepath.Dir(file)), kind: addedSkill, path: file})
 	}
-	filter = strings.ToLower(filter)
-	return slices.DeleteFunc(skills, func(s agentSkill) bool { return !strings.Contains(strings.ToLower(s.name), filter) })
+	return slices.DeleteFunc(skills, func(s agentSkill) bool { return !matchesQuery(s.name, filter) })
 }
 
 // skillInstructions reads the skill's instructions for one request, fresh

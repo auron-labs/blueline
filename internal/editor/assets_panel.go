@@ -506,12 +506,12 @@ type componentsView struct {
 }
 
 func (a *editorApp) componentsView(all []componentGroup) componentsView {
-	query := strings.ToLower(strings.TrimSpace(a.assetsTab.componentQuery))
+	query := strings.TrimSpace(a.assetsTab.componentQuery)
 	v := componentsView{searching: query != ""}
 	for _, g := range all {
 		v.total += len(g.items)
 		if v.searching {
-			g.items = slices.DeleteFunc(slices.Clone(g.items), func(item componentItem) bool { return !strings.Contains(strings.ToLower(item.name), query) })
+			g.items = slices.DeleteFunc(slices.Clone(g.items), func(item componentItem) bool { return !matchesQuery(item.name, query) })
 			if len(g.items) == 0 {
 				continue
 			}
@@ -788,8 +788,8 @@ func (a *editorApp) assetTokens(m *assetsModel) {
 func (a *editorApp) tokenSearching() bool { return strings.TrimSpace(a.assetsTab.tokenQuery) != "" }
 
 func (a *editorApp) matchingNames(names []string) []string {
-	query := strings.ToLower(strings.TrimSpace(a.assetsTab.tokenQuery))
-	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !strings.Contains(strings.ToLower(name), query) })
+	query := strings.TrimSpace(a.assetsTab.tokenQuery)
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !matchesQuery(name, query) })
 }
 
 func (a *editorApp) matchingTokens(t tokenCatalogue) tokenCatalogue {

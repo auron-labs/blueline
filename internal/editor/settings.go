@@ -435,7 +435,7 @@ func (s *settingsPage) keyboardPage(p chromePalette) {
 		groups := map[string][]*command{}
 		for i := range commands {
 			cmd := &commands[i]
-			if strings.Contains(strings.ToLower(commandName(cmd)), k.query) {
+			if matchesQuery(commandName(cmd), k.query) {
 				group := shortcutGroupOf(cmd)
 				groups[group] = append(groups[group], cmd)
 			}

@@ -210,7 +210,7 @@ func (a *editorApp) catalogueSelect(label string, value func() string, options [
 }
 
 func (a *editorApp) matches(values ...string) bool {
-	return strings.Contains(strings.ToLower(strings.Join(values, " ")), strings.ToLower(strings.TrimSpace(a.catalogue.query)))
+	return matchesQuery(strings.Join(values, " "), strings.TrimSpace(a.catalogue.query))
 }
 
 func (a *editorApp) catalogueHeading(title, description string, controls func()) {

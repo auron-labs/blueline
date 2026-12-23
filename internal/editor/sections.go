@@ -369,10 +369,9 @@ func (cv *canvas) searchSectionEntries(query string) []layerEntry {
 	if cv.Enter != "" {
 		return nil
 	}
-	query = strings.ToLower(query)
 	var out []layerEntry
 	for _, s := range slices.Backward(cv.Doc.Sections()) {
-		if strings.Contains(strings.ToLower(s.Name()), query) {
+		if matchesQuery(s.Name(), query) {
 			out = append(out, layerEntry{id: s.ID, section: s})
 		}
 	}

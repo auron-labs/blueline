@@ -31,10 +31,10 @@ type fontChoice struct {
 // families, keeping those whose name contains query. Fonts registered for
 // other documents are left out.
 func (s *canvas) pickableFonts(query string) []fontChoice {
-	query = strings.ToLower(strings.TrimSpace(query))
+	query = strings.TrimSpace(query)
 	var choices []fontChoice
 	add := func(name string, document bool) {
-		if strings.Contains(strings.ToLower(name), query) {
+		if matchesQuery(name, query) {
 			choices = append(choices, fontChoice{name, document})
 		}
 	}

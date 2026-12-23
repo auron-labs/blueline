@@ -91,6 +91,12 @@ func TestSplitMatchCountsRunes(t *testing.T) {
 	if before != "Éditeur " || match != "Dét" || after != "ails" {
 		t.Fatalf("split %q %q %q", before, match, after)
 	}
+	// Lowering İ takes two runes, so counting runes in the lowered text
+	// would cut past the end of this one.
+	before, match, after = splitMatch("İİx", "x")
+	if before != "İİ" || match != "x" || after != "" {
+		t.Fatalf("split %q %q %q", before, match, after)
+	}
 }
 
 func TestEditedAgo(t *testing.T) {

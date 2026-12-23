@@ -63,7 +63,7 @@ func (a *editorApp) commandChoices(query string) []designCommand {
 		if c.verb == "directions" && (a.cv == nil || !lookUndecided(a.cv.Doc)) {
 			continue
 		}
-		if strings.Contains(c.verb, query) || strings.Contains(strings.ToLower(c.label), query) {
+		if strings.Contains(c.verb, query) || matchesQuery(c.label, query) {
 			choices = append(choices, c)
 		}
 	}

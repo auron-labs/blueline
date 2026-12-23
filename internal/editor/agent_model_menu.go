@@ -120,7 +120,7 @@ func (p *agentPanel) modelSections(query string) []modelSection {
 			order = append(order, m.Group)
 		}
 		totals[m.Group]++
-		if query == "" || strings.Contains(strings.ToLower(m.Name+" "+m.Group), query) {
+		if query == "" || matchesQuery(m.Name+" "+m.Group, query) {
 			shown[m.Group] = append(shown[m.Group], m)
 		}
 	}

@@ -299,12 +299,11 @@ type layerSearchCache struct {
 // searchLayerEntries returns every layer under list, collapsed or not,
 // whose label contains the query, in panel order.
 func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layerEntry {
-	query = strings.ToLower(query)
 	var out []layerEntry
 	var walk func(list []*ble.Expanded)
 	walk = func(list []*ble.Expanded) {
 		for i, e := range slices.Backward(list) {
-			if strings.Contains(strings.ToLower(e.Node.Name()), query) {
+			if matchesQuery(e.Node.Name(), query) {
 				out = append(out, layerEntry{e: e, id: e.Path(), i: i, flat: true})
 			}
 			walk(e.Children)
