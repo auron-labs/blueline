@@ -200,7 +200,7 @@ func (d *dashboard) projectSearch() {
 		ui.Show(live(func() bool { return d.search != "" }), func() {
 			navButton(lucide.X(), "Clear search field", 20).OnClick(d.clearProjectSearch)
 		}, func() {
-			ui.Text(live(func() string { return shortcutText(commandByID("find")) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
+			ui.Text(live(func() string { return d.sh.prefs.shortcutText(commandByID("find")) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
 		})
 	})
 }

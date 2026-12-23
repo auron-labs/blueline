@@ -132,8 +132,8 @@ func (cv *canvas) moveSection(g *gesture, dx, dy float64) {
 		return
 	}
 	base := g.basePos[g.section]
-	n.Set("x", pixelRound(base.X+dx))
-	n.Set("y", pixelRound(base.Y+dy))
+	n.Set("x", cv.sh.prefs.pixelRound(base.X+dx))
+	n.Set("y", cv.sh.prefs.pixelRound(base.Y+dy))
 }
 
 // rejoinSections puts each top-level layer a move dropped into the section

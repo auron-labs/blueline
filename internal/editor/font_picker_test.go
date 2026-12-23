@@ -21,8 +21,6 @@ const fontTextNode = "title"
 func fontPickerEditor(t *testing.T, family string, build ...func(doc *ble.Document)) *editorApp {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a, cleanup, err := newHarnessFillEditor("../../fixtures", func(doc *ble.Document) {
 		for _, b := range build {
 			b(doc)

@@ -52,7 +52,7 @@ func rowOutline(rows []navRow) []string {
 }
 
 func TestNavigatorRowsMirrorTheProjectFolder(t *testing.T) {
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	s := scannedSpace(t, w, "Zebra.ble", "mobile/Home.ble", "mobile/flows/Pay.ble", "web/Board.ble")
 	if _, err := projects.CreateProjectDesignSystem(projects.Project{Path: s.key}, "Brand", nil); err != nil {
 		t.Fatal(err)
@@ -92,8 +92,7 @@ func TestNavigatorRowsMirrorTheProjectFolder(t *testing.T) {
 }
 
 func TestSidebarSelectsAnOpenDesignAndClosesALooseOne(t *testing.T) {
-	t.Cleanup(func() { appPrefs.NavigatorRows = nil })
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	s := scannedSpace(t, w, "Cart.ble", "Checkout.ble")
@@ -109,7 +108,6 @@ func TestSidebarSelectsAnOpenDesignAndClosesALooseOne(t *testing.T) {
 	loose.editors = []*editorApp{app}
 	shown, w.home = s.editors[0].doc, true
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(w.navigator)
 	}, 400, 600)
 
@@ -134,8 +132,7 @@ func TestSidebarSelectsAnOpenDesignAndClosesALooseOne(t *testing.T) {
 }
 
 func TestSidebarCollapsesAndComesBack(t *testing.T) {
-	t.Cleanup(func() { appPrefs.NavigatorCollapsed = false })
-	w := &editorWindow{dash: &dashboard{}, shown: func() documentHandle { return nil }, home: true}
+	w := testWindow(&editorWindow{dash: &dashboard{}, shown: func() documentHandle { return nil }, home: true})
 	tt := newTester(w.view, 1440, 900)
 	if err := tt.Click("Hide sidebar"); err != nil {
 		t.Fatal(err)
@@ -154,7 +151,7 @@ func TestSidebarCollapsesAndComesBack(t *testing.T) {
 func TestEditorBesideSidebarFitsTheMinimumWindow(t *testing.T) {
 	a, _ := newChromeTester(t, 960, 620)
 	doc := &harnessDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
-	w := &editorWindow{shown: func() documentHandle { return doc }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	a.doc, a.space = doc, w.openSpace("", "")
 	a.space.editors = []*editorApp{a}
 	tt := newTester(w.view, 960, 620)
@@ -173,20 +170,20 @@ func TestEditorBesideSidebarFitsTheMinimumWindow(t *testing.T) {
 }
 
 func TestDeletingAClosedDesignNeedsItsProjectFree(t *testing.T) {
-	s := scannedSpace(t, &editorWindow{}, "Cart.ble")
+	s := scannedSpace(t, testWindow(&editorWindow{}), "Cart.ble")
 	path := filepath.Join(s.key, ".blueline", "Cart.ble")
 	release, err := lockProject(s.key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := deleteDesignFile(path); err == nil {
+	if err := s.window.sh.deleteDesignFile(path); err == nil {
 		t.Error("deleted a design of a project another session holds")
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
 	release()
-	if err := deleteDesignFile(path); err != nil {
+	if err := s.window.sh.deleteDesignFile(path); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

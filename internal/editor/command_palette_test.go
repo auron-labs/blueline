@@ -138,9 +138,7 @@ func waitFrames(t *testing.T, tt *ui.Tester, done func() bool) {
 
 func TestPaletteOpensFindsEveryProjectAndSwitches(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	w := &editorWindow{dash: &dashboard{}, home: true}
+	w := testWindow(&editorWindow{dash: &dashboard{}, home: true})
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	s := scannedSpace(t, w, "Cart.ble", "mobile/Run detail.ble")
@@ -216,7 +214,7 @@ func TestPaletteEscapeReturnsFocusToTheCanvas(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, _ := newChromeTester(t, 1440, 900)
 	doc := &harnessDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
-	w := &editorWindow{shown: func() documentHandle { return doc }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	a.doc, a.space = doc, w.openSpace("", "")
 	a.space.editors = []*editorApp{a}
 	tt := newTester(w.view, 1440, 900)

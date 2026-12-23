@@ -47,6 +47,8 @@ var toolOrder = []struct {
 type canvas struct {
 	*session.Session
 	viewport
+	// sh is the app the canvas is open in.
+	sh *shell
 
 	snapOn      bool
 	shape       session.Tool // the shape tool the tool strip last showed
@@ -211,12 +213,10 @@ type guide struct {
 	from, to float64
 }
 
-func newCanvas(doc *ble.Document) *canvas { return canvasOn(session.New(doc)) }
-
-func canvasOn(s *session.Session) *canvas {
+func canvasOn(sh *shell, s *session.Session) *canvas {
 	return &canvas{
-		Session: s,
-		zoom:    1, panX: 80, panY: 80, fitPending: true,
+		sh: sh, Session: s,
+		zoom: 1, panX: 80, panY: 80, fitPending: true,
 		snapOn: true, collapsed: map[string]bool{},
 		showLayers: true, showInspector: true, present: presentMode{idx: -1},
 		runOnMain: func(f func()) { f() },
@@ -800,7 +800,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	// stays cheap on a large design.
 	cv.showError(cv.WS.Edit("Move", func(*ble.Document) error {
 		for e, base := range moved {
-			cv.setPosition(e, pixelRound(base.X+dx), pixelRound(base.Y+dy))
+			cv.setPosition(e, cv.sh.prefs.pixelRound(base.X+dx), cv.sh.prefs.pixelRound(base.Y+dy))
 		}
 		cv.moveSection(g, dx, dy)
 		return nil
@@ -919,7 +919,7 @@ func (cv *canvas) dropFlowChildren(g *gesture) bool {
 
 // placeAt moves e to a document-space point, for callers inside an edit.
 func (cv *canvas) placeAt(e *ble.Expanded, x, y float64) {
-	if appPrefs.SnapPixel {
+	if cv.sh.prefs.SnapPixel {
 		x, y = math.Round(x), math.Round(y)
 	}
 	cv.setPosition(e, x, y)
@@ -986,8 +986,8 @@ func (cv *canvas) applyResize(g *gesture, dp ble.Point, constrain bool) {
 			if e == nil {
 				continue
 			}
-			nx, ny := pixelRound(nb.X+(bb.X-b.X)*sx), pixelRound(nb.Y+(bb.Y-b.Y)*sy)
-			nw, nh := pixelRound(bb.W*sx), pixelRound(bb.H*sy)
+			nx, ny := cv.sh.prefs.pixelRound(nb.X+(bb.X-b.X)*sx), cv.sh.prefs.pixelRound(nb.Y+(bb.Y-b.Y)*sy)
+			nw, nh := cv.sh.prefs.pixelRound(bb.W*sx), cv.sh.prefs.pixelRound(bb.H*sy)
 			if !cv.inFlow(e) {
 				cv.setPosition(e, nx, ny)
 			}
@@ -1317,7 +1317,7 @@ func (cv *canvas) key(ev ui.InputEvent) bool {
 	if cv.present.active() {
 		return cv.present.key(cv, ev)
 	}
-	if found := keyCommand(ev); found != nil && found.do(cv) {
+	if found := cv.sh.prefs.keyCommand(ev); found != nil && found.do(cv) {
 		return true
 	}
 	for _, m := range cv.keyModes(ev.Key) {
@@ -1343,9 +1343,9 @@ func (cv *canvas) key(ev ui.InputEvent) bool {
 		cv.deleteSelection()
 		return true
 	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
-		d := appPrefs.NudgeSmall
+		d := cv.sh.prefs.NudgeSmall
 		if shift {
-			d = appPrefs.NudgeBig
+			d = cv.sh.prefs.NudgeBig
 		}
 		var dx, dy float64
 		switch ev.Key { //nolint:exhaustive // only the arrow keys move the selection

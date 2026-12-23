@@ -30,10 +30,11 @@ func (a *editorApp) header() {
 	pressed := func(button ui.Element, on func() bool) ui.Element {
 		return button.Style(style.When(live(on), style.Background(p.raised), style.TextColor(p.text)))
 	}
-	besideSidebar := func() bool { return a.space != nil && navigatorShown() }
+	prefs := a.cv.sh.prefs
+	besideSidebar := func() bool { return a.space != nil && prefs.navigatorShown() }
 	titleRow(besideSidebar).Children(func() {
 		if a.space != nil {
-			ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
+			ui.Show(live(func() bool { return !prefs.navigatorShown() }), func() { showNavigatorButton(prefs) })
 		}
 		a.breadcrumb()
 		ui.Show(live(a.isSystem), a.systemViewSwitch)
@@ -151,7 +152,7 @@ func (a *editorApp) shapeButton() {
 			PopoverMenuButton(func(m *ui.Menu) {
 				for _, kind := range shapeTools {
 					item := m.Item(toolLabel(kind)).Checked(s.Tool == kind).OnClick(act(func() { s.Tool = kind }))
-					commandShortcut(item, toolCommandID(kind))
+					commandShortcut(a.cv.sh.prefs, item, toolCommandID(kind))
 				}
 				m.Separator()
 				m.Item("Browser").OnClick(act(a.newBrowserNode))
@@ -173,14 +174,14 @@ func (a *editorApp) zoomControl() {
 				commandItem(m, "Zoom out", "zoomOut", s)
 				m.Separator()
 				m.Item("Snap to objects").Checked(s.snapOn).OnClick(act(func() { s.snapOn = !s.snapOn }))
-				m.Item("Pixel units").Checked(appPrefs.SnapPixel).OnClick(act(func() { commandByID("snapToPixel").do(s) }))
-				m.Item("Pixel grid").Checked(appPrefs.PixelGrid).OnClick(act(func() { commandByID("pixelGrid").do(s) }))
+				m.Item("Pixel units").Checked(a.cv.sh.prefs.SnapPixel).OnClick(act(func() { commandByID("snapToPixel").do(s) }))
+				m.Item("Pixel grid").Checked(a.cv.sh.prefs.PixelGrid).OnClick(act(func() { commandByID("pixelGrid").do(s) }))
 				m.Separator()
 				m.Item("Editor settings…").OnClick(act(func() {
 					s.showInspector = true
 					a.inspectorSettings = true
 				}))
-				m.Item("Keyboard shortcuts").OnClick(act(openShortcuts))
+				m.Item("Keyboard shortcuts").OnClick(act(a.cv.sh.openShortcuts))
 			}).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(live(func() string { return textfmt.Percent(s.zoom) })).Style(style.FontSize(13))

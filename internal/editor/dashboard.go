@@ -27,6 +27,7 @@ import (
 )
 
 type dashboard struct {
+	sh       *shell
 	win      *mygo.Window
 	projects []projects.Project
 	// reads holds what was last read of the folders of projects shown, by path;
@@ -67,8 +68,8 @@ type dashboard struct {
 
 // openDashboard shows Home in the window, opening the window when it is
 // closed.
-func openDashboard() {
-	w := openAppWindow()
+func (sh *shell) openDashboard() {
+	w := sh.openWindow()
 	w.showHome()
 	w.win.Show()
 	w.win.Focus()
@@ -86,12 +87,12 @@ func (w *editorWindow) showHome() {
 
 // newDashboard builds Home with the registered projects. It shows once
 // attached to its window.
-func newDashboard() *dashboard {
+func newDashboard(sh *shell) *dashboard {
 	registered, err := projects.Load()
 	if err != nil {
 		reportError(err)
 	}
-	return &dashboard{projects: registered}
+	return &dashboard{sh: sh, projects: registered}
 }
 
 // attach starts Home in win: it watches the installed blueline-cli while win
@@ -149,14 +150,14 @@ func recentProjects(registered []projects.Project) []projects.Project {
 func (w *editorWindow) homeView() {
 	p := palette
 	d := w.dash
-	onCommandKeys("find", d.focusProjectSearch)
+	onCommandKeys(w.sh.prefs, "find", d.focusProjectSearch)
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(40, 24), style.Align(style.Center)).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.Gap(48)).Children(func() {
 					d.cliUpdateNotice(p)
-					if startupNotice != "" {
-						components.Text(startupNotice).Style(style.FontSize(12), style.TextColor(p.muted))
+					if w.sh.notice != "" {
+						components.Text(w.sh.notice).Style(style.FontSize(12), style.TextColor(p.muted))
 					}
 					ui.DynamicOn(live(func() bool { return len(d.projects) == 0 }), func(empty bool) {
 						if empty {
@@ -275,7 +276,7 @@ func (w *editorWindow) importDesign(project projects.Project) {
 		path, err := projects.ImportDesign(project, paths[0])
 		update(w.win, func() {
 			if err == nil {
-				_, err = openProjectDesign(path)
+				_, err = w.sh.openProjectDesign(path)
 			}
 			if err != nil {
 				reportError(err)
@@ -468,8 +469,8 @@ func (d *dashboard) saveProjectSettings() {
 		return
 	}
 	d.projects = ps
-	if appWindow != nil {
-		if s := appWindow.space(canonicalProject(ps[i])); s != nil {
+	if d.sh.window != nil {
+		if s := d.sh.window.space(canonicalProject(ps[i])); s != nil {
 			s.name = ps[i].Name
 		}
 	}
@@ -503,13 +504,13 @@ func (d *dashboard) relocateProject(path string) {
 		return
 	}
 	d.projects, d.settings, d.keys, d.stale = ps, false, nil, true
-	if appWindow == nil || was == canonicalProject(ps[i]) {
+	if d.sh.window == nil || was == canonicalProject(ps[i]) {
 		return
 	}
 	// The sidebar follows the project to its new folder.
-	if s := appWindow.space(was); s != nil {
-		appWindow.closeProject(s)
-		appWindow.openSpace(canonicalProject(ps[i]), ps[i].Name)
+	if s := d.sh.window.space(was); s != nil {
+		d.sh.window.closeProject(s)
+		d.sh.window.openSpace(canonicalProject(ps[i]), ps[i].Name)
 	}
 }
 
@@ -527,9 +528,9 @@ func (d *dashboard) removeProject(path string) {
 		return
 	}
 	d.projects, d.settings = next, false
-	if appWindow != nil {
-		if s := appWindow.space(canonicalProject(removed)); s != nil {
-			appWindow.closeProject(s)
+	if d.sh.window != nil {
+		if s := d.sh.window.space(canonicalProject(removed)); s != nil {
+			d.sh.window.closeProject(s)
 		}
 	}
 }

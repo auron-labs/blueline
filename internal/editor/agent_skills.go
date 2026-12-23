@@ -70,7 +70,7 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 	if project := a.activeProject(); project != nil && toolhost.HasProjectSkill(*project) {
 		skills = append(skills, agentSkill{name: "Project guidance", kind: projectSkill})
 	}
-	for _, file := range appPrefs.Skills {
+	for _, file := range a.cv.sh.prefs.Skills {
 		skills = append(skills, agentSkill{name: filepath.Base(filepath.Dir(file)), kind: addedSkill, path: file})
 	}
 	return slices.DeleteFunc(skills, func(s agentSkill) bool { return !matchesQuery(s.name, filter) })
@@ -132,21 +132,22 @@ func resolveSkillFile(chosen string) (string, error) {
 	return abs, nil
 }
 
-func addSkill(chosen string) (agentSkill, error) {
+func (p *prefs) addSkill(chosen string) (agentSkill, error) {
 	file, err := resolveSkillFile(chosen)
 	if err != nil {
 		return agentSkill{}, err
 	}
-	if !slices.Contains(appPrefs.Skills, file) {
-		appPrefs.Skills = append(appPrefs.Skills, file)
-		appPrefs.save()
+	if !slices.Contains(p.Skills, file) {
+		p.Skills = append(p.Skills, file)
+		p.save()
 	}
 	return agentSkill{name: filepath.Base(filepath.Dir(file)), kind: addedSkill, path: file}, nil
 }
 
 func (a *editorApp) removeSkill(s agentSkill) {
-	appPrefs.Skills = slices.DeleteFunc(appPrefs.Skills, func(file string) bool { return file == s.path })
-	appPrefs.save()
+	prefs := a.cv.sh.prefs
+	prefs.Skills = slices.DeleteFunc(prefs.Skills, func(file string) bool { return file == s.path })
+	prefs.save()
 	if p := a.panel(); p.skill != nil && *p.skill == s {
 		p.skill = nil
 	}
@@ -184,7 +185,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 			}
 			if err == nil {
 				var skill agentSkill
-				if skill, err = addSkill(paths[0]); err == nil {
+				if skill, err = a.cv.sh.prefs.addSkill(paths[0]); err == nil {
 					a.chooseSkill(skill)
 					p.notice = ""
 					return

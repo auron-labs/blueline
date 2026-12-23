@@ -20,12 +20,10 @@ func newChromeTester(t *testing.T, width, height int) (*editorApp, *ui.Tester) {
 // newChromeTesterFor shows the editor of cv.
 func newChromeTesterFor(t *testing.T, cv *canvas, width, height int) (*editorApp, *ui.Tester) {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "dark"
+	cv.sh.prefs.Appearance = "dark"
 	a := &editorApp{cv: cv}
 	a.cv.InvalidateLayout()
-	tt := newTester(a.view, float32(width), float32(height))
+	tt := testerIn(cv.sh.prefs, a.view, float32(width), float32(height))
 	return a, tt
 }
 
@@ -222,16 +220,16 @@ func TestEditorChromeDocumentActions(t *testing.T) {
 }
 
 func TestEditorChromeAppearance(t *testing.T) {
-	_, tt := newChromeTester(t, 1440, 900)
+	a, tt := newChromeTester(t, 1440, 900)
 	dark := tt.Image().RGBAAt(600, 4)
 	// Settings has the system follow the preference, and the window follows the system.
-	appPrefs.Appearance = "light"
+	a.cv.sh.prefs.Appearance = "light"
 	tt.SetDark(false)
 	light := tt.Image().RGBAAt(600, 4)
 	if dark == light {
 		t.Fatal("appearance preference did not change the editor chrome")
 	}
-	appPrefs.Appearance = "system"
+	a.cv.sh.prefs.Appearance = "system"
 	tt.SetDark(true)
 	if got := tt.Image().RGBAAt(600, 4); got != dark {
 		t.Fatalf("system dark preference was ignored: %v != %v", got, dark)
@@ -263,16 +261,16 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 	if err := tt.Click("Agent"); err != nil {
 		t.Fatal(err)
 	}
-	a.agent.setProviders([]agent.Provider{{Name: "OpenCode · ACP"}, {Name: "Codex · GPT-6.1-sol"}}, nil)
+	a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "OpenCode · ACP"}, {Name: "Codex · GPT-6.1-sol"}}, nil)
 	settle(tt)
 	save("editor-agent-dark")
 	if err := tt.Click("Assets"); err != nil {
 		t.Fatal(err)
 	}
-	appPrefs.Appearance = "light"
+	a.cv.sh.prefs.Appearance = "light"
 	tt.SetDark(false)
 	save("editor-assets-light")
-	appPrefs.Appearance = "dark"
+	a.cv.sh.prefs.Appearance = "dark"
 	tt.SetDark(true)
 	tt.Resize(960, 620)
 	save("editor-minimum-dark")
@@ -286,9 +284,9 @@ func TestEditorChromeRenderedArtifacts(t *testing.T) {
 }
 
 func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
-	_, tt := newChromeTester(t, 1440, 900)
+	file := filepath.Join(t.TempDir(), "prefs.json")
+	sh := newShellWith(loadPrefs(file))
+	_, tt := newChromeTesterFor(t, sh.newCanvas(ble.NewDocument()), 1440, 900)
 	settle(tt)
 	drag := func(label string, dx float32) {
 		t.Helper()
@@ -308,26 +306,24 @@ func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
 	if after, _ := tt.Find("Resize left sidebar"); after.X != before.X+60 {
 		t.Fatalf("sidebar edge moved from %v to %v, want +60", before.X, after.X)
 	}
-	if got := appPrefs.SidebarWidth; got != sidebarSize.def+60 {
+	if got := sh.prefs.SidebarWidth; got != sidebarSize.def+60 {
 		t.Fatalf("sidebar width = %v, want %v", got, sidebarSize.def+60)
 	}
 	drag("Resize left sidebar", -1000)
-	if got := appPrefs.SidebarWidth; got != sidebarSize.min {
+	if got := sh.prefs.SidebarWidth; got != sidebarSize.min {
 		t.Fatalf("sidebar width = %v, want the minimum %v", got, sidebarSize.min)
 	}
 	drag("Resize inspector", -50)
-	if got := appPrefs.InspectorWidth; got != inspectorSize.def+50 {
+	if got := sh.prefs.InspectorWidth; got != inspectorSize.def+50 {
 		t.Fatalf("inspector width = %v, want %v", got, inspectorSize.def+50)
 	}
 	drag("Resize inspector", -2000)
-	if got := appPrefs.InspectorWidth; got != inspectorSize.max {
+	if got := sh.prefs.InspectorWidth; got != inspectorSize.max {
 		t.Fatalf("inspector width = %v, want the maximum %v", got, inspectorSize.max)
 	}
-	wantSidebar, wantInspector := appPrefs.SidebarWidth, appPrefs.InspectorWidth
-	appPrefs.SidebarWidth, appPrefs.InspectorWidth = 0, 0
-	loadPrefs()
-	if appPrefs.SidebarWidth != wantSidebar || appPrefs.InspectorWidth != wantInspector {
-		t.Fatalf("reloaded widths = %v, %v; want %v, %v", appPrefs.SidebarWidth, appPrefs.InspectorWidth, wantSidebar, wantInspector)
+	reloaded := loadPrefs(file)
+	if reloaded.SidebarWidth != sh.prefs.SidebarWidth || reloaded.InspectorWidth != sh.prefs.InspectorWidth {
+		t.Fatalf("reloaded widths = %v, %v; want %v, %v", reloaded.SidebarWidth, reloaded.InspectorWidth, sh.prefs.SidebarWidth, sh.prefs.InspectorWidth)
 	}
 }
 
@@ -336,7 +332,12 @@ func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
 // newTester shows view in the root the real window gives it, which tells the
 // views of the editor's state after each input.
 func newTester(view func(), width, height float32) *ui.Tester {
-	return ui.NewTester(inWindow(view), width, height)
+	return testerIn(loadPrefs(""), view, width, height)
+}
+
+// testerIn is newTester in the appearance of prefs.
+func testerIn(prefs *prefs, view func(), width, height float32) *ui.Tester {
+	return ui.NewTester(inWindow(prefs, view), width, height)
 }
 
 // settle runs a frame after the test changed the editor's state outside any

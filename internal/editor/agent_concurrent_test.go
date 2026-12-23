@@ -13,10 +13,9 @@ import (
 // Two turns run at once. Stopping one reports it as stopped and leaves the
 // other running to a normal finish.
 func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
+	sh := newShell()
 	h := newTestHost(nil)
-	saved := appTools
-	appTools = h
-	defer func() { appTools = saved }()
+	sh.tools = h
 	one := projects.Project{Name: "One", Path: t.TempDir()}
 	two := projects.Project{Name: "Two", Path: t.TempDir()}
 
@@ -32,7 +31,7 @@ func TestStoppingOneProjectsAgentLeavesTheOtherRunning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := &run{app: &editorApp{cv: newCanvas(ble.NewDocument())}, token: token}
+		r := &run{app: &editorApp{cv: sh.newCanvas(ble.NewDocument())}, token: token}
 		r.panel = r.app.agent.conversation()
 		r.ctx, r.cancel = context.WithCancel(context.Background())
 		r.app.agent.running, r.app.agent.turnID, r.app.agent.cancel = true, token, r.cancel

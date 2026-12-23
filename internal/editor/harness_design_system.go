@@ -42,6 +42,6 @@ func HarnessDesignSystem(state string) func(fixtures string) (view func(), clean
 			a.catalogue.editingGuidance = true
 			a.catalogue.guidance = a.cv.Doc.DesignSystem().Overview
 		}
-		return inWindow(a.view), cleanup, nil
+		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}
 }

@@ -98,8 +98,8 @@ func (a *editorApp) designSystemView() {
 // catalogueAgent is the agent panel left of the catalogue.
 func (a *editorApp) catalogueAgent() {
 	p := palette
-	ui.Column().Key("catalogue-agent").Style(s.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), s.MinWidth(sidebarSize.min), s.Height(s.Fill), s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.border)).Children(func() {
-		resizeHandle("catalogue-agent-resize", "Resize agent panel", sidebarSize, &appPrefs.SidebarWidth, true, nil)
+	ui.Column().Key("catalogue-agent").Style(s.Width(live(func() float32 { return sidebarSize.width(a.cv.sh.prefs.SidebarWidth) })), s.MinWidth(sidebarSize.min), s.Height(s.Fill), s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.border)).Children(func() {
+		resizeHandle(a.cv.sh.prefs, "catalogue-agent-resize", "Resize agent panel", sidebarSize, &a.cv.sh.prefs.SidebarWidth, true, nil)
 		a.agentView()
 	})
 }
@@ -170,7 +170,7 @@ func (a *editorApp) catalogueSearch() {
 				field.SetTextSelection(0, math.MaxInt)
 			}
 		})
-		ui.Text(live(func() string { return shortcutText(commandByID("find")) })).Style(s.FontSize(12), s.TextColor(p.tertiary), s.NoShrink(true))
+		ui.Text(live(func() string { return a.cv.sh.prefs.shortcutText(commandByID("find")) })).Style(s.FontSize(12), s.TextColor(p.tertiary), s.NoShrink(true))
 	})
 }
 

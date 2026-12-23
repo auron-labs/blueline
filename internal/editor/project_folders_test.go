@@ -176,7 +176,7 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 
 func TestDeleteProjectFolderKeepsFinalVersions(t *testing.T) {
 	p, design := folderProject(t)
-	if err := deleteProjectFolder(p, "mobile"); err != nil {
+	if err := newShell().deleteProjectFolder(p, "mobile"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(design); !os.IsNotExist(err) {

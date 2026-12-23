@@ -33,20 +33,19 @@ func newTestHost(sessions map[string]*session.Session) *toolhost.Host {
 // A window whose project had a turn running elsewhere is redrawn when that
 // turn ends, so Send enables without a keystroke.
 func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
+	sh := newShell()
 	h := newTestHost(nil)
-	saved := appTools
-	appTools = h
-	t.Cleanup(func() { appTools = saved })
+	sh.tools = h
 
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	design := func(name string) *editorApp {
 		path := filepath.Join(project.Path, ".blueline", name+".ble")
 		a := &editorApp{
 			doc: &harnessDocument{state: mygo.DocumentState{Name: name, Path: path}},
-			cv:  newCanvas(ble.NewDocument()),
+			cv:  sh.newCanvas(ble.NewDocument()),
 			nav: editorNavigation{current: &project, path: path},
 		}
-		a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+		a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "First · ACP"}}, nil)
 		h.RegisterSession("", path, a.cv.Session)
 		return a
 	}
@@ -98,16 +97,15 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	project := projects.Project{Name: "P", Path: t.TempDir()}
 	path := func(name string) string { return filepath.Join(project.Path, ".blueline", name+".ble") }
 	sessions := map[string]*session.Session{}
+	sh := newShell()
 	h := newTestHost(nil)
-	saved := appTools
-	appTools = h
-	t.Cleanup(func() { appTools = saved })
+	sh.tools = h
 
 	fakeNotifications(t, false)
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{sh: sh})
 	w.shown = func() documentHandle { return nil }
 	space := w.openSpace(project.Path, "P")
-	space.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	space.agent.setProviders(sh.prefs, []agent.Provider{{Name: "First · ACP"}}, nil)
 	selected := ""
 	apps := make([]*editorApp, 0, 3)
 	for _, name := range []string{"home", "profile", "untouched"} {
@@ -116,7 +114,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		sessions[name] = s
 		h.RegisterSession("", p, s)
 		doc := &harnessDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
-		app := &editorApp{space: space, doc: doc, cv: canvasOn(s), nav: editorNavigation{current: &project, path: p}}
+		app := &editorApp{space: space, doc: doc, cv: canvasOn(sh, s), nav: editorNavigation{current: &project, path: p}}
 		space.editors = append(space.editors, app)
 		apps = append(apps, app)
 	}
@@ -233,9 +231,7 @@ func TestApplyKeepsOnePlanStepAndAppendsNotices(t *testing.T) {
 func TestUsageMergesIntoTheTurnAndCarriesToTheReply(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	h := newTestHost(nil)
-	saved := appTools
-	appTools = h
-	defer func() { appTools = saved }()
+	a.cv.sh.tools = h
 	token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
 	p := &a.agent
 	p.running, p.turnID, p.turn.Started = true, token, time.Now()
@@ -278,9 +274,7 @@ func TestFinishRecordsHowATurnEnded(t *testing.T) {
 			sent := fakeNotifications(t, true)
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
 			h := newTestHost(nil)
-			saved := appTools
-			appTools = h
-			defer func() { appTools = saved }()
+			a.cv.sh.tools = h
 			token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})
 			a.agent.running, a.agent.turnID = true, token
 			conversation := a.agent.conversation()

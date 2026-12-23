@@ -10,7 +10,6 @@ import (
 func TestNumberCellAppliesTypedValuesInRangeAndSteps(t *testing.T) {
 	value := 5.0
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(s.Width(240)).Children(func() {
 			fieldRow(func() {
 				numberCell("n", "Amount", func() float64 { return value }, func(v float64) { value = v }, numberOptions{Name: "Amount field", Hi: 10, Step: 2}, nil)

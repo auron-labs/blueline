@@ -48,5 +48,5 @@ func HarnessIcons(fixtures string) (view func(), cleanup func(), err error) {
 	a.iconSearch = iconSearch{key: "lucide:arrow", names: []string{
 		"arrow-right", "arrow-left", "arrow-up", "arrow-down", "arrow-up-right", "arrow-down-left",
 	}}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }

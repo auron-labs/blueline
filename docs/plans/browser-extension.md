@@ -46,7 +46,7 @@ The API is served by whoever owns the shared tool socket. Each owner starts it w
 
 Because the API calls the claim's own `Handler`, every request takes the same path as a socket call:
 
-- The app's project lock in `appToolsHandler`.
+- The app's project lock in `shell.toolsHandler`.
 - The daemon's idle accounting in `service.handle`.
 - `serve`'s routing of projects open in a browser tab.
 

@@ -88,23 +88,23 @@ func removeEmptyFolders(dir string) {
 // once the person has confirmed. As when one design is deleted, each keeps a
 // final version, unsaved edits included, in its history, and the design closes.
 // Main thread only.
-func deleteProjectFolder(p projects.Project, folder string) error {
+func (sh *shell) deleteProjectFolder(p projects.Project, folder string) error {
 	files, err := projects.FolderDesigns(p, folder)
 	if err != nil {
 		return err
 	}
-	if err := openDesigns().Retire(files...); err != nil {
+	if err := sh.openDesigns().Retire(files...); err != nil {
 		return err
 	}
 	return projects.DeleteFolder(p, folder)
 }
 
 // openDesigns is the editor's open designs, as deleting their files sees them.
-func openDesigns() projects.OpenDesigns {
+func (sh *shell) openDesigns() projects.OpenDesigns {
 	return projects.OpenDesigns{
 		Current: func(path string) ([]byte, error) {
 			want := docpath.Canonical(path)
-			for _, app := range allEditors() {
+			for _, app := range sh.allEditors() {
 				if docpath.Canonical(app.doc.Path()) == want {
 					return app.cv.Doc.Bytes()
 				}
@@ -112,6 +112,6 @@ func openDesigns() projects.OpenDesigns {
 			return nil, nil
 		},
 		Keep:  func(path string, data []byte) { recordVersion(path, data, history.BeforeDelete) },
-		Close: closeProjectDesign,
+		Close: sh.CloseDesign,
 	}
 }

@@ -27,6 +27,13 @@ var harnessFiles = []string{"romlin.lib.ble", "romlin.ble"}
 
 const harnessDesign = "romlin.ble"
 
+// harnessShell is an app for a fixture. Fixtures are drawn dark.
+func harnessShell() *shell {
+	sh := newShell()
+	sh.prefs.Appearance = "dark"
+	return sh
+}
+
 type harnessDocument struct {
 	state    mygo.DocumentState
 	onSelect func()
@@ -91,7 +98,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 // sidebar (bustle's agent running, openfactory with unsaved changes), one not
 // set up and one whose folder is gone, and the libraries, one of them broken.
 func HarnessHome(string) (view func(), cleanup func(), err error) {
-	appPrefs.Appearance = "dark"
+	sh := harnessShell()
 	root, err := os.MkdirTemp("", "home-harness-")
 	if err != nil {
 		return nil, nil, fmt.Errorf("create harness home dir: %w", err)
@@ -102,7 +109,7 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 		return nil, nil, err
 	}
 	root = docpath.Canonical(root)
-	d := &dashboard{}
+	d := &dashboard{sh: sh}
 	d.libs.store, d.libs.storeReady = libraries.Store{Root: filepath.Join(root, "libraries")}, true
 	for _, starter := range seed.Starters {
 		if _, _, err := d.libs.store.InstallStarter(starter); err != nil {
@@ -113,7 +120,7 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 		return fail(fmt.Errorf("create harness library: %w", err))
 	}
 	d.libs.refresh(true)
-	w := &editorWindow{dash: d, home: true}
+	w := &editorWindow{sh: sh, dash: d, home: true}
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 
@@ -181,8 +188,8 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 
 // HarnessHomeFirstRun builds Home before any project was added.
 func HarnessHomeFirstRun(string) (view func(), cleanup func(), err error) {
-	appPrefs.Appearance = "dark"
-	w := &editorWindow{dash: &dashboard{}, shown: func() documentHandle { return nil }}
+	sh := harnessShell()
+	w := &editorWindow{sh: sh, dash: &dashboard{sh: sh}, shown: func() documentHandle { return nil }}
 	return w.view, func() {}, nil
 }
 
@@ -192,7 +199,7 @@ func HarnessEditor(fixtures string) (view func(), cleanup func(), err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessAgent builds the editor with the Agent panel open on a short
@@ -208,7 +215,7 @@ func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now(), Open: true},
 	)
 	harnessTime(conversation.Messages[len(conversation.Messages)-1].Steps, time.Now().Add(-time.Minute))
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessAgentWorking builds the Agent panel in the middle of a turn, with the
@@ -222,7 +229,7 @@ func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err erro
 	a.panel().conversation().Messages = append(a.panel().conversation().Messages, agentchat.Message{Role: agentchat.RolePerson, Text: "Add a settings screen next to this one"})
 	a.panel().turn.Steps = harnessAgentSteps(true)
 	harnessTime(a.panel().turn.Steps, a.panel().turn.Started)
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessAgentPermission builds the Agent panel mid-turn with the agent
@@ -253,7 +260,7 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(), 
 	go func() {
 		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 allow for the turn)", "title", request.Title, "answer", <-perm.Reply())
 	}()
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 func harnessAgentSteps(working bool) []agentchat.Step {
@@ -308,7 +315,7 @@ func HarnessChecks(fixtures string) (view func(), cleanup func(), err error) {
 	seedRepeatedRows(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	a.inspectorTab = "Design"
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // seedRepeatedRows adds a list of like rows with literal colour, spacing and
@@ -340,7 +347,7 @@ func HarnessMissingFont(fixtures string) (view func(), cleanup func(), err error
 	addMissingFontText(a.cv.Doc)
 	a.cv.InvalidateLayout()
 	_ = a.cv.SelectByID([]string{missingFontNodeID})
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 func newHarnessEditor(fixtures string) (*editorApp, func(), error) {
@@ -365,10 +372,9 @@ func newHarnessEditorOn(fixtures, name string) (*editorApp, func(), error) {
 		cleanup()
 		return nil, nil, fmt.Errorf("parse %s: %w", design, err)
 	}
-	appPrefs.Appearance = "dark"
 	a := &editorApp{
 		doc:        &harnessDocument{state: mygo.DocumentState{Name: name, Path: design}},
-		cv:         newCanvas(doc),
+		cv:         harnessShell().newCanvas(doc),
 		sidebarTab: "Layers",
 		nav: editorNavigation{
 			projects: []projects.Project{seed.project}, projectsLoaded: true,

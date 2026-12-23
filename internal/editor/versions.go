@@ -70,7 +70,7 @@ func recordFileVersion(path string, reason history.Reason) {
 // trackVersions records a version whenever the document's file is written
 // with its current content, and moves the history along when the file is
 // renamed. It returns the function that stops tracking.
-func trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
+func (sh *shell) trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
 	path := doc.Path()
 	return doc.OnStateChange(func(st mygo.DocumentState) {
 		if st.Path == "" {
@@ -92,7 +92,7 @@ func trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) {
 		} else {
 			recordDocumentVersion(doc, history.Autosaved)
 		}
-		pruneImages(doc.Content().Dir())
+		sh.pruneImages(doc.Content().Dir())
 	})
 }
 

@@ -326,9 +326,6 @@ func TestRenamingABoundTokenLeavesTheLibraryFileAlone(t *testing.T) {
 }
 
 func TestBindingEditorOnProjectLibraries(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	b := newBindingProject(t)
 	// the design system also offers a same-named token for auto-match
 	sys := b.h.Session(b.systemPath)
@@ -341,7 +338,8 @@ func TestBindingEditorOnProjectLibraries(t *testing.T) {
 	if err := sys.Save(); err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{projects: []projects.Project{b.project}}
+	d := testDashboard(&dashboard{projects: []projects.Project{b.project}})
+	d.sh.prefs.Appearance = "light"
 	tt := projectLibrariesTester(d, 900)
 	chooseMenuItem(t, tt, "Actions for Kit", "Bind tokens")
 	if !tt.HasText("$primary") || !tt.HasText("$radius") || !tt.HasText("color · default · #2563EB") {

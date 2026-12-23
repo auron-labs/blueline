@@ -21,8 +21,6 @@ import (
 
 func newBenchEditor(tb testing.TB) *editorApp {
 	tb.Helper()
-	before := appPrefs
-	tb.Cleanup(func() { appPrefs = before })
 	paths, err := benchdoc.MultiScreen(tb.TempDir())
 	if err != nil {
 		tb.Fatal(err)

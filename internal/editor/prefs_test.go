@@ -3,21 +3,16 @@ package editor
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
 func TestPrefsSaveKeepsOtherWritersChanges(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before, beforeSaved := appPrefs, savedPrefs
-	t.Cleanup(func() { appPrefs, savedPrefs = before, beforeSaved })
-
-	path, err := prefsPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	savedPrefs = map[string]json.RawMessage{} // as in a process that has not saved yet
-	appPrefs.save()
-	loadPrefs()
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	first := loadPrefs(path)
+	first.saved = map[string]json.RawMessage{} // as in a process that has not saved yet
+	first.save()
+	p := loadPrefs(path)
 
 	// Another process changes one pref and adds one this build doesn't know.
 	raw, err := os.ReadFile(path)
@@ -36,8 +31,8 @@ func TestPrefsSaveKeepsOtherWritersChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	appPrefs.SnapPixel = !appPrefs.SnapPixel
-	appPrefs.save()
+	p.SnapPixel = !p.SnapPixel
+	p.save()
 
 	raw, err = os.ReadFile(path)
 	if err != nil {
@@ -47,7 +42,7 @@ func TestPrefsSaveKeepsOtherWritersChanges(t *testing.T) {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
-	if file["snapPixel"] != appPrefs.SnapPixel || file["defaultAgent"] != "Codex" || file["later"] != true {
+	if file["snapPixel"] != p.SnapPixel || file["defaultAgent"] != "Codex" || file["later"] != true {
 		t.Fatalf("prefs.json = %s", raw)
 	}
 }

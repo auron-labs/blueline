@@ -154,13 +154,11 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 }
 
 func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	libraryWithButton(t, store, "Kit")
 	p := newProjectDir(t)
-	d := &dashboard{projects: []projects.Project{p}}
+	d := testDashboard(&dashboard{projects: []projects.Project{p}})
+	d.sh.prefs.Appearance = "light"
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := projectLibrariesTester(d, 800)

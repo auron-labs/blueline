@@ -32,7 +32,7 @@ func harnessBrowser(fixtures string, open bool) (view func(), cleanup func(), a 
 		applied: 1, shotMode: shotModes[1], timing: loadTimer{took: 800 * time.Millisecond},
 		preview: &browserPreview{url: url, drawContent: drawHarnessPage},
 	}
-	return inWindow(a.view), cleanup, a, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, a, nil
 }
 
 // HarnessBrowserPicking builds the open browser pane while it waits for an

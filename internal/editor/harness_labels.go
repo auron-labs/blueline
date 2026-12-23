@@ -15,7 +15,7 @@ func HarnessCanvasLabels(zoom float64) func(fixtures string) (view func(), clean
 		if err != nil {
 			return nil, nil, err
 		}
-		return inWindow(a.view), cleanup, nil
+		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}
 }
 

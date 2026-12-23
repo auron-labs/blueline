@@ -25,8 +25,6 @@ const selectionDoc = `{"version":"1","children":[
 
 func selectionSession(t *testing.T) *canvas {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	doc, err := ble.Parse(strings.NewReader(selectionDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -120,8 +118,6 @@ const reorderDoc = `{"version":"1","children":[
 
 func reorderSession(t *testing.T) *canvas {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	doc, err := ble.Parse(strings.NewReader(reorderDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -6,8 +6,6 @@ import (
 
 func TestHarnessViewsRenderSeededContent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	cases := []struct {
 		name  string
 		build func(string) (func(), func(), error)
@@ -68,8 +66,6 @@ func TestHarnessViewsRenderSeededContent(t *testing.T) {
 
 func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a, cleanup, err := newHarnessEditor("../../fixtures")
 	if err != nil {
 		t.Fatal(err)
@@ -97,8 +93,6 @@ func TestHarnessDesignCheckBindsFromTheInspector(t *testing.T) {
 
 func TestHarnessMissingFontsSectionSelectsTheirLayers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a, cleanup, err := newHarnessEditor("../../fixtures")
 	if err != nil {
 		t.Fatal(err)

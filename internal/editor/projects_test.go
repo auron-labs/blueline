@@ -53,7 +53,7 @@ func chooseContextItem(t *testing.T, tt *ui.Tester, target, item string) {
 // homeTester shows Home for the registered projects, with nothing open.
 func homeTester(t *testing.T, d *dashboard) *ui.Tester {
 	t.Helper()
-	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }})
 	return newTester(w.view, 1440, 900)
 }
 
@@ -77,7 +77,7 @@ func TestHomeListsTheMostRecentlyOpenedFirst(t *testing.T) {
 func TestHomePagesThroughRecentProjects(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := time.Now()
-	d := &dashboard{}
+	d := testDashboard(&dashboard{})
 	for i := range 23 {
 		d.projects = append(d.projects, projects.Project{Name: fmt.Sprintf("project %02d", i), Path: fmt.Sprintf("/code/p%02d", i), Opened: now.Add(-time.Duration(i) * time.Hour)})
 	}
@@ -147,11 +147,11 @@ func TestHomeReadsTheProjectsOnThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	d := &dashboard{projects: []projects.Project{
+	d := testDashboard(&dashboard{projects: []projects.Project{
 		{Name: "repo", Path: repo, Opened: now},
 		{Name: "bare", Path: bare, Opened: now},
 		{Name: "gone", Path: filepath.Join(root, "gone"), Opened: now},
-	}}
+	}})
 	for i := range homePageSize {
 		d.projects = append(d.projects, projects.Project{Name: fmt.Sprintf("old %d", i), Path: filepath.Join(root, strconv.Itoa(i))})
 	}
@@ -166,14 +166,12 @@ func TestHomeReadsTheProjectsOnThePage(t *testing.T) {
 
 func TestAddingAFolderListsItWithoutSettingItUp(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	now := time.Now()
-	d := &dashboard{projects: []projects.Project{{Name: "older", Path: "/code/older", Opened: now.Add(-time.Hour)}}}
+	d := testDashboard(&dashboard{projects: []projects.Project{{Name: "older", Path: "/code/older", Opened: now.Add(-time.Hour)}}})
 	if err := projects.Save(d.projects); err != nil {
 		t.Fatal(err)
 	}
-	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }})
 	root := filepath.Join(t.TempDir(), "site")
 	if err := os.Mkdir(root, 0o750); err != nil {
 		t.Fatal(err)
@@ -198,7 +196,7 @@ func TestAddingAFolderListsItWithoutSettingItUp(t *testing.T) {
 
 func TestHomeFirstRun(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	tt := homeTester(t, &dashboard{})
+	tt := homeTester(t, testDashboard(&dashboard{}))
 	for _, text := range []string{"Open a folder to start designing. Projects you open appear here.", "No projects yet", "Add project"} {
 		if !tt.HasText(text) {
 			t.Errorf("first run is missing %q: %v", text, tt.Texts())
@@ -211,7 +209,7 @@ func TestHomeFirstRun(t *testing.T) {
 
 func TestHomeSearchNarrowsTheProjects(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	d := &dashboard{projects: []projects.Project{{Name: "Alpha", Path: "/code/alpha"}, {Name: "Beta", Path: "/code/beta"}}}
+	d := testDashboard(&dashboard{projects: []projects.Project{{Name: "Alpha", Path: "/code/alpha"}, {Name: "Beta", Path: "/code/beta"}}})
 	tt := homeTester(t, d)
 	tt.Key(ui.Cmd, ui.KeyF)
 	settle(tt)
@@ -237,7 +235,7 @@ func TestHomeSearchNarrowsTheProjects(t *testing.T) {
 func TestHomeOffersToSetUpAFolderWithoutDesigns(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
-	d := &dashboard{projects: []projects.Project{{Name: "Bare", Path: root}}}
+	d := testDashboard(&dashboard{projects: []projects.Project{{Name: "Bare", Path: root}}})
 	tt := homeTester(t, d)
 	waitFrames(t, tt, func() bool { return tt.HasText("Not set up") })
 	if err := tt.Click("Bare"); err != nil {
@@ -263,7 +261,7 @@ func TestHomeProjectSettingsRenameAndRemove(t *testing.T) {
 	if err := os.WriteFile(design, []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{projects: ps}
+	d := testDashboard(&dashboard{projects: ps})
 	tt := homeTester(t, d)
 
 	chooseContextItem(t, tt, "Original", "Project settings…")

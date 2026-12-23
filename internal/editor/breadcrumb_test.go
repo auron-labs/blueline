@@ -11,20 +11,18 @@ import (
 
 // newSidebarTester shows the seeded window of three projects, on openfactory's
 // mobile/Runs, at the given size.
-func newSidebarTester(t *testing.T, width, height float32) *ui.Tester {
+func newSidebarTester(t *testing.T, width, height float32) (*editorWindow, *ui.Tester) {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	view, cleanup, err := HarnessSidebar(filepath.Join("..", "..", "fixtures"))
+	w, _, cleanup, err := newHarnessSidebar(filepath.Join("..", "..", "fixtures"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(cleanup)
-	tt := newTester(view, width, height)
+	tt := newTester(w.view, width, height)
 	settle(tt)
-	return tt
+	return w, tt
 }
 
 func click(t *testing.T, tt *ui.Tester, label string) {
@@ -36,7 +34,7 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 }
 
 func TestFolderCrumbUncollapsesTheSidebarToItsDesigns(t *testing.T) {
-	tt := newSidebarTester(t, 1440, 900)
+	w, tt := newSidebarTester(t, 1440, 900)
 	click(t, tt, "Folder mobile")
 	click(t, tt, "Project openfactory")
 	click(t, tt, "Hide sidebar")
@@ -46,7 +44,7 @@ func TestFolderCrumbUncollapsesTheSidebarToItsDesigns(t *testing.T) {
 
 	click(t, tt, "Show folder mobile in sidebar")
 
-	if !navigatorShown() {
+	if !w.sh.prefs.navigatorShown() {
 		t.Fatal("the sidebar stayed collapsed")
 	}
 	if _, ok := tt.Find("Run detail"); !ok {
@@ -55,7 +53,7 @@ func TestFolderCrumbUncollapsesTheSidebarToItsDesigns(t *testing.T) {
 }
 
 func TestHeaderRenameOpensOneFieldBelowTheName(t *testing.T) {
-	tt := newSidebarTester(t, 1440, 900)
+	_, tt := newSidebarTester(t, 1440, 900)
 	click(t, tt, "Runs actions")
 	click(t, tt, "Rename…")
 
@@ -73,10 +71,8 @@ func TestHeaderRenameOpensOneFieldBelowTheName(t *testing.T) {
 // root, "" for none.
 func newDesignTester(t *testing.T, root, file string) (*editorApp, *ui.Tester) {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	doc := &harnessDocument{state: mygo.DocumentState{Name: filepath.Base(file), Path: file}}
 	w.shown = func() documentHandle { return doc }
 	s := w.openSpace(root, filepath.Base(root))
@@ -144,7 +140,7 @@ func TestDesignMenuPresentsAndExportsWithTheInspectorHidden(t *testing.T) {
 }
 
 func TestPanelTabsFitTheMinimumWindowBesideTheSidebar(t *testing.T) {
-	tt := newSidebarTester(t, 960, 620)
+	_, tt := newSidebarTester(t, 960, 620)
 	edge, ok := tt.Find("Resize left sidebar")
 	if !ok {
 		t.Fatal("missing left panel")

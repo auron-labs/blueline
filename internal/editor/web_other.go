@@ -35,13 +35,6 @@ func lockProject(root string) (release func(), err error) {
 	}, nil
 }
 
-// holdsProject reports whether the window holds the project at root.
-func holdsProject(root string) bool {
-	holdsMu.Lock()
-	defer holdsMu.Unlock()
-	return holds[docpath.Canonical(root)] != nil
-}
-
 // The app runs agents on this computer.
 
 func detectAgents() ([]agent.Provider, error) { return agent.DetectProviders() }
@@ -57,13 +50,13 @@ func runAgent(ctx context.Context, p agent.Provider, req agent.Request) (string,
 func closeAgentSession(conversation string) { agent.CloseSession(conversation) }
 
 // startToolHost serves agents' tool calls on the shared tool socket.
-func startToolHost() { serveToolSocket(appToolsHandler) }
+func startToolHost(sh *shell) { serveToolSocket(sh.toolsHandler) }
 
-// appToolsHandler runs a call in the app unless it names a project another
+// toolsHandler runs a call in the app unless it names a project another
 // session holds. A free project is not taken: an agent reading a project
 // leaves it free for others until a design of it opens here.
-func appToolsHandler(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error) {
-	if root != "" && !holdsProject(root) {
+func (sh *shell) toolsHandler(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error) {
+	if root != "" && !sh.holdsProject(docpath.Canonical(root)) {
 		l, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindDesktop})
 		if err != nil {
 			return nil, err
@@ -72,7 +65,7 @@ func appToolsHandler(clientID, root, name string, payload json.RawMessage) (json
 			return nil, err
 		}
 	}
-	return appTools.Serve(clientID, root, name, payload)
+	return sh.tools.Serve(clientID, root, name, payload)
 }
 
 // toolSocketClaim keeps the app's claim on the tool socket for the life of the

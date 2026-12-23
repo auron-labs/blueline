@@ -116,17 +116,15 @@ func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 }
 
 func TestCommentsPanelFiltersResolvesAndDeletes(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "dark"
 	s := commentSession(t)
+	s.sh.prefs.Appearance = "dark"
 	for _, text := range []string{"First note", "Second note"} {
 		if _, err := s.WS.AddComment(ble.ByPerson, text, "hero", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	a := &editorApp{cv: s}
-	tt := newTester(a.view, 1440, 900)
+	tt := testerIn(s.sh.prefs, a.view, 1440, 900)
 	if err := tt.Click("Comments"); err != nil {
 		t.Fatal(err)
 	}

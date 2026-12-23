@@ -35,7 +35,7 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 			continue
 		}
 		fade := float32(1)
-		if !appPrefs.ReduceMotion {
+		if !cv.sh.prefs.ReduceMotion {
 			fade = 1 - float32(max(now.Sub(m.At), 0))/float32(session.AgentMarkLife)
 		}
 		if m.Write {
@@ -51,7 +51,7 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 		p.Fill(chip, teal(0.9*fade), 3)
 		p.RichText(chip.X+6, chip.Y+1, chip.W, ui.Span{Text: "Agent", Style: s.Of(s.FontSize(10), s.Font("Inter"), s.TextColor(s.RGBA(255, 255, 255, fade)))})
 	}
-	if appPrefs.ReduceMotion {
+	if cv.sh.prefs.ReduceMotion {
 		p.RepaintAfter(marks[0].At.Add(session.AgentMarkLife).Sub(now))
 		return
 	}

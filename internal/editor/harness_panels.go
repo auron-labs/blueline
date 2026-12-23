@@ -26,7 +26,7 @@ func HarnessLayers(fixtures string) (view func(), cleanup func(), err error) {
 	doc.AddChild(detail, ble.NewNode("note-spacing", "rectangle", map[string]any{"name": "Note: spacing", "x": 100., "y": 8., "width": 80., "height": 40., "enabled": false}))
 	a.cv.InvalidateLayout()
 	_ = a.cv.SelectByID([]string{"resume-card"})
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessComments builds the editor on the Comments tab with open and resolved
@@ -64,7 +64,7 @@ func HarnessComments(composing bool) func(fixtures string) (view func(), cleanup
 			cv.startCommentDraft("body-copy", nil)
 			cv.comments.draft.text = "Make the copy shorter."
 		}
-		return inWindow(a.view), cleanup, nil
+		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}
 }
 
@@ -84,7 +84,7 @@ func HarnessAssets(state string) func(string) (func(), func(), error) {
 		dir := filepath.Dir(a.nav.path)
 		doc := ble.NewDocument()
 		doc.SetDir(dir)
-		a.cv, a.sidebarTab = newCanvas(doc), "Assets"
+		a.cv, a.sidebarTab = a.cv.sh.newCanvas(doc), "Assets"
 		if state != "empty" {
 			data, err := os.ReadFile(filepath.Join(fixtures, "..", ".blueline", "Blueline.lib.ble")) //nolint:gosec // G304: reads a harness fixture file
 			if err != nil {
@@ -109,7 +109,7 @@ func HarnessAssets(state string) func(string) (func(), func(), error) {
 		case "search":
 			a.assetsTab.componentQuery = "tab"
 		}
-		view := inWindow(func() {
+		view := inWindow(a.cv.sh.prefs, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 		})
 		return view, cleanup, nil

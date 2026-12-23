@@ -62,7 +62,7 @@ func newHarnessFillEditor(fixtures string, build func(doc *ble.Document), prepar
 	doc := ble.NewDocument()
 	doc.SetDir(dir)
 	build(doc)
-	cv := newCanvas(doc)
+	cv := a.cv.sh.newCanvas(doc)
 	cv.zoom, cv.panX, cv.panY = 1.5, 70, 70
 	prepare(cv)
 	cv.InvalidateLayout()
@@ -137,7 +137,7 @@ func HarnessFills(fixtures string) (view func(), cleanup func(), err error) {
 		return nil, nil, err
 	}
 	a.paint = paintTarget{path: harnessFillsNode, property: "fill"}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessFillsDragged builds the fills fixture with a gradient end already
@@ -150,7 +150,7 @@ func HarnessFillsDragged(fixtures string) (view func(), cleanup func(), err erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessImageCrop builds the crop fixture with cropping enabled on the
@@ -164,7 +164,7 @@ func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) 
 		return nil, nil, err
 	}
 	a.paint = paintTarget{path: harnessCropNode, property: "fill"}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 // HarnessImageCropDragged builds the crop fixture with cropping enabled and
@@ -179,5 +179,5 @@ func HarnessImageCropDragged(fixtures string) (view func(), cleanup func(), err 
 		return nil, nil, err
 	}
 	a.paint = paintTarget{path: harnessCropNode, property: "fill"}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }

@@ -41,16 +41,12 @@ var (
 	}
 )
 
-// unseenAgentAlerts counts the alerts raised since the app was last active. It
-// is only touched on the UI thread.
-var unseenAgentAlerts int
-
 // clearAgentBadge removes the badge once the user is back in the app.
-func clearAgentBadge() {
-	if unseenAgentAlerts == 0 {
+func (sh *shell) clearAgentBadge() {
+	if sh.unseenAlerts == 0 {
 		return
 	}
-	unseenAgentAlerts = 0
+	sh.unseenAlerts = 0
 	setBadge(0)
 }
 
@@ -68,11 +64,11 @@ func (s *workspace) markUnseenReply() {
 
 // clearSeenReply clears the flag of the project the window shows once the
 // app is active again.
-func clearSeenReply() {
-	if appWindow == nil || appWindow.home {
+func (sh *shell) clearSeenReply() {
+	if sh.window == nil || sh.window.home {
 		return
 	}
-	if s := appWindow.active(); s != nil {
+	if s := sh.window.active(); s != nil {
 		s.unseenReply = false
 	}
 }
@@ -95,8 +91,8 @@ func (a *editorApp) notifyAgent(title, body string) {
 	if !appInBackground() {
 		return
 	}
-	unseenAgentAlerts++
-	setBadge(unseenAgentAlerts)
+	a.cv.sh.unseenAlerts++
+	setBadge(a.cv.sh.unseenAlerts)
 	const maxBody = 160
 	body = textfmt.Truncate(strings.Join(strings.Fields(body), " "), maxBody-1)
 	sendNotification(a.notificationID(), title, body)
@@ -106,8 +102,8 @@ func (a *editorApp) notifyAgent(title, body string) {
 // brings the window to the front and shows the agent the notification is
 // about, opening its project or design again when it was closed. What can no
 // longer be opened leaves the window as it was.
-func openNotification(id string) {
-	w := openAppWindow()
+func (sh *shell) openNotification(id string) {
+	w := sh.openWindow()
 	raiseWindow(w)
 	for _, s := range w.spaces {
 		// A project stays in the sidebar without open designs.
@@ -131,7 +127,7 @@ func openNotification(id string) {
 	if _, err := os.Stat(path); err != nil {
 		return
 	}
-	if _, err := openProjectDesign(path); err != nil {
+	if _, err := sh.openProjectDesign(path); err != nil {
 		reportError(err)
 		return
 	}

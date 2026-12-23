@@ -37,9 +37,9 @@ func (s panelSize) width(stored float32) float32 {
 // resizeHandle lets the person drag a panel's inner edge to change its width,
 // and double-click it to restore the default. It goes inside the panel;
 // right is the panel's right edge, which is the inner edge of the left
-// sidebar. It stores the new width in *stored, and saves it when the drag ends.
+// sidebar. It stores the new width in *stored, and saves it in prefs when the drag ends.
 // canvasWidth, when given, keeps the canvas its least width.
-func resizeHandle(key, label string, size panelSize, stored *float32, right bool, canvasWidth *float32) {
+func resizeHandle(prefs *prefs, key, label string, size panelSize, stored *float32, right bool, canvasWidth *float32) {
 	p := palette
 	edge := style.Left(0)
 	if right {
@@ -53,7 +53,7 @@ func resizeHandle(key, label string, size panelSize, stored *float32, right bool
 			case ui.PointerPress:
 				if ev.Clicks == 2 {
 					*stored = size.def
-					appPrefs.save()
+					prefs.save()
 					changed()
 					return
 				}
@@ -70,7 +70,7 @@ func resizeHandle(key, label string, size panelSize, stored *float32, right bool
 				*stored = min(max(startWidth+dx, size.min), max(limit, size.min))
 				changed()
 			case ui.PointerRelease, ui.PointerCancel:
-				appPrefs.save()
+				prefs.save()
 			}
 		})
 }

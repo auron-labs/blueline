@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/ble"
 	"context"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestProjectColorComesFromTheName(t *testing.T) {
 // sidebarWindow is a window of projects, each with the named designs, showing the
 // first design of the first project.
 func sidebarWindow(projects map[string][]string, order ...string) *editorWindow {
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	for _, name := range order {
@@ -49,7 +50,7 @@ func sidebarWindow(projects map[string][]string, order ...string) *editorWindow 
 		for _, design := range projects[name] {
 			doc := &harnessDocument{state: mygo.DocumentState{Name: design, Path: "/code/" + name + "/" + design}}
 			doc.onSelect = func() { s.last, shown = doc, doc }
-			s.editors = append(s.editors, &editorApp{doc: doc, space: s})
+			s.editors = append(s.editors, &editorApp{doc: doc, space: s, cv: w.sh.newCanvas(ble.NewDocument())})
 			doc.Select()
 		}
 	}
@@ -130,7 +131,7 @@ func TestClosingAProjectWithDesignsWaitsForThemToClose(t *testing.T) {
 }
 
 func TestDesignOutsideProjectHasARowOfItsOwn(t *testing.T) {
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	for _, name := range []string{"Sketch.ble", "Untitled"} {
 		s := w.openSpace("", "")
 		s.editors = append(s.editors, &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: name}}, space: s})
@@ -167,7 +168,7 @@ func TestHomeHidesTheDesignUntilAProjectIsChosen(t *testing.T) {
 }
 
 func TestWindowWithoutDesignsShowsHome(t *testing.T) {
-	w := &editorWindow{shown: func() documentHandle { return nil }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return nil }})
 	if w.home || w.editor() != nil {
 		t.Fatal("a window without designs shows an editor")
 	}
@@ -183,7 +184,7 @@ type closingDocument struct {
 func (d *closingDocument) Close() { d.close() }
 
 func TestClosingAProjectFromItsRowMenu(t *testing.T) {
-	w := &editorWindow{}
+	w := testWindow(&editorWindow{})
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	for _, name := range []string{"a", "b", "c"} {
@@ -196,7 +197,6 @@ func TestClosingAProjectFromItsRowMenu(t *testing.T) {
 	}
 	shown = w.spaces[0].last
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(w.navigator)
 	}, 400, 600)
 
@@ -240,9 +240,8 @@ func TestReplyInAnotherProjectIsFlaggedUntilItIsShown(t *testing.T) {
 	if !b.unseenReply {
 		t.Fatal("a reply while the app was in the background was not flagged")
 	}
-	appWindow = w
-	t.Cleanup(func() { appWindow = nil })
-	clearSeenReply()
+	w.sh.window = w
+	w.sh.clearSeenReply()
 	if b.unseenReply {
 		t.Fatal("the flag outlived the app becoming active")
 	}

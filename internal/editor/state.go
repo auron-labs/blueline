@@ -106,11 +106,12 @@ func observeChanges(el ui.Element) ui.Element {
 	})
 }
 
-// inWindow is the root a window gives its content: the appearance, the
-// background and the observation of input that tells the views of changes.
-func inWindow(content func()) func() {
+// inWindow is the root a window gives its content: the appearance chosen in
+// Settings, the background and the observation of input that tells the views
+// of changes.
+func inWindow(prefs *prefs, content func()) func() {
 	return func() {
-		applyAppearance()
+		applyAppearance(prefs.Appearance)
 		root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.bg))
 		root.Children(content)
 		observeChanges(root)
@@ -125,11 +126,12 @@ func popover(anchor ui.Element, open *ui.Signal[bool], build func(panel ui.Eleme
 	}, place...)
 }
 
-// pref binds an input to a preference, which is saved as the input changes it.
-func pref[T comparable](p *T) *ui.Signal[T] {
-	return bound(func() T { return *p }, func(v T) {
-		*p = v
-		appPrefs.save()
+// pref binds an input to field, one of prefs, which are saved as the input
+// changes it.
+func pref[T comparable](prefs *prefs, field *T) *ui.Signal[T] {
+	return bound(func() T { return *field }, func(v T) {
+		*field = v
+		prefs.save()
 	})
 }
 

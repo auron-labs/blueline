@@ -74,8 +74,9 @@ func newHarnessSidebar(fixtures string) (w *editorWindow, root string, cleanup f
 	}
 	root = docpath.Canonical(root)
 	rows := map[string]bool{}
-	appPrefs.NavigatorRows = rows
-	w = &editorWindow{dash: &dashboard{}}
+	sh := harnessShell()
+	sh.prefs.NavigatorRows = rows
+	w = &editorWindow{sh: sh, dash: &dashboard{sh: sh}}
 	var shown documentHandle
 	w.shown = func() documentHandle { return shown }
 	for _, project := range []struct {

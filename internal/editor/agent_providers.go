@@ -28,7 +28,7 @@ func (p *agentPanel) selectedProvider() (agent.Provider, bool) {
 	return agent.Provider{}, false
 }
 
-func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
+func (p *agentPanel) setProviders(prefs *prefs, providers []agent.Provider, err error) {
 	p.providers, p.discovering = providers, false
 	p.discoveryNotice = ""
 	switch {
@@ -42,14 +42,14 @@ func (p *agentPanel) setProviders(providers []agent.Provider, err error) {
 	}
 	// Saved choices of a Claude adapter move to the native provider that replaces it.
 	p.provider = agent.CurrentProviderName(p.provider, providers)
-	appPrefs.DefaultAgent = agent.CurrentProviderName(appPrefs.DefaultAgent, providers)
+	prefs.DefaultAgent = agent.CurrentProviderName(prefs.DefaultAgent, providers)
 	if _, ok := p.selectedProvider(); !ok {
 		p.provider = ""
 		if len(providers) > 0 {
 			p.provider = providers[0].Name
 		}
-		if slices.ContainsFunc(providers, func(provider agent.Provider) bool { return provider.Name == appPrefs.DefaultAgent }) {
-			p.provider = appPrefs.DefaultAgent
+		if slices.ContainsFunc(providers, func(provider agent.Provider) bool { return provider.Name == prefs.DefaultAgent }) {
+			p.provider = prefs.DefaultAgent
 		}
 	}
 }
@@ -60,8 +60,8 @@ func hasChoice(choices []agent.Choice, id string) bool {
 
 // chosenEffort is the effort the person picked for model, or "" when they
 // left it to the provider's default or the provider does not offer it.
-func (p *agentPanel) chosenEffort(model string) string {
-	effort := appPrefs.AgentChoices[p.provider].Effort
+func (p *agentPanel) chosenEffort(prefs *prefs, model string) string {
+	effort := prefs.AgentChoices[p.provider].Effort
 	if hasChoice(p.options.EffortsFor(model).Choices, effort) {
 		return effort
 	}
@@ -71,37 +71,37 @@ func (p *agentPanel) chosenEffort(model string) string {
 // selection resolves the chosen model and effort against what the provider
 // offers, falling back to its defaults. Both are empty for a provider that
 // exposes none.
-func (p *agentPanel) selection() (model, effort string) {
+func (p *agentPanel) selection(prefs *prefs) (model, effort string) {
 	model = p.options.DefaultModel
-	if choice := appPrefs.AgentChoices[p.provider].Model; hasChoice(p.options.Models, choice) {
+	if choice := prefs.AgentChoices[p.provider].Model; hasChoice(p.options.Models, choice) {
 		model = choice
 	}
 	effort = p.options.EffortsFor(model).Default
-	if chosen := p.chosenEffort(model); chosen != "" {
+	if chosen := p.chosenEffort(prefs, model); chosen != "" {
 		effort = chosen
 	}
 	return model, effort
 }
 
 // update changes and saves the choice made for the selected provider.
-func (p *agentPanel) update(set func(*agentChoice)) {
-	choice := appPrefs.AgentChoices[p.provider]
+func (p *agentPanel) update(prefs *prefs, set func(*agentChoice)) {
+	choice := prefs.AgentChoices[p.provider]
 	before := choice
 	set(&choice)
 	if choice != before {
 		p.endSession()
 	}
-	if appPrefs.AgentChoices == nil {
-		appPrefs.AgentChoices = map[string]agentChoice{}
+	if prefs.AgentChoices == nil {
+		prefs.AgentChoices = map[string]agentChoice{}
 	}
-	appPrefs.AgentChoices[p.provider] = choice
-	appPrefs.save()
+	prefs.AgentChoices[p.provider] = choice
+	prefs.save()
 }
 
-func (p *agentPanel) choose(choices []agent.Choice, name string, set func(*agentChoice, string)) {
+func (p *agentPanel) choose(prefs *prefs, choices []agent.Choice, name string, set func(*agentChoice, string)) {
 	for _, c := range choices {
 		if c.Name == name {
-			p.update(func(choice *agentChoice) { set(choice, c.ID) })
+			p.update(prefs, func(choice *agentChoice) { set(choice, c.ID) })
 			return
 		}
 	}
@@ -128,7 +128,9 @@ func choiceNames(choices []agent.Choice) []string {
 // once per selection. A provider that cannot say simply shows no selectors.
 func (a *editorApp) loadAgentOptions() { a.panel().loadOptions(a.win, a.agentWorkDir) }
 
-func (a *editorApp) refreshAgentProviders() { a.panel().refreshProviders(a.win, a.agentWorkDir) }
+func (a *editorApp) refreshAgentProviders() {
+	a.panel().refreshProviders(a.cv.sh.prefs, a.win, a.agentWorkDir)
+}
 
 func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	provider, ok := p.selectedProvider()
@@ -152,7 +154,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	}()
 }
 
-func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
+func (p *agentPanel) refreshProviders(prefs *prefs, win *mygo.Window, workDir func() string) {
 	if win == nil || p.closed || p.discovering || p.running {
 		return
 	}
@@ -162,7 +164,7 @@ func (p *agentPanel) refreshProviders(win *mygo.Window, workDir func() string) {
 		providers, err := detectAgents()
 		update(win, func() {
 			if !p.closed {
-				p.setProviders(providers, err)
+				p.setProviders(prefs, providers, err)
 				p.optionsFor = ""
 				p.loadOptions(win, workDir)
 			}

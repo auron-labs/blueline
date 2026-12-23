@@ -86,7 +86,7 @@ func TestAgentPanelFollowsTabs(t *testing.T) {
 	if !second.panel().running {
 		t.Fatal("the other design of the project does not show the running turn")
 	}
-	pw.agent.stop()
+	pw.agent.stop(newShell().tools)
 	if !second.panel().closed {
 		t.Fatal("closing the window left its agent running")
 	}
@@ -98,9 +98,7 @@ func TestAgentCompletion(t *testing.T) {
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
 			conversation := a.agent.conversation()
 			h := newTestHost(nil)
-			saved := appTools
-			appTools = h
-			defer func() { appTools = saved }()
+			a.cv.sh.tools = h
 			dir := filepath.Join(t.TempDir(), ".blueline")
 			project := projects.Project{Name: "P", Path: filepath.Dir(dir)}
 			token, _, err := h.StartTurn(context.Background(), toolhost.TurnStart{Project: &project, Request: "tidy"})

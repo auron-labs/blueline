@@ -213,7 +213,7 @@ func renameTheme(d *ble.Document, m themeMode, target string) error {
 
 // themeUses lists the designs of the project that name the mode or axis.
 func (a *editorApp) themeUses(m themeMode) ([]toolhost.SystemConsumer, []string, error) {
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -280,7 +280,7 @@ func (a *editorApp) renameThemeEverywhere(m themeMode, target string, inConsumer
 	case readErr != nil:
 		a.catalogue.prompt = &consumerPrompt{message: "Renamed in this system only: " + readErr.Error(), failed: true}
 	default:
-		changed, failed := appTools.RenameThemeInConsumers(consumers, m.axis, m.mode, target)
+		changed, failed := a.cv.sh.tools.RenameThemeInConsumers(consumers, m.axis, m.mode, target)
 		a.catalogue.prompt = renameOutcome(len(changed), failed)
 	}
 	return nil

@@ -41,7 +41,7 @@ func (a *editorApp) tokenSystemDestination() (*session.Session, string, *ble.Doc
 	}
 	if p := a.cv.Doc.Blueline; p != nil && p.DesignSystemAlias != "" {
 		path := docpath.Canonical(a.cv.Doc.ImportPath(p.DesignSystemAlias))
-		if s := appTools.Session(path); s != nil && s.Doc.DesignSystem() != nil {
+		if s := a.cv.sh.tools.Session(path); s != nil && s.Doc.DesignSystem() != nil {
 			return s, path, s.Doc
 		}
 		if library := a.cv.Doc.Library(p.DesignSystemAlias); library != nil && library.DesignSystem() != nil {
@@ -123,7 +123,7 @@ func (a *editorApp) tokenPreviewDocument() *ble.Document {
 		return ble.NewDesignSystem(x.title)
 	}
 	if x.targetPath != "" {
-		if target := appTools.Session(x.targetPath); target != nil {
+		if target := a.cv.sh.tools.Session(x.targetPath); target != nil {
 			return target.Doc
 		}
 		_, _, d := a.tokenSystemDestination()
@@ -288,14 +288,14 @@ func (a *editorApp) tokenExchangeBody() {
 	})
 }
 
-func openTokenSystemSession(path string) (*session.Session, error) {
-	if target := appTools.Session(path); target != nil {
+func (sh *shell) openTokenSystemSession(path string) (*session.Session, error) {
+	if target := sh.tools.Session(path); target != nil {
 		return target, nil
 	}
-	if _, err := docs.Open(path); err != nil {
+	if _, err := sh.docs.Open(path); err != nil {
 		return nil, fmt.Errorf("open design %s: %w", path, err)
 	}
-	if target := appTools.Session(path); target != nil {
+	if target := sh.tools.Session(path); target != nil {
 		return target, nil
 	}
 	return nil, errors.New("design system session did not open")
@@ -325,14 +325,14 @@ func (a *editorApp) acceptTokenImport() {
 			x.err = err.Error()
 			return
 		}
-		target, err = openTokenSystemSession(path)
+		target, err = a.cv.sh.openTokenSystemSession(path)
 		if err != nil {
 			x.err = err.Error()
 			return
 		}
 	} else if x.targetPath != "" {
 		var err error
-		target, err = openTokenSystemSession(x.targetPath)
+		target, err = a.cv.sh.openTokenSystemSession(x.targetPath)
 		if err != nil {
 			x.err = err.Error()
 			return

@@ -131,8 +131,8 @@ func (a *editorApp) showsCatalogue() bool { return a.isSystem() && a.catalogue.v
 
 func (a *editorApp) sidebar() {
 	p := palette
-	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(appPrefs.SidebarWidth) })), style.MinWidth(sidebarSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
-		resizeHandle("sidebar-resize", "Resize left sidebar", sidebarSize, &appPrefs.SidebarWidth, true, &a.canvasWidth)
+	ui.Column().Style(style.Width(live(func() float32 { return sidebarSize.width(a.cv.sh.prefs.SidebarWidth) })), style.MinWidth(sidebarSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 1, 0, 0), style.BorderColor(p.border)).Children(func() {
+		resizeHandle(a.cv.sh.prefs, "sidebar-resize", "Resize left sidebar", sidebarSize, &a.cv.sh.prefs.SidebarWidth, true, &a.canvasWidth)
 		bar := ui.Row().Style(style.Width(style.Fill), style.Padding(8), style.Gap(2), style.Align(style.Center), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border))
 		width := bar.Size()
 		fits := func() bool {
@@ -856,7 +856,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 
 	p.Clip(r, 0, func() {
 		// pixel grid at high zoom (⌘')
-		if appPrefs.PixelGrid && s.zoom >= 4 {
+		if a.cv.sh.prefs.PixelGrid && s.zoom >= 4 {
 			gx := mathMod(s.panX, s.zoom)
 			gy := mathMod(s.panY, s.zoom)
 			line := ink.grid
@@ -1107,9 +1107,9 @@ func (a *editorApp) canvasScroll(ev ui.ScrollEvent) bool {
 	s := a.cv
 	at := ble.Point{X: float64(ev.X), Y: float64(ev.Y)}
 	switch {
-	case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom:
+	case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || a.cv.sh.prefs.WheelZoom:
 		f := math.Exp(-float64(ev.DY) * 0.002)
-		if appPrefs.InvertWheel {
+		if a.cv.sh.prefs.InvertWheel {
 			f = 1 / f
 		}
 		s.zoomAt(at, f)
@@ -1220,8 +1220,8 @@ func (a *editorApp) inspectorPage() inspectorPage {
 func (a *editorApp) inspector() {
 	p := palette
 	a.pollImplementation()
-	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), style.MinWidth(inspectorSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
-		resizeHandle("inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false, &a.canvasWidth)
+	ui.Column().Style(style.Width(live(func() float32 { return inspectorSize.width(a.cv.sh.prefs.InspectorWidth) })), style.MinWidth(inspectorSize.min), style.Height(style.Fill), style.Background(p.panel), style.BorderWidth(1), style.BorderWidth(0, 0, 0, 1), style.BorderColor(p.border)).Children(func() {
+		resizeHandle(a.cv.sh.prefs, "inspector-resize", "Resize inspector", inspectorSize, &a.cv.sh.prefs.InspectorWidth, false, &a.canvasWidth)
 		a.inspectorTabBar()
 		ui.DynamicOn(live(a.inspectorPage), func(page inspectorPage) {
 			if page.tab == "Project" {
@@ -1379,20 +1379,20 @@ func (a *editorApp) settingsSection() {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
 		components.Text("Editor settings").Style(style.FontSize(12), style.TextColor(p.muted))
 		labelled("Nudge (px)", func() {
-			components.NumberInput(pref(&appPrefs.NudgeSmall), 0.1, 100, 0.5, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Nudge (px)")
+			components.NumberInput(pref(a.cv.sh.prefs, &a.cv.sh.prefs.NudgeSmall), 0.1, 100, 0.5, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Nudge (px)")
 		})
 		labelled("Shift-nudge (px)", func() {
-			components.NumberInput(pref(&appPrefs.NudgeBig), 1, 200, 1, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Shift-nudge (px)")
+			components.NumberInput(pref(a.cv.sh.prefs, &a.cv.sh.prefs.NudgeBig), 1, 200, 1, hideStepper).Style(style.Width(style.Fill), style.Height(30), style.Background(p.raised), style.FontSize(14)).Label("Shift-nudge (px)")
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-			components.Checkbox(pref(&appPrefs.WheelZoom), "Scroll to zoom").Style(style.FontSize(14))
-			components.Checkbox(pref(&appPrefs.InvertWheel), "Invert zoom direction").Style(style.FontSize(14))
-			components.Checkbox(pref(&appPrefs.SnapPixel), "Snap to pixel").Style(style.FontSize(14))
-			components.Checkbox(pref(&appPrefs.PixelGrid), "Pixel grid (⌘')").Style(style.FontSize(14))
-			components.Checkbox(pref(&appPrefs.ReduceMotion), "Reduce motion").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.WheelZoom), "Scroll to zoom").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.InvertWheel), "Invert zoom direction").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.SnapPixel), "Snap to pixel").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.PixelGrid), "Pixel grid (⌘')").Style(style.FontSize(14))
+			components.Checkbox(pref(a.cv.sh.prefs, &a.cv.sh.prefs.ReduceMotion), "Reduce motion").Style(style.FontSize(14))
 		})
 		labelled("Appearance", func() {
-			appearance := bound(func() string { return appPrefs.Appearance }, setAppearance)
+			appearance := bound(func() string { return a.cv.sh.prefs.Appearance }, a.cv.sh.prefs.setAppearance)
 			ui.Select(appearance, []string{"system", "light", "dark"}).Style(style.Width(style.Fill), style.Height(30), style.Background(p.bg)).Label("Appearance")
 		})
 	})
@@ -1658,9 +1658,9 @@ func canvasAfterEdit(cv *canvas, changed func()) func() {
 	}
 }
 
-func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
-	s := newCanvas(designContent(doc))
-	s.Status = startupNotice
+func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
+	s := sh.newCanvas(designContent(doc))
+	s.Status = sh.notice
 	if p := doc.Path(); p != "" {
 		s.Doc.SetDir(filepath.Dir(p))
 		s.LoadDocumentFonts()
@@ -1702,7 +1702,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.loadMissingFonts()
 		s.loadIconifyIcons()
 		s.InvalidateLayout()
-		appTools.LibraryReplaced(doc.Path(), s.Session)
+		sh.tools.LibraryReplaced(doc.Path(), s.Session)
 	})
 	return s
 }

@@ -19,8 +19,6 @@ var (
 func newCompareEditor(t *testing.T) *editorApp {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	prefs := appPrefs
-	t.Cleanup(func() { appPrefs = prefs })
 	a, cleanup, err := newHarnessEditor("../../fixtures")
 	if err != nil {
 		t.Fatal(err)

@@ -106,7 +106,6 @@ func TestProjectTabMarksDesignsWithMissingFonts(t *testing.T) {
 		projects: []projects.Project{project}, projectsLoaded: true, current: &project, designs: designs,
 	}}
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { a.projectPanel() })
 	}, 320, 700)
 	notice := "Missing fonts: Nonexistent Sans. Used by 1 design; fallbacks are shown instead."

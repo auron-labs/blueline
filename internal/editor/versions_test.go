@@ -55,9 +55,6 @@ func TestVersionPopoverRestoresTheChosenVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	recordVersion(path, second, history.BeforeRestore)
-
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	a := &editorApp{cv: s, doc: &harnessDocument{state: mygo.DocumentState{Name: "design.ble", Path: path}}}
 	tt := newTester(a.view, 1440, 900)
 	click := func(label string) {
@@ -86,8 +83,6 @@ func TestVersionPopoverRestoresTheChosenVersion(t *testing.T) {
 
 func TestVersionPopoverClosesWhenItsListGoesStale(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	dir := t.TempDir()
 	doc := &harnessDocument{state: mygo.DocumentState{Name: "design.ble", Path: filepath.Join(dir, "design.ble")}}
 	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: doc}

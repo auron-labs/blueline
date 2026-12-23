@@ -121,7 +121,7 @@ func (a *editorApp) findInView() {
 }
 
 // findShortcut runs find for its keys, pressed anywhere in the view it is in.
-func (a *editorApp) findShortcut() { onCommandKeys("find", a.findInView) }
+func (a *editorApp) findShortcut() { onCommandKeys(a.cv.sh.prefs, "find", a.findInView) }
 
 // designName names the design in the find field.
 func (a *editorApp) designName() string {

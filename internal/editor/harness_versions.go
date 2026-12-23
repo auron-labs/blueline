@@ -22,7 +22,7 @@ func HarnessVersions(state string) func(string) (func(), func(), error) {
 		b := &versionBrowser{open: true, path: a.doc.Path()}
 		a.versions = b
 		if state == "empty" {
-			return inWindow(a.view), cleanup, nil
+			return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 		}
 		year, month, day := time.Now().Date()
 		for _, v := range []struct {
@@ -49,6 +49,6 @@ func HarnessVersions(state string) func(string) (func(), func(), error) {
 		default:
 			b.preview, b.screens = ui.NewBitmap(renderDocPreview(a.cv.Doc, 2*versionPreviewW, 2*versionPreviewH)), a.cv.Doc.ScreenCount()
 		}
-		return inWindow(a.view), cleanup, nil
+		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}
 }

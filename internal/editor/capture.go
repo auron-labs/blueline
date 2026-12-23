@@ -65,7 +65,7 @@ func (s *canvas) captureWindow() {
 		s.runOnMain(func() {
 			defer func() { _ = os.Remove(tmp.Name()) }()
 			if errors.Is(err, errOwnWindow) {
-				s.Status = "Switch to the window you want, then press " + shortcutText(commandByID("captureWindow"))
+				s.Status = "Switch to the window you want, then press " + s.sh.prefs.shortcutText(commandByID("captureWindow"))
 				return
 			}
 			if err != nil {
@@ -79,9 +79,9 @@ func (s *canvas) captureWindow() {
 
 // captureMenuItem is the Edit menu entry, or a hidden item where capture
 // is unavailable.
-func captureMenuItem() *mygo.MenuItem {
+func (sh *shell) captureMenuItem() *mygo.MenuItem {
 	if !captureSupported {
 		return &mygo.MenuItem{Hidden: true}
 	}
-	return menuItem("captureWindow")
+	return sh.menuItem("captureWindow")
 }

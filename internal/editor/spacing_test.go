@@ -104,16 +104,15 @@ func TestHoverDistances(t *testing.T) {
 }
 
 func TestPlacementRoundingAndLabels(t *testing.T) {
-	snap := appPrefs.SnapPixel
-	t.Cleanup(func() { appPrefs.SnapPixel = snap })
-	appPrefs.SnapPixel = false
+	prefs := loadPrefs("")
+	prefs.SnapPixel = false
 	for in, want := range map[float64]float64{12.2: 12, 12.3: 12.5, 12.74: 12.5, 12.8: 13, -0.3: -0.5} {
-		if got := pixelRound(in); got != want {
+		if got := prefs.pixelRound(in); got != want {
 			t.Errorf("pixelRound(%v) = %v, want %v", in, got, want)
 		}
 	}
-	appPrefs.SnapPixel = true
-	if got := pixelRound(12.3); got != 12 {
+	prefs.SnapPixel = true
+	if got := prefs.pixelRound(12.3); got != 12 {
 		t.Errorf("pixelRound(12.3) with Snap to pixel = %v, want 12", got)
 	}
 	for in, want := range map[float64]string{12: "12", 12.5: "12.5", 12.504: "12.5", 0.333: "0.33"} {
@@ -173,10 +172,8 @@ func TestDraggingFarFromEqualSpacingStaysPut(t *testing.T) {
 }
 
 func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
-	saved := appPrefs
-	defer func() { appPrefs = saved }()
-	appPrefs.SnapPixel = false
 	s := spacingSession(t)
+	s.sh.prefs.SnapPixel = false
 	s.snapOn = false
 	from := ble.Point{X: s.panX + 750*s.zoom, Y: s.panY + 50*s.zoom}
 	s.press(from, ui.InputEvent{})
@@ -188,7 +185,7 @@ func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
 		t.Errorf("position = %v,%v, want 679.5,8", d.NumOr("x", -1), d.NumOr("y", -1))
 	}
 
-	appPrefs.SnapPixel = true
+	s.sh.prefs.SnapPixel = true
 	s.press(from, ui.InputEvent{})
 	s.dragMove(ble.Point{X: from.X - 20.3*s.zoom, Y: from.Y + 7.8*s.zoom}, ui.InputEvent{})
 	s.drop(from, ui.InputEvent{})

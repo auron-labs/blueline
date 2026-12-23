@@ -61,7 +61,7 @@ func (a *editorApp) systemPath() string {
 }
 
 func (a *editorApp) consumerUses(token string) ([]toolhost.TokenUse, error) {
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, err
 	}
@@ -120,12 +120,12 @@ func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
 	if !inConsumers {
 		return nil
 	}
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		a.catalogue.prompt = &consumerPrompt{message: "Renamed in this system only: " + err.Error(), failed: true}
 		return nil //nolint:nilerr // the failure is shown in the catalogue prompt
 	}
-	changed, failed := appTools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
+	changed, failed := a.cv.sh.tools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
 	a.catalogue.prompt = renameOutcome(len(changed), failed)
 	return nil
 }

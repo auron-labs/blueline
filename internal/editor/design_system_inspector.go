@@ -82,8 +82,8 @@ func (a *editorApp) selected(kind catalogueKind, name string) func() bool {
 // catalogueInspector is the panel right of the catalogue.
 func (a *editorApp) catalogueInspector() {
 	p := palette
-	ui.Column().Key("catalogue-inspector").Style(s.Width(live(func() float32 { return inspectorSize.width(appPrefs.InspectorWidth) })), s.MinWidth(inspectorSize.min), s.Height(s.Fill), s.Background(p.bg), s.BorderWidth(0, 0, 0, 1), s.BorderColor(p.border)).Children(func() {
-		resizeHandle("catalogue-inspector-resize", "Resize inspector", inspectorSize, &appPrefs.InspectorWidth, false, nil)
+	ui.Column().Key("catalogue-inspector").Style(s.Width(live(func() float32 { return inspectorSize.width(a.cv.sh.prefs.InspectorWidth) })), s.MinWidth(inspectorSize.min), s.Height(s.Fill), s.Background(p.bg), s.BorderWidth(0, 0, 0, 1), s.BorderColor(p.border)).Children(func() {
+		resizeHandle(a.cv.sh.prefs, "catalogue-inspector-resize", "Resize inspector", inspectorSize, &a.cv.sh.prefs.InspectorWidth, false, nil)
 		ui.DynamicOn(live(a.inspectorKey), func(string) { a.inspectorBody() })
 	})
 }

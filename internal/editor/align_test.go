@@ -21,8 +21,6 @@ const alignDoc = `{"version":"1","children":[
 
 func alignSession(t *testing.T, ids ...string) *canvas {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
 	doc, err := ble.Parse(strings.NewReader(alignDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +137,7 @@ func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 
 func TestAlignSnapsToWholePixels(t *testing.T) {
 	s := alignSession(t, "b")
-	appPrefs.SnapPixel = true
+	s.sh.prefs.SnapPixel = true
 	s.setProp(s.FindPath("screen/box/b"), "width", 101.0) // centre lands on x 99.5
 	s.InvalidateLayout()
 	s.alignSelection("hcenter")

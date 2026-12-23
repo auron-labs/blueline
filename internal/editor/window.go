@@ -63,6 +63,7 @@ type workspace struct {
 // the projects opened. The workspace of the design the window shows is the
 // active one.
 type editorWindow struct {
+	sh     *shell
 	win    *mygo.Window
 	dash   *dashboard
 	spaces []*workspace
@@ -82,9 +83,6 @@ type editorWindow struct {
 	// palette is the command palette.
 	palette paletteState
 }
-
-// appWindow is the window, nil while it is closed. Main thread only.
-var appWindow *editorWindow
 
 // workspaceFor names the workspace a design opens in: its project's folder and
 // name, or "" for a design outside every project, which has a workspace of
@@ -110,14 +108,14 @@ func workspaceFor(path string) (key, name string) {
 	return docpath.Canonical(registered[i].Path), registered[i].Name
 }
 
-// openAppWindow returns the window, opening it, with Home, when it is closed.
-func openAppWindow() *editorWindow {
-	if appWindow != nil {
-		return appWindow
+// openWindow returns the window, opening it, with Home, when it is closed.
+func (sh *shell) openWindow() *editorWindow {
+	if sh.window != nil {
+		return sh.window
 	}
-	w := &editorWindow{dash: newDashboard()}
+	w := &editorWindow{sh: sh, dash: newDashboard(sh)}
 	w.shown = func() documentHandle {
-		if doc := docs.ForWindow(w.win); doc != nil {
+		if doc := sh.docs.ForWindow(w.win); doc != nil {
 			return doc
 		}
 		return nil
@@ -134,12 +132,12 @@ func openAppWindow() *editorWindow {
 		TitleBarHeight:       titleBarHeight,
 		TrafficLightPosition: &mygo.Point{X: 16, Y: (titleBarHeight - trafficLightSize) / 2},
 	})
-	appWindow = w
+	sh.window = w
 	w.win.OnClosed(func() {
-		appWindow = nil
+		sh.window = nil
 		w.prefs.agent.closed = true
 		for _, s := range w.spaces {
-			s.agent.stop()
+			s.agent.stop(sh.tools)
 			s.unwatch()
 		}
 	})
@@ -157,7 +155,7 @@ func openAppWindow() *editorWindow {
 			case ".json", ".tokens":
 				app.readTokenImport(p)
 			case docpath.DocumentExt, ".pen":
-				if err := openDesignFile(app.activeProject(), p); err != nil {
+				if err := sh.openDesignFile(app.activeProject(), p); err != nil {
 					reportError(err)
 				}
 			case ".svg":
@@ -195,14 +193,14 @@ func (w *editorWindow) view() {
 			w.startNewFolder(s, folder)
 		}
 	}))
-	inWindow(func() {
+	inWindow(w.sh.prefs, func() {
 		// Pressing anything but a row forgets the row new designs went to.
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown {
 				w.nav.focused = ""
 			}
 		}).Children(func() {
-			ui.Show(live(navigatorShown), w.navigator)
+			ui.Show(live(w.sh.prefs.navigatorShown), w.navigator)
 			ui.Column().Style(style.Grow(1), style.MinWidth(live(w.pageMinWidth)), style.Height(style.Fill)).Children(func() {
 				ui.DynamicOn(live(w.page), func(page windowPage) {
 					switch {
@@ -283,8 +281,9 @@ func titleRow(besideSidebar func() bool) ui.Element {
 // header in its place.
 func (w *editorWindow) titleBar() {
 	p := palette
-	titleRow(navigatorShown).Children(func() {
-		ui.Show(live(func() bool { return !navigatorShown() }), showNavigatorButton)
+	prefs := w.sh.prefs
+	titleRow(prefs.navigatorShown).Children(func() {
+		ui.Show(live(func() bool { return !prefs.navigatorShown() }), func() { showNavigatorButton(prefs) })
 		if !w.settings {
 			navIcon(lucide.House(), 14)
 			components.Text("Home").Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
@@ -387,7 +386,7 @@ func (w *editorWindow) switchTo(s *workspace) {
 		update(w.win, func() {
 			s.opening = false
 			if err == nil {
-				_, err = openProjectDesign(path)
+				_, err = w.sh.openProjectDesign(path)
 			}
 			if err != nil {
 				reportError(err)
@@ -446,7 +445,7 @@ func (w *editorWindow) closeProject(s *workspace) {
 
 // drop takes s out of the sidebar and stops its agent.
 func (w *editorWindow) drop(s *workspace) {
-	s.agent.stop()
+	s.agent.stop(w.sh.tools)
 	s.unwatch()
 	w.spaces = slices.DeleteFunc(w.spaces, func(other *workspace) bool { return other == s })
 }
@@ -533,7 +532,7 @@ func (s *workspace) remove(app *editorApp) *editorApp {
 	s.editors = slices.Delete(s.editors, i, i+1)
 	if len(s.editors) == 0 {
 		s.last = nil
-		letGoOfProject(s.key)
+		s.window.sh.letGoOfProject(s.key)
 		if s.key == "" || s.closing {
 			s.window.drop(s)
 		}
@@ -544,27 +543,6 @@ func (s *workspace) remove(app *editorApp) *editorApp {
 		s.last = next.doc
 	}
 	return next
-}
-
-// allEditors are the editors of every open design.
-func allEditors() []*editorApp {
-	if appWindow == nil {
-		return nil
-	}
-	var all []*editorApp
-	for _, s := range appWindow.spaces {
-		all = append(all, s.editors...)
-	}
-	return all
-}
-
-// editorFor returns the editor w shows, or nil when w shows Home or is not
-// the app window.
-func editorFor(w *mygo.Window) *editorApp {
-	if appWindow != nil && appWindow.win == w {
-		return appWindow.editor()
-	}
-	return nil
 }
 
 // panel is the agent panel the editor shows: its project's, shared by the

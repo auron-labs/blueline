@@ -7,18 +7,9 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// restorePrefs undoes what a harness fixture sets in the preferences, which
-// the other tests render with.
-func restorePrefs(t *testing.T) {
-	t.Helper()
-	saved := appPrefs
-	t.Cleanup(func() { appPrefs = saved })
-}
-
 // The composer's bottom row gives way in the model chip's label alone: the
 // usage pill and the Stop button keep their width and stay inside the card.
 func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
-	restorePrefs(t)
 	for _, tc := range []struct {
 		state  string
 		width  float32
@@ -29,11 +20,11 @@ func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
 		{"feed-plan-collapsed", 360, []string{"Cancel agent"}},
 		{"feed-plan-collapsed", sidebarSize.min, []string{"Cancel agent"}},
 	} {
-		view, cleanup, err := HarnessAgentSidebar(tc.state)("../../fixtures")
+		a, view, cleanup, err := harnessAgentSidebar("../../fixtures", tc.state)
 		if err != nil {
 			t.Fatal(err)
 		}
-		appPrefs.SidebarWidth = tc.width
+		a.cv.sh.prefs.SidebarWidth = tc.width
 		tt := newTester(view, 1000, 800)
 		field, ok := tt.Find("Message to agent")
 		if !ok {
@@ -57,13 +48,12 @@ func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
 
 // The usage pill keeps its whole figure even in the narrowest sidebar.
 func TestComposerUsagePillKeepsItsFigure(t *testing.T) {
-	restorePrefs(t)
-	view, cleanup, err := HarnessAgentSidebar("usage-tokens")("../../fixtures")
+	a, view, cleanup, err := harnessAgentSidebar("../../fixtures", "usage-tokens")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	appPrefs.SidebarWidth = sidebarSize.min
+	a.cv.sh.prefs.SidebarWidth = sidebarSize.min
 	tt := newTester(view, 1000, 800)
 	defer tt.Close()
 	pill, ok := tt.Find("450.7k")
@@ -77,13 +67,12 @@ func TestComposerUsagePillKeepsItsFigure(t *testing.T) {
 
 // With nothing else in the row, the default sidebar shows the chip's label whole.
 func TestComposerChipShowsItsLabelWhenIdle(t *testing.T) {
-	restorePrefs(t)
-	view, cleanup, err := HarnessAgentSidebar("new")("../../fixtures")
+	a, view, cleanup, err := harnessAgentSidebar("../../fixtures", "new")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	appPrefs.SidebarWidth = 360
+	a.cv.sh.prefs.SidebarWidth = 360
 	tt := newTester(view, 1000, 800)
 	defer tt.Close()
 	chip, ok := tt.Find("Sonnet 5.5 · Default")

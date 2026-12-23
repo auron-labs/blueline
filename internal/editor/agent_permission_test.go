@@ -280,12 +280,11 @@ var badge int
 // fakeNotifications replaces the notification seams for the test.
 func fakeNotifications(t *testing.T, background bool) *[]sentNotification {
 	t.Helper()
-	savedBackground, savedSend, savedBadge, savedUnseen := appInBackground, sendNotification, setBadge, unseenAgentAlerts
+	savedBackground, savedSend, savedBadge := appInBackground, sendNotification, setBadge
 	t.Cleanup(func() {
-		appInBackground, sendNotification, setBadge, unseenAgentAlerts = savedBackground, savedSend, savedBadge, savedUnseen
+		appInBackground, sendNotification, setBadge = savedBackground, savedSend, savedBadge
 	})
 	var sent []sentNotification
-	unseenAgentAlerts = 0
 	setBadge = func(n int) { badge = n }
 	appInBackground = func() bool { return background }
 	sendNotification = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
@@ -318,7 +317,7 @@ func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
 	if badge != 2 {
 		t.Fatalf("badge=%d, want 2", badge)
 	}
-	clearAgentBadge()
+	p.a.cv.sh.clearAgentBadge()
 	if badge != 0 {
 		t.Fatalf("badge=%d after the app became active", badge)
 	}

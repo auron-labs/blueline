@@ -15,7 +15,7 @@ func HarnessFind(fixtures string) (view func(), cleanup func(), err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
 func harnessFindDocument(doc *ble.Document) {

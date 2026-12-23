@@ -74,10 +74,10 @@ func (d *dashboard) openLibrary(lib libraries.Library) {
 	open := d.libs.open
 	if open == nil {
 		open = func(path string) error {
-			if _, err := docs.Open(path); err != nil {
+			if _, err := d.sh.docs.Open(path); err != nil {
 				return fmt.Errorf("open %s: %w", filepath.Base(path), err)
 			}
-			appWindow.leaveHome()
+			d.sh.window.leaveHome()
 			return nil
 		}
 	}

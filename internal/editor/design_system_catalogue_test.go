@@ -48,12 +48,10 @@ func catalogueFixture(t *testing.T) *ble.Document {
 
 func newCatalogueTester(t *testing.T, d *ble.Document, width, height int) (*editorApp, *ui.Tester) {
 	t.Helper()
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "dark"
 	a := &editorApp{cv: newCanvas(d)}
+	a.cv.sh.prefs.Appearance = "dark"
 	a.cv.InvalidateLayout()
-	return a, newTester(a.view, float32(width), float32(height))
+	return a, testerIn(a.cv.sh.prefs, a.view, float32(width), float32(height))
 }
 
 func replaceCatalogueInput(t *testing.T, tt *ui.Tester, label, value string) {
@@ -489,14 +487,14 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 		}
 	}
 	for _, appearance := range []string{"dark", "light"} {
-		appPrefs.Appearance = appearance
+		a.cv.sh.prefs.Appearance = appearance
 		for _, section := range catalogueSections {
 			a.catalogue.section = section
 			settle(tt)
 			save("catalogue-" + section + "-" + appearance)
 		}
 	}
-	appPrefs.Appearance = "dark"
+	a.cv.sh.prefs.Appearance = "dark"
 	a.catalogue.preview = ble.Theme{"mode": "Console"}
 	a.catalogue.section = "Components"
 	settle(tt)
@@ -612,7 +610,6 @@ func TestCatalogueModeAuthoringDefaultsAndLegacyVariables(t *testing.T) {
 	legacy := &editorApp{cv: newCanvas(d)}
 	legacy.cv.InvalidateLayout()
 	lt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { legacy.variables() })
 	}, 300, 900)
 	replaceCatalogueInput(t, lt, "Value gap mode=A", "14")

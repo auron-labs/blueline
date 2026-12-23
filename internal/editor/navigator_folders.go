@@ -86,11 +86,11 @@ func (w *editorWindow) createFolder(s *workspace, parent, name string) {
 // folded as they were.
 func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 	// A project with no design open is free for another session.
-	if err := holdProject(s.key); err != nil {
+	if err := w.sh.holdProject(s.key); err != nil {
 		reportError(err)
 		return
 	}
-	defer letGoOfProject(s.key)
+	defer w.sh.letGoOfProject(s.key)
 	var open []movableDocument
 	for _, app := range s.editors {
 		if doc, ok := app.doc.(movableDocument); ok {
@@ -99,7 +99,7 @@ func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 	}
 	renamed, err := renameProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder, name, open)
 	if renamed != "" {
-		renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, renamed))
+		w.sh.prefs.renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, renamed))
 	}
 	if err != nil {
 		reportError(err)
@@ -109,16 +109,16 @@ func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 
 // renameRows carries whether the folder row at from, and those below it, are
 // open over to their keys under to.
-func renameRows(from, to string) {
-	for key, open := range maps.Clone(appPrefs.NavigatorRows) {
+func (p *prefs) renameRows(from, to string) {
+	for key, open := range maps.Clone(p.NavigatorRows) {
 		rest, ok := strings.CutPrefix(key, from)
 		if !ok || rest != "" && !strings.HasPrefix(rest, string(filepath.Separator)) {
 			continue
 		}
-		delete(appPrefs.NavigatorRows, key)
-		appPrefs.NavigatorRows[to+rest] = open
+		delete(p.NavigatorRows, key)
+		p.NavigatorRows[to+rest] = open
 	}
-	appPrefs.save()
+	p.save()
 }
 
 // askDeleteFolder asks to confirm deleting a folder, naming the designs left
@@ -164,12 +164,12 @@ func (w *editorWindow) deleteFolderDialog() {
 }
 
 func (w *editorWindow) deleteFolder(s *workspace, folder string) {
-	if err := holdProject(s.key); err != nil {
+	if err := w.sh.holdProject(s.key); err != nil {
 		reportError(err)
 		return
 	}
-	defer letGoOfProject(s.key)
-	if err := deleteProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder); err != nil {
+	defer w.sh.letGoOfProject(s.key)
+	if err := w.sh.deleteProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder); err != nil {
 		reportError(err)
 	}
 	s.rescanNow()

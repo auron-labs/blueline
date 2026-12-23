@@ -8,6 +8,7 @@ import (
 )
 
 func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
+	prefs := loadPrefs("")
 	for key := range ui.Key(256) {
 		for mods := range ui.Modifiers(16) {
 			ev := ui.InputEvent{Key: key, Mods: mods}
@@ -16,7 +17,7 @@ func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
 				if c.run == nil && c.try == nil {
 					continue
 				}
-				for _, sc := range c.shortcuts() {
+				for _, sc := range prefs.shortcuts(&c) {
 					if sc.matches(ev) {
 						ids = append(ids, c.id)
 						break
@@ -34,8 +35,6 @@ func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
 // longer reads the clipboard.
 func TestPasteCommandAddsLayersCopiedFromAnotherDesign(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	prefs := appPrefs
-	t.Cleanup(func() { appPrefs = prefs })
 
 	src := ble.NewDocument()
 	src.SetDir(t.TempDir())
