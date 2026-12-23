@@ -4,10 +4,10 @@ package editor
 // selected layers, or the whole design with none, in a chosen format and scale.
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/session"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -145,7 +145,7 @@ func (s *canvas) exportSelected(path, format string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // G306: exported files are meant to be user-readable
+	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write export file: %w", err)
 	}
 	return nil

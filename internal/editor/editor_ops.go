@@ -284,12 +284,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			// instance of it rather than a second origin.
 			if n.Reusable() && d.Find(n.ID) != nil {
 				ref := ble.NewNode("", "ref", map[string]any{"ref": n.ID})
-				if x, ok := n.Num("x"); ok {
-					ref.Set("x", x+16)
-				}
-				if y, ok := n.Num("y"); ok {
-					ref.Set("y", y+16)
-				}
+				shiftFrom(ref, n, pasteOffset)
 				if w, ok := n.Num("width"); ok {
 					ref.Set("width", w)
 				}
@@ -308,12 +303,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			}
 			n.ReID(newID)
 			if !replace {
-				if x, ok := n.Num("x"); ok {
-					n.Set("x", x+16)
-				}
-				if y, ok := n.Num("y"); ok {
-					n.Set("y", y+16)
-				}
+				shiftFrom(n, n, pasteOffset)
 			}
 			if idx >= 0 {
 				d.Insert(parent, idx, n)

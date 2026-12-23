@@ -1462,6 +1462,19 @@ func (cv *canvas) deleteSelection() {
 	cv.Sel = nil
 }
 
+// duplicateOffset and pasteOffset are how far a duplicate and a pasted copy
+// sit from the layer they copy, so that both show.
+const duplicateOffset, pasteOffset = 12, 16
+
+// shiftFrom places n at from's position moved by d on each axis it has.
+func shiftFrom(n, from *ble.Node, d float64) {
+	for _, axis := range []string{"x", "y"} {
+		if v, ok := from.Num(axis); ok {
+			n.Set(axis, v+d)
+		}
+	}
+}
+
 func (cv *canvas) duplicate() {
 	docNodes := cv.SelectedDocNodes()
 	if len(docNodes) == 0 {
@@ -1477,22 +1490,12 @@ func (cv *canvas) duplicate() {
 				// duplicating an origin creates an instance, not a copy
 				// of the component.
 				cp = ble.NewNode("", "ref", map[string]any{"ref": n.ID})
-				if x, ok := n.Num("x"); ok {
-					cp.Set("x", x+12)
-				}
-				if y, ok := n.Num("y"); ok {
-					cp.Set("y", y+12)
-				}
+				shiftFrom(cp, n, duplicateOffset)
 				cp.ID = d.NewID("ref")
 			} else {
 				cp = n.Clone()
 				cp.ReID(d.IDAllocator())
-				if x, ok := cp.Num("x"); ok {
-					cp.Set("x", x+12)
-				}
-				if y, ok := cp.Num("y"); ok {
-					cp.Set("y", y+12)
-				}
+				shiftFrom(cp, cp, duplicateOffset)
 			}
 			d.Insert(parent, idx, cp)
 			created = append(created, cp)

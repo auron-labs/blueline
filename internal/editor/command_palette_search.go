@@ -162,7 +162,7 @@ func matchingProjects(all []paletteProject, query string) []paletteProject {
 			cmp.Compare(tiers[a.project.Path], tiers[b.project.Path]),
 			cmp.Compare(place(a), place(b)),
 			b.project.Opened.Compare(a.project.Opened),
-			cmp.Compare(strings.ToLower(a.project.Name), strings.ToLower(b.project.Name)))
+			projects.CompareNames(a.project.Name, b.project.Name))
 	})
 	return found
 }
@@ -187,7 +187,7 @@ func matchingFiles(files []paletteFile, query string) []paletteFile {
 func newerFile(a, b paletteFile) int {
 	return cmp.Or(
 		b.modified.Compare(a.modified),
-		cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)),
+		projects.CompareNames(a.name, b.name),
 		cmp.Compare(a.path, b.path))
 }
 

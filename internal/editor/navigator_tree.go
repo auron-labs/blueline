@@ -161,12 +161,8 @@ func folderTree(folders []string, entries []navEntry) map[string]*navTreeFolder 
 		}
 	}
 	for f := range maps.Values(tree) {
-		slices.SortFunc(f.folders, func(a, b string) int {
-			return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
-		})
-		slices.SortStableFunc(f.entries, func(a, b navEntry) int {
-			return cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
-		})
+		slices.SortFunc(f.folders, projects.CompareNames)
+		slices.SortStableFunc(f.entries, func(a, b navEntry) int { return projects.CompareNames(a.name, b.name) })
 	}
 	return tree
 }
