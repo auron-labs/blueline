@@ -2,11 +2,11 @@ package ble
 
 import (
 	"blueline/internal/rgba"
-	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -59,61 +59,6 @@ func countInterchangeTokens(value any) int {
 	return count
 }
 
-// Using Decoder tokens also rejects duplicate keys instead of losing definitions.
-func readTokenJSON(dec *json.Decoder, path string, depth int) (any, error) {
-	if depth > 256 {
-		return nil, fmt.Errorf("%s: JSON nesting exceeds 256 levels", path)
-	}
-	value, err := dec.Token()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	delim, structured := value.(json.Delim)
-	if !structured {
-		return value, nil
-	}
-	if delim == '{' {
-		out := map[string]any{}
-		for dec.More() {
-			key, err := dec.Token()
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
-			}
-			name, ok := key.(string)
-			if !ok {
-				return nil, fmt.Errorf("%s: expected an object key", path)
-			}
-			child := tokenPath(path, name)
-			if _, exists := out[name]; exists {
-				return nil, fmt.Errorf("%s: duplicate JSON key", child)
-			}
-			out[name], err = readTokenJSON(dec, child, depth+1)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if _, err := dec.Token(); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		return out, nil
-	}
-	if delim == '[' {
-		out := []any{}
-		for dec.More() {
-			item, err := readTokenJSON(dec, fmt.Sprintf("%s/%d", path, len(out)), depth+1)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, item)
-		}
-		if _, err := dec.Token(); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		return out, nil
-	}
-	return nil, fmt.Errorf("%s: unexpected closing delimiter", path)
-}
-
 // dtcgNameSegment reports whether one dot-separated part of a token name can
 // be a DTCG group or token name, as import reads it and export writes it.
 func dtcgNameSegment(segment string) bool {
@@ -123,14 +68,23 @@ func dtcgNameSegment(segment string) bool {
 // ParseDesignTokens parses a DTCG token JSON document into a TokenImport,
 // collecting per-entry diagnostics instead of failing on the first problem.
 func ParseDesignTokens(data []byte) (*TokenImport, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	value, err := readTokenJSON(dec, "#", 0)
+	// json/v2 rejects duplicate keys, which would otherwise lose definitions.
+	// Numbers stay json.Number as in decoded documents, and invalid UTF-8 is
+	// replaced rather than rejected, as encoding/json does.
+	var value any
+	err := jsonv2.Unmarshal(data, &value, jsontext.AllowInvalidUTF8(true), jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(func(dec *jsontext.Decoder, v *any) error {
+		if dec.PeekKind() != '0' {
+			return errors.ErrUnsupported
+		}
+		number, err := dec.ReadToken()
+		if err != nil {
+			return err //nolint:wrapcheck // json/v2 passes a syntax error through as is; wrapped, it becomes a semantic error
+		}
+		*v = json.Number(number.String())
+		return nil
+	})))
 	if err != nil {
 		return nil, fmt.Errorf("token JSON: %w", err)
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("token JSON #: expected one complete JSON document")
 	}
 	root, ok := value.(map[string]any)
 	if !ok {
