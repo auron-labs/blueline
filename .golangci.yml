@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # The UI harness builds only with this tag; lint it with the rest.
+  build-tags:
+    - harness
+
 linters:
   default: standard
   enable:
@@ -229,6 +234,9 @@ linters:
               desc: the tool host is served by toolbus, not the other way round
             - pkg: blueline/internal/mcpserver
               desc: the tool host is served by mcpserver, not the other way round
+    nolintlint:
+      require-explanation: true
+      require-specific: true
     errcheck:
       # Writes to stdout and stderr are reported best effort throughout.
       exclude-functions:

@@ -99,7 +99,7 @@ func (h *stressHarness) settle(prevDepth int, prevBytes []byte, what string) {
 }
 
 func runStress(t *testing.T, seed uint64, libPath string) {
-	rng := rand.New(rand.NewPCG(seed, 99)) //nolint:gosec
+	rng := rand.New(rand.NewPCG(seed, 99)) //nolint:gosec // G404: seeded so a failing run can be replayed
 	d, err := Parse(strings.NewReader(stressDoc), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
