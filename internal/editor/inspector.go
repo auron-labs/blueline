@@ -128,8 +128,8 @@ const (
 )
 
 // sizingMode is how e's width or height is set, as the inspector names it.
-func (cv *canvas) sizingMode(e *ble.Expanded, property string) string {
-	mode, _ := cv.Doc.SizingMode(e.Node, property, cv.Doc.ThemeAt(e))
+func (s *canvas) sizingMode(e *ble.Expanded, property string) string {
+	mode, _ := s.Doc.SizingMode(e.Node, property, s.Doc.ThemeAt(e))
 	switch mode {
 	case "fit":
 		return sizeHug
@@ -146,12 +146,12 @@ func (cv *canvas) sizingMode(e *ble.Expanded, property string) string {
 // sizingOptions are the ways a layer's width or height can be set: fixed,
 // hugging its content or, for a layer placed by auto layout, filling the space
 // available.
-func (cv *canvas) sizingOptions(e *ble.Expanded, property string, flow bool) []string {
+func (s *canvas) sizingOptions(e *ble.Expanded, property string, flow bool) []string {
 	options := []string{sizeFixed}
 	if t := e.Node.Type; t == "frame" || t == "group" || t == "text" {
 		options = append(options, sizeHug)
 	}
-	if flow || cv.sizingMode(e, property) == sizeFill {
+	if flow || s.sizingMode(e, property) == sizeFill {
 		options = append(options, sizeFill)
 	}
 	return options
