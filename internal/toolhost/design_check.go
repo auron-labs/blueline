@@ -21,7 +21,7 @@ const (
 	findingAdvisory
 )
 
-func findingImportance(f ble.BindingFinding) int {
+func findingImportance(f ble.Finding) int {
 	switch f.Kind {
 	case ble.FindingScriptError, ble.FindingOverlap, ble.FindingOverflow, ble.FindingUnknownIcon, ble.FindingFontFallback,
 		ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingLowContrast, ble.FindingBrokenLink:
@@ -65,7 +65,7 @@ func scopeNodeIDs(doc *ble.Document, ids []string) (map[string]bool, error) {
 
 // inScope reports whether a finding is on a scoped node, or is an overlap
 // with one. Findings inside an instance address "instanceId/path".
-func inScope(scope map[string]bool, f ble.BindingFinding) bool {
+func inScope(scope map[string]bool, f ble.Finding) bool {
 	id, _, _ := strings.Cut(f.NodeID, "/")
 	return scope[id] || (f.With != "" && scope[f.With])
 }
@@ -104,17 +104,17 @@ func (c *toolCall) checkDesign() (any, error) {
 		result["boundCount"] = bound
 	}
 	c.loadRemoteAssets(s)
-	var findings []ble.BindingFinding
+	var findings []ble.Finding
 	c.env.OnMain(func() { findings = append(s.CheckFindings(), session.FontFallbackFindings(s.MissingFonts())...) })
 	findings = append(findings, c.componentCandidateFindings(p.FilePath)...)
 	if scope != nil {
-		findings = slices.DeleteFunc(findings, func(f ble.BindingFinding) bool { return !inScope(scope, f) })
+		findings = slices.DeleteFunc(findings, func(f ble.Finding) bool { return !inScope(scope, f) })
 	}
 	counts := map[string]int{}
 	for _, f := range findings {
 		counts[f.Kind]++
 	}
-	slices.SortStableFunc(findings, func(a, b ble.BindingFinding) int { return findingImportance(a) - findingImportance(b) })
+	slices.SortStableFunc(findings, func(a, b ble.Finding) int { return findingImportance(a) - findingImportance(b) })
 	if omitted := len(findings) - maxCheckFindings; omitted > 0 {
 		findings = findings[:maxCheckFindings]
 		result["omitted"] = omitted

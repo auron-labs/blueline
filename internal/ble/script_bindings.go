@@ -8,72 +8,93 @@ package ble
 
 import (
 	"blueline/internal/icons"
+	"blueline/internal/jsrun"
 	"errors"
 	"fmt"
 	"maps"
 	"math"
-	"slices"
-	"sort"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/MoeForge/moejs"
 )
 
-// bluelineModuleSource is the module a script imports from "blueline". It
-// forwards to the native functions installed for the run.
-const bluelineModuleSource = `
-const native = globalThis.__blueline;
-export const defineScript = (script) => script;
-export const token = native.token;
-export const textStyle = native.textStyle;
-export const component = native.component;
-export const icon = native.icon;
-export const measureText = native.measureText;
-`
+// scriptFunction is a function of the "blueline" module: its declaration in
+// blueline.d.ts and the lookup it runs.
+type scriptFunction struct {
+	name, doc string
+	params    []string // TypeScript parameters, one per argument
+	result    string   // TypeScript result type
+	call      func(e *scriptEnv, args []any) (any, error)
+}
 
-const (
-	maxScriptLogs     = 50
-	maxScriptLogBytes = 500
-)
+// scriptFunctions is the "blueline" module's host API. The module source,
+// the natives a run installs and blueline.d.ts are all made from it.
+var scriptFunctions = []scriptFunction{
+	{
+		"token", "`\"$alias:name\"` for a token of the attached design system, else `\"$name\"` for a variable of the design.",
+		[]string{"name: TokenName"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.token(a[0]) },
+	},
+	{
+		"textStyle", "The text style's properties, token references to spread into a text node.",
+		[]string{"name: TextStyleName"},
+		"TextStyleProps",
+		func(e *scriptEnv, a []any) (any, error) { return e.textStyle(a[0]) },
+	},
+	{
+		"component", "The reference of a reusable component, for a `ref` node.",
+		[]string{"id: ComponentName"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.component(a[0]) },
+	},
+	{
+		"icon", "A checked icon name in an Iconify icon set (Lucide by default).",
+		[]string{"name: string", "library?: IconLibrary"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.icon(a[0], a[1]) },
+	},
+	{
+		"measureText", "Sizes text as the layout would.",
+		[]string{"content: string", "style: { textStyle: TextStyleName } | TextFont", "maxWidth?: number"},
+		"{ width: number; height: number; lineCount: number }",
+		func(e *scriptEnv, a []any) (any, error) { return e.measureText(a[0], a[1], a[2]) },
+	},
+}
 
-var randomPrelude = sync.OnceValues(func() (*moejs.Script, error) {
-	return moejs.CompileScript("prelude", `Math.random = globalThis.__random; delete globalThis.__random;`)
+// scriptFunctionsMarker is the line of blueline.d.ts that the declarations of
+// scriptFunctions replace.
+const scriptFunctionsMarker = "  // scriptFunctions\n"
+
+// scriptFunctionDeclarations are the declarations of scriptFunctions for
+// blueline.d.ts.
+func scriptFunctionDeclarations() string {
+	var b strings.Builder
+	for _, f := range scriptFunctions {
+		fmt.Fprintf(&b, "  /** %s */\n  export function %s(%s): %s;\n", f.doc, f.name, strings.Join(f.params, ", "), f.result)
+	}
+	return b.String()
+}
+
+var bluelineModule = sync.OnceValues(func() (*moejs.Module, error) {
+	var src strings.Builder
+	src.WriteString("const native = globalThis.__blueline;\nexport const defineScript = (script) => script;\n")
+	for _, f := range scriptFunctions {
+		fmt.Fprintf(&src, "export const %[1]s = native.%[1]s;\n", f.name)
+	}
+	return moejs.Compile("blueline", src.String())
 })
 
-// install gives rt the native functions of a run and replaces Math.random with
-// the node's seeded generator.
-func (env *scriptEnv) install(rt *moejs.Runtime) error {
-	seed := scriptSeed(env.n.ID)
-	random := moejs.NativeFunc(func(*moejs.Realm, moejs.Value, []moejs.Value) (moejs.Value, error) {
-		seed ^= seed << 13
-		seed ^= seed >> 17
-		seed ^= seed << 5
-		return moejs.Number(float64(seed) / 4294967296.0), nil
-	})
-	native := map[string]any{
-		"token":       env.nativeLookup(rt, 1, func(e *scriptEnv, a []any) (any, error) { return e.token(a[0]) }),
-		"textStyle":   env.nativeLookup(rt, 1, func(e *scriptEnv, a []any) (any, error) { return e.textStyle(a[0]) }),
-		"component":   env.nativeLookup(rt, 1, func(e *scriptEnv, a []any) (any, error) { return e.component(a[0]) }),
-		"icon":        env.nativeLookup(rt, 2, func(e *scriptEnv, a []any) (any, error) { return e.icon(a[0], a[1]) }),
-		"measureText": env.nativeLookup(rt, 3, func(e *scriptEnv, a []any) (any, error) { return e.measureText(a[0], a[1], a[2]) }),
+// install gives the run the native functions the "blueline" module forwards
+// to.
+func (env *scriptEnv) install() error {
+	native := make(map[string]any, len(scriptFunctions))
+	for _, f := range scriptFunctions {
+		native[f.name] = env.nativeLookup(len(f.params), f.call)
 	}
-	console := map[string]any{}
-	for _, level := range []string{"log", "warn", "error"} {
-		console[level] = env.nativeLog(rt, level)
-	}
-	for name, v := range map[string]any{"__blueline": native, "__random": random, "console": console} {
-		if err := rt.SetGlobal(name, v); err != nil {
-			return fmt.Errorf("set global %s: %w", name, err)
-		}
-	}
-	prelude, err := randomPrelude()
-	if err != nil {
-		return err
-	}
-	if _, err := rt.RunScript(prelude); err != nil {
-		return fmt.Errorf("run script prelude: %w", err)
+	if err := env.js.SetGlobal("__blueline", native); err != nil {
+		return fmt.Errorf("set global __blueline: %w", err)
 	}
 	return nil
 }
@@ -81,12 +102,12 @@ func (env *scriptEnv) install(rt *moejs.Runtime) error {
 // nativeLookup wraps a lookup as a native function taking up to arity
 // arguments. Each call is recorded, so that a cached run is used again only
 // while the lookups it made answer as before.
-func (env *scriptEnv) nativeLookup(rt *moejs.Runtime, arity int, lookup func(*scriptEnv, []any) (any, error)) moejs.NativeFunc {
+func (env *scriptEnv) nativeLookup(arity int, lookup func(*scriptEnv, []any) (any, error)) moejs.NativeFunc {
 	return func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 		goArgs := make([]any, arity)
 		for i := range goArgs {
 			if i < len(args) {
-				v, err := rt.ToGo(args[i])
+				v, err := env.js.ToGo(args[i])
 				if err != nil {
 					return moejs.Value{}, fmt.Errorf("convert argument %d: %w", i, err)
 				}
@@ -97,38 +118,7 @@ func (env *scriptEnv) nativeLookup(rt *moejs.Runtime, arity int, lookup func(*sc
 		if err != nil {
 			return moejs.Value{}, err
 		}
-		return rt.FromGo(v)
-	}
-}
-
-func (env *scriptEnv) nativeLog(rt *moejs.Runtime, level string) moejs.NativeFunc {
-	return func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
-		if len(env.run.Logs) >= maxScriptLogs {
-			return moejs.Undefined(), nil
-		}
-		parts := make([]string, len(args))
-		for i, a := range args {
-			if v, err := rt.ToGo(a); err == nil {
-				if s, ok := v.(string); ok {
-					parts[i] = s
-					continue
-				}
-			}
-			b, err := rt.AppendJSON(nil, a)
-			if err != nil {
-				b = []byte("[unprintable]")
-			}
-			parts[i] = string(b)
-		}
-		line := strings.Join(parts, " ")
-		if level != "log" {
-			line = level + ": " + line
-		}
-		if len(line) > maxScriptLogBytes {
-			line = strings.ToValidUTF8(line[:maxScriptLogBytes], "") + "…"
-		}
-		env.run.Logs = append(env.run.Logs, line)
-		return moejs.Undefined(), nil
+		return env.js.FromGo(v)
 	}
 }
 
@@ -157,18 +147,16 @@ func nameArg(fn string, v any) (string, error) {
 // styles and components, with the prefix its references carry: the design
 // itself when it is a system, else the attached one. owner is nil without one.
 func (d *Document) scriptSystem() (owner *Document, prefix string, err error) {
-	if d.DesignSystem() != nil {
-		return d, "", nil
-	}
-	if d.Blueline == nil || d.Blueline.DesignSystemAlias == "" {
+	owner, alias, ok := d.SystemOwner()
+	switch {
+	case !ok:
 		return nil, "", nil
-	}
-	alias := d.Blueline.DesignSystemAlias
-	owner = d.Library(alias)
-	if owner == nil || owner.DesignSystem() == nil {
+	case owner == nil:
 		return nil, "", fmt.Errorf("the attached design system %q could not be loaded", alias)
+	case alias != "":
+		prefix = alias + ":"
 	}
-	return owner, alias + ":", nil
+	return owner, prefix, nil
 }
 
 func (env *scriptEnv) token(arg any) (any, error) {
@@ -318,59 +306,8 @@ func (env *scriptEnv) measureText(contentArg, styleArg, maxWidthArg any) (any, e
 // names that do.
 func unknownError(kind, name string, known []string) error {
 	msg := fmt.Sprintf("unknown %s %q", kind, name)
-	if similar := closestNames(name, known, 3); len(similar) > 0 {
+	if similar := jsrun.Similar(name, known, 3); len(similar) > 0 {
 		msg += "; similar: " + strings.Join(similar, ", ")
 	}
 	return errors.New(msg)
-}
-
-// closestNames returns up to limit of names that resemble name, closest first.
-// A name resembles another when one contains the other or they are a few edits
-// apart; an "alias:" prefix does not count against a name that has none.
-func closestNames(name string, names []string, limit int) []string {
-	name = strings.ToLower(name)
-	type match struct {
-		name string
-		rank int // 0 when one contains the other, else the edit distance
-	}
-	var matches []match
-	for _, candidate := range slices.Compact(slices.Sorted(slices.Values(names))) {
-		key := strings.ToLower(candidate)
-		if !strings.Contains(name, ":") {
-			key = key[strings.LastIndexByte(key, ':')+1:]
-		}
-		switch d := editDistance(name, key); {
-		case strings.Contains(key, name) || strings.Contains(name, key):
-			matches = append(matches, match{candidate, 0})
-		case d <= max(2, utf8.RuneCountInString(name)/3):
-			matches = append(matches, match{candidate, d})
-		}
-	}
-	sort.SliceStable(matches, func(i, j int) bool { return matches[i].rank < matches[j].rank })
-	out := make([]string, 0, min(limit, len(matches)))
-	for _, m := range matches[:min(limit, len(matches))] {
-		out = append(out, m.name)
-	}
-	return out
-}
-
-func editDistance(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	prev := make([]int, len(rb)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(ra); i++ {
-		cur := make([]int, len(rb)+1)
-		cur[0] = i
-		for j := 1; j <= len(rb); j++ {
-			cost := 1
-			if ra[i-1] == rb[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev = cur
-	}
-	return prev[len(rb)]
 }

@@ -81,7 +81,7 @@ func (s *Session) ImportDOMCapture(capture *domimport.Capture, x, y float64) (DO
 		added := map[string]bool{}
 		root.Each(func(n *ble.Node) bool { added[n.ID] = true; return true })
 		summary.Layers = len(added)
-		summary.Bound = d.BindLiterals(func(f ble.BindingFinding) bool { return added[f.NodeID] })
+		summary.Bound = d.BindLiterals(func(f ble.Finding) bool { return added[f.NodeID] })
 		return nil
 	})
 	if err != nil {

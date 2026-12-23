@@ -44,7 +44,7 @@ func TestUnknownIconDrawsAPlaceholderAndIsReported(t *testing.T) {
 		if ink := inkPixels(img); ink == 0 {
 			t.Errorf("%s: placeholder is blank", tc.props)
 		}
-		var found []ble.BindingFinding
+		var found []ble.Finding
 		for _, f := range s.CheckFindings() {
 			if f.Kind == ble.FindingUnknownIcon {
 				found = append(found, f)

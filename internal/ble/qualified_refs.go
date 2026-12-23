@@ -41,14 +41,18 @@ func (d *Document) RenameQualifiedRefs(alias, from, to string) QualifiedUse {
 func (d *Document) mapQualifiedRefs(from, to string, write bool) QualifiedUse {
 	var use QualifiedUse
 	remap := func(value any) (mapped any, hit bool) {
-		mapped = MapVariableRefs(value, func(name string) string {
-			if name != from {
+		if !AnyVariableRef(value, func(name string) bool { return name == from }) {
+			return value, false
+		}
+		if write {
+			value = MapVariableRefs(value, func(name string) string {
+				if name == from {
+					return to
+				}
 				return name
-			}
-			hit = true
-			return to
-		})
-		return mapped, hit
+			})
+		}
+		return value, true
 	}
 	d.EachNode(func(n *Node) bool {
 		if n.props == nil {

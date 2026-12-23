@@ -113,6 +113,32 @@ func (d *Document) DesignSystem() *DesignSystemMetadata {
 	return d.Blueline.DesignSystem
 }
 
+// DesignSystemAlias is the alias the design imports its design system under,
+// "" when it has none attached.
+func (d *Document) DesignSystemAlias() string {
+	if d.Blueline == nil {
+		return ""
+	}
+	return d.Blueline.DesignSystemAlias
+}
+
+// SystemOwner is the design system that owns the design's tokens, text styles
+// and components, and the alias its references carry: the design itself when
+// it is a system (alias ""), else the attached one. ok is false with neither;
+// owner is nil when the attached one could not be loaded.
+func (d *Document) SystemOwner() (owner *Document, alias string, ok bool) {
+	if d.DesignSystem() != nil {
+		return d, "", true
+	}
+	if alias = d.DesignSystemAlias(); alias == "" {
+		return nil, "", false
+	}
+	if owner = d.Library(alias); owner == nil || owner.DesignSystem() == nil {
+		return nil, alias, true
+	}
+	return owner, alias, true
+}
+
 // NewDesignSystem returns an empty document carrying a design system with the
 // given title.
 func NewDesignSystem(title string) *Document {
@@ -160,6 +186,15 @@ func (d *Document) libraryLoadError() error {
 	return nil
 }
 
+// loadImports loads the document's libraries again and fails when one of
+// them, or a library one imports, does not load.
+func (d *Document) loadImports() error {
+	if err := d.loadLibraries(map[string]bool{}); err != nil {
+		return err
+	}
+	return d.libraryLoadError()
+}
+
 // LibraryAlias is the name a design imports the library at path under unless
 // another import has taken it: its file name without the extension.
 func LibraryAlias(path string) string {
@@ -175,20 +210,32 @@ func LibraryAlias(path string) string {
 // importAlias is the alias d already imports path under, or a free one
 // derived from the file name (base when the name has no usable characters).
 func (d *Document) importAlias(path, fallback string) string {
-	for _, name := range sortedKeys(d.Imports) {
-		if docpath.Canonical(d.ImportPath(name)) == path {
-			return name
-		}
+	if alias, ok := d.importedAs(path); ok {
+		return alias
 	}
 	base := LibraryAlias(path)
 	if base == "" {
 		base = fallback
 	}
-	alias := base
-	for i := 2; d.Imports[alias] != ""; i++ {
-		alias = fmt.Sprintf("%s-%d", base, i)
+	return d.freeImportAlias(base)
+}
+
+// importedAs is the first alias, in name order, d imports path under.
+func (d *Document) importedAs(path string) (string, bool) {
+	aliases := d.ImportAliases(path)
+	if len(aliases) == 0 {
+		return "", false
 	}
-	return alias
+	return aliases[0], true
+}
+
+// freeImportAlias is base, or base-2, base-3 ... when that is imported.
+func (d *Document) freeImportAlias(base string) string {
+	used := map[string]bool{}
+	for alias, path := range d.Imports {
+		used[alias] = path != ""
+	}
+	return newUniqueNames(used).takeNumbered(base, "-")
 }
 
 // relativeImport is path relative to the document's folder. Both sides are
@@ -204,13 +251,7 @@ func (d *Document) relativeImport(path string) (string, error) {
 
 // ImportsPath reports whether the document imports the file at path.
 func (d *Document) ImportsPath(path string) bool {
-	path = docpath.Canonical(path)
-	for alias := range d.Imports {
-		if docpath.Canonical(d.ImportPath(alias)) == path {
-			return true
-		}
-	}
-	return false
+	return len(d.ImportAliases(path)) > 0
 }
 
 // UseLibrary imports a component library into the design alongside its
@@ -241,10 +282,7 @@ func (w *Workspace) UseLibrary(path string) (string, error) {
 		if d.Imports[alias] == "" {
 			d.Imports[alias] = filepath.ToSlash(rel)
 		}
-		if err := d.loadLibraries(map[string]bool{}); err != nil {
-			return err
-		}
-		if err := d.libraryLoadError(); err != nil {
+		if err := d.loadImports(); err != nil {
 			return err
 		}
 		if err := d.Validate(); err != nil {
@@ -279,10 +317,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		d.EnsureBlueline()
 		previous := d.Blueline.DesignSystemAlias
 		d.Blueline.DesignSystemAlias = alias
-		if err := d.loadLibraries(map[string]bool{}); err != nil {
-			return err
-		}
-		if err := d.libraryLoadError(); err != nil {
+		if err := d.loadImports(); err != nil {
 			return err
 		}
 		lib := d.Library(alias)
@@ -310,29 +345,15 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 		}
 		return name
 	}
-	var refs func(v any) any
-	refs = func(v any) any {
-		switch v := v.(type) {
-		case map[string]any:
-			for key, item := range v {
-				if id, ok := item.(string); key == "ref" && ok {
-					if rest, found := strings.CutPrefix(id, from+":"); found && system.Reusable(rest) != nil {
-						v[key] = to + ":" + rest
-					}
-					continue
-				}
-				v[key] = refs(item)
-			}
-		case []any:
-			for i, item := range v {
-				v[i] = refs(item)
-			}
+	component := func(id string) string {
+		if rest, ok := strings.CutPrefix(id, from+":"); ok && system.Reusable(rest) != nil {
+			return to + ":" + rest
 		}
-		return v
+		return id
 	}
 	d.EachNode(func(n *Node) bool {
 		if n.props != nil {
-			n.SetProps(refs(MapVariableRefs(n.props, token)).(map[string]any))
+			n.SetProps(mapComponentRefs(MapVariableRefs(n.props, token), component).(map[string]any))
 		}
 		return true
 	})
@@ -347,30 +368,24 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 // ("alias:id") of the system imported as alias that the design still uses.
 func (d *Document) SystemBindings(alias string) []string {
 	seen := map[string]bool{}
-	var walk func(key string, v any)
-	walk = func(key string, v any) {
-		switch v := v.(type) {
-		case string:
-			if strings.HasPrefix(v, "$"+alias+":") || (key == "ref" && strings.HasPrefix(v, alias+":")) {
-				seen[v] = true
-			}
-		case map[string]any:
-			for k, item := range v {
-				walk(k, item)
-			}
-		case []any:
-			for _, item := range v {
-				walk(key, item)
-			}
+	token := func(name string) {
+		if strings.HasPrefix(name, alias+":") {
+			seen["$"+name] = true
 		}
 	}
 	d.EachNode(func(n *Node) bool {
-		walk("", n.props)
+		eachVariableRef(n.props, token)
+		anyComponentRef(n.props, func(id string) bool {
+			if strings.HasPrefix(id, alias+":") {
+				seen[id] = true
+			}
+			return false
+		})
 		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
-			walk("", variable.Value)
+			eachVariableRef(variable.Value, token)
 		}
 	}
 	return slices.Sorted(maps.Keys(seen))
@@ -379,10 +394,7 @@ func (d *Document) SystemBindings(alias string) []string {
 // ReloadLibraries replaces derived dependencies only after the new set validates.
 func (d *Document) ReloadLibraries() error {
 	candidate := d.Clone()
-	if err := candidate.loadLibraries(map[string]bool{}); err != nil {
-		return err
-	}
-	if err := candidate.libraryLoadError(); err != nil {
+	if err := candidate.loadImports(); err != nil {
 		return err
 	}
 	if err := candidate.Validate(); err != nil {
@@ -396,11 +408,10 @@ func (d *Document) ReloadLibraries() error {
 // DependsOnSystem reports whether the document imports the design system file
 // at path, directly or through another library.
 func (d *Document) DependsOnSystem(path string) bool {
-	path = docpath.Canonical(path)
-	for alias := range d.Imports {
-		if docpath.Canonical(d.ImportPath(alias)) == path {
-			return true
-		}
+	if d.ImportsPath(path) {
+		return true
+	}
+	for _, alias := range sortedKeys(d.Imports) {
 		if library := d.Library(alias); library != nil && library.DependsOnSystem(path) {
 			return true
 		}
@@ -430,7 +441,7 @@ var CatalogueTextFields = []CatalogueTextField{
 // document's design system.
 func (d *Document) AddCatalogueTextStyle(name string) error {
 	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, "$:") {
+	if !validTokenName(name) {
 		return errors.New("text style name must not contain $ or : characters")
 	}
 	system := d.DesignSystem()
@@ -503,42 +514,14 @@ func PreviewDocument(source *Document, node *Node, theme Theme) *Document {
 // its tokens.
 func (d *Document) libraryUsers(alias string) []string {
 	var users []string
+	ours := func(name string) bool { return strings.HasPrefix(name, alias+":") }
 	d.EachNode(func(n *Node) bool {
-		used := strings.HasPrefix(n.RefID(), alias+":")
-		if n.props != nil {
-			props := MapVariableRefs(n.props, func(name string) string {
-				used = used || strings.HasPrefix(name, alias+":")
-				return name
-			}).(map[string]any)
-			used = used || descendantsRef(props["descendants"], alias+":")
-		}
-		if used {
+		if ours(n.RefID()) || AnyVariableRef(n.props, ours) || anyComponentRef(n.props["descendants"], ours) {
 			users = append(users, n.Name())
 		}
 		return true
 	})
 	return users
-}
-
-func descendantsRef(v any, prefix string) bool {
-	switch t := v.(type) {
-	case map[string]any:
-		if ref, ok := t["ref"].(string); ok && strings.HasPrefix(ref, prefix) {
-			return true
-		}
-		for _, x := range t {
-			if descendantsRef(x, prefix) {
-				return true
-			}
-		}
-	case []any:
-		for _, x := range t {
-			if descendantsRef(x, prefix) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // StopUsingLibrary removes the design's import of the library at path. It
@@ -549,7 +532,7 @@ func (w *Workspace) StopUsingLibrary(path string) error {
 		return errors.New("this design does not use that library")
 	}
 	for _, alias := range aliases {
-		if w.Doc.Blueline != nil && w.Doc.Blueline.DesignSystemAlias == alias {
+		if w.Doc.DesignSystemAlias() == alias {
 			return errors.New("that is the design's design system; change it instead")
 		}
 		if users := w.Doc.libraryUsers(alias); len(users) > 0 {

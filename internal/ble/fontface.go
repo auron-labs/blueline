@@ -6,6 +6,15 @@ import (
 	"strings"
 )
 
+// FontSize is the node's evaluated font size, DefaultFontSize when it sets
+// none or one that is not positive.
+func (d *Document) FontSize(n *Node, t Theme) float64 {
+	if size, _ := d.EvalNum(n, "fontSize", t); size > 0 {
+		return size
+	}
+	return DefaultFontSize
+}
+
 // FontFace returns the node's evaluated font weight and italic flag.
 func (d *Document) FontFace(n *Node, t Theme) (weight int, italic bool) {
 	weight = 400

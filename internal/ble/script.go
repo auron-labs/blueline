@@ -8,17 +8,15 @@ package ble
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/jsrun"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/MoeForge/moejs"
@@ -44,7 +42,7 @@ type ScriptRun struct {
 	Files []string
 
 	key     string
-	stamps  []fileStamp
+	stamps  []jsrun.Stamp
 	lookups []scriptLookup
 }
 
@@ -52,22 +50,6 @@ type ScriptRun struct {
 func (r *ScriptRun) Uses(path string) bool {
 	want := docpath.Canonical(path)
 	return slices.ContainsFunc(r.Files, func(f string) bool { return docpath.Canonical(f) == want })
-}
-
-// fileStamp is a module file as it was when a run read it; a zero stamp is a
-// file that did not exist.
-type fileStamp struct {
-	path  string
-	mtime int64
-	size  int64
-}
-
-func stampOf(path string) fileStamp {
-	s := fileStamp{path: path}
-	if fi, err := os.Stat(path); err == nil {
-		s.mtime, s.size = fi.ModTime().UnixNano(), fi.Size()
-	}
-	return s
 }
 
 const scriptTimeLimit = 300 * time.Millisecond
@@ -106,7 +88,7 @@ func (d *Document) RunScript(n *Node, meas Measurer) *ScriptRun {
 // current reports whether nothing the run read has changed since.
 func (r *ScriptRun) current(env *scriptEnv) bool {
 	for _, s := range r.stamps {
-		if stampOf(s.path) != s {
+		if !s.Current() {
 			return false
 		}
 	}
@@ -137,59 +119,56 @@ type scriptEnv struct {
 	n    *Node
 	meas Measurer
 	run  *ScriptRun
-	rt   *moejs.Runtime
+	js   *jsrun.Run
 	// loader is the run's module graph, set once the script is loading.
-	loader *scriptLoader
+	loader *jsrun.Loader
 }
 
 // execute loads the script's module graph and runs generate(ctx) in a new
 // runtime, filling env.run. The runtime has no host bindings besides
 // "blueline" and console, so a script is a pure function of its context.
-// Math.random is replaced by a deterministic PRNG seeded from the node ID so
-// output is stable.
+// Math.random is seeded from the node ID so output is stable.
 func (env *scriptEnv) execute(uri string, w, h float64, inputs any, varsRaw []byte) error {
-	ctx, cancel := context.WithTimeoutCause(context.Background(), scriptTimeLimit, errScriptTimeLimit)
-	defer cancel()
-
-	mod, err := env.load(ctx, uri)
+	js, err := jsrun.New(scriptTimeLimit, errScriptTimeLimit, jsrun.Options{Seed: env.n.ID, Console: &env.run.Logs})
 	if err != nil {
 		return err
 	}
-	rt := moejs.NewRuntime(moejs.Options{MutableIntrinsics: true, DisableDynamicCode: true, MemoryLimit: 64 << 20})
-	env.rt = rt
-	// The runtime is dropped after the run, so a late interrupt harms nothing.
-	stop := context.AfterFunc(ctx, func() { rt.Interrupt(context.Cause(ctx)) })
-	defer stop()
+	defer js.Close()
+	env.js = js
+	mod, err := env.load(js.Ctx, uri)
+	if err != nil {
+		return err
+	}
 	err = func() error {
-		if err := env.install(rt); err != nil {
+		if err := env.install(); err != nil {
 			return err
 		}
-		if err := rt.Load(mod); err != nil {
+		if err := js.Load(mod); err != nil {
 			return fmt.Errorf("load script module: %w", err)
 		}
-		def, ok := rt.Export("default")
+		def, ok := js.Export("default")
 		if !ok || !def.IsObject() {
 			return errors.New("the default export must be defineScript({inputs, generate})")
 		}
-		if err := env.readInputs(rt, def); err != nil {
+		if err := env.readInputs(def); err != nil {
 			return err
 		}
-		gen, err := rt.Get(def, "generate")
+		gen, err := js.Get(def, "generate")
 		if err != nil {
 			return fmt.Errorf("read generate: %w", err)
 		}
-		arg, err := rt.ParseJSON(env.contextJSON(w, h, inputs, varsRaw))
+		arg, err := js.ParseJSON(env.contextJSON(w, h, inputs, varsRaw))
 		if err != nil {
 			return fmt.Errorf("parse script context: %w", err)
 		}
-		res, err := rt.CallFunction(gen, moejs.Undefined(), arg)
+		res, err := js.CallFunction(gen, moejs.Undefined(), arg)
 		if errors.Is(err, moejs.ErrNotCallable) {
 			return errors.New("generate must be a function")
 		}
 		if err != nil {
 			return fmt.Errorf("call generate: %w", err)
 		}
-		out, err := rt.AppendJSON(nil, res)
+		out, err := js.AppendJSON(nil, res)
 		if err != nil {
 			return fmt.Errorf("generate returned a value that is not JSON: %w", err)
 		}
@@ -202,6 +181,8 @@ func (env *scriptEnv) execute(uri string, w, h float64, inputs any, varsRaw []by
 }
 
 // load compiles the script at uri and its imports into one linked module.
+// Designs in any folder of a project share its scripts and data, so imports
+// stay inside the project's folder, or the design's own outside a project.
 func (env *scriptEnv) load(ctx context.Context, uri string) (*moejs.Module, error) {
 	path, err := env.d.ResolveURI(uri)
 	if err != nil {
@@ -210,21 +191,26 @@ func (env *scriptEnv) load(ctx context.Context, uri string) (*moejs.Module, erro
 	if filepath.Ext(path) != ".ts" {
 		return nil, fmt.Errorf("%s: script nodes run TypeScript modules (.ts)", uri)
 	}
-	l, err := newScriptLoader(ctx, env.d.dir)
+	root, err := filepath.Abs(env.d.dir)
+	if err != nil {
+		return nil, fmt.Errorf("absolute path of %s: %w", env.d.dir, err)
+	}
+	if project, ok := docpath.EnclosingDesignDir(root); ok {
+		root = project
+	}
+	l, err := jsrun.NewLoader(ctx, root, map[string]func() (*moejs.Module, error){"blueline": bluelineModule})
 	if err != nil {
 		return nil, err
 	}
 	env.loader = l
-	defer func() { env.run.stamps, env.run.Files = l.stamps, l.files() }()
-	entry, err := l.module(path)
-	if err != nil {
-		return nil, err
-	}
-	mod, err := moejs.Link(entry, l.resolve)
-	if err != nil {
-		return nil, fmt.Errorf("link script modules: %w", err)
-	}
-	return mod, nil
+	defer func() {
+		env.run.stamps = l.Stamps()
+		env.run.Files = make([]string, len(env.run.stamps))
+		for i, s := range env.run.stamps {
+			env.run.Files[i] = s.Path
+		}
+	}()
+	return l.Link(path)
 }
 
 // contextJSON is the ctx argument: the node's inputs over the declared
@@ -242,15 +228,15 @@ func (env *scriptEnv) contextJSON(w, h float64, given any, varsRaw []byte) []byt
 }
 
 // readInputs reads the input definitions of the default export.
-func (env *scriptEnv) readInputs(rt *moejs.Runtime, def moejs.Value) error {
-	v, err := rt.Get(def, "inputs")
+func (env *scriptEnv) readInputs(def moejs.Value) error {
+	v, err := env.js.Get(def, "inputs")
 	if err != nil {
 		return fmt.Errorf("read inputs: %w", err)
 	}
 	if v.IsUndefined() || v.IsNull() {
 		return nil
 	}
-	raw, err := rt.AppendJSON(nil, v)
+	raw, err := env.js.AppendJSON(nil, v)
 	if err != nil {
 		return fmt.Errorf("inputs: %w", err)
 	}
@@ -326,44 +312,21 @@ func (env *scriptEnv) readChildren(out []byte) error {
 	return nil
 }
 
-var stackFrame = regexp.MustCompile(`\(?([^\s()]+):(\d+):(\d+)\)?$`)
-
 // describe words a failure of the run, naming the script file and line where
 // the engine gives a position.
 func (env *scriptEnv) describe(err error) error {
-	var exc *moejs.Exception
-	switch {
-	case errors.Is(err, errScriptTimeLimit), errors.Is(err, context.DeadlineExceeded):
-		return errScriptTimeLimit
-	case errors.Is(err, moejs.ErrMemoryLimit):
-		return errors.New("script memory limit exceeded")
-	case errors.As(err, &exc):
-		msg, _, _ := strings.Cut(exc.Error(), "\n") // "Name: message" for an Error, else the thrown value
-		trace := env.rt.StackTrace(exc)
-		if trace == "" {
-			trace = exc.Stack // a thrown value that is not an Error
-		}
-		for line := range strings.SplitSeq(trace, "\n") {
-			m := stackFrame.FindStringSubmatch(strings.TrimSpace(line))
-			if m != nil && env.loader.names[m[1]] {
-				return fmt.Errorf("%s:%s:%s: %s", m[1], m[2], m[3], msg)
-			}
-		}
-		return errors.New(msg)
+	if stopped := env.js.Stopped(err); stopped != nil {
+		return stopped
 	}
-	return err
-}
-
-// scriptSeed is the PRNG seed of a node's Math.random.
-func scriptSeed(id string) uint32 {
-	seed := uint32(2166136261)
-	for _, c := range id {
-		seed = seed*16777619 ^ uint32(c) //nolint:gosec // G115: c is a rune from range, always non-negative
+	exc, ok := errors.AsType[*moejs.Exception](err)
+	if !ok {
+		return err
 	}
-	if seed == 0 {
-		seed = 1
+	msg := jsrun.Message(exc)
+	if at, ok := env.js.Where(exc, env.loader.Read); ok {
+		return fmt.Errorf("%s:%d:%d: %s", at.Name, at.Line, at.Column, msg)
 	}
-	return seed
+	return errors.New(msg)
 }
 
 // ConvertScript replaces a script node with a group of its output.

@@ -45,7 +45,7 @@ type designIssues struct {
 type issueView struct {
 	narrowed bool
 	selected []*ble.Expanded
-	findings []ble.BindingFinding
+	findings []ble.Finding
 	repeats  []ble.ComponentCandidate
 }
 
@@ -59,7 +59,7 @@ func (s *canvas) selectNode(nodeID string) {
 }
 
 // connectable counts the literal findings that have a token to bind to.
-func connectable(findings []ble.BindingFinding) int {
+func connectable(findings []ble.Finding) int {
 	n := 0
 	for _, f := range findings {
 		if f.Kind == ble.FindingLiteral && len(f.SuggestedTokens) > 0 {
@@ -71,7 +71,7 @@ func connectable(findings []ble.BindingFinding) int {
 
 // findingIsError says whether a finding is a break the design cannot be used
 // with, as opposed to something to tidy.
-func findingIsError(f ble.BindingFinding) bool {
+func findingIsError(f ble.Finding) bool {
 	switch f.Kind {
 	case ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingDetachedInstance, ble.FindingUnknownIcon, ble.FindingScriptError:
 		return true
@@ -81,7 +81,7 @@ func findingIsError(f ble.BindingFinding) bool {
 
 // findingCounts is how many findings are errors and how many are warnings;
 // suggestions are neither.
-func findingCounts(findings []ble.BindingFinding) (errors, warnings int) {
+func findingCounts(findings []ble.Finding) (errors, warnings int) {
 	for _, f := range findings {
 		if f.Advisory {
 			continue
@@ -149,7 +149,7 @@ func (a *editorApp) issueView() issueView {
 		}
 	}
 	chosen := func(id string) bool { return ids[id] }
-	view.findings = slices.DeleteFunc(view.findings, func(f ble.BindingFinding) bool {
+	view.findings = slices.DeleteFunc(view.findings, func(f ble.Finding) bool {
 		return !chosen(f.NodeID) && !chosen(f.With) && !slices.ContainsFunc(f.Spilling, chosen)
 	})
 	view.repeats = slices.DeleteFunc(slices.Clone(view.repeats), func(c ble.ComponentCandidate) bool {
@@ -434,12 +434,7 @@ func (a *editorApp) doneRows(open []literalGroup) []literalGroup {
 			if n == nil {
 				return false
 			}
-			used := false
-			ble.MapVariableRefs(n.Value(done.property), func(name string) string {
-				used = used || "$"+name == done.token
-				return name
-			})
-			return used
+			return ble.AnyVariableRef(n.Value(done.property), func(name string) bool { return "$"+name == done.token })
 		})
 	})
 }
@@ -530,7 +525,7 @@ func (a *editorApp) drawnLayers(ids []string) []string {
 }
 
 // valueRows lists the values to bind, one row for each value and its token.
-func (a *editorApp) valueRows(findings []ble.BindingFinding) {
+func (a *editorApp) valueRows(findings []ble.Finding) {
 	rows := literalGroups(findings, a.layerTypes(), false)
 	for _, row := range a.doneRows(rows) {
 		a.valueRow(row, true)
@@ -590,7 +585,7 @@ func (a *editorApp) valueRow(row literalGroup, done bool) {
 				for _, f := range row.findings {
 					fixes[f.NodeID+"/"+f.Property] = true
 				}
-				if _, err := s.WS.BindMatching(func(f ble.BindingFinding) bool { return fixes[f.NodeID+"/"+f.Property] }); err != nil {
+				if _, err := s.WS.BindMatching(func(f ble.Finding) bool { return fixes[f.NodeID+"/"+f.Property] }); err != nil {
 					a.showError(err)
 					return
 				}
@@ -615,7 +610,7 @@ func (a *editorApp) valueLayers(row literalGroup) {
 	}
 	for _, id := range row.layers[:min(layersListed, len(row.layers))] {
 		keep := func() {
-			a.showError(s.WS.KeepValues(slices.DeleteFunc(slices.Clone(row.findings), func(f ble.BindingFinding) bool { return f.NodeID != id })...))
+			a.showError(s.WS.KeepValues(slices.DeleteFunc(slices.Clone(row.findings), func(f ble.Finding) bool { return f.NodeID != id })...))
 		}
 		title := a.layerTitle(id)
 		line := ui.Row().Key("layer-"+id).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 4, 0, 28), style.Radius(6))
@@ -695,7 +690,7 @@ func valueToToken(row literalGroup) {
 	})
 }
 
-func (a *editorApp) bindSelectionButton(findings []ble.BindingFinding) {
+func (a *editorApp) bindSelectionButton(findings []ble.Finding) {
 	fixes := map[string]bool{}
 	for _, f := range findings {
 		fixes[f.NodeID] = true
@@ -750,7 +745,7 @@ func (a *editorApp) propertyRow(view issueView, row literalGroup) {
 }
 
 // issueText says what is wrong with a finding's layer.
-func (a *editorApp) issueText(f ble.BindingFinding) string {
+func (a *editorApp) issueText(f ble.Finding) string {
 	label := ble.PropertyLabel(f.Property)
 	switch f.Kind {
 	case ble.FindingMissingToken:
@@ -786,7 +781,7 @@ func rowGlyph(icon *ui.SVG) {
 
 // issueRow is a finding as its layer, what is wrong with it and what can be
 // done.
-func (a *editorApp) issueRow(view issueView, f ble.BindingFinding, i int) {
+func (a *editorApp) issueRow(view issueView, f ble.Finding, i int) {
 	s := a.cv
 	p := appPalette()
 	// An overflow is about what spills, more than about the frame.
@@ -824,7 +819,7 @@ func (a *editorApp) issueRow(view issueView, f ble.BindingFinding, i int) {
 }
 
 // chooseTokenButton swaps a token the system lacks for one it has.
-func (a *editorApp) chooseTokenButton(f ble.BindingFinding, title string) {
+func (a *editorApp) chooseTokenButton(f ble.Finding, title string) {
 	kind := ble.PropertyTokenType(f.Property)
 	from, _ := f.Value.(string)
 	if kind == "" || a.cv.Doc.FindLocal(f.NodeID) == nil {
@@ -844,7 +839,7 @@ func (a *editorApp) chooseTokenButton(f ble.BindingFinding, title string) {
 
 // suggestions lists what needs judgment: advisory findings and layers that
 // could be one component. They are not counted as problems.
-func (a *editorApp) suggestions(view issueView, advisory []ble.BindingFinding, ruled bool) {
+func (a *editorApp) suggestions(view issueView, advisory []ble.Finding, ruled bool) {
 	count := len(advisory) + len(view.repeats)
 	if count == 0 {
 		return

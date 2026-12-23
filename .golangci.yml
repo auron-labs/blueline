@@ -69,6 +69,7 @@ linters:
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
             - "**/internal/gitrepo/**"
+            - "**/internal/jsrun/**"
             - "**/internal/implementation/**"
             - "**/internal/penimport/**"
             - "**/internal/projectlock/**"

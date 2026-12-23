@@ -5,7 +5,6 @@ package ble
 // as data. Components are artwork and are edited like any other nodes.
 
 import (
-	"blueline/internal/rgba"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -178,7 +177,7 @@ func (d *Document) applySystemOp(op SystemOp) error {
 }
 
 func validSystemName(kind, name string) error {
-	if name == "" || name != strings.TrimSpace(name) || strings.ContainsAny(name, "$:") {
+	if name != strings.TrimSpace(name) || !validTokenName(name) {
 		return fmt.Errorf("%s name %q must be nonempty and contain no spaces, $ or : characters", kind, name)
 	}
 	return nil
@@ -217,25 +216,8 @@ func (d *Document) systemTokenValue(typ string, raw any) (any, error) {
 		}
 		return raw, nil
 	}
-	switch typ {
-	case "number":
-		if _, ok := Number(raw); ok {
-			return raw, nil
-		}
-	case "boolean":
-		if _, ok := raw.(bool); ok {
-			return raw, nil
-		}
-	case "string":
-		if _, ok := raw.(string); ok {
-			return raw, nil
-		}
-	case "color":
-		if text, ok := raw.(string); ok {
-			if color, ok := rgba.NormalizeHex(text); ok {
-				return color, nil
-			}
-		}
+	if value, ok := tokenValue(typ, raw); ok {
+		return value, nil
 	}
 	return nil, fmt.Errorf("%v is not a %s value or a $token alias", raw, typ)
 }
@@ -521,14 +503,14 @@ func themeSummary(theme Theme) string {
 // rounds each result to the step. Rounding is monotonic, so order holds
 // (values may tie when the step is coarse). Aliases follow their targets.
 func (d *Document) scaleSystemTokens(op SystemOp) error {
-	if op.Factor == nil || *op.Factor <= 0 || math.IsInf(*op.Factor, 0) || math.IsNaN(*op.Factor) {
+	if op.Factor == nil || *op.Factor <= 0 || !finite(*op.Factor) {
 		return errors.New("factor must be a positive number")
 	}
 	step := 1.0
 	if op.Round != nil {
 		step = *op.Round
 	}
-	if step <= 0 || math.IsInf(step, 0) || math.IsNaN(step) {
+	if step <= 0 || !finite(step) {
 		return errors.New("round must be a positive step such as 1 or 0.5")
 	}
 	if (op.Prefix == "") == (op.Group == nil) {

@@ -217,3 +217,17 @@ func TestProposeBindings(t *testing.T) {
 		t.Fatalf("a type mismatch must not be proposed: %+v", got)
 	}
 }
+
+func TestParseLiteralStoresOnlyWhatADocumentCanSave(t *testing.T) {
+	for _, text := range []string{"NaN", "Inf", ".5", "+1", "0x10", "1e999"} {
+		if value, err := ParseLiteral("number", text); err == nil {
+			t.Errorf("ParseLiteral(number, %q) = %v", text, value)
+		}
+	}
+	if value, err := ParseLiteral("number", " 1.50 "); err != nil || value != json.Number("1.50") {
+		t.Errorf("ParseLiteral(number, 1.50) = %v, %v", value, err)
+	}
+	if value, err := ParseLiteral("color", "#abc"); err != nil || value != "#AABBCC" {
+		t.Errorf("ParseLiteral(color, #abc) = %v, %v", value, err)
+	}
+}

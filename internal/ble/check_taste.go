@@ -14,28 +14,6 @@ import (
 	"unicode"
 )
 
-// Taste finding kinds. FindingFontFallback is reported by the session, which
-// knows the installed fonts.
-const (
-	FindingFontFallback    = "font-fallback"
-	FindingDefaultFont     = "default-font"
-	FindingStockAccent     = "stock-accent"
-	FindingWarmDefault     = "warm-default"
-	FindingBorderAndShadow = "border-and-shadow"
-	FindingNestedCards     = "nested-cards"
-	FindingHeavyShadow     = "heavy-shadow"
-	FindingSideStripe      = "side-stripe"
-	FindingGradientText    = "gradient-text"
-	FindingEmojiIcon       = "emoji-icon"
-	FindingTrackedCaps     = "tracked-caps"
-	FindingTypeSizes       = "type-sizes"
-	FindingFlatType        = "flat-type"
-	FindingTextAtEdge      = "text-at-edge"
-	FindingPlaceholderCopy = "placeholder-copy"
-	FindingCopyTell        = "copy-tell"
-	FindingEmptyPicture    = "empty-picture"
-)
-
 // Thresholds. Colours are judged in OKLCH: lightness 0 to 1, chroma, hue in
 // degrees.
 const (
@@ -101,22 +79,22 @@ func wordPattern(words []string) *regexp.Regexp {
 // LayerTaste reports the taste findings inside the laid-out top-level layer
 // root. Layers inside component instances are reported at the component, not
 // at each instance, but count towards their screen's colour and type.
-func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
+func (l *LaidOut) LayerTaste(root *Expanded) []Finding {
 	d := l.doc
 	t := tasteWalk{l: l, d: d, sizes: map[float64]bool{}, colours: map[rgba.Color]int{}}
 	// A design with a system attached takes its fonts from the system; the
 	// system itself, or a design without one, chose them here.
-	t.fontsChosenHere = d.DesignSystem() != nil || d.Blueline == nil || d.Blueline.DesignSystemAlias == ""
+	t.fontsChosenHere = d.DesignSystem() != nil || d.DesignSystemAlias() == ""
 	t.walk(root, nil, false)
 	if root.Node.Type != "frame" || root.Node.Reusable() {
 		return t.findings
 	}
 	id := address(root)
 	if len(t.sizes) > maxTypeSizes {
-		t.add(BindingFinding{NodeID: id, Kind: FindingTypeSizes, Value: len(t.sizes), Problem: fmt.Sprintf("%d distinct font sizes (%s)", len(t.sizes), sizeList(t.sizes))})
+		t.add(Finding{NodeID: id, Kind: FindingTypeSizes, Value: len(t.sizes), Problem: fmt.Sprintf("%d distinct font sizes (%s)", len(t.sizes), sizeList(t.sizes))})
 	}
 	if sizes := slices.Sorted(maps.Keys(t.sizes)); len(sizes) > 1 && !hasTypeStep(sizes) {
-		t.add(BindingFinding{NodeID: id, Kind: FindingFlatType, Value: sizeList(t.sizes), Problem: fmt.Sprintf("Adjacent font sizes in %s differ by less than %g times", sizeList(t.sizes), typeStepRatio)})
+		t.add(Finding{NodeID: id, Kind: FindingFlatType, Value: sizeList(t.sizes), Problem: fmt.Sprintf("Adjacent font sizes in %s differ by less than %g times", sizeList(t.sizes), typeStepRatio)})
 	}
 	if page, ok := d.solidFill(root.Node, d.ThemeAt(root)); ok {
 		page = page.Opaque()
@@ -136,7 +114,7 @@ func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 			tone = "near-black"
 		}
 		if tone != "" && pc >= warmPageMinChroma && ph >= warmPageHueMin && ph <= warmPageHueMax && uses > 0 && ah >= warmAccentHueMin && ah <= warmAccentHueMax {
-			t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: page.Hex(), Problem: fmt.Sprintf("Warm %s page (%s) with a warm accent (%s)", tone, page.Hex(), accent.Hex())})
+			t.add(Finding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: page.Hex(), Problem: fmt.Sprintf("Warm %s page (%s) with a warm accent (%s)", tone, page.Hex(), accent.Hex())})
 		}
 	}
 	return t.findings
@@ -146,12 +124,12 @@ type tasteWalk struct {
 	l               *LaidOut
 	d               *Document
 	fontsChosenHere bool
-	findings        []BindingFinding
+	findings        []Finding
 	sizes           map[float64]bool   // font sizes in the layer
 	colours         map[rgba.Color]int // saturated solid colours in the layer, by use
 }
 
-func (t *tasteWalk) add(f BindingFinding) {
+func (t *tasteWalk) add(f Finding) {
 	if f.Kind != FindingPlaceholderCopy {
 		f.Advisory = true
 	}
@@ -173,10 +151,7 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 		}
 	}
 	if n.Type == "text" {
-		size, ok := d.EvalNum(n, "fontSize", theme)
-		if !ok || size == 0 {
-			size = DefaultFontSize
-		}
+		size := d.FontSize(n, theme)
 		t.sizes[math.Round(size*100)/100] = true
 	}
 	if !internal {
@@ -185,10 +160,10 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 	// Each instance's slot is its own content to fill, so slots inside
 	// instances are reported too.
 	if direction, ok := d.EmptyPictureSlot(n, theme); ok {
-		t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingEmptyPicture, Value: direction, Problem: "Picture slot to fill: " + direction})
+		t.add(Finding{NodeID: id, Property: "fill", Kind: FindingEmptyPicture, Value: direction, Problem: "Picture slot to fill: " + direction})
 	}
 	next := surface
-	if (len(fills) > 0 || len(strokes) > 0) && n.Type != "text" && n.Type != "icon" {
+	if (len(fills) > 0 || len(strokes) > 0) && !colorsGlyphs(n) {
 		next = e
 	}
 	for _, child := range e.Children {
@@ -210,7 +185,7 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 			}
 			c := p.Color.Opaque()
 			if _, _, h := c.OKLCH(); saturated(c) && h >= stockHueMin && h <= stockHueMax {
-				t.add(BindingFinding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: c.Hex(), Problem: c.Hex() + " is in the common indigo to purple accent range"})
+				t.add(Finding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: c.Hex(), Problem: c.Hex() + " is in the common indigo to purple accent range"})
 				break
 			}
 		}
@@ -224,14 +199,14 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 		t.decoration(e, id, theme, stroked, rounded)
 	}
 	if n.Type == "frame" && e.Parent != nil && e.Parent.Parent != nil && rounded && (len(fills) > 0 || stroked) && isCard(d, e.Parent) && t.cardSized(e) {
-		t.add(BindingFinding{NodeID: id, Kind: FindingNestedCards, Problem: "Card inside another card"})
+		t.add(Finding{NodeID: id, Kind: FindingNestedCards, Problem: "Card inside another card"})
 	}
 	switch n.Type {
 	case "text":
 		t.text(e, id, theme, fills, surface)
 	case "icon":
 		if library, _ := d.EvalStr(n, "library", theme); slices.Contains(emojiIconSets, strings.ToLower(library)) {
-			t.add(BindingFinding{NodeID: id, Property: "library", Kind: FindingEmojiIcon, Value: library, Problem: "Emoji used as an icon"})
+			t.add(Finding{NodeID: id, Property: "library", Kind: FindingEmojiIcon, Value: library, Problem: "Emoji used as an icon"})
 		}
 	}
 }
@@ -273,10 +248,10 @@ func (t *tasteWalk) decoration(e *Expanded, id string, theme Theme, stroked, rou
 		}
 	}
 	if stroked && shadow && n.Type == "frame" {
-		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingBorderAndShadow, Problem: "Border and drop shadow on one frame"})
+		t.add(Finding{NodeID: id, Property: "effect", Kind: FindingBorderAndShadow, Problem: "Border and drop shadow on one frame"})
 	}
 	if heavy >= heavyShadowBlur {
-		t.add(BindingFinding{NodeID: id, Property: "effect", Kind: FindingHeavyShadow, Value: heavy, Problem: fmt.Sprintf("Drop shadow blur %g", heavy)})
+		t.add(Finding{NodeID: id, Property: "effect", Kind: FindingHeavyShadow, Value: heavy, Problem: fmt.Sprintf("Drop shadow blur %g", heavy)})
 	}
 	if sides, ok := n.Value("strokeWidth").(map[string]any); ok && stroked && rounded {
 		var drawn []string
@@ -287,7 +262,7 @@ func (t *tasteWalk) decoration(e *Expanded, id string, theme Theme, stroked, rou
 			}
 		}
 		if len(drawn) == 1 && width >= sideStripeWidth {
-			t.add(BindingFinding{NodeID: id, Property: "strokeWidth", Kind: FindingSideStripe, Value: drawn[0], Problem: "Thick stroke on one side of a rounded frame"})
+			t.add(Finding{NodeID: id, Property: "strokeWidth", Kind: FindingSideStripe, Value: drawn[0], Problem: "Thick stroke on one side of a rounded frame"})
 		}
 	}
 }
@@ -299,28 +274,25 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 		family, _ := d.EvalStr(n, "fontFamily", theme)
 		family = strings.Trim(strings.TrimSpace(strings.Split(family, ",")[0]), `"'`)
 		if IsReflexFont(family) {
-			t.add(BindingFinding{NodeID: id, Property: "fontFamily", Kind: FindingDefaultFont, Value: family, Problem: family + " is a commonly used face"})
+			t.add(Finding{NodeID: id, Property: "fontFamily", Kind: FindingDefaultFont, Value: family, Problem: family + " is a commonly used face"})
 		}
 	}
 	if slices.ContainsFunc(fills, func(p Paint) bool { return p.Kind == GradientPaint }) {
-		t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingGradientText, Problem: "Gradient-filled text"})
+		t.add(Finding{NodeID: id, Property: "fill", Kind: FindingGradientText, Problem: "Gradient-filled text"})
 	}
 	if onlyEmoji(content) {
-		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingEmojiIcon, Value: content, Problem: "Emoji used as an icon"})
+		t.add(Finding{NodeID: id, Property: "content", Kind: FindingEmojiIcon, Value: content, Problem: "Emoji used as an icon"})
 	}
-	size, ok := d.EvalNum(n, "fontSize", theme)
-	if !ok || size == 0 {
-		size = DefaultFontSize
-	}
+	size := d.FontSize(n, theme)
 	spacing, _ := d.EvalNum(n, "letterSpacing", theme)
 	if size <= trackedCapsMaxSize && spacing > trackedCapsSpacing*size && strings.ToUpper(content) == content && strings.ToLower(content) != content {
-		t.add(BindingFinding{NodeID: id, Property: "letterSpacing", Kind: FindingTrackedCaps, Value: spacing, Problem: "Small tracked capitals"})
+		t.add(Finding{NodeID: id, Property: "letterSpacing", Kind: FindingTrackedCaps, Value: spacing, Problem: "Small tracked capitals"})
 	}
 	if m := placeholderPattern.FindString(content); m != "" {
-		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingPlaceholderCopy, Value: m, Problem: fmt.Sprintf("Placeholder copy %q", m)})
+		t.add(Finding{NodeID: id, Property: "content", Kind: FindingPlaceholderCopy, Value: m, Problem: fmt.Sprintf("Placeholder copy %q", m)})
 	}
 	if m := copyTellPattern.FindString(content); m != "" {
-		t.add(BindingFinding{NodeID: id, Property: "content", Kind: FindingCopyTell, Value: m, Problem: fmt.Sprintf("Common promotional wording %q", m)})
+		t.add(Finding{NodeID: id, Property: "content", Kind: FindingCopyTell, Value: m, Problem: fmt.Sprintf("Common promotional wording %q", m)})
 	}
 	// Only the sides: controls routinely have less than this above and below
 	// their label, and the line box adds space there. Centred text fills its
@@ -329,7 +301,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 		box, around := t.l.Boxes[e], t.l.Boxes[surface]
 		for _, gap := range []float64{box.X - around.X, around.X + around.W - (box.X + box.W)} {
 			if gap >= 0 && gap < textEdgeMinDistance {
-				t.add(BindingFinding{NodeID: id, Kind: FindingTextAtEdge, Value: math.Round(gap), Problem: fmt.Sprintf("Text %g from the edge of its surface", math.Round(gap))})
+				t.add(Finding{NodeID: id, Kind: FindingTextAtEdge, Value: math.Round(gap), Problem: fmt.Sprintf("Text %g from the edge of its surface", math.Round(gap))})
 				break
 			}
 		}

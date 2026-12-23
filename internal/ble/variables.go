@@ -8,7 +8,6 @@ import (
 	"blueline/internal/docpath"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,16 +22,18 @@ func (d *Document) AddVariable(vtype string, value any) *Variable {
 	if d.Variables == nil {
 		d.Variables = map[string]*Variable{}
 	}
-	name := vtype
-	for i := 1; ; i++ {
-		if _, taken := d.Variables[name]; !taken {
-			break
-		}
-		name = fmt.Sprintf("%s-%d", vtype, i)
-	}
 	v := &Variable{Type: vtype, Value: value}
-	d.Variables[name] = v
+	d.Variables[d.freeVariableName(vtype, "-")] = v
 	return v
+}
+
+// freeVariableName is uniqueNames.takeNumbered over the document's variables.
+func (d *Document) freeVariableName(name, sep string) string {
+	used := make(map[string]bool, len(d.Variables))
+	for name := range d.Variables {
+		used[name] = true
+	}
+	return newUniqueNames(used).takeNumbered(name, sep)
 }
 
 // DeleteVariable removes a variable; bound properties fall back to
@@ -56,25 +57,19 @@ func (d *Document) DuplicateVariable(name string) {
 		return
 	}
 	cp := &Variable{Type: v.Type, Value: CloneValue(v.Value)}
-	d.Variables[d.freshVarName(name)] = cp
+	d.Variables[d.freeVariableName(name+"-copy", "")] = cp
 }
 
-func (d *Document) freshVarName(base string) string {
-	name := base + "-copy"
-	for i := 1; ; i++ {
-		if _, taken := d.Variables[name]; !taken {
-			return name
-		}
-		name = fmt.Sprintf("%s-copy%d", base, i)
-	}
-}
+// validTokenName reports whether name can name a token: bindings write it as
+// "$name" and qualify it as "alias:name".
+func validTokenName(name string) bool { return name != "" && !strings.ContainsAny(name, "$:") }
 
 // RenameVariable updates owned bindings; systems retain their old public name.
 func (d *Document) RenameVariable(old, target string) error {
 	if old == target {
 		return nil
 	}
-	if strings.TrimSpace(target) == "" || strings.ContainsAny(target, "$:") {
+	if !validTokenName(strings.TrimSpace(target)) {
 		return fmt.Errorf("invalid variable name %q", target)
 	}
 	v := d.Variables[old]
@@ -113,14 +108,15 @@ func (d *Document) RenameVariable(old, target string) error {
 		meta := system.Tokens[old]
 		meta.RenamedTo = ""
 		system.Tokens[target] = meta
+		note := fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
 		aliasMetadata := meta
 		aliasMetadata.RenamedTo = target
-		aliasMetadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
+		aliasMetadata.Description = note
 		system.Tokens[old] = aliasMetadata
 		for name, metadata := range system.Tokens {
 			if metadata.RenamedTo == old {
 				metadata.RenamedTo = target
-				metadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
+				metadata.Description = note
 				system.Tokens[name] = metadata
 			}
 		}
@@ -140,31 +136,16 @@ func (d *Document) RenameVariable(old, target string) error {
 // with "$".
 func literalProp(property string) bool { return property == "content" || property == "name" }
 
+// refFree reports whether the value under key never holds a variable
+// reference: IDs, component refs, theme selections and literal properties.
+func refFree(key string) bool {
+	return key == "id" || key == "ref" || key == "theme" || literalProp(key)
+}
+
 // MapVariableRefs copies JSON values, mapping whole references, never IDs,
 // themes or literal properties such as text content.
 func MapVariableRefs(value any, rename func(string) string) any {
 	return mapRefs(value, func(name string) (any, bool) { return "$" + rename(name), true })
-}
-
-// eachVariableRef calls visit with the name of each whole reference in value,
-// where MapVariableRefs would map it, without copying value.
-func eachVariableRef(value any, visit func(name string)) {
-	switch value := value.(type) {
-	case string:
-		if name, ok := VarName(value); ok {
-			visit(name)
-		}
-	case map[string]any:
-		for key, item := range value {
-			if key != "id" && key != "ref" && key != "theme" && !literalProp(key) {
-				eachVariableRef(item, visit)
-			}
-		}
-	case []any:
-		for _, item := range value {
-			eachVariableRef(item, visit)
-		}
-	}
 }
 
 // mapRefs is MapVariableRefs for a replacement that need not be a reference;
@@ -180,7 +161,7 @@ func mapRefs(value any, replace func(name string) (any, bool)) any {
 	case map[string]any:
 		out := make(map[string]any, len(value))
 		for key, item := range value {
-			if key == "id" || key == "ref" || key == "theme" || literalProp(key) {
+			if refFree(key) {
 				out[key] = CloneValue(item)
 			} else {
 				out[key] = mapRefs(item, replace)
@@ -195,6 +176,76 @@ func mapRefs(value any, replace func(name string) (any, bool)) any {
 		return out
 	}
 	return value
+}
+
+// anyRefHolder is anyValue over the parts of value that MapVariableRefs maps,
+// so it also reaches every map that can carry a component ref.
+func anyRefHolder(value any, fn func(v any) bool) bool {
+	if fn(value) {
+		return true
+	}
+	switch value := value.(type) {
+	case map[string]any:
+		for key, item := range value {
+			if !refFree(key) && anyRefHolder(item, fn) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range value {
+			if anyRefHolder(item, fn) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// AnyVariableRef reports whether fn holds for the name of a whole reference
+// in value, where MapVariableRefs would map it.
+func AnyVariableRef(value any, fn func(name string) bool) bool {
+	return anyRefHolder(value, func(v any) bool {
+		s, ok := v.(string)
+		if !ok {
+			return false
+		}
+		name, ok := VarName(s)
+		return ok && fn(name)
+	})
+}
+
+// eachVariableRef calls visit with the name of each whole reference in value.
+func eachVariableRef(value any, visit func(name string)) {
+	AnyVariableRef(value, func(name string) bool {
+		visit(name)
+		return false
+	})
+}
+
+// anyComponentRef reports whether fn holds for a component ref in value: an
+// instance's own or one in its descendant overrides.
+func anyComponentRef(value any, fn func(id string) bool) bool {
+	return anyRefHolder(value, func(v any) bool {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		id, ok := m["ref"].(string)
+		return ok && fn(id)
+	})
+}
+
+// eachThemeSelection calls visit with each "theme" selection in value, as
+// layers, their descendant overrides and token values hold them.
+func eachThemeSelection(value any, visit func(selection map[string]any)) {
+	anyValue(value, func(v any) bool {
+		if m, ok := v.(map[string]any); ok {
+			if selection, ok := m["theme"].(map[string]any); ok {
+				visit(selection)
+			}
+		}
+		return false
+	})
 }
 
 // MissingVariables includes expanded library bindings and alias failures.
@@ -228,7 +279,7 @@ func appendUnseen(out []string, seen map[string]bool, messages []string) []strin
 func (d *Document) bindingErrorReporter(out *[]string) func(value any, context string, theme Theme) {
 	seen := map[string]bool{}
 	return func(value any, context string, theme Theme) {
-		MapVariableRefs(value, func(name string) string {
+		eachVariableRef(value, func(name string) {
 			if _, err := d.Eval("$"+name, theme); err != nil {
 				message := fmt.Sprintf("%s: $%s: %v", context, name, err)
 				if !seen[message] {
@@ -236,7 +287,6 @@ func (d *Document) bindingErrorReporter(out *[]string) func(value any, context s
 					*out = append(*out, message)
 				}
 			}
-			return name
 		})
 	}
 }
@@ -277,7 +327,7 @@ func (d *Document) VariableBindingErrors() []string {
 	return out
 }
 
-// mapComponentRefs maps only component target values, leaving IDs and path keys intact.
+// mapComponentRefs maps component refs where anyComponentRef finds them.
 func mapComponentRefs(value any, rename func(string) string) any {
 	switch value := value.(type) {
 	case map[string]any:
@@ -289,7 +339,7 @@ func mapComponentRefs(value any, rename func(string) string) any {
 					continue
 				}
 			}
-			if key == "id" || key == "theme" {
+			if refFree(key) {
 				out[key] = CloneValue(item)
 			} else {
 				out[key] = mapComponentRefs(item, rename)
@@ -309,28 +359,14 @@ func mapComponentRefs(value any, rename func(string) string) any {
 // ClipboardDeps carries local definitions transitively, but keeps imported items linked.
 func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*Variable, imports map[string]string, themes map[string][]string) {
 	vars, imports, themes = map[string]*Variable{}, map[string]string{}, map[string][]string{}
-	var grabThemes func(any)
-	grabThemes = func(value any) {
-		switch value := value.(type) {
-		case map[string]any:
-			for key, item := range value {
-				if key == "theme" {
-					if constraints, ok := item.(map[string]any); ok {
-						for axis := range constraints {
-							if modes := d.Themes[axis]; len(modes) > 0 {
-								themes[axis] = append([]string(nil), modes...)
-							}
-						}
-					}
-				} else {
-					grabThemes(item)
+	grabThemes := func(value any) {
+		eachThemeSelection(value, func(selection map[string]any) {
+			for axis := range selection {
+				if modes := d.Themes[axis]; len(modes) > 0 {
+					themes[axis] = slices.Clone(modes)
 				}
 			}
-		case []any:
-			for _, item := range value {
-				grabThemes(item)
-			}
-		}
+		})
 	}
 	seenDef := map[string]bool{}
 	grabImport := func(name string) bool {
@@ -342,20 +378,19 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		}
 		return qualified
 	}
-	var grabVariable func(string) string
-	grabVariable = func(name string) string {
+	var grabVariable func(string)
+	grabVariable = func(name string) {
 		if grabImport(name) {
-			return name
+			return
 		}
 		if variable := d.Variables[name]; variable != nil && vars[name] == nil {
 			vars[name] = &Variable{Type: variable.Type, Value: CloneValue(variable.Value)}
-			MapVariableRefs(variable.Value, grabVariable)
+			eachVariableRef(variable.Value, grabVariable)
 			grabThemes(variable.Value)
 		}
-		return name
 	}
 	var grabNode func(*Node)
-	grabComponent := func(id string) string {
+	grabComponent := func(id string) bool {
 		if !grabImport(id) && !seenDef[id] {
 			if origin := d.Reusable(id); origin != nil {
 				seenDef[id] = true
@@ -363,12 +398,12 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 				grabNode(origin)
 			}
 		}
-		return id
+		return false
 	}
 	grabNode = func(n *Node) {
 		grabThemes(n.props)
-		MapVariableRefs(n.props, grabVariable)
-		mapComponentRefs(n.props, grabComponent)
+		eachVariableRef(n.props, grabVariable)
+		anyComponentRef(n.props, grabComponent)
 		for _, child := range n.children {
 			grabNode(child)
 		}
@@ -391,18 +426,9 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	}
 	for _, incoming := range sortedKeys(imports) {
 		path := docpath.Canonical(imports[incoming])
-		alias := ""
-		for _, existing := range sortedKeys(d.Imports) {
-			if docpath.Canonical(d.ImportPath(existing)) == path {
-				alias = existing
-				break
-			}
-		}
-		if alias == "" {
-			alias = incoming
-			for i := 2; d.Imports[alias] != ""; i++ {
-				alias = fmt.Sprintf("%s-%d", incoming, i)
-			}
+		alias, imported := d.importedAs(path)
+		if !imported {
+			alias = d.freeImportAlias(incoming)
 			rel, err := filepath.Rel(d.dir, path)
 			if err != nil {
 				return nil, fmt.Errorf("make %s relative to %s: %w", path, d.dir, err)
@@ -428,8 +454,8 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	// the system owns would hide the system's modes and leave its tokens
 	// without values; the system keeps supplying that axis instead.
 	var system *Document
-	if d.DesignSystem() == nil && d.Blueline != nil && d.Blueline.DesignSystemAlias != "" {
-		system = d.Library(d.Blueline.DesignSystemAlias)
+	if d.DesignSystem() == nil && d.DesignSystemAlias() != "" {
+		system = d.Library(d.DesignSystemAlias())
 	}
 	for _, axis := range sortedKeys(themes) {
 		if system != nil && len(system.Themes[axis]) > 0 {
@@ -461,6 +487,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		}
 		reserved[name] = true
 	}
+	fresh := newUniqueNames(reserved)
 	renameVariable := func(name string) string {
 		if mapped, ok := rewrite[name]; ok {
 			return mapped
@@ -477,12 +504,8 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			if vars[name].Type == d.Variables[name].Type && sameValue(MapVariableRefs(vars[name].Value, renameVariable), d.Variables[name].Value) {
 				continue
 			}
-			fresh := name + "-copy"
-			for i := 1; reserved[fresh]; i++ {
-				fresh = fmt.Sprintf("%s-copy%d", name, i)
-			}
-			reserved[fresh], rewrite[name], changed = true, fresh, true
-			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, fresh))
+			rewrite[name], changed = fresh.takeNumbered(name+"-copy", ""), true
+			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, rewrite[name]))
 		}
 	}
 	for _, name := range sortedKeys(vars) {
@@ -534,7 +557,7 @@ func (d *Document) addThemeValue(axis, value string) {
 
 // SetVariableThemeValue edits an exact selection without broadening an existing fallback.
 func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) error {
-	if number, ok := Number(value); ok && (math.IsNaN(number) || math.IsInf(number, 0)) {
+	if number, ok := Number(value); ok && !finite(number) {
 		return fmt.Errorf("variable $%s needs a finite number", name)
 	}
 	v := d.Variables[name]
@@ -696,25 +719,11 @@ func (d *Document) moveThemeSelections(move themeMove) bool {
 		d.Themes[move.toAxis] = renamed
 	}
 	raw := func(mode string) any { return mode }
-	// constraint walks JSON for "theme" selections, as layers, their
-	// descendant overrides and token values hold them.
-	var constraint func(any) bool
-	constraint = func(value any) bool {
+	constraint := func(value any) bool {
 		moved := false
-		switch value := value.(type) {
-		case map[string]any:
-			for key, item := range value {
-				if selection, ok := item.(map[string]any); ok && key == "theme" {
-					moved = moveSelection(selection, move, raw) || moved
-					continue
-				}
-				moved = constraint(item) || moved
-			}
-		case []any:
-			for _, item := range value {
-				moved = constraint(item) || moved
-			}
-		}
+		eachThemeSelection(value, func(selection map[string]any) {
+			moved = moveSelection(selection, move, raw) || moved
+		})
 		return moved
 	}
 	for _, variable := range d.Variables {

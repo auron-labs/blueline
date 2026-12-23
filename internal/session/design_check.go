@@ -10,14 +10,14 @@ import (
 )
 
 // CheckFindings is never nil, so it serializes as a list.
-func (s *Session) CheckFindings() []ble.BindingFinding {
-	return append([]ble.BindingFinding{}, s.checkFindings()...)
+func (s *Session) CheckFindings() []ble.Finding {
+	return append([]ble.Finding{}, s.checkFindings()...)
 }
 
 // checkFindings is CheckFindings without the copy, which callers must not
 // modify. Only the layers an edit touched are checked again; the rest keep
 // their findings.
-func (s *Session) checkFindings() []ble.BindingFinding {
+func (s *Session) checkFindings() []ble.Finding {
 	if s.derived.findingsSet {
 		return s.derived.findings
 	}
@@ -62,7 +62,7 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 	}
 	// Script errors first, then by kind: bindings, icons, overflow, overlap,
 	// links and quality.
-	findings := append(make([]ble.BindingFinding, 0, size), scripts...)
+	findings := append(make([]ble.Finding, 0, size), scripts...)
 	for _, c := range layers {
 		findings = append(findings, c.bindings...)
 	}
@@ -82,19 +82,19 @@ func (s *Session) checkFindings() []ble.BindingFinding {
 
 // linkFindings reports each layer whose link leads to no frame that Present
 // shows. It depends on the other layers, so it is never kept per layer.
-func (s *Session) linkFindings() []ble.BindingFinding {
+func (s *Session) linkFindings() []ble.Finding {
 	frames := map[string]bool{}
 	for _, e := range s.Slides() {
 		frames[e.Node.ID] = true
 	}
-	var findings []ble.BindingFinding
+	var findings []ble.Finding
 	for _, r := range s.Layout().Roots {
 		for _, e := range s.marks[r].links {
 			link, _ := e.Node.Link()
 			if link.Back || frames[link.To] {
 				continue
 			}
-			f := ble.BindingFinding{NodeID: s.AnchorID(e), Property: "link", Kind: ble.FindingBrokenLink, Value: link.To, Problem: fmt.Sprintf("Links to %q, which is not a top-level frame in this design", link.To)}
+			f := ble.Finding{NodeID: s.AnchorID(e), Property: "link", Kind: ble.FindingBrokenLink, Value: link.To, Problem: fmt.Sprintf("Links to %q, which is not a top-level frame in this design", link.To)}
 			if link.To == "" {
 				f.Value, f.Problem = nil, `The link names no frame; write it as {to: "<frame id>"} or {back: true}`
 			}
@@ -106,11 +106,11 @@ func (s *Session) linkFindings() []ble.BindingFinding {
 
 // FontFallbackFindings reports each layer whose font family is not available,
 // so it draws in the fallback face. Load the design's fonts first.
-func FontFallbackFindings(missing []MissingFontUse) []ble.BindingFinding {
-	var findings []ble.BindingFinding
+func FontFallbackFindings(missing []MissingFontUse) []ble.Finding {
+	var findings []ble.Finding
 	for _, use := range missing {
 		for _, id := range use.NodeIDs {
-			findings = append(findings, ble.BindingFinding{
+			findings = append(findings, ble.Finding{
 				NodeID: id, Property: "fontFamily", Kind: ble.FindingFontFallback, Value: use.Family,
 				Problem: use.Family + " is not available, so this text draws in the fallback face; check the spelling or choose a family on Google Fonts",
 			})
@@ -121,7 +121,7 @@ func FontFallbackFindings(missing []MissingFontUse) []ble.BindingFinding {
 
 // ErrorCount is how many of the design's findings are errors, as isError
 // tells; advisory findings never are. It does not copy the findings.
-func (s *Session) ErrorCount(isError func(ble.BindingFinding) bool) int {
+func (s *Session) ErrorCount(isError func(ble.Finding) bool) int {
 	n := 0
 	for _, f := range s.checkFindings() {
 		if !f.Advisory && isError(f) {
@@ -165,11 +165,11 @@ type iconFindingKey struct {
 
 type iconFindingCandidate struct {
 	key       iconFindingKey
-	finding   ble.BindingFinding
+	finding   ble.Finding
 	inherited bool
 }
 
-func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
+func (s *Session) iconFindings(laid *ble.LaidOut) []ble.Finding {
 	var candidates []iconFindingCandidate
 	documentKeys := map[iconFindingKey]bool{}
 	var walk func(e *ble.Expanded)
@@ -189,7 +189,7 @@ func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
 				key := iconFindingKey{source: source, library: library, name: name, problem: problem}
 				candidates = append(candidates, iconFindingCandidate{
 					key:       key,
-					finding:   ble.BindingFinding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem},
+					finding:   ble.Finding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem},
 					inherited: unchangedInstanceIcon(e),
 				})
 				if e.Ref == nil {
@@ -204,7 +204,7 @@ func (s *Session) iconFindings(laid *ble.LaidOut) []ble.BindingFinding {
 	for _, root := range laid.Roots {
 		walk(root)
 	}
-	var findings []ble.BindingFinding
+	var findings []ble.Finding
 	inheritedSeen := map[iconFindingKey]bool{}
 	for _, candidate := range candidates {
 		if !candidate.inherited {

@@ -1061,7 +1061,7 @@ func appendJSON(b []byte, v any) ([]byte, bool) {
 	case bool:
 		return strconv.AppendBool(b, v), true
 	case float64:
-		if math.IsInf(v, 0) || math.IsNaN(v) {
+		if !finite(v) {
 			return b, false
 		}
 		format := byte('f')

@@ -696,18 +696,11 @@ func (a *editorApp) vendoredLibraryUses() {
 // and the alias the design imports it as: "" for a system's own design. nil
 // when the design has none.
 func (a *editorApp) tokenSystem() (*ble.Document, string) {
-	doc := a.cv.Doc
-	if doc.DesignSystem() != nil {
-		return doc, ""
-	}
-	if doc.Blueline == nil || doc.Blueline.DesignSystemAlias == "" {
+	owner, alias, _ := a.cv.Doc.SystemOwner()
+	if owner == nil {
 		return nil, ""
 	}
-	alias := doc.Blueline.DesignSystemAlias
-	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
-		return lib, alias
-	}
-	return nil, ""
+	return owner, alias
 }
 
 // tokenCatalogue is a design system's tokens as the Tokens view files them.

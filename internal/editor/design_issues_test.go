@@ -107,7 +107,7 @@ func TestKeepAsIsFromARowsLayer(t *testing.T) {
 
 func TestKeptValuesAreNotReportedOrBound(t *testing.T) {
 	a, _ := issuesTester(t)
-	literals := func() (found []ble.BindingFinding) {
+	literals := func() (found []ble.Finding) {
 		for _, f := range a.cv.CheckFindings() {
 			if f.Kind == ble.FindingLiteral && f.NodeID == "a-title" {
 				found = append(found, f)

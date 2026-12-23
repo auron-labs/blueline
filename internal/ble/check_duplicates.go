@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -310,7 +311,7 @@ func matchShapeBucket(hits []duplicateOccurrence) []*duplicateMatch {
 				continue
 			}
 			comparisons++
-			if !variantCompatible(exact[seed][0].info.node, exact[other][0].info.node) {
+			if countVariantDifferences(exact[seed][0].info.node, exact[other][0].info.node) > maxVariantDifferences {
 				continue
 			}
 			used[other] = true
@@ -357,13 +358,9 @@ func makeComponentCandidate(match *duplicateMatch) ComponentCandidate {
 	}
 }
 
-// variantCompatible compares representatives by child position. Only props
-// the exact hash includes can count as variant differences; text, icons,
-// descendants and root placement are expected per-instance variation.
-func variantCompatible(a, b *Node) bool {
-	return countVariantDifferences(a, b) <= maxVariantDifferences
-}
-
+// countVariantDifferences compares representatives by child position. Only
+// props the exact hash includes can count as variant differences; text,
+// icons, descendants and root placement are expected per-instance variation.
 func countVariantDifferences(a, b *Node) int {
 	aa, bb := alignedNodes(a), alignedNodes(b)
 	if len(aa) != len(bb) {
@@ -371,7 +368,7 @@ func countVariantDifferences(a, b *Node) int {
 	}
 	differences := 0
 	for i := range aa {
-		for _, property := range unionPropertyKeys(aa[i].node, bb[i].node) {
+		for _, property := range propertyKeys(aa[i].node, bb[i].node) {
 			if !exactComparisonProperty(property, i == 0) {
 				continue
 			}
@@ -465,25 +462,25 @@ func alignedNodes(root *Node) []alignedNode {
 	return out
 }
 
-func unionPropertyKeys(a, b *Node) []string {
+// propertyKeys is the sorted union of the nodes' property names.
+func propertyKeys(nodes ...*Node) []string {
 	seen := map[string]bool{}
-	var keys []string
-	for key := range a.props {
-		seen[key] = true
-		keys = append(keys, key)
-	}
-	for key := range b.props {
-		if !seen[key] {
-			keys = append(keys, key)
+	for _, n := range nodes {
+		for key := range n.props {
+			seen[key] = true
 		}
 	}
-	slices.Sort(keys)
-	return keys
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func canonicalProperty(n *Node, property string) string {
 	value, ok := n.get(property)
-	if !ok {
+	return presence(value, ok)
+}
+
+// presence tells an absent value from any value, null included.
+func presence(value any, present bool) string {
+	if !present {
 		return "absent"
 	}
 	return "present:" + string(canonicalJSON(value))
@@ -508,7 +505,11 @@ func extractComponentOverrides(hits []duplicateOccurrence) []ComponentOverride {
 	type overrideKey struct{ path, property string }
 	collected := map[overrideKey]ComponentOverride{}
 	for position, representative := range aligned[0] {
-		for _, property := range allAlignedPropertyKeys(aligned, position) {
+		nodes := make([]*Node, len(aligned))
+		for i, at := range aligned {
+			nodes[i] = at[position].node
+		}
+		for _, property := range propertyKeys(nodes...) {
 			if !recordableOverrideProperty(property, position == 0) || !alignedValuesDiffer(aligned, position, property) {
 				continue
 			}
@@ -539,21 +540,6 @@ func extractComponentOverrides(hits []duplicateOccurrence) []ComponentOverride {
 		out = append(out, collected[key])
 	}
 	return out
-}
-
-func allAlignedPropertyKeys(aligned [][]alignedNode, position int) []string {
-	seen := map[string]bool{}
-	var keys []string
-	for _, nodes := range aligned {
-		for key := range nodes[position].node.props {
-			if !seen[key] {
-				seen[key] = true
-				keys = append(keys, key)
-			}
-		}
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 func recordableOverrideProperty(property string, root bool) bool {
@@ -615,11 +601,7 @@ func descendantOverrideDifferences(aligned [][]alignedNode, position int, ownerP
 			values := make([]any, 0, len(specs))
 			for _, byPath := range specs {
 				value, present := byPath[path][property]
-				fingerprint := "absent"
-				if present {
-					fingerprint = "present:" + string(canonicalJSON(value))
-				}
-				seen[fingerprint] = true
+				seen[presence(value, present)] = true
 				values = append(values, CloneValue(value))
 			}
 			if len(seen) < 2 {

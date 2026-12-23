@@ -3,7 +3,6 @@ package ble
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 )
 
@@ -193,7 +192,7 @@ func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geo
 		}
 		if geometry {
 			for _, k := range [...]string{"x", "y", "width", "height", "rotation"} {
-				if v, ok := n.Num(k); ok && (math.IsNaN(v) || math.IsInf(v, 0)) {
+				if v, ok := n.Num(k); ok && !finite(v) {
 					verr = fmt.Errorf("node %q has non-finite %s", n.ID, k)
 					return false
 				}
