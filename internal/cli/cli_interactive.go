@@ -66,9 +66,9 @@ func openSession(in string) (*toolSession, error) {
 	if _, err := toolhost.LoadDesign(path); err != nil {
 		return nil, err
 	}
-	clientID := "cli-" + rand.Text()
+	client := &daemon.Client{ID: "cli-" + rand.Text(), MayStart: true}
 	call := func(name string, payload json.RawMessage) (json.RawMessage, error) {
-		return daemon.Call(context.Background(), clientID, root, name, payload, true)
+		return client.Call(context.Background(), root, name, payload)
 	}
 	return &toolSession{
 		path: path,

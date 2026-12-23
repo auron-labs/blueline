@@ -90,6 +90,7 @@ type relay struct {
 	// headless is true when the app did not own the host at startup, so the
 	// browser tool is not offered.
 	headless bool
+	owner    *daemon.Client // reaches the tool host's owner; a turn's never starts the daemon
 
 	mu   sync.Mutex
 	root string // the project folder; "" until known
@@ -116,6 +117,7 @@ func newRelay(projectDir string) (*relay, error) {
 		r.root = os.Getenv(toolhost.ProjectRootEnv)
 	}
 	r.headless = r.sock == "" && !appOwnsHost()
+	r.owner = &daemon.Client{ID: clientID(), MayStart: !r.agentTurn}
 	return r, nil
 }
 
@@ -132,13 +134,13 @@ func (r *relay) call(ctx context.Context, name string, args json.RawMessage, res
 	case r.agentTurn:
 		// A turn's token means nothing outside the app, so there is no root
 		// to send and no daemon to start.
-		return daemon.Call(ctx, clientID(), "", name, args, false)
+		return r.owner.Call(ctx, "", name, args)
 	}
 	root, err := r.projectRoot(ctx, responses)
 	if err != nil {
 		return nil, err
 	}
-	return daemon.Call(ctx, clientID(), root, name, args, true)
+	return r.owner.Call(ctx, root, name, args)
 }
 
 // projectRoot is the folder to send with a call. When the project is not known

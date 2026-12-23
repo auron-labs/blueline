@@ -1,6 +1,7 @@
-package daemon
+package server
 
 import (
+	"blueline/internal/daemon"
 	"blueline/internal/toolbus"
 	"bufio"
 	"context"
@@ -75,8 +76,6 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	buildChecked, ownerAsked = false, false
-	t.Cleanup(func() { buildChecked, ownerAsked = false, false })
 	sock := appSocket(t)
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		t.Fatal(err)
@@ -85,20 +84,20 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 
 	exit := make(chan error, 1)
 	var spawned atomic.Int32
-	previous := Spawn
-	Spawn = func() error {
+	previous := daemon.Spawn
+	daemon.Spawn = func() error {
 		spawned.Add(1)
-		go func() { exit <- Run() }()
+		go func() { exit <- Run(testAPIAddr) }()
 		return nil
 	}
 	t.Cleanup(func() {
-		Spawn = previous
+		daemon.Spawn = previous
 		if spawned.Load() == 0 {
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if _, err := Stop(ctx); err != nil {
+		if _, err := daemon.Stop(ctx); err != nil {
 			t.Errorf("stop: %v", err)
 		}
 		if err := <-exit; err != nil {
@@ -109,7 +108,8 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	root := newProject(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if _, err := Call(ctx, "c", root, "list_designs", json.RawMessage(`{}`), true); err != nil {
+	client := &daemon.Client{ID: "c", MayStart: true}
+	if _, err := client.Call(ctx, root, "list_designs", json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	if !released.Load() {
@@ -118,8 +118,8 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	if n := spawned.Load(); n != 1 {
 		t.Errorf("spawned %d daemons, want 1", n)
 	}
-	st, err := Owner(ctx)
-	if err != nil || st.Build != toolbus.SelfStatus(toolbus.OwnerDaemon).Build {
+	st, err := daemon.Owner(ctx)
+	if err != nil || !st.SameBuild(toolbus.SelfStatus(toolbus.OwnerDaemon)) {
 		t.Errorf("owner after the call: %+v, %v", st, err)
 	}
 }

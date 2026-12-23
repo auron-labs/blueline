@@ -1,7 +1,8 @@
 package cli
 
 import (
-	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
+	"blueline/internal/extapi"
 	"blueline/internal/toolbus"
 	"blueline/internal/webapp"
 	"context"
@@ -105,7 +106,7 @@ func serve(ctx context.Context, opts *serveOptions) error {
 	defer func() { _ = os.RemoveAll(tmp) }()
 
 	var web *webapp.Server
-	tools := daemon.NewServer(func(root string) toolbus.Handler { return web.Route(root) }, where)
+	tools := server.New(func(root string) toolbus.Handler { return web.Route(root) }, where, extapi.DefaultAddr)
 	web, err = webapp.New(where, tmp, tools) //nolint:contextcheck // the server outlives any one request
 	if err != nil {
 		return err

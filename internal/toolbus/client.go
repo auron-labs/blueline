@@ -8,24 +8,12 @@ import (
 	"fmt"
 	"net"
 	"sync/atomic"
-	"time"
 )
 
-const dialTimeout = time.Second
+// maxReply bounds a reply frame; an image result is the largest.
+const maxReply = 64 << 20
 
 var requestID atomic.Int64
-
-// Reachable reports whether something accepts connections on the socket at
-// sock.
-func Reachable(sock string) bool {
-	dialer := net.Dialer{Timeout: dialTimeout}
-	conn, err := dialer.DialContext(context.Background(), "unix", sock)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
-}
 
 // DialError means nothing accepted the connection, so the call was not sent.
 type DialError struct{ Err error }
@@ -50,49 +38,55 @@ func (e *NoReplyError) Unwrap() error { return e.Err }
 // except: *DialError when nothing was listening, ErrRetry when the owner did
 // not run the call, and *NoReplyError when it was sent and not answered.
 func Call(ctx context.Context, sock, clientID, projectRoot, name string, args json.RawMessage) (json.RawMessage, error) {
+	if len(args) == 0 {
+		args = json.RawMessage(`{}`)
+	}
+	req := toolRequest{ClientID: clientID, ProjectRoot: projectRoot, RequestID: int(requestID.Add(1)), Name: name, Payload: args}
+	resp, err := roundTrip[toolRequest, toolResponse](ctx, sock, frame[toolRequest]{Type: "tool_request", Data: req}, "tool_response")
+	switch {
+	case err != nil:
+		return nil, err
+	case resp.Retry:
+		return nil, ErrRetry
+	case resp.Error != "":
+		return nil, errors.New(resp.Error)
+	}
+	return resp.Result, nil
+}
+
+// roundTrip sends req on a new connection to sock and returns the data of the
+// reply, which must be a frame of type replyType.
+func roundTrip[Req, Resp any](ctx context.Context, sock string, req frame[Req], replyType string) (Resp, error) {
+	var none Resp
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", sock)
 	if err != nil {
-		return nil, &DialError{Err: err}
+		return none, &DialError{Err: err}
 	}
 	defer func() { _ = conn.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
-	if len(args) == 0 {
-		args = json.RawMessage(`{}`)
-	}
-	var req request
-	req.Type = "tool_request"
-	req.Data.ClientID = clientID
-	req.Data.ProjectRoot = projectRoot
-	req.Data.RequestID = int(requestID.Add(1))
-	req.Data.Name = name
-	req.Data.Payload = args
 	raw, err := json.Marshal(req)
 	if err != nil {
-		return nil, fmt.Errorf("encode tool request: %w", err)
+		return none, fmt.Errorf("encode %s: %w", req.Type, err)
 	}
 	if _, err := conn.Write(append(raw, '\n')); err != nil {
-		return nil, &NoReplyError{Err: fmt.Errorf("send to Blueline: %w", err)}
+		return none, &NoReplyError{Err: fmt.Errorf("send to Blueline: %w", err)}
 	}
-
 	sc := bufio.NewScanner(conn)
-	sc.Buffer(make([]byte, 64<<10), 64<<20)
+	sc.Buffer(make([]byte, 64<<10), maxReply)
 	if !sc.Scan() {
 		if err := sc.Err(); err != nil {
-			return nil, &NoReplyError{Err: fmt.Errorf("read from Blueline: %w", err)}
+			return none, &NoReplyError{Err: fmt.Errorf("read from Blueline: %w", err)}
 		}
-		return nil, &NoReplyError{Err: errors.New("the connection to Blueline closed without a reply")}
+		return none, &NoReplyError{Err: errors.New("the connection to Blueline closed without a reply")}
 	}
-	var resp response
+	var resp frame[Resp]
 	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		return nil, &NoReplyError{Err: fmt.Errorf("invalid reply from Blueline: %w", err)}
+		return none, &NoReplyError{Err: fmt.Errorf("invalid reply from Blueline: %w", err)}
 	}
-	if resp.Data.Retry {
-		return nil, ErrRetry
+	if resp.Type != replyType {
+		return none, &NoReplyError{Err: fmt.Errorf("Blueline answered %s with %q", req.Type, resp.Type)} //nolint:staticcheck // Blueline is a name
 	}
-	if resp.Data.Error != "" {
-		return nil, errors.New(resp.Data.Error)
-	}
-	return resp.Data.Result, nil
+	return resp.Data, nil
 }

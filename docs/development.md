@@ -147,7 +147,11 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client, and the lock that gives one process the shared socket. |
-| `internal/daemon` | The background process that runs tool calls when the app is not running, one headless tool host per project folder, and the client that finds the owner of the shared socket and starts the daemon. |
+| `internal/daemon` | The client that finds the owner of the shared socket, starts the background process when nothing owns it and sends it tool calls. |
+| `internal/daemon/server` | The background process that runs tool calls when the app is not running, one headless tool host per project folder. |
+| `internal/extapi` | The local HTTP API the browser extension calls, started by whichever process owns the shared socket. |
+| `internal/httpjson` | JSON request and response bodies for Blueline's local HTTP servers. |
+| `internal/poll` | Waiting for a condition nothing signals, such as another process listening on a socket. |
 | `internal/projectlock` | The per-project lock that keeps a project open in one place at a time: the app, a browser tab, the background process or `blueline-cli agent`. |
 | `internal/webapp` | `blueline-cli serve`'s web server: the editor built for browsers, the filesystem calls it makes on this machine, the projects its tabs hold and the tool calls relayed to them. |
 | `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which relays each tool call to the running app or to the daemon. |

@@ -4,6 +4,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/toolbus"
@@ -336,7 +337,7 @@ func useInProcessDaemon(t *testing.T) {
 	var running sync.WaitGroup
 	previous := daemon.Spawn
 	daemon.Spawn = func() error {
-		running.Go(func() { _ = daemon.Run() })
+		running.Go(func() { _ = server.Run("127.0.0.1:0") })
 		return nil
 	}
 	t.Cleanup(func() {
@@ -473,7 +474,7 @@ func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]string{"filePath": design, "input": `doc.create("frame", {name: "FromMCP"})`})
-	if _, err := daemon.Call(context.Background(), "mcp-test", root, "execute", payload, true); err != nil {
+	if _, err := (&daemon.Client{ID: "mcp-test", MayStart: true}).Call(context.Background(), root, "execute", payload); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, code := runCLI(t, `doc.create("frame", {name: "FromExec"})`, "exec", design, "-")

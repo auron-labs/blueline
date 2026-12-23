@@ -414,7 +414,7 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 	}
 	defer func() { _ = os.RemoveAll(sockDir) }()
 	sock := filepath.Join(sockDir, "tools.sock")
-	ln, err := toolbus.ServeSocket(toolbus.HostHandler(h), sock)
+	ln, err := toolbus.ServeSocket(h.Serve, sock)
 	if err != nil {
 		return "", nil, fail(exitFailed, "%v", err)
 	}

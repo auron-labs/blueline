@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -62,7 +63,7 @@ func spawnInProcess(t *testing.T) *atomic.Int32 {
 	var running sync.WaitGroup
 	setSpawn(t, func() error {
 		spawned.Add(1)
-		running.Go(func() { _ = daemon.Run() })
+		running.Go(func() { _ = server.Run("127.0.0.1:0") })
 		return nil
 	})
 	t.Cleanup(func() {
@@ -116,7 +117,7 @@ func isolate(t *testing.T) (home string) {
 // headlessHandler is a headless host for the project at root.
 func headlessHandler(root string) toolbus.Handler {
 	h := toolhost.NewHeadlessHost(&projects.Project{Name: "relay", Path: root}, toolhost.RefuseToAsk)
-	return toolbus.HostHandler(h)
+	return h.Serve
 }
 
 // serveApp serves a headless host for the project at root on the shared app
@@ -227,7 +228,7 @@ func TestToolCallsRelayToTheDaemonWithoutApp(t *testing.T) {
 	if !slices.Contains(toolNames(t, cs), "execute") {
 		t.Fatal("tools/list lacks execute")
 	}
-	if toolbus.Reachable(appSocket(t)) {
+	if _, err := daemon.Owner(context.Background()); err == nil {
 		t.Fatal("initialize and tools/list started the daemon")
 	}
 
@@ -283,7 +284,7 @@ func TestBackendChoice(t *testing.T) {
 		if got := designs(t, cs); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the named socket's host: %s", got)
 		}
-		if toolbus.Reachable(appSocket(t)) {
+		if _, err := daemon.Owner(context.Background()); err == nil {
 			t.Fatal("a named socket started a daemon")
 		}
 	})

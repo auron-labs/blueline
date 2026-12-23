@@ -3,6 +3,7 @@ package extapi
 import (
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
+	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
@@ -16,15 +17,13 @@ import (
 	"testing"
 )
 
-var errRetry = errors.New("retry")
-
-func startAPI(t *testing.T, call Call) (*Server, string) {
+func startAPI(t *testing.T, call toolbus.Handler) (*Server, string) {
 	t.Helper()
 	key, err := NewKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Start("127.0.0.1:0", Config{Call: call, Status: map[string]string{"owner": "test"}, Retry: errRetry})
+	s, err := Start("127.0.0.1:0", "test", call)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +127,7 @@ func TestOversizedBodyIsRefused(t *testing.T) {
 func TestRetryIs503AndToolErrorsPassThrough(t *testing.T) {
 	call := func(_, _, name string, _ json.RawMessage) (json.RawMessage, error) {
 		if name == "list_designs" {
-			return nil, errRetry
+			return nil, toolbus.ErrRetry
 		}
 		return nil, errors.New("create_design: name required")
 	}
