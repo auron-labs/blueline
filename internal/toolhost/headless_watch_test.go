@@ -3,6 +3,8 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
+	"blueline/internal/poll"
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -29,12 +31,10 @@ func hostOn(t *testing.T, h *Host) func(name string, args map[string]any) (map[s
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !ok() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if poll.Until(ctx, 10*time.Millisecond, ok) != nil {
+		t.Fatalf("timed out waiting for %s", what)
 	}
 }
 
@@ -116,8 +116,11 @@ func TestHeadlessOwnSavesAreNotExternalChanges(t *testing.T) {
 	h.mu.Lock()
 	first := h.Session(path)
 	h.mu.Unlock()
-	// Leave room for the events of the save to arrive.
-	time.Sleep(200 * time.Millisecond)
+	eventually(t, "the save's file events", func() bool {
+		h.disk.mu.Lock()
+		defer h.disk.mu.Unlock()
+		return h.disk.changed[path]
+	})
 	if _, text := call("execute", map[string]any{"filePath": path, "input": "doc.create('rectangle',{name:'Two',width:10,height:10})"}); text != "" {
 		t.Fatal(text)
 	}

@@ -359,17 +359,7 @@ func TestClaudeIdleSessionExpires(t *testing.T) {
 	if _, err := provider.Run(ctx, claudeTestRequest(t, key, "hi")); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		sessions.Lock()
-		_, kept := sessions.kept[key]
-		sessions.Unlock()
-		if !kept {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("idle session was not ended")
-		}
-	}
+	waitSessionEnded(t, key)
 }
 
 func TestClaudeTurnReadsEvents(t *testing.T) {

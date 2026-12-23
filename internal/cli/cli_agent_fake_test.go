@@ -13,11 +13,11 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The environment `blueline-cli mcp` reads: the agent turn's token, which becomes the
@@ -187,7 +187,10 @@ func runFakeCodex(scenario string, args []string) int {
 		}
 	case "wait":
 		_ = os.WriteFile(os.Getenv(fakeReadyEnv), nil, 0o644) //nolint:gosec // G703: the test sets this path in its temp dir
-		time.Sleep(time.Minute)
+		// Hang like a stuck agent until Blueline kills it. A goroutine waiting
+		// for a signal keeps the runtime from calling the hang a deadlock.
+		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+		select {}
 	}
 	say(summary)
 	if scenario == "eval" {

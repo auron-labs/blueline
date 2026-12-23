@@ -4,6 +4,8 @@ package cli
 
 import (
 	"blueline/internal/cliexit"
+	"blueline/internal/poll"
+	"context"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -17,14 +19,14 @@ func TestAgentCommandInterruptKeepsAValidDesign(t *testing.T) {
 	t.Setenv(fakeReadyEnv, ready)
 	_, out := newProjectDir(t)
 	go func() {
-		for range 500 {
-			if _, err := os.Stat(ready); err == nil {
-				if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
-					t.Error(err)
-				}
-				return
-			}
-			time.Sleep(20 * time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if poll.Until(ctx, 20*time.Millisecond, func() bool { _, err := os.Stat(ready); return err == nil }) != nil {
+			t.Error("the agent never made its edit")
+			return
+		}
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Error(err)
 		}
 	}()
 	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != cliexit.Interrupted {
