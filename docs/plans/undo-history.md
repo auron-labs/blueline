@@ -92,7 +92,7 @@ Undo is itself a tracked edit, so what it records is the redo step, and what red
 
 **Replacing the whole design.** Restoring a version (`versions.go:155`) stays one undoable edit: `ReplaceWith` records the old layers as removed, and the document's child list and `head` as changed.
 
-**Reloading after an outside change.** When the editor reloads a design because its file changed on disk (`OnReload`, `internal/editor/app.go:1554`), both stacks are cleared. Today they survive the reload, and undo restores a whole earlier copy, silently reverting the outside change. Node steps cannot apply to replaced content at all. File > Revert reloads the same way, so it clears the history too.
+**Reloading after an outside change.** When the editor reloads a design because its file changed on disk (`OnReload`, `internal/editor/lifecycle.go:484`), both stacks are cleared. Today they survive the reload, and undo restores a whole earlier copy, silently reverting the outside change. Node steps cannot apply to replaced content at all. File > Revert reloads the same way, so it clears the history too.
 
 ### Saving from the committed text
 

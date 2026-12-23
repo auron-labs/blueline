@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/session"
 	"blueline/internal/textfmt"
 	"math"
 	"strconv"
@@ -236,4 +237,34 @@ func rowActions(row ui.Element, inset float32, buttons func()) {
 	row.Group()
 	ui.Row().Key("actions").Style(s.Position(s.Absolute), s.Top(1), s.Bottom(1), s.Right(1+inset), s.Gap(0), s.Align(s.Center), s.Padding(0, 4), s.Radius(5), s.Background(palette.bg),
 		s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusWithin(s.Opacity(1))).Children(buttons)
+}
+
+func propStr(s *session.Session, e *ble.Expanded, key string) string {
+	v, ok := s.Doc.EvalStr(e.Node, key, s.Doc.ThemeAt(e))
+	if !ok {
+		if raw, ok2 := e.Node.Get(key); ok2 {
+			if ss, ok3 := raw.(string); ok3 {
+				return ss
+			}
+		}
+		return ""
+	}
+	return v
+}
+
+func propNum(s *session.Session, e *ble.Expanded, key string) float64 {
+	v, _ := s.Doc.EvalNum(e.Node, key, s.Doc.ThemeAt(e))
+	return v
+}
+
+func (a *editorApp) numField(e *ble.Expanded, key, label string, lo, hi float64) {
+	a.inspectorField(e, key, label, "number", lo, hi)
+}
+
+func (a *editorApp) strField(e *ble.Expanded, key, label string) {
+	a.inspectorField(e, key, label, "string", 0, 0)
+}
+
+func (a *editorApp) colorField(e *ble.Expanded, key, label string) {
+	a.inspectorField(e, key, label, "color", 0, 0)
 }

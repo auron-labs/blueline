@@ -111,3 +111,14 @@ func (cv *canvas) setBrowserDevice(e *ble.Expanded, w, h float64) {
 func (cv *canvas) setNodeProp(n *ble.Node, key string, v any) {
 	cv.showError(cv.WS.EditSimple("Browser state", func(_ *ble.Document) { n.Set(key, v) }))
 }
+
+func (a *editorApp) newBrowserNode() {
+	s := a.cv
+	s.showError(s.WS.EditSimple("New browser node", func(d *ble.Document) {
+		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
+			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
+			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
+			"cornerRadius": 12.0, "stroke": newInk, "strokeWidth": 1.0,
+		}))
+	}))
+}

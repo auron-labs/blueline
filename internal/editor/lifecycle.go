@@ -13,6 +13,7 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
+	"blueline/internal/render"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"context"
@@ -436,4 +437,66 @@ func (sh *shell) pruneImages(dir string) {
 			}
 		})
 	}()
+}
+
+func canvasAfterEdit(cv *canvas, changed func()) func() {
+	return func() {
+		cv.clearOutlines()
+		changed()
+		cv.loadMissingFonts()
+		cv.loadIconifyIcons()
+	}
+}
+
+func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
+	s := sh.newCanvas(designContent(doc))
+	s.Status = sh.notice
+	if p := doc.Path(); p != "" {
+		s.Doc.SetDir(filepath.Dir(p))
+		s.LoadDocumentFonts()
+		s.openHistory(doc, p)
+		// Text is measured without the window, so the first layout is the one
+		// the canvas paints and not one with estimated text sizes.
+		s.UseMeasurer(render.Measurer{})
+		s.reportMissingFiles()
+	}
+	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
+		s.systemSavedPath = docpath.Canonical(p)
+		var err error
+		s.systemSavedBytes, err = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
+		if err != nil {
+			slog.Warn("design system: read saved file", "path", p, "error", err)
+		}
+	}
+	sh.designs.trackCommittedText(s.WS)
+	sh.trackUndoHistory(s.WS, doc)
+	doc.OnClosed(func() { sh.designs.forget(s.WS.Doc) })
+	s.Save = doc.Save
+	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
+	s.AfterReload = s.loadMissingFonts
+	doc.OnStateChange(func(st mygo.DocumentState) {
+		s.WS.Dirty = st.Edited
+		if st.Path != "" {
+			s.Doc.SetDir(filepath.Dir(st.Path))
+		}
+		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
+	})
+	doc.OnReload(func() {
+		previous := s.Doc
+		sh.designs.forget(s.Doc)
+		s.Doc = doc.Content()
+		s.Doc.KeepViewThemes(previous)
+		s.WS.Doc = s.Doc
+		s.WS.ClearHistory()
+		sh.designs.trackCommittedText(s.WS)
+		if p := doc.Path(); p != "" {
+			s.Doc.SetDir(filepath.Dir(p))
+		}
+		s.LoadDocumentFonts()
+		s.loadMissingFonts()
+		s.loadIconifyIcons()
+		s.InvalidateLayout()
+		sh.tools.LibraryReplaced(doc.Path(), s.Session)
+	})
+	return s
 }
