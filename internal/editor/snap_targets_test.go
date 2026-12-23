@@ -3,7 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"math"
-	"math/rand"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -85,7 +85,7 @@ func moveGesture(t *testing.T, cv *canvas, path string) *gesture {
 }
 
 func TestSnapMatchesConsideringEveryLayer(t *testing.T) {
-	rng := rand.New(rand.NewSource(1)) //nolint:gosec // a seeded generator makes a failure repeatable
+	rng := rand.New(rand.NewPCG(1, 0)) //nolint:gosec // a seeded generator makes a failure repeatable
 	for _, path := range []string{"s0", "s7", "s3/s3-hd", "s0/s0-hd/s0-hd-title"} {
 		cv := newBenchEditor(t).cv
 		g := moveGesture(t, cv, path)

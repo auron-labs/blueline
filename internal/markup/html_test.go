@@ -5,7 +5,7 @@ import (
 	"blueline/internal/icons"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -183,7 +183,7 @@ func fileNames(out *Result) []string {
 	for name := range out.Files {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

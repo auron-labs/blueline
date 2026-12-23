@@ -143,9 +143,12 @@ func TestClaudeCapsTheCompactWindowUnlessThePersonSetsOne(t *testing.T) {
 			provider, _ := fakeClaude(t, "echo")
 			if tc.set != "" {
 				t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", tc.set)
-			} else if old, ok := os.LookupEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); ok {
-				_ = os.Unsetenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW")
-				t.Cleanup(func() { _ = os.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", old) })
+			} else {
+				// t.Setenv restores the person's own value after the test.
+				t.Setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "")
+				if err := os.Unsetenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW"); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

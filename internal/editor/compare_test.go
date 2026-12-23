@@ -25,7 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"slices"
 	"testing"
 )
 
@@ -183,7 +183,7 @@ func TestCompareFixtures(t *testing.T) {
 			for alias, err := range d.LibErrors() {
 				g.Errors = append(g.Errors, fmt.Sprintf("%s: %v", alias, err))
 			}
-			sort.Strings(g.Errors)
+			slices.Sort(g.Errors)
 			got, _ := json.MarshalIndent(g, "", "  ")
 			path := goldenPath(name)
 			if update {

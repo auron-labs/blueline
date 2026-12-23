@@ -152,7 +152,7 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 	}
 	if n.Type == "text" {
 		size := d.FontSize(n, theme)
-		t.sizes[math.Round(size*100)/100] = true
+		t.sizes[RoundTo(size, 2)] = true
 	}
 	if !internal {
 		t.node(e, id, theme, fills, strokes, surface)

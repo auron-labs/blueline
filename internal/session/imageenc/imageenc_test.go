@@ -10,7 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"math/rand"
+	"math/rand/v2"
 	"slices"
 	"testing"
 )
@@ -18,7 +18,7 @@ import (
 // testPicture is a w by h premultiplied picture with every kind of alpha:
 // opaque, clear and partly covered pixels, smooth runs and noise.
 func testPicture(w, h int, withAlpha bool) *image.RGBA {
-	rng := rand.New(rand.NewSource(int64(w*h) + 1)) //nolint:gosec // G404: deterministic test randomness
+	rng := rand.New(rand.NewPCG(uint64(w*h)+1, 0)) //nolint:gosec // G404: deterministic test randomness
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := range h {
 		for x := range w {
@@ -28,12 +28,12 @@ func testPicture(w, h int, withAlpha bool) *image.RGBA {
 				case 0:
 					a = 0
 				case 1:
-					a = byte(rng.Intn(256)) //nolint:gosec // G115: bounded by Intn(256)
+					a = byte(rng.IntN(256)) //nolint:gosec // G115: bounded by IntN(256)
 				}
 			}
 			c := func(v int) byte { return byte(uint32(byte(v)) * uint32(a) / 0xff) } //nolint:gosec // G115: test blend math stays in byte range
 			i := img.PixOffset(x, y)
-			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c(x*3+rng.Intn(8)), c(y*5), c(x+y), a
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c(x*3+rng.IntN(8)), c(y*5), c(x+y), a
 		}
 	}
 	return img
@@ -108,11 +108,12 @@ func TestPDFImageStreamIsFlattenedOnWhite(t *testing.T) {
 }
 
 func TestAdler32Combine(t *testing.T) {
-	rng := rand.New(rand.NewSource(7)) //nolint:gosec // G404: deterministic test randomness
+	src := rand.NewChaCha8([32]byte{7})
+	rng := rand.New(src) //nolint:gosec // G404: deterministic test randomness
 	for _, n := range []int{0, 1, 5552, 65521, 65522, 200000} {
-		a, b := make([]byte, rng.Intn(70000)), make([]byte, n)
-		_, _ = rng.Read(a)
-		_, _ = rng.Read(b)
+		a, b := make([]byte, rng.IntN(70000)), make([]byte, n)
+		_, _ = src.Read(a)
+		_, _ = src.Read(b)
 		if got, want := adler32Combine(adler32.Checksum(a), adler32.Checksum(b), len(b)), adler32.Checksum(slices.Concat(a, b)); got != want {
 			t.Fatalf("n=%d: %08x, want %08x", n, got, want)
 		}

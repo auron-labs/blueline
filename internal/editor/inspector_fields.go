@@ -98,7 +98,7 @@ func numberCell(key, label string, value func() float64, set func(float64), o nu
 	})
 	showValue := func() { text.Set(format(value())) }
 	nudge := func(delta float64) {
-		v := max(o.Lo, min(o.Hi, math.Round((value()+delta)*100)/100))
+		v := max(o.Lo, min(o.Hi, ble.RoundTo(value()+delta, 2)))
 		set(v)
 		text.Set(format(v))
 	}
