@@ -3,18 +3,26 @@
 // tool host that runs agents' MCP and CLI tool calls, or `blueline-cli agent`.
 //
 // A lock is an advisory file lock in Blueline's per-user folder, held until it
-// is released or the process exits. The holder describes itself in the file so
-// a refused session can say who has the project.
+// is released or the process exits. The holder describes itself in a file
+// beside the lock, which a refused session reads to say who has the project.
+// The description cannot live in the lock file: on Windows a locked file
+// cannot be read or written through another handle, and flock does not share
+// its own.
 package projectlock
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/docpath"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -77,6 +85,25 @@ func (l *Lock) Root() string { return l.root }
 // Acquire takes the project at root for h without waiting. It returns a
 // *HeldError when another session, in this process or another, holds it.
 func Acquire(root string, h Holder) (*Lock, error) {
+	return acquire(root, h, (*flock.Flock).TryLock)
+}
+
+// Wait takes the project at root for h, waiting while another session holds
+// it. When ctx ends first it returns the *HeldError Acquire would.
+func Wait(ctx context.Context, root string, h Holder) (*Lock, error) {
+	return acquire(root, h, func(f *flock.Flock) (bool, error) {
+		held, err := f.TryLockContext(ctx, retryDelay)
+		if err != nil && ctx.Err() == nil {
+			return false, fmt.Errorf("wait: %w", err)
+		}
+		return held, nil
+	})
+}
+
+// retryDelay is how often Wait tries the lock again.
+const retryDelay = 25 * time.Millisecond
+
+func acquire(root string, h Holder, lock func(*flock.Flock) (bool, error)) (*Lock, error) {
 	root = docpath.Canonical(root)
 	path, err := lockPath(root)
 	if err != nil {
@@ -86,12 +113,16 @@ func Acquire(root string, h Holder) (*Lock, error) {
 		return nil, fmt.Errorf("project lock: %w", err)
 	}
 	f := flock.New(path)
-	held, err := f.TryLock()
+	held, err := lock(f)
 	if err != nil {
 		return nil, fmt.Errorf("project lock: %w", err)
 	}
 	if !held {
-		return nil, &HeldError{Root: root, Holder: readHolder(path)}
+		holder, err := readHolder(holderPath(path))
+		if err != nil {
+			slog.Warn("project lock: holder unknown", "root", root, "error", err)
+		}
+		return nil, &HeldError{Root: root, Holder: holder}
 	}
 	if h.PID == 0 {
 		h.PID = os.Getpid()
@@ -99,15 +130,21 @@ func Acquire(root string, h Holder) (*Lock, error) {
 	if h.Since.IsZero() {
 		h.Since = time.Now()
 	}
-	// The description is best effort: the lock is what excludes others.
-	if data, err := json.Marshal(h); err == nil {
-		_ = os.WriteFile(path, data, 0o600)
+	if err := atomicfile.WriteJSON(holderPath(path), h, 0o600); err != nil {
+		return nil, errors.Join(fmt.Errorf("project lock: describe the holder: %w", err), f.Unlock())
 	}
 	return &Lock{root: root, f: f}, nil
 }
 
 // Release gives the project up. Releasing a released lock does nothing.
 func (l *Lock) Release() error {
+	if !l.f.Locked() {
+		return nil
+	}
+	// The description goes first: once unlocked, the next holder writes its own.
+	if err := os.Remove(holderPath(l.f.Path())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("release project lock: %w", err)
+	}
 	if err := l.f.Unlock(); err != nil {
 		return fmt.Errorf("release project lock: %w", err)
 	}
@@ -131,10 +168,23 @@ func lockPath(root string) (string, error) {
 	return filepath.Join(dir, appdata.PathKey(root)+".lock"), nil
 }
 
-func readHolder(path string) Holder {
+func holderPath(lockPath string) string {
+	return strings.TrimSuffix(lockPath, ".lock") + ".json"
+}
+
+// readHolder reads the description the holder wrote, or a zero Holder when it
+// has not written one yet.
+func readHolder(path string) (Holder, error) {
 	var h Holder
-	if data, err := os.ReadFile(path); err == nil { //nolint:gosec // the lock file under Blueline's folder
-		_ = json.Unmarshal(data, &h)
+	data, err := os.ReadFile(path) //nolint:gosec // the holder file under Blueline's folder
+	if errors.Is(err, fs.ErrNotExist) {
+		return h, nil
 	}
-	return h
+	if err != nil {
+		return h, fmt.Errorf("read the project lock's holder: %w", err)
+	}
+	if err := json.Unmarshal(data, &h); err != nil {
+		return Holder{}, fmt.Errorf("read the project lock's holder: %w", err)
+	}
+	return h, nil
 }

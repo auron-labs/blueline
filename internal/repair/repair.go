@@ -11,6 +11,7 @@ import (
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,12 +28,10 @@ const BackupTimeLayout = "20060102T150405"
 // contextRunes is how much of a changed string a Span shows.
 const contextRunes = 60
 
-// lockWait is how long Apply waits for a project another session holds, and
-// lockRetry how often it tries again.
-const (
-	lockWait  = 5 * time.Second
-	lockRetry = 25 * time.Millisecond
-)
+// lockWait is how long Apply waits for a project another session holds:
+// repairs of several files of one project, run in parallel, hold it only while
+// they write.
+const lockWait = 5 * time.Second
 
 // Status is the outcome for one file.
 type Status string
@@ -239,7 +238,9 @@ func Plan(path string) (*Result, error) {
 // is named <file>.bak-<timestamp>; its extension is not .ble, so the project
 // does not list it as a design.
 func Apply(res *Result, now time.Time) error {
-	lock, err := acquireProject(projectRoot(res.Path))
+	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
+	defer cancel()
+	lock, err := projectlock.Wait(ctx, projectRoot(res.Path), projectlock.Holder{Kind: projectlock.KindTools})
 	if err != nil {
 		return err
 	}
@@ -270,20 +271,6 @@ func Write(res *Result, now time.Time) error {
 	}
 	res.Status, res.Backup = StatusRepaired, backup
 	return nil
-}
-
-// acquireProject takes the project lock, waiting briefly for a holder to let go:
-// repairs of several files of one project, run in parallel, hold it only while
-// they write.
-func acquireProject(root string) (*projectlock.Lock, error) {
-	deadline := time.Now().Add(lockWait)
-	for {
-		lock, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindTools})
-		if err == nil || !projectlock.IsHeld(err) || time.Now().After(deadline) {
-			return lock, err
-		}
-		time.Sleep(lockRetry)
-	}
 }
 
 // projectRoot is the project a design file belongs to: the folder whose
