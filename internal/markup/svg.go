@@ -161,17 +161,9 @@ func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs
 		if err != nil {
 			return func(string) string { return "" }
 		}
-		vb := g.Bounds
-		sx, sy := float64(1), float64(1)
-		if vb.W > 0 {
-			sx = r.W / float64(vb.W)
-		}
-		if vb.H > 0 {
-			sy = r.H / float64(vb.H)
-		}
+		dx, dy, sx, sy := render.FitViewBox(render.ViewBox(n, g), r)
 		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s transform="translate(%g %g) scale(%g %g)"/>`,
-				geom, attrs, r.X-float64(vb.X)*sx, r.Y-float64(vb.Y)*sy, sx, sy)
+			return fmt.Sprintf(`<path d="%s"%s transform="translate(%g %g) scale(%g %g)"/>`, geom, attrs, dx, dy, sx, sy)
 		}
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
@@ -184,10 +176,9 @@ func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs
 	}
 	_, radii, _ := d.CornerRadii(n, t)
 	if radii != [4]float64{radii[0], radii[0], radii[0], radii[0]} {
-		var path pathData
-		render.RoundedRect(&path, r, radii)
+		path := render.SVGPathData(func(b render.PathBuilder) { render.RoundedRect(b, r, radii) })
 		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s/>`, path.String(), attrs)
+			return fmt.Sprintf(`<path d="%s"%s/>`, path, attrs)
 		}
 	}
 	rad := radii[0]
@@ -386,16 +377,3 @@ func xmlEscape(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	return r.Replace(s)
 }
-
-type pathData struct{ strings.Builder }
-
-func (p *pathData) MoveTo(x, y float64) { fmt.Fprintf(p, "M%g %g", x, y) }
-func (p *pathData) LineTo(x, y float64) { fmt.Fprintf(p, "L%g %g", x, y) }
-func (p *pathData) QuadTo(cx, cy, x, y float64) {
-	fmt.Fprintf(p, "Q%g %g %g %g", cx, cy, x, y)
-}
-
-func (p *pathData) CubeTo(c1x, c1y, c2x, c2y, x, y float64) {
-	fmt.Fprintf(p, "C%g %g %g %g %g %g", c1x, c1y, c2x, c2y, x, y)
-}
-func (p *pathData) Close() { _, _ = p.WriteString("Z") }

@@ -666,3 +666,19 @@ func TestPenPathInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 		t.Errorf("pen path at %v,%v, want 20,20 within box", x, y)
 	}
 }
+
+func TestPathEditKeepsAStraightLineInPlace(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"path","id":"line","x":40,"y":30,"width":60,"height":0,"geometry":"M10 5 L70 5","stroke":"#000000"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.enterPathEdit(s.layout().Roots[0])
+	if len(s.pathEdit.pts) != 2 {
+		t.Fatalf("points = %d", len(s.pathEdit.pts))
+	}
+	if a, b := s.pathEdit.pts[0].P, s.pathEdit.pts[1].P; a != (P{40, 30}) || b != (P{100, 30}) {
+		t.Errorf("line runs from %v to %v, want (40,30) to (100,30)", a, b)
+	}
+}

@@ -81,3 +81,14 @@ func TestSVGExportHonoursPerCornerRadiiAndDefaultPolygon(t *testing.T) {
 		t.Errorf("polygon without a count has %d vertices, want 3", got)
 	}
 }
+
+func TestSVGExportMapsAPathsViewBoxOntoItsBox(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"path","id":"p","x":0,"y":0,"width":100,"height":100,"geometry":"M5 5 L10 10","viewBox":[0,0,20,20],"fill":"#112233"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svg := exportedSVG(t, sourceOf(doc)); !strings.Contains(svg, `transform="translate(0 0) scale(5 5)"`) {
+		t.Errorf("the path is not placed by its view box:\n%s", svg)
+	}
+}

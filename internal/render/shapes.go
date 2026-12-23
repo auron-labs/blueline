@@ -352,18 +352,7 @@ func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) 
 		return cx + rxx*math.Cos(rad), cy + ryy*math.Sin(rad)
 	}
 	cubic := func(a0, a1, rxx, ryy float64) (c1x, c1y, c2x, c2y, px, py float64) {
-		r0 := -a0 * math.Pi / 180
-		r1 := -a1 * math.Pi / 180
-		da := r1 - r0
-		k := 4.0 / 3.0 * math.Tan(da/4)
-		p0x := cx + rxx*math.Cos(r0)
-		p0y := cy + ryy*math.Sin(r0)
-		px, py = cx+rxx*math.Cos(r1), cy+ryy*math.Sin(r1)
-		c1x = p0x - rxx*k*math.Sin(r0)
-		c1y = p0y + ryy*k*math.Cos(r0)
-		c2x = px + rxx*k*math.Sin(r1)
-		c2y = py - ryy*k*math.Cos(r1)
-		return
+		return arcCubic(cx, cy, rxx, ryy, 0, -a0*math.Pi/180, -a1*math.Pi/180)
 	}
 	for i := 0; i <= steps; i++ {
 		a := start + float64(i)*seg
@@ -438,8 +427,7 @@ func RoundedRect(b PathBuilder, box ble.Rect, radii [4]float64) {
 	b.Close()
 }
 
-// nodeGeometry parses the node's SVG path data with the viewBox that maps
-// it onto the node's box (the geometry's bounds when none is set).
+// nodeGeometry parses the node's SVG path data with its view box.
 func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect, error) {
 	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
@@ -449,28 +437,34 @@ func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect
 	if err != nil {
 		return nil, ui.Rect{}, err
 	}
-	vb := sp.Bounds
-	if v, ok := n.Get("viewBox"); ok {
-		if list, ok := v.([]any); ok && len(list) == 4 {
-			vx, _ := ble.Number(list[0])
-			vy, _ := ble.Number(list[1])
-			vw, _ := ble.Number(list[2])
-			vh, _ := ble.Number(list[3])
-			vb = ui.Rect{X: float32(vx), Y: float32(vy), W: float32(vw), H: float32(vh)}
-		}
-	}
-	return sp, vb, nil
+	return sp, ViewBox(n, sp), nil
 }
 
-func scaleOf(vw, vh, w, h float32) (sx, sy float32) {
+// ViewBox is the region of a path node's geometry g that fills the node's
+// box: its viewBox, or the geometry's bounds when it has none.
+func ViewBox(n *ble.Node, g *Geometry) ui.Rect {
+	list, ok := n.Value("viewBox").([]any)
+	if !ok || len(list) != 4 {
+		return g.Bounds
+	}
+	var v [4]float64
+	for i, item := range list {
+		v[i], _ = ble.Number(item)
+	}
+	return ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
+}
+
+// FitViewBox is the offset and scale that lay the view box vb over box. A
+// side of vb with no size, as a straight line has, is not scaled.
+func FitViewBox(vb ui.Rect, box ble.Rect) (dx, dy, sx, sy float64) {
 	sx, sy = 1, 1
-	if vw > 0 {
-		sx = w / vw
+	if vb.W > 0 {
+		sx = box.W / float64(vb.W)
 	}
-	if vh > 0 {
-		sy = h / vh
+	if vb.H > 0 {
+		sy = box.H / float64(vb.H)
 	}
-	return sx, sy
+	return box.X - float64(vb.X)*sx, box.Y - float64(vb.Y)*sy, sx, sy
 }
 
 // Outline writes the silhouette of a rectangle, ellipse, polygon or path node
@@ -494,8 +488,8 @@ func Outline(b PathBuilder, d *ble.Document, n *ble.Node, t ble.Theme, box ble.R
 		if err != nil {
 			return fmt.Errorf("%s has no usable geometry: %w", n.Name(), err)
 		}
-		sx, sy := scaleOf(vb.W, vb.H, float32(box.W), float32(box.H))
-		g.emit(b, box.X-float64(vb.X*sx), box.Y-float64(vb.Y*sy), float64(sx), float64(sy))
+		dx, dy, sx, sy := FitViewBox(vb, box)
+		g.emit(b, dx, dy, sx, sy)
 	}
 	return nil
 }
@@ -505,9 +499,9 @@ func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
 	if err != nil {
 		return nil
 	}
-	sx, sy := scaleOf(vb.W, vb.H, r.W, r.H)
+	dx, dy, sx, sy := FitViewBox(vb, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	sp.cap, sp.join = st.capJoin(n, t)
-	return sp.Path(r.X-vb.X*sx, r.Y-vb.Y*sy, sx, sy)
+	return sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
 }
 
 // icon draws the loaded icon, else a dashed box with a question mark

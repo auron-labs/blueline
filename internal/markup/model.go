@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	mygostyle "github.com/auron-labs/mygo/style"
-	"github.com/auron-labs/mygo/ui"
 )
 
 // cssDecl is one CSS declaration. Token names the custom property when Value
@@ -811,14 +810,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 		if err != nil || geom == "" {
 			return
 		}
-		vb := parsed.Bounds
-		if list, ok := n.Value("viewBox").([]any); ok && len(list) == 4 {
-			var v [4]float64
-			for i, item := range list {
-				v[i], _ = ble.Number(item)
-			}
-			vb = ui.Rect{X: float32(v[0]), Y: float32(v[1]), W: float32(v[2]), H: float32(v[3])}
-		}
+		vb := render.ViewBox(n, parsed)
 		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.X)), fmtNum(float64(vb.Y)), fmtNum(float64(vb.W)), fmtNum(float64(vb.H))))
 		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, xmlEscape(geom))
 	}
