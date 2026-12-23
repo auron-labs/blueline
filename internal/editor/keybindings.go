@@ -200,19 +200,11 @@ func (p *prefs) shortcuts(c *command) []shortcut {
 	return c.keys
 }
 
-// defaultShortcutText is the command's keys before Settings changed them.
-func defaultShortcutText(c *command) string {
-	parts := make([]string, 0, len(c.keys))
-	for _, sc := range c.keys {
-		parts = append(parts, sc.String())
-	}
-	return strings.Join(parts, ", ")
-}
-
 // shortcutText is the command's keys as Settings and the shortcut help show
 // them, or "" when it has none.
-func (p *prefs) shortcutText(c *command) string {
-	keys := p.shortcuts(c)
+func (p *prefs) shortcutText(c *command) string { return joinShortcuts(p.shortcuts(c)) }
+
+func joinShortcuts(keys []shortcut) string {
 	parts := make([]string, 0, len(keys))
 	for _, sc := range keys {
 		parts = append(parts, sc.String())

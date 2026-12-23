@@ -172,12 +172,12 @@ func sameFile(path string) bool {
 	if err != nil {
 		return false
 	}
-	want, err = filepath.EvalSymlinks(want)
+	ours, err := os.Stat(want)
 	if err != nil {
 		return false
 	}
-	got, err := filepath.EvalSymlinks(path)
-	return err == nil && got == want
+	theirs, err := os.Stat(path)
+	return err == nil && os.SameFile(ours, theirs)
 }
 
 // runVersion returns the first line `path --version` prints, or "" when it

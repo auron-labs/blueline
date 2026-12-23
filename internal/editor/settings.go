@@ -463,7 +463,7 @@ func (s *settingsPage) shortcutRow(l *settingsList, sh *shell, cmd *command) {
 	case recording && s.errFor == cmd.id && s.shortcutErr != "":
 		desc, ink = s.shortcutErr+". Press other keys, or Esc to cancel.", p.danger
 	case custom:
-		from := defaultShortcutText(cmd)
+		from := joinShortcuts(cmd.keys)
 		if from == "" {
 			from = "Not set"
 		}

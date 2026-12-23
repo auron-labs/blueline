@@ -653,11 +653,10 @@ func (a *editorApp) workMinWidth() float32 {
 func (a *editorApp) canvas() {
 	c := ui.Current()
 	ui.Column().Style(style.Grow(1), style.MinWidth(narrowCanvasWidth), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
-		ink := newCanvasInk()
 		a.postRefresh = func() { c.Post(changed) }
 		el := ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Background(palette.canvas), style.Overflow(style.Clip),
 			style.Cursor(live(func() style.CursorShape { return a.cv.cursor }))).
-			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, ink) }).
+			Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, canvasColors) }).
 			Focusable().
 			Label("Design canvas").
 			OnPointer(a.canvasPointer).
@@ -813,8 +812,6 @@ var canvasColors = canvasInk{
 	grid:      style.LightDark(style.RGBA(60, 64, 74, 0.14), style.RGBA(237, 237, 239, 0.08)),
 	section:   style.LightDark(style.RGBA(60, 64, 74, 0.24), style.RGBA(237, 237, 239, 0.18)),
 }
-
-func newCanvasInk() canvasInk { return canvasColors }
 
 // selectionBlue marks what the canvas's tools act on: selection, handles,
 // guides being dragged and the marquee, the same in either appearance.
@@ -1607,7 +1604,7 @@ func (a *editorApp) htmlExportMenu(m *ui.Menu) {
 
 // exportHTML asks where to write the design as HTML or React and writes it.
 func (a *editorApp) exportHTML(opts markup.Options) {
-	defer errorreport.RecoverAndRepanicWithTags("editorApp.htmlExportMenu", "editor")
+	defer errorreport.RecoverAndRepanicWithTags("editorApp.exportHTML", "editor")
 	var path string
 	var err error
 	if opts.Scaffold == markup.ScaffoldProject {

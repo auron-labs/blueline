@@ -3,7 +3,7 @@ package editor
 // browser.go implements the built-in browser workflows:
 // browser nodes keep persisted url/zoom/scroll state in the document
 // and can open a real webview window that writes its live state back;
-// DOM capture (dom_import.go) turns a loaded page into editable layers.
+// DOM capture (browser_import.go) turns a loaded page into editable layers.
 
 import (
 	"blueline/internal/ble"
@@ -22,7 +22,7 @@ var browserPageOptions = mygo.PageOptions{Untrusted: true}
 // open (file:, javascript:, plain http beyond loopback) and tells onBlock.
 func guardBrowserPage(p *mygo.Page, onBlock func(url string)) {
 	p.OnWillNavigate(func(e *mygo.NavigateEvent) {
-		if browserURLAllowed(e.URL) {
+		if _, err := pagecapture.NormalizeURL(e.URL); err == nil {
 			return
 		}
 		e.PreventDefault()
