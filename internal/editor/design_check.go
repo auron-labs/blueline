@@ -435,12 +435,7 @@ func (a *editorApp) doneRows(open []literalGroup) []literalGroup {
 			if n == nil {
 				return false
 			}
-			used := false
-			ble.MapVariableRefs(n.Value(done.property), func(name string) string {
-				used = used || "$"+name == done.token
-				return name
-			})
-			return used
+			return ble.AnyVariableRef(n.Value(done.property), func(name string) bool { return "$"+name == done.token })
 		})
 	})
 }

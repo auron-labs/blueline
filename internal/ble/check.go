@@ -350,7 +350,7 @@ func (c *bindingChecker) missingTokens(n *Node) []Finding {
 	var theme Theme
 	var seen map[string]bool
 	for _, property := range sortedKeys(n.props) {
-		if property == "theme" || property == "ref" || literalProp(property) {
+		if refFree(property) {
 			continue
 		}
 		clear(seen)

@@ -336,29 +336,15 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 		}
 		return name
 	}
-	var refs func(v any) any
-	refs = func(v any) any {
-		switch v := v.(type) {
-		case map[string]any:
-			for key, item := range v {
-				if id, ok := item.(string); key == "ref" && ok {
-					if rest, found := strings.CutPrefix(id, from+":"); found && system.Reusable(rest) != nil {
-						v[key] = to + ":" + rest
-					}
-					continue
-				}
-				v[key] = refs(item)
-			}
-		case []any:
-			for i, item := range v {
-				v[i] = refs(item)
-			}
+	component := func(id string) string {
+		if rest, ok := strings.CutPrefix(id, from+":"); ok && system.Reusable(rest) != nil {
+			return to + ":" + rest
 		}
-		return v
+		return id
 	}
 	d.EachNode(func(n *Node) bool {
 		if n.props != nil {
-			n.SetProps(refs(MapVariableRefs(n.props, token)).(map[string]any))
+			n.SetProps(mapComponentRefs(MapVariableRefs(n.props, token), component).(map[string]any))
 		}
 		return true
 	})
@@ -373,30 +359,24 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 // ("alias:id") of the system imported as alias that the design still uses.
 func (d *Document) SystemBindings(alias string) []string {
 	seen := map[string]bool{}
-	var walk func(key string, v any)
-	walk = func(key string, v any) {
-		switch v := v.(type) {
-		case string:
-			if strings.HasPrefix(v, "$"+alias+":") || (key == "ref" && strings.HasPrefix(v, alias+":")) {
-				seen[v] = true
-			}
-		case map[string]any:
-			for k, item := range v {
-				walk(k, item)
-			}
-		case []any:
-			for _, item := range v {
-				walk(key, item)
-			}
+	token := func(name string) {
+		if strings.HasPrefix(name, alias+":") {
+			seen["$"+name] = true
 		}
 	}
 	d.EachNode(func(n *Node) bool {
-		walk("", n.props)
+		eachVariableRef(n.props, token)
+		anyComponentRef(n.props, func(id string) bool {
+			if strings.HasPrefix(id, alias+":") {
+				seen[id] = true
+			}
+			return false
+		})
 		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
-			walk("", variable.Value)
+			eachVariableRef(variable.Value, token)
 		}
 	}
 	return slices.Sorted(maps.Keys(seen))
@@ -529,42 +509,14 @@ func PreviewDocument(source *Document, node *Node, theme Theme) *Document {
 // its tokens.
 func (d *Document) libraryUsers(alias string) []string {
 	var users []string
+	ours := func(name string) bool { return strings.HasPrefix(name, alias+":") }
 	d.EachNode(func(n *Node) bool {
-		used := strings.HasPrefix(n.RefID(), alias+":")
-		if n.props != nil {
-			props := MapVariableRefs(n.props, func(name string) string {
-				used = used || strings.HasPrefix(name, alias+":")
-				return name
-			}).(map[string]any)
-			used = used || descendantsRef(props["descendants"], alias+":")
-		}
-		if used {
+		if ours(n.RefID()) || AnyVariableRef(n.props, ours) || anyComponentRef(n.props["descendants"], ours) {
 			users = append(users, n.Name())
 		}
 		return true
 	})
 	return users
-}
-
-func descendantsRef(v any, prefix string) bool {
-	switch t := v.(type) {
-	case map[string]any:
-		if ref, ok := t["ref"].(string); ok && strings.HasPrefix(ref, prefix) {
-			return true
-		}
-		for _, x := range t {
-			if descendantsRef(x, prefix) {
-				return true
-			}
-		}
-	case []any:
-		for _, x := range t {
-			if descendantsRef(x, prefix) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // StopUsingLibrary removes the design's import of the library at path. It

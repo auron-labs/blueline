@@ -145,7 +145,7 @@ func (d *Document) changeSystem(system *Document, path string, meas Measurer) (S
 // makes the rest of from's values plain. d still names from as its system.
 func (d *Document) leaveSystem(from, to string, system *Document, meas Measurer, change *SystemChange) error {
 	old := d.Library(from)
-	themes := themeSelections(d.DefaultTheme(), d.AvailableThemes())
+	themes := ThemeSelections(d.DefaultTheme(), d.AvailableThemes())
 	unmatched := func(name string) bool {
 		rest, ours := strings.CutPrefix(name, from+":")
 		return ours && (system == nil || system.Variables[rest] == nil)
@@ -216,8 +216,8 @@ func (d *Document) plainLayerValues(unmatched func(string) bool) (missing int) {
 	return missing
 }
 
-// themeSelections is base and every combination of the axes' modes over it.
-func themeSelections(base Theme, axes map[string][]string) []Theme {
+// ThemeSelections is base and every combination of the axes' modes over it.
+func ThemeSelections(base Theme, axes map[string][]string) []Theme {
 	selections := []Theme{maps.Clone(base)}
 	for _, axis := range slices.Sorted(maps.Keys(axes)) {
 		var next []Theme
@@ -277,14 +277,7 @@ func (d *Document) plainVariables(unmatched func(string) bool, themes []Theme) (
 		}
 		return out
 	}
-	uses := func(value any) bool {
-		found := false
-		MapVariableRefs(value, func(name string) string {
-			found = found || unmatched(name)
-			return name
-		})
-		return found
-	}
+	uses := func(value any) bool { return AnyVariableRef(value, unmatched) }
 	// The values are read while the variables still name one another.
 	next := map[string]any{}
 	for _, name := range sortedKeys(d.Variables) {
@@ -460,11 +453,8 @@ func (d *Document) bakeScripts(from, to string, system *Document, unmatched func
 		uses := false
 		for _, child := range run.Children {
 			child.Each(func(c *Node) bool {
-				MapVariableRefs(c.props, func(name string) string {
-					uses = uses || unmatched(name)
-					return name
-				})
-				return true
+				uses = uses || AnyVariableRef(c.props, unmatched)
+				return !uses
 			})
 		}
 		same := next.Err == nil
@@ -484,25 +474,13 @@ func (d *Document) bakeScripts(from, to string, system *Document, unmatched func
 // componentUses counts the instances of components imported as alias.
 func (d *Document) componentUses(alias string) int {
 	uses := 0
-	var walk func(key string, v any)
-	walk = func(key string, v any) {
-		switch v := v.(type) {
-		case string:
-			if key == "ref" && strings.HasPrefix(v, alias+":") {
+	d.EachNode(func(n *Node) bool {
+		anyComponentRef(n.props, func(id string) bool {
+			if strings.HasPrefix(id, alias+":") {
 				uses++
 			}
-		case map[string]any:
-			for k, item := range v {
-				walk(k, item)
-			}
-		case []any:
-			for _, item := range v {
-				walk(key, item)
-			}
-		}
-	}
-	d.EachNode(func(n *Node) bool {
-		walk("", n.props)
+			return false
+		})
 		return true
 	})
 	return uses
