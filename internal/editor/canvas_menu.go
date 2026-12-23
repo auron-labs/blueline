@@ -2,7 +2,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -58,8 +57,8 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []m
 // canvasMenuState is the context menu opened on the canvas by a right click.
 type canvasMenuState struct {
 	open bool
-	at   P      // where it opened, in the canvas's own axes
-	id   string // the layer it opened on
+	at   ble.Point // where it opened, in the canvas's own axes
+	id   string    // the layer it opened on
 }
 
 // secondaryClickTolerance is how far, in pixels, a right-button press may
@@ -69,7 +68,7 @@ const secondaryClickTolerance = 3
 // openCanvasMenu opens the context menu for the selected layer under pt,
 // else selects the layer a click would and opens it for that. Nothing opens
 // over empty canvas.
-func (a *editorApp) openCanvasMenu(pt P) {
+func (a *editorApp) openCanvasMenu(pt ble.Point) {
 	s := a.cv
 	e := s.hit(s.toDoc(pt))
 	if e == nil {
@@ -187,5 +186,3 @@ func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
 		}
 	})
 }
-
-func dragDistance(a, b P) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }

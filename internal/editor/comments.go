@@ -40,19 +40,19 @@ func (s *canvas) selectedAnchor() (string, bool) {
 // commentPosition is where a comment's pin sits in document space: the top
 // right corner of its layer, or its canvas point. Detached comments and
 // comments with no anchor have none.
-func (s *canvas) commentPosition(c ble.Comment) (P, bool) {
+func (s *canvas) commentPosition(c ble.Comment) (ble.Point, bool) {
 	if c.Point != nil {
-		return P{c.Point.X, c.Point.Y}, true
+		return ble.Point{X: c.Point.X, Y: c.Point.Y}, true
 	}
 	if c.NodeID == "" {
-		return P{}, false
+		return ble.Point{}, false
 	}
 	e := s.CommentLayer(c.NodeID)
 	if e == nil {
-		return P{}, false
+		return ble.Point{}, false
 	}
 	b, ok := s.layout().Boxes[e]
-	return P{b.X + b.W, b.Y}, ok
+	return ble.Point{X: b.X + b.W, Y: b.Y}, ok
 }
 
 func (s *canvas) startCommentDraft(nodeID string, point *ble.CommentPoint) {

@@ -107,8 +107,8 @@ func ConstrainCover(r Rect, w, h float64) Rect {
 func ScaleImageRect(r Rect, corner int, to Point) Rect {
 	corners := r.Corners()
 	moving, fixed := corners[corner], corners[(corner+2)%4]
-	diagonal := moving.sub(fixed)
-	factor := to.sub(fixed).dot(diagonal) / diagonal.dot(diagonal)
+	diagonal := moving.Sub(fixed)
+	factor := to.Sub(fixed).dot(diagonal) / diagonal.dot(diagonal)
 	factor = math.Max(factor, 0.05)
-	return BoundsOf(fixed, fixed.add(diagonal.scale(factor)))
+	return BoundsOf(fixed, fixed.Add(diagonal.scale(factor)))
 }

@@ -8,6 +8,7 @@ package editor
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"blueline/internal/projects"
 	"context"
 	"errors"
@@ -159,8 +160,12 @@ func openAppWindow() *editorWindow {
 				if err := openDesignFile(app.activeProject(), p); err != nil {
 					reportError(err)
 				}
-			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
+			case ".svg":
 				app.dropImage(p, e.X, e.Y)
+			default:
+				if imagestore.IsImageFile(p) {
+					app.dropImage(p, e.X, e.Y)
+				}
 			}
 		}
 	})

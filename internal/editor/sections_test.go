@@ -34,10 +34,10 @@ func sectionCanvas(t *testing.T) *canvas {
 
 // dragDoc drags from one document point to another through the canvas's
 // pointer handlers.
-func dragDoc(cv *canvas, from, to P) {
+func dragDoc(cv *canvas, from, to ble.Point) {
 	a, b := cv.toScreen(from), cv.toScreen(to)
 	cv.press(a, ui.InputEvent{Clicks: 1})
-	cv.dragMove(P{(a.X + b.X) / 2, (a.Y + b.Y) / 2}, ui.InputEvent{})
+	cv.dragMove(ble.Point{X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2}, ui.InputEvent{})
 	cv.dragMove(b, ui.InputEvent{})
 	cv.drop(b, ui.InputEvent{})
 }
@@ -50,7 +50,7 @@ func TestDraggingScreensInAndOutOfASection(t *testing.T) {
 
 	// Out: dropped clear of the section, it leaves, and the section does not
 	// follow it.
-	dragDoc(s, P{380, 150}, P{380, 900})
+	dragDoc(s, ble.Point{X: 380, Y: 150}, ble.Point{X: 380, Y: 900})
 	if got := members(s); !slices.Equal(got, []string{"one"}) {
 		t.Fatalf("members after dragging out = %v", got)
 	}
@@ -63,7 +63,7 @@ func TestDraggingScreensInAndOutOfASection(t *testing.T) {
 	}
 
 	// In: its centre dropped inside, it joins and the section grows around it.
-	dragDoc(s, P{1000, 150}, P{480, 250})
+	dragDoc(s, ble.Point{X: 1000, Y: 150}, ble.Point{X: 480, Y: 250})
 	if got := members(s); !slices.Equal(got, []string{"one", "two", "loose"}) {
 		t.Fatalf("members after dragging in = %v", got)
 	}
@@ -76,7 +76,7 @@ func TestDraggingScreensInAndOutOfASection(t *testing.T) {
 func TestDraggingASectionByItsOutlineMovesItsScreens(t *testing.T) {
 	s := sectionCanvas(t)
 	box := s.Doc.Section("flow").SectionBox()
-	dragDoc(s, P{box.X, box.Y + box.H/2}, P{box.X + 100, box.Y + box.H/2 + 50})
+	dragDoc(s, ble.Point{X: box.X, Y: box.Y + box.H/2}, ble.Point{X: box.X + 100, Y: box.Y + box.H/2 + 50})
 	if got := s.Doc.Section("flow").SectionBox(); got.X != box.X+100 || got.Y != box.Y+50 || got.W != box.W {
 		t.Errorf("section = %v, want %v moved by (100,50)", got, box)
 	}
@@ -89,7 +89,7 @@ func TestDraggingASectionByItsOutlineMovesItsScreens(t *testing.T) {
 
 	// The interior is bare canvas: a marquee starts there.
 	s.WS.Undo()
-	dragDoc(s, P{240, -20}, P{300, 100})
+	dragDoc(s, ble.Point{X: 240, Y: -20}, ble.Point{X: 300, Y: 100})
 	if !slices.Equal(s.Sel, []string{"two"}) {
 		t.Errorf("marquee inside the section selected %v", s.Sel)
 	}
@@ -119,7 +119,7 @@ func TestSectionToolGroupsTheSelectionAndDeleteKeepsScreens(t *testing.T) {
 	// With nothing selected, a click adds an empty section.
 	s.Sel = nil
 	s.chooseTool(session.ToolSection)
-	dragDoc(s, P{0, 600}, P{0, 600})
+	dragDoc(s, ble.Point{X: 0, Y: 600}, ble.Point{X: 0, Y: 600})
 	empty := s.SelectedSection()
 	if empty == nil || empty.Str("name") != "Section" || len(empty.SectionMembers()) != 0 || empty.SectionBox().W != ble.SectionDefaultWidth {
 		t.Errorf("click with the section tool selected %v", s.Sel)
@@ -129,10 +129,10 @@ func TestSectionToolGroupsTheSelectionAndDeleteKeepsScreens(t *testing.T) {
 func TestDoubleClickingASectionTitleRenamesIt(t *testing.T) {
 	a, tt := newChromeTester(t, 1440, 900)
 	cv := a.cv
-	cv.drawSection(P{0, 0}, ble.Rect{X: 40, Y: 40, W: 300, H: 200}, false)
+	cv.drawSection(ble.Point{X: 0, Y: 0}, ble.Rect{X: 40, Y: 40, W: 300, H: 200}, false)
 	settle(tt)
 	title := cv.sectionLabel(cv.SelectedSection()).at
-	at := P{float64(title.X) + 4, float64(title.Y) + 4}
+	at := ble.Point{X: float64(title.X) + 4, Y: float64(title.Y) + 4}
 	cv.press(at, ui.InputEvent{Clicks: 2})
 	cv.drop(at, ui.InputEvent{})
 	settle(tt)

@@ -63,7 +63,7 @@ func (cv *canvas) addSection(props map[string]any, members []string) {
 
 // drawSection adds the empty section the section tool dragged out, or one of
 // the default size at a click.
-func (cv *canvas) drawSection(at P, r ble.Rect, clicked bool) {
+func (cv *canvas) drawSection(at ble.Point, r ble.Rect, clicked bool) {
 	if clicked {
 		r = ble.Rect{X: at.X, Y: at.Y, W: ble.SectionDefaultWidth, H: ble.SectionDefaultHeight}
 	}
@@ -82,17 +82,13 @@ const sectionEdge = 5
 // sectionAt is the section whose title is at the screen point pt, else the
 // topmost whose outline is, and whether it is the title. Its interior is bare
 // canvas, so that a marquee can start there.
-func (cv *canvas) sectionAt(pt P) (n *ble.Node, title bool) {
+func (cv *canvas) sectionAt(pt ble.Point) (n *ble.Node, title bool) {
 	if n := cv.titleAt(pt); n != nil {
 		return n, true
 	}
-	x, y := float32(pt.X), float32(pt.Y)
-	inside := func(r ui.Rect, grow float32) bool {
-		return x >= r.X-grow && x <= r.X+r.W+grow && y >= r.Y-grow && y <= r.Y+r.H+grow
-	}
 	for _, s := range slices.Backward(cv.Doc.Sections()) {
-		box := cv.scrRect(s.SectionBox())
-		if inside(box, sectionEdge) && !inside(box, -sectionEdge) {
+		box := cv.screenRect(s.SectionBox())
+		if box.Inflate(sectionEdge).Contains(pt) && !box.Inflate(-sectionEdge).Contains(pt) {
 			return s, false
 		}
 	}
@@ -102,7 +98,7 @@ func (cv *canvas) sectionAt(pt P) (n *ble.Node, title bool) {
 // pressSection selects the section at pt and readies a drag of it with its
 // members, or edits its title on a double click. It reports false when no
 // section is there.
-func (cv *canvas) pressSection(pt, dp P, ev ui.InputEvent) bool {
+func (cv *canvas) pressSection(pt, dp ble.Point, ev ui.InputEvent) bool {
 	n, title := cv.sectionAt(pt)
 	if n == nil {
 		return false
@@ -116,13 +112,13 @@ func (cv *canvas) pressSection(pt, dp P, ev ui.InputEvent) bool {
 	box := n.SectionBox()
 	g := &gesture{
 		kind: gestPress, start: dp, section: n.ID,
-		basePos: map[string]P{n.ID: {box.X, box.Y}}, baseBox: map[string]ble.Rect{},
+		basePos: map[string]ble.Point{n.ID: {X: box.X, Y: box.Y}}, baseBox: map[string]ble.Rect{},
 	}
 	laid := cv.layout()
 	for _, id := range n.SectionMembers() {
 		if e := laid.ByPath(id); e != nil {
 			b := laid.Boxes[e]
-			g.basePos[id], g.baseBox[id] = P{b.X, b.Y}, b
+			g.basePos[id], g.baseBox[id] = ble.Point{X: b.X, Y: b.Y}, b
 		}
 	}
 	cv.drag = g
@@ -136,12 +132,8 @@ func (cv *canvas) moveSection(g *gesture, dx, dy float64) {
 		return
 	}
 	base := g.basePos[g.section]
-	round := roundHalf
-	if appPrefs.SnapPixel {
-		round = math.Round
-	}
-	n.Set("x", round(base.X+dx))
-	n.Set("y", round(base.Y+dy))
+	n.Set("x", pixelRound(base.X+dx))
+	n.Set("y", pixelRound(base.Y+dy))
 }
 
 // rejoinSections puts each top-level layer a move dropped into the section
@@ -161,11 +153,9 @@ func (cv *canvas) rejoinSections(g *gesture) {
 			continue
 		}
 		b := laid.Boxes[e]
-		cx, cy := b.X+b.W/2, b.Y+b.H/2
 		var target *ble.Node
 		for _, s := range sections {
-			box := s.SectionBox()
-			if cx < box.X || cx > box.X+box.W || cy < box.Y || cy > box.Y+box.H {
+			if !s.SectionBox().Contains(b.Centre()) {
 				continue
 			}
 			target = s
@@ -225,7 +215,7 @@ func (cv *canvas) drawSections(p *ui.Painter, view ui.Rect, ink canvasInk) {
 		}
 		outline, width := ink.section, float32(1)
 		if n == selected {
-			outline, width = style.Hex("#087CFA"), 1.5
+			outline, width = selectionBlue, 1.5
 		}
 		p.Border(box, outline, width, 8)
 	}

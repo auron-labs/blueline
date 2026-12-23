@@ -151,12 +151,12 @@ func TestMeshVertexDragIsOneUndoStepAndEdgesStay(t *testing.T) {
 	}
 	s.drop(edge, ui.InputEvent{})
 
-	to := s.toScreen(P{150, 20})
+	to := s.toScreen(ble.Point{X: 150, Y: 20})
 	s.press(centre, ui.InputEvent{})
 	if s.drag == nil || s.drag.kind != gestFill {
 		t.Fatal("pressing the centre vertex did not start a fill drag")
 	}
-	s.dragMove(P{centre.X + 1, centre.Y}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: centre.X + 1, Y: centre.Y}, ui.InputEvent{})
 	s.dragMove(to, ui.InputEvent{})
 	s.drop(to, ui.InputEvent{})
 	s.InvalidateLayout()

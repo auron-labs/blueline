@@ -51,7 +51,7 @@ func (cv *canvas) commentPins() []commentPin {
 	return pins
 }
 
-func (cv *canvas) pinAt(pt P) string {
+func (cv *canvas) pinAt(pt ble.Point) string {
 	pins := cv.commentPins()
 	for _, pin := range slices.Backward(pins) {
 		dx, dy := pt.X-float64(pin.x), pt.Y-float64(pin.y)
@@ -64,7 +64,7 @@ func (cv *canvas) pinAt(pt P) string {
 
 // pressComments handles a press with the comment tool, or on a pin with the
 // select tool. It reports whether the press was used.
-func (cv *canvas) pressComments(pt P) bool {
+func (cv *canvas) pressComments(pt ble.Point) bool {
 	if cv.Tool != session.ToolComment && cv.Tool != session.ToolSelect {
 		return false
 	}

@@ -32,13 +32,11 @@ func (cv *canvas) matchRects(i int) []ble.Rect {
 // screenBounds is the box, in the view, around a rect of e's layout frame as
 // e is drawn.
 func (cv *canvas) screenBounds(e *ble.Expanded, r ble.Rect) ble.Rect {
-	quad := cv.xchainOf(e).quad(r)
-	lo, hi := cv.toScreen(quad[0]), cv.toScreen(quad[0])
-	for _, corner := range quad[1:] {
-		p := cv.toScreen(corner)
-		lo, hi = P{min(lo.X, p.X), min(lo.Y, p.Y)}, P{max(hi.X, p.X), max(hi.Y, p.Y)}
+	quad := drawnQuad(cv.chainOf(e), r)
+	for i, corner := range quad {
+		quad[i] = cv.toScreen(corner)
 	}
-	return ble.Rect{X: lo.X, Y: lo.Y, W: hi.X - lo.X, H: hi.Y - lo.Y}
+	return ble.BoundsOf(quad[:]...)
 }
 
 // firstMatchInView is the first match whose layer is in the view, or the
@@ -47,7 +45,7 @@ func (cv *canvas) firstMatchInView(matches []findMatch) int {
 	view := ble.Rect{W: cv.viewW, H: cv.viewH}
 	return max(0, slices.IndexFunc(matches, func(m findMatch) bool {
 		box, ok := cv.layout().Boxes[m.layer]
-		return ok && overlaps(cv.screenBounds(m.layer, box), view)
+		return ok && cv.screenBounds(m.layer, box).Intersects(view)
 	}))
 }
 
@@ -59,15 +57,12 @@ func (cv *canvas) showMatch(i int) {
 	}
 	cv.find.current = i
 	layer := matches[i].layer
-	var target ble.Rect
-	for n, r := range cv.matchRects(i) {
-		b := cv.screenBounds(layer, r)
-		if n > 0 {
-			b = target.Union(b)
-		}
-		target = b
+	var bounds []ble.Rect
+	for _, r := range cv.matchRects(i) {
+		bounds = append(bounds, cv.screenBounds(layer, r))
 	}
-	if target == (ble.Rect{}) || cv.viewW <= 0 || cv.viewH <= 0 {
+	target, ok := ble.UnionAll(bounds...)
+	if !ok || target == (ble.Rect{}) || cv.viewW <= 0 || cv.viewH <= 0 {
 		return
 	}
 	dx, dy := revealPan(target, ble.Rect{W: cv.viewW, H: cv.viewH}, cv.findCover())
@@ -85,16 +80,12 @@ func (cv *canvas) findCover() ble.Rect {
 	return ble.Rect{X: cv.viewW - width, Y: 0, W: width, H: math.Min(height, cv.viewH)}
 }
 
-func overlaps(a, b ble.Rect) bool {
-	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
-}
-
 // revealPan is how far to move the content so that target shows in view clear
 // of covered, which lies along the view's top right: nothing when it already
 // does, else what centres it in the room there is.
 func revealPan(target, view, covered ble.Rect) (dx, dy float64) {
-	within := target.X >= view.X && target.Y >= view.Y && target.X+target.W <= view.X+view.W && target.Y+target.H <= view.Y+view.H
-	if within && !overlaps(target, covered) {
+	corners := target.Corners()
+	if view.Contains(corners[0]) && view.Contains(corners[2]) && !target.Intersects(covered) {
 		return 0, 0
 	}
 	x, y := view.X+view.W/2, view.Y+view.H/2
@@ -118,14 +109,14 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 	// A layer's matches follow one another: what they share is found once.
 	var layer *ble.Expanded
 	var shown bool
-	var chain xchain
+	var chain ble.Chain
 	var clip ui.Rect
 	for i, m := range matches {
 		if m.layer != layer {
 			layer = m.layer
 			box, ok := laid.Boxes[layer]
-			if shown = ok && overlaps(cv.screenBounds(layer, box), inView); shown {
-				if chain = cv.xchainOf(layer); chain.identity() {
+			if shown = ok && cv.screenBounds(layer, box).Intersects(inView); shown {
+				if chain = cv.chainOf(layer); chain.Identity() {
 					clip = cv.clipRect(layer, view)
 				}
 			}
@@ -135,14 +126,14 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 		}
 		current := i == cv.find.current
 		for _, r := range cv.matchRects(i) {
-			if !chain.identity() {
+			if !chain.Identity() {
 				// Turned text keeps its ink: it cannot be drawn again in place.
 				alpha := float32(tintAlpha)
 				if current {
 					alpha = 2 * tintAlpha
 				}
 				var path ui.Path
-				for n, corner := range chain.quad(r) {
+				for n, corner := range drawnQuad(chain, r) {
 					at := cv.toScreen(corner)
 					if n == 0 {
 						path.MoveTo(float32(at.X), float32(at.Y))
@@ -153,14 +144,12 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 				p.FillPath(path.Close(), color.Alpha(alpha))
 				continue
 			}
-			mark := cv.scrRect(r)
-			// A point either side lets the letters breathe.
-			x0, y0 := max(mark.X, clip.X)-1, max(mark.Y, clip.Y)
-			x1, y1 := min(mark.X+mark.W, clip.X+clip.W)+1, min(mark.Y+mark.H, clip.Y+clip.H)
-			mark = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-			if mark.W <= 2 || mark.H <= 0 {
+			mark := cv.scrRect(r).Intersect(clip)
+			if mark.Empty() {
 				continue
 			}
+			// A point either side lets the letters breathe.
+			mark.X, mark.W = mark.X-1, mark.W+2
 			if !current {
 				p.Fill(mark, color.Alpha(tintAlpha), 2)
 				continue
@@ -175,24 +164,19 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 
 // clipRect is view less what the frames holding e clip away.
 func (cv *canvas) clipRect(e *ble.Expanded, view ui.Rect) ui.Rect {
-	x0, y0, x1, y1 := view.X, view.Y, view.X+view.W, view.Y+view.H
 	for parent := e.Parent; parent != nil; parent = parent.Parent {
 		clips, _ := cv.Doc.EvalBool(parent.Node, "clip", cv.Doc.ThemeAt(parent))
-		box, ok := cv.layout().Boxes[parent]
-		if !clips || !ok {
-			continue
+		if box, ok := cv.layout().Boxes[parent]; clips && ok {
+			view = view.Intersect(cv.scrRect(box))
 		}
-		c := cv.scrRect(box)
-		x0, y0, x1, y1 = max(x0, c.X), max(y0, c.Y), min(x1, c.X+c.W), min(y1, c.Y+c.H)
 	}
-	return ui.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
+	return view
 }
 
 // drawLayer paints one layer as the scene has it.
 func (cv *canvas) drawLayer(p *ui.Painter, e *ble.Expanded) {
-	// The scene is placed on whole pixels.
-	scale := float64(p.Scale())
-	x, y := float32(math.Round(cv.panX*scale)/scale), float32(math.Round(cv.panY*scale)/scale)
+	scale := p.Scale()
+	x, y := float32(scenePixel(cv.panX, scale))/scale, float32(scenePixel(cv.panY, scale))/scale
 	p.Transform(ui.Translation(x, y).Around(0, 0), func() {
 		render.DrawCached(cv.Doc, p, cv.layout().Boxes, []*ble.Expanded{e}, render.Measurer{Painter: p}, cv.Images(), cv.zoom, nil, true, nil)
 	})

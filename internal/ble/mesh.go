@@ -126,9 +126,9 @@ func (m MeshSpec) handles(col, row int) (left, right, top, bottom Point) {
 	// neighbour of an edge one.
 	tangent := func(prev, next Point, edge bool) Point {
 		if edge {
-			return next.sub(prev).scale(1.0 / 3)
+			return next.Sub(prev).scale(1.0 / 3)
 		}
-		return next.sub(prev).scale(1.0 / 6)
+		return next.Sub(prev).scale(1.0 / 6)
 	}
 	p := m.Points[row*m.Columns+col]
 	c0, c1 := max(col-1, 0), min(col+1, m.Columns-1)
@@ -146,7 +146,7 @@ func (m MeshSpec) handles(col, row int) (left, right, top, bottom Point) {
 
 func bezier(a, b, c, d Point, t float64) Point {
 	u := 1 - t
-	return a.scale(u * u * u).add(b.scale(3 * u * u * t)).add(c.scale(3 * u * t * t)).add(d.scale(t * t * t))
+	return a.scale(u * u * u).Add(b.scale(3 * u * u * t)).Add(c.scale(3 * u * t * t)).Add(d.scale(t * t * t))
 }
 
 // MeshCell is one quad of a mesh grid with its four bezier edges.
@@ -168,10 +168,10 @@ func (m MeshSpec) Cell(col, row int) MeshCell {
 	lc, _, tc, _ := m.handles(col+1, row+1)
 	return MeshCell{
 		a: pa, b: pb, c: pc, d: pd,
-		top:   [4]Point{pa, pa.add(ra), pb.add(lb), pb},
-		bot:   [4]Point{pd, pd.add(rd), pc.add(lc), pc},
-		left:  [4]Point{pa, pa.add(ba), pd.add(td), pd},
-		right: [4]Point{pb, pb.add(bb), pc.add(tc), pc},
+		top:   [4]Point{pa, pa.Add(ra), pb.Add(lb), pb},
+		bot:   [4]Point{pd, pd.Add(rd), pc.Add(lc), pc},
+		left:  [4]Point{pa, pa.Add(ba), pd.Add(td), pd},
+		right: [4]Point{pb, pb.Add(bb), pc.Add(tc), pc},
 		idx:   [4]int{ia, ib, ic, id},
 	}
 }
@@ -187,8 +187,8 @@ func (c MeshCell) At(u, v float64) Point {
 	bot := bezier(c.bot[0], c.bot[1], c.bot[2], c.bot[3], u)
 	left := bezier(c.left[0], c.left[1], c.left[2], c.left[3], v)
 	right := bezier(c.right[0], c.right[1], c.right[2], c.right[3], v)
-	corners := c.a.scale((1 - u) * (1 - v)).add(c.b.scale(u * (1 - v))).add(c.d.scale((1 - u) * v)).add(c.c.scale(u * v))
-	return top.scale(1 - v).add(bot.scale(v)).add(left.scale(1 - u)).add(right.scale(u)).sub(corners)
+	corners := c.a.scale((1 - u) * (1 - v)).Add(c.b.scale(u * (1 - v))).Add(c.d.scale((1 - u) * v)).Add(c.c.scale(u * v))
+	return top.scale(1 - v).Add(bot.scale(v)).Add(left.scale(1 - u)).Add(right.scale(u)).Sub(corners)
 }
 
 // newMeshGradient is a mesh gradient with a regular three by three grid.

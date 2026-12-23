@@ -7,6 +7,7 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/imagestore"
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
@@ -660,7 +661,7 @@ func (a *editorApp) canvas() {
 			Focusable().
 			Label("Design canvas").
 			OnPointer(a.canvasPointer).
-			OnPointerMove(func(x, y float32) { a.canvasHover(P{float64(x), float64(y)}) }).
+			OnPointerMove(func(x, y float32) { a.canvasHover(ble.Point{X: float64(x), Y: float64(y)}) }).
 			OnScroll(a.canvasScroll).
 			OnPinch(a.canvasPinch).
 			OnKey(func(ev ui.KeyEvent) bool { return a.canvasKey(ui.InputKeyDown, ev) }).
@@ -696,10 +697,10 @@ func (a *editorApp) canvas() {
 			if !ok || a.cv.Doc.Reusable(id) == nil {
 				return
 			}
-			pt := P{60, 60}
+			pt := ble.Point{X: 60, Y: 60}
 			if x, y, inside := el.WindowToLocal(at.X, at.Y); inside {
-				dp, o := a.cv.toDoc(P{float64(x), float64(y)}), a.cv.drawOrigin()
-				pt = P{dp.X - o.X, dp.Y - o.Y}
+				dp, o := a.cv.toDoc(ble.Point{X: float64(x), Y: float64(y)}), a.cv.drawOrigin()
+				pt = dp.Sub(o)
 			}
 			a.cv.insertInstanceID(id, pt)
 		})
@@ -815,6 +816,11 @@ var canvasColors = canvasInk{
 
 func newCanvasInk() canvasInk { return canvasColors }
 
+// selectionBlue marks what the canvas's tools act on: selection, handles,
+// guides being dragged and the marquee, the same in either appearance.
+// unavailableGrey marks a handle that cannot be dragged.
+var selectionBlue, unavailableGrey = style.Hex("#087CFA"), style.Hex("#8A8F98")
+
 func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
 	s.UseMeasurer(render.Measurer{Painter: p})
@@ -899,14 +905,14 @@ func mathMod(v, m float64) float64 {
 // screen space.
 func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s := a.cv
-	accent := style.Hex("#087CFA")
+	accent := selectionBlue
 	laid := s.layout() // also gathers the components and slots below
 	s.drawOutlines(p)
 
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
 			if b, ok := s.layout().Boxes[e]; ok {
-				p.Border(s.scrRect(b), style.RGBA(8, 124, 250, 0.5490), 2, 0)
+				p.Border(s.scrRect(b), selectionBlue.Alpha(0.5490), 2, 0)
 			}
 		}
 	}
@@ -978,8 +984,8 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 				W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
 			}
 			mr2 := s.scrRect(mr)
-			p.Fill(mr2, style.RGBA(8, 124, 250, 0.1176), 0)
-			p.Border(mr2, style.RGBA(8, 124, 250, 0.6275), 1, 0)
+			p.Fill(mr2, selectionBlue.Alpha(0.1176), 0)
+			p.Border(mr2, selectionBlue.Alpha(0.6275), 1, 0)
 		}
 		if g.kind == gestDraw && g.drawR.W > 0 {
 			p.StrokeDashed(s.scrRect(g.drawR), accent, 0, 1)
@@ -994,25 +1000,25 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 // bezier handles (screen space).
 func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, sel int) {
 	s := a.cv
-	accent := style.Hex("#087CFA")
-	sp := func(pt P) (float32, float32) {
+	accent := selectionBlue
+	sp := func(pt ble.Point) (float32, float32) {
 		return float32(pt.X*s.zoom + s.panX), float32(pt.Y*s.zoom + s.panY)
 	}
 	if len(pts) > 1 {
 		b := penBounds(pts)
 		if g, err := render.ParseSVGPath(penGeometry(pts, closed, b.X, b.Y)); err == nil {
 			path := g.Path(float32(b.X*s.zoom+s.panX), float32(b.Y*s.zoom+s.panY), float32(s.zoom), float32(s.zoom))
-			p.StrokePath(path, 1.5, style.RGBA(8, 124, 250, 0.7843))
+			p.StrokePath(path, 1.5, selectionBlue.Alpha(0.7843))
 		}
 	}
 	for i, pt := range pts {
 		px, py := sp(pt.P)
-		for _, h := range [2]*P{pt.C1, pt.C2} {
+		for _, h := range [2]*ble.Point{pt.C1, pt.C2} {
 			if h == nil {
 				continue
 			}
 			hx, hy := sp(*h)
-			p.Line(px, py, hx, hy, 1, style.RGBA(8, 124, 250, 0.4706))
+			p.Line(px, py, hx, hy, 1, selectionBlue.Alpha(0.4706))
 			p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, style.RGB(255, 255, 255), 3)
 			p.Border(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, accent, 1, 3)
 		}
@@ -1030,8 +1036,8 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col style.Color, w
 	if !ok {
 		return
 	}
-	if c := cv.xchainOf(e); !c.identity() {
-		q := c.quad(b)
+	if c := cv.chainOf(e); !c.Identity() {
+		q := drawnQuad(c, b)
 		outline := make([][2]float32, 0, 5)
 		for i := range 5 {
 			pt := cv.toScreen(q[i%4])
@@ -1087,7 +1093,7 @@ func (a *editorApp) canvasPointer(ev ui.PointerEvent) {
 }
 
 // canvasHover follows the pointer over the canvas while no button is down.
-func (a *editorApp) canvasHover(pt P) {
+func (a *editorApp) canvasHover(pt ble.Point) {
 	mods := ui.Current().Modifiers()
 	a.cv.deepHeld = mods&ui.Cmd != 0
 	if a.cv.trackHover(pt, mods&ui.Alt != 0) {
@@ -1099,7 +1105,7 @@ func (a *editorApp) canvasHover(pt P) {
 // scroll zoom too. Shift turns vertical scroll into horizontal pan.
 func (a *editorApp) canvasScroll(ev ui.ScrollEvent) bool {
 	s := a.cv
-	at := P{float64(ev.X), float64(ev.Y)}
+	at := ble.Point{X: float64(ev.X), Y: float64(ev.Y)}
 	switch {
 	case ev.Mods&ui.Ctrl != 0 || ev.Mods&ui.Cmd != 0 || appPrefs.WheelZoom:
 		f := math.Exp(-float64(ev.DY) * 0.002)
@@ -1120,7 +1126,7 @@ func (a *editorApp) canvasScroll(ev ui.ScrollEvent) bool {
 }
 
 func (a *editorApp) canvasPinch(p ui.Pinch) {
-	at := P{float64(p.X), float64(p.Y)}
+	at := ble.Point{X: float64(p.X), Y: float64(p.Y)}
 	a.cv.zoomAt(at, float64(p.Scale))
 	a.cv.hoverPt = at
 	a.cv.updateHover()
@@ -1639,7 +1645,7 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 			}()
 		})
 	}
-	pick("Import image…", []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}, s.ImportImageFile)
+	pick("Import image…", imagestore.Extensions(), s.ImportImageFile)
 	pick("Import SVG…", []string{"svg"}, s.ImportSVGFile)
 }
 

@@ -643,7 +643,7 @@ func (a *editorApp) placeComponent(id string) {
 			}
 		}
 	}
-	s.insertInstanceID(id, P{100, 100})
+	s.insertInstanceID(id, ble.Point{X: 100, Y: 100})
 }
 
 func (a *editorApp) stopUsingLibraryButton(name, alias string) {

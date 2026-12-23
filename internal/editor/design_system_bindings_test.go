@@ -137,7 +137,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	if err := s.bindProperty(s.FindPath("screen"), "fill", "$romlin:color.surface.page"); err != nil {
 		t.Fatal(err)
 	}
-	s.insertInstanceID("romlin:button-primary", P{360, 80})
+	s.insertInstanceID("romlin:button-primary", ble.Point{X: 360, Y: 80})
 	s.Sel = []string{"screen"}
 	a.sidebarTab = "Assets"
 	full := newTester(a.view, 1440, 1000)
@@ -146,7 +146,7 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 
 func TestCanvasTextStyleOneTransactionAndDescendantOverrides(t *testing.T) {
 	s, _ := bindingConsumer(t)
-	s.insertInstanceID("romlin:button-primary", P{400, 20})
+	s.insertInstanceID("romlin:button-primary", ble.Point{X: 400, Y: 20})
 	id := s.Sel[0]
 	label := id + "/button-label"
 	s.Sel = []string{"body", label, "screen"}
@@ -230,7 +230,7 @@ func TestSystemRenameKeepsOldConsumersAndNestedBindings(t *testing.T) {
 
 func TestClipboardImportedInstanceCollisionsAndPortableReopen(t *testing.T) {
 	s, _ := bindingConsumer(t)
-	s.insertInstanceID("romlin:button-primary", P{20, 20})
+	s.insertInstanceID("romlin:button-primary", ble.Point{X: 20, Y: 20})
 	id := s.Sel[0]
 	if s.DocNode(s.FindPath(id)) == nil || s.DocNode(s.FindPath(id+"/button-label")) != nil {
 		t.Fatal("document instance boundary is wrong")
@@ -369,7 +369,7 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	if err := s.Doc.ReloadLibraries(); err != nil {
 		t.Fatal(err)
 	}
-	s.insertInstanceID("romlin:button-primary", P{20, 20})
+	s.insertInstanceID("romlin:button-primary", ble.Point{X: 20, Y: 20})
 	id := s.Sel[0]
 	a := &editorApp{cv: s}
 	tt := newTester(func() {

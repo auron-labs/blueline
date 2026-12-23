@@ -92,7 +92,7 @@ func (g GradientSpec) center(w, h float64) Point { return Point{g.CenterX * w, g
 func (g GradientSpec) LinearLine(w, h float64) (start, end Point) {
 	half := g.direction().scale(g.SizeH * g.lineExtent(w, h) / 2)
 	c := g.center(w, h)
-	return c.sub(half), c.add(half)
+	return c.Sub(half), c.Add(half)
 }
 
 // Radii returns the gradient ellipse's radii for a box of w x h.
@@ -106,7 +106,7 @@ func (g GradientSpec) EllipsePoint(t, w, h float64) Point {
 	ex, ey := g.ellipseAxes()
 	rx, ry := g.Radii(w, h)
 	sin, cos := math.Sincos(t)
-	return g.center(w, h).add(ex.scale(rx * cos)).add(ey.scale(ry * sin))
+	return g.center(w, h).Add(ex.scale(rx * cos)).Add(ey.scale(ry * sin))
 }
 
 // Gradient handle kinds.
@@ -142,22 +142,22 @@ func GradientHandles(g GradientSpec, stops []float64, w, h float64) []GradientHa
 		rx, ry := g.Radii(w, h)
 		out = append(out,
 			GradientHandle{Kind: HandleCenter, At: c},
-			GradientHandle{Kind: HandleRadiusX, At: c.add(ex.scale(rx))},
-			GradientHandle{Kind: HandleRadiusY, At: c.add(ey.scale(ry))})
+			GradientHandle{Kind: HandleRadiusX, At: c.Add(ex.scale(rx))},
+			GradientHandle{Kind: HandleRadiusY, At: c.Add(ey.scale(ry))})
 		for i, pos := range stops {
-			out = append(out, GradientHandle{Kind: HandleStop, Index: i, At: c.add(ex.scale(rx * pos))})
+			out = append(out, GradientHandle{Kind: HandleStop, Index: i, At: c.Add(ex.scale(rx * pos))})
 		}
 	case "angular":
 		out = append(out,
 			GradientHandle{Kind: HandleCenter, At: c},
-			GradientHandle{Kind: HandleAngle, At: c.add(g.direction().scale(angularHandleLength * min(w, h)))})
+			GradientHandle{Kind: HandleAngle, At: c.Add(g.direction().scale(angularHandleLength * min(w, h)))})
 	default:
 		start, end := g.LinearLine(w, h)
 		out = append(out,
 			GradientHandle{Kind: HandleStart, At: start},
 			GradientHandle{Kind: HandleEnd, At: end})
 		for i, pos := range stops {
-			out = append(out, GradientHandle{Kind: HandleStop, Index: i, At: start.add(end.sub(start).scale(pos))})
+			out = append(out, GradientHandle{Kind: HandleStop, Index: i, At: start.Add(end.Sub(start).scale(pos))})
 		}
 	}
 	return out
@@ -178,11 +178,11 @@ func DragGradientHandle(g GradientSpec, kind string, to Point, w, h float64) Gra
 		} else {
 			end = to
 		}
-		span := end.sub(start)
+		span := end.Sub(start)
 		if span.length() < 1e-6 {
 			return g
 		}
-		mid := start.add(span.scale(0.5))
+		mid := start.Add(span.scale(0.5))
 		g.Rotation = math.Atan2(-span.X, -span.Y) * 180 / math.Pi
 		g.CenterX, g.CenterY = mid.X/w, mid.Y/h
 		if extent := g.lineExtent(w, h); extent > 0 {
@@ -191,15 +191,15 @@ func DragGradientHandle(g GradientSpec, kind string, to Point, w, h float64) Gra
 	case HandleRadiusX:
 		ex, _ := g.ellipseAxes()
 		if w > 0 {
-			g.SizeW = 2 * math.Abs(to.sub(c).dot(ex)) / w
+			g.SizeW = 2 * math.Abs(to.Sub(c).dot(ex)) / w
 		}
 	case HandleRadiusY:
 		_, ey := g.ellipseAxes()
 		if h > 0 {
-			g.SizeH = 2 * math.Abs(to.sub(c).dot(ey)) / h
+			g.SizeH = 2 * math.Abs(to.Sub(c).dot(ey)) / h
 		}
 	case HandleAngle:
-		d := to.sub(c)
+		d := to.Sub(c)
 		if d.length() > 1e-6 {
 			g.Rotation = math.Atan2(-d.X, -d.Y) * 180 / math.Pi
 		}
@@ -218,13 +218,13 @@ func GradientStopAt(g GradientSpec, to Point, w, h float64) float64 {
 		origin, along = g.center(w, h), ex.scale(rx)
 	} else {
 		start, end := g.LinearLine(w, h)
-		origin, along = start, end.sub(start)
+		origin, along = start, end.Sub(start)
 	}
 	span := along.dot(along)
 	if span < 1e-9 {
 		return 0
 	}
-	return RoundTo(max(0, min(1, to.sub(origin).dot(along)/span)), 4)
+	return RoundTo(max(0, min(1, to.Sub(origin).dot(along)/span)), 4)
 }
 
 // CSSLinear maps a linear gradient onto the CSS line through the box centre:
@@ -240,7 +240,7 @@ func CSSLinear(g GradientSpec, w, h float64) (angle, from, to float64) {
 	start, end := g.LinearLine(w, h)
 	mid := Point{w / 2, h / 2}
 	u := g.direction()
-	return angle, 0.5 + start.sub(mid).dot(u)/extent, 0.5 + end.sub(mid).dot(u)/extent
+	return angle, 0.5 + start.Sub(mid).dot(u)/extent, 0.5 + end.Sub(mid).dot(u)/extent
 }
 
 // StopPositions lists a gradient paint's stop positions in order.

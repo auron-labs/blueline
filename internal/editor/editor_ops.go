@@ -351,10 +351,11 @@ func (s *canvas) alignTarget() (movable []*ble.Expanded, ref ble.Rect, ok bool) 
 		ref, ok = s.layout().Boxes[movable[0].Parent]
 		return movable, ref, ok
 	}
-	ref = s.layout().Boxes[movable[0]]
-	for _, e := range movable[1:] {
-		ref = ref.Union(s.layout().Boxes[e])
+	boxes := make([]ble.Rect, len(movable))
+	for i, e := range movable {
+		boxes[i] = s.layout().Boxes[e]
 	}
+	ref, _ = ble.UnionAll(boxes...)
 	return movable, ref, true
 }
 
@@ -507,28 +508,28 @@ func (s *canvas) setFlex(on bool) {
 	}))
 }
 
-func (s *canvas) beginRotate(pt P) {
+func (s *canvas) beginRotate(pt ble.Point) {
 	b, ok := s.SelBox()
 	if !ok {
 		return
 	}
 	g := &gesture{
 		kind: gestRotate, start: s.toDoc(pt),
-		baseBox: map[string]ble.Rect{}, basePos: map[string]P{},
-		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
-		rotStart:  map[string]float64{}, rotPos: map[string]P{},
+		baseBox: map[string]ble.Rect{}, basePos: map[string]ble.Point{},
+		rotCenter: b.Centre(),
+		rotStart:  map[string]float64{}, rotPos: map[string]ble.Point{},
 	}
 	if nodes := s.SelectionNodes(); len(nodes) == 1 {
 		// a rotated node turns about the middle of its drawn shape
 		if q, ok := s.quadOf(nodes[0]); ok {
-			g.rotCenter = P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}
+			g.rotCenter = ble.Point{X: (q[0].X + q[2].X) / 2, Y: (q[0].Y + q[2].Y) / 2}
 		}
 	}
 	for _, e := range s.SelectionNodes() {
 		if bb, ok := s.layout().Boxes[e]; ok {
 			id := e.Path()
 			g.baseBox[id] = bb
-			g.rotPos[id] = P{bb.X, bb.Y}
+			g.rotPos[id] = ble.Point{X: bb.X, Y: bb.Y}
 			if n := s.DocNode(e); n != nil {
 				r, _ := s.Doc.EvalNum(n, "rotation", s.Doc.ThemeAt(e))
 				g.rotStart[id] = r
@@ -541,7 +542,7 @@ func (s *canvas) beginRotate(pt P) {
 
 // applyRotate rotates the selection around its union center; shift
 // snaps to 15°.
-func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
+func (s *canvas) applyRotate(g *gesture, dp ble.Point, snap bool) {
 	c := g.rotCenter
 	a0 := math.Atan2(g.start.Y-c.Y, g.start.X-c.X)
 	a1 := math.Atan2(dp.Y-c.Y, dp.X-c.X)
@@ -549,6 +550,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	if snap {
 		deg = math.Round(deg/15) * 15
 	}
+	turn := ble.Rotation(deg, c)
 	s.showError(s.WS.EditSimple("Rotate", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
 			e := s.FindPath(id)
@@ -556,20 +558,14 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 				continue
 			}
 			base := g.rotStart[id]
-			ang := (base + deg) * math.Pi / 180
 			s.setProp(e, "rotation", base+deg)
-			// keep the visual center fixed: rotation pivots the
-			// node's own top-left, so compensate x/y. A node already
-			// rotated has its centre away from the unrotated box's.
-			pos := g.rotPos[id]
-			mid := ble.Rotate(ble.Point{X: bb.W / 2, Y: bb.H / 2}, base)
-			cx, cy := pos.X+mid.X, pos.Y+mid.Y
-			sx, sy := cx-c.X, cy-c.Y
-			rx := c.X + sx*math.Cos(deg*math.Pi/180) - sy*math.Sin(deg*math.Pi/180)
-			ry := c.Y + sx*math.Sin(deg*math.Pi/180) + sy*math.Cos(deg*math.Pi/180)
-			nx := rx - (bb.W/2*math.Cos(ang) - bb.H/2*math.Sin(ang))
-			ny := ry - (bb.W/2*math.Sin(ang) + bb.H/2*math.Cos(ang))
-			s.setPosition(e, nx, ny)
+			// Rotation pivots the node's own top-left, so x and y move to
+			// keep its centre where the turn takes it. A node already rotated
+			// has its centre away from the unrotated box's.
+			half := ble.Point{X: bb.W / 2, Y: bb.H / 2}
+			centre := turn.Apply(g.rotPos[id].Add(ble.Rotate(half, base)))
+			at := centre.Sub(ble.Rotate(half, base+deg))
+			s.setPosition(e, at.X, at.Y)
 		}
 	}))
 }

@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"image"
 	"math"
 	"time"
 
@@ -35,45 +36,40 @@ func (cv *canvas) paintScene(p *ui.Painter, r ui.Rect) {
 	cv.scene.paint(p, r, cv.Doc, cv.layout, cv.Images(), cv.LayoutGen(), cv.zoom, cv.panX, cv.panY)
 }
 
-// pixRect is a rectangle of the scene bitmap's pixels.
-type pixRect struct{ x0, y0, x1, y1 int }
+// scenePixel is the device pixel the scene's origin is placed on for a pan.
+// Whole pixels only: the painter has already rounded every edge to the pixel
+// grid, and a fractional shift would smear them across two.
+func scenePixel(pan float64, scale float32) int {
+	return int(math.Round(float64(float32(pan) * scale)))
+}
 
-func (r pixRect) empty() bool { return r.x0 >= r.x1 || r.y0 >= r.y1 }
+// pixelsUI is a rectangle of the scene bitmap's pixels for the painter.
+func pixelsUI(r image.Rectangle) ui.Rect {
+	return ui.Rect{X: float32(r.Min.X), Y: float32(r.Min.Y), W: float32(r.Dx()), H: float32(r.Dy())}
+}
 
-func (r pixRect) area() int {
-	if r.empty() {
-		return 0
+// pixelsAround is r without hole, as up to four rectangles that do not overlap.
+func pixelsAround(r, hole image.Rectangle) []image.Rectangle {
+	hole = r.Intersect(hole)
+	if hole.Empty() {
+		return []image.Rectangle{r}
 	}
-	return (r.x1 - r.x0) * (r.y1 - r.y0)
-}
-
-func (r pixRect) intersect(o pixRect) pixRect {
-	return pixRect{max(r.x0, o.x0), max(r.y0, o.y0), min(r.x1, o.x1), min(r.y1, o.y1)}
-}
-
-func (r pixRect) ui() ui.Rect {
-	return ui.Rect{X: float32(r.x0), Y: float32(r.y0), W: float32(r.x1 - r.x0), H: float32(r.y1 - r.y0)}
-}
-
-// around is r without hole, as up to four rectangles that do not overlap.
-func (r pixRect) around(hole pixRect) []pixRect {
-	hole = r.intersect(hole)
-	if hole.empty() {
-		return []pixRect{r}
-	}
-	var out []pixRect
-	for _, part := range []pixRect{
-		{r.x0, r.y0, r.x1, hole.y0},
-		{r.x0, hole.y1, r.x1, r.y1},
-		{r.x0, hole.y0, hole.x0, hole.y1},
-		{hole.x1, hole.y0, r.x1, hole.y1},
+	var out []image.Rectangle
+	for _, part := range []image.Rectangle{
+		image.Rect(r.Min.X, r.Min.Y, r.Max.X, hole.Min.Y),
+		image.Rect(r.Min.X, hole.Max.Y, r.Max.X, r.Max.Y),
+		image.Rect(r.Min.X, hole.Min.Y, hole.Min.X, hole.Max.Y),
+		image.Rect(hole.Max.X, hole.Min.Y, r.Max.X, hole.Max.Y),
 	} {
-		if !part.empty() {
+		if !part.Empty() {
 			out = append(out, part)
 		}
 	}
 	return out
 }
+
+// pixelArea is how many pixels r covers.
+func pixelArea(r image.Rectangle) int { return r.Dx() * r.Dy() }
 
 // paint shows d in r at zoom, with the document origin at (panX, panY) from
 // r's corner. It paints the bitmap again only when the layout generation gen,
@@ -81,9 +77,7 @@ func (r pixRect) around(hole pixRect) []pixRect {
 func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout func() *ble.LaidOut, images *render.ImageCache, gen uint64, zoom, panX, panY float64) {
 	scale := p.Scale()
 	w, h := int(math.Ceil(float64(r.W*scale))), int(math.Ceil(float64(r.H*scale)))
-	// Whole pixels only: the painter has already rounded every edge to the
-	// pixel grid, and a fractional shift would smear them across two.
-	ox, oy := int(math.Round(float64(float32(panX)*scale))), int(math.Round(float64(float32(panY)*scale)))
+	ox, oy := scenePixel(panX, scale), scenePixel(panY, scale)
 	if c.canvas == nil {
 		c.canvas = ui.NewCanvas(w, h)
 		c.valid = false
@@ -98,35 +92,35 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout fun
 			c.extents = render.NewExtents()
 		}
 		laid := layout()
-		scene := pixRect{0, 0, w, h}
-		var copied, redraw []pixRect
+		scene := image.Rect(0, 0, w, h)
+		var copied, redraw []image.Rectangle
 		if !full {
 			// Where the last bitmap's content lands in this one.
-			kept := scene.intersect(pixRect{ox - c.ox, oy - c.oy, ox - c.ox + w, oy - c.oy + h})
+			kept := scene.Intersect(scene.Add(image.Pt(ox-c.ox, oy-c.oy)))
 			changed, ok := c.changed(d, laid)
-			full = !ok || kept.empty()
+			full = !ok || kept.Empty()
 			if !full {
-				redraw = scene.around(kept)
+				redraw = pixelsAround(scene, kept)
 				if changed != (ble.Rect{}) {
 					px := zoom * float64(scale)
 					// Two pixels of margin take in anti-aliased edges.
-					dirty := kept.intersect(pixRect{
-						int(math.Floor(changed.X*px)) + ox - 2, int(math.Floor(changed.Y*px)) + oy - 2,
-						int(math.Ceil((changed.X+changed.W)*px)) + ox + 2, int(math.Ceil((changed.Y+changed.H)*px)) + oy + 2,
-					})
-					copied = kept.around(dirty)
-					if !dirty.empty() {
+					dirty := kept.Intersect(image.Rect(
+						int(math.Floor(changed.X*px))+ox-2, int(math.Floor(changed.Y*px))+oy-2,
+						int(math.Ceil((changed.X+changed.W)*px))+ox+2, int(math.Ceil((changed.Y+changed.H)*px))+oy+2,
+					))
+					copied = pixelsAround(kept, dirty)
+					if !dirty.Empty() {
 						redraw = append(redraw, dirty)
 					}
 				} else {
-					copied = []pixRect{kept}
+					copied = []image.Rectangle{kept}
 				}
-				area := 0
+				redrawn := 0
 				for _, rr := range redraw {
-					area += rr.area()
+					redrawn += pixelArea(rr)
 				}
 				// Past most of the scene, a partial paint saves nothing.
-				full = area*10 > scene.area()*7
+				full = redrawn*10 > pixelArea(scene)*7
 			}
 		}
 		target := c.canvas
@@ -139,14 +133,14 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout fun
 		last := c.canvas.Bitmap()
 		dx, dy := float32(ox-c.ox), float32(oy-c.oy)
 		target.Draw(p, func(cp *ui.Painter) {
-			draw := func(region *pixRect) {
+			draw := func(region *image.Rectangle) {
 				// Zoom is baked into the geometry: a scaling transform would turn
 				// every clip into a mask the GPU rasterises on the CPU.
 				cp.Transform(ui.Translation(float32(ox), float32(oy)).Around(0, 0), func() {
 					px := zoom * float64(scale)
 					view := ble.Rect{X: float64(-ox) / px, Y: float64(-oy) / px, W: float64(w) / px, H: float64(h) / px}
 					if region != nil {
-						view = ble.Rect{X: float64(region.x0-ox) / px, Y: float64(region.y0-oy) / px, W: float64(region.x1-region.x0) / px, H: float64(region.y1-region.y0) / px}
+						view = ble.Rect{X: float64(region.Min.X-ox) / px, Y: float64(region.Min.Y-oy) / px, W: float64(region.Dx()) / px, H: float64(region.Dy()) / px}
 					}
 					render.DrawCached(d, cp, laid.Boxes, laid.Roots, render.Measurer{Painter: cp}, images, px, &view, true, c.extents)
 				})
@@ -156,10 +150,10 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout fun
 				return
 			}
 			for _, rr := range copied {
-				cp.Clip(rr.ui(), 0, func() { cp.Image(last, ui.Rect{X: dx, Y: dy, W: float32(w), H: float32(h)}, ui.FillBox) })
+				cp.Clip(pixelsUI(rr), 0, func() { cp.Image(last, ui.Rect{X: dx, Y: dy, W: float32(w), H: float32(h)}, ui.FillBox) })
 			}
 			for _, rr := range redraw {
-				cp.Clip(rr.ui(), 0, func() { draw(&rr) })
+				cp.Clip(pixelsUI(rr), 0, func() { draw(&rr) })
 			}
 		})
 		if !full {
@@ -180,19 +174,13 @@ func (c *sceneCache) changed(d *ble.Document, laid *ble.LaidOut) (r ble.Rect, ok
 	for i, e := range c.roots {
 		was[e] = i
 	}
-	add := func(b ble.Rect) {
-		if r == (ble.Rect{}) {
-			r = b
-		} else {
-			r = r.Union(b)
-		}
-	}
+	var painted []ble.Rect
 	last := -1
 	for _, e := range laid.Roots {
 		i, kept := was[e]
 		if !kept {
 			if b, ok := c.extents.Bounds(d, laid.Boxes, e); ok {
-				add(b)
+				painted = append(painted, b)
 			}
 			continue
 		}
@@ -204,9 +192,10 @@ func (c *sceneCache) changed(d *ble.Document, laid *ble.LaidOut) (r ble.Rect, ok
 	}
 	for e := range was {
 		if b, ok := c.bounds[e]; ok {
-			add(b)
+			painted = append(painted, b)
 		}
 	}
+	r, _ = ble.UnionAll(painted...)
 	return r, true
 }
 

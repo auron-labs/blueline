@@ -104,10 +104,17 @@ func TestHoverDistances(t *testing.T) {
 }
 
 func TestPlacementRoundingAndLabels(t *testing.T) {
+	snap := appPrefs.SnapPixel
+	t.Cleanup(func() { appPrefs.SnapPixel = snap })
+	appPrefs.SnapPixel = false
 	for in, want := range map[float64]float64{12.2: 12, 12.3: 12.5, 12.74: 12.5, 12.8: 13, -0.3: -0.5} {
-		if got := roundHalf(in); got != want {
-			t.Errorf("roundHalf(%v) = %v, want %v", in, got, want)
+		if got := pixelRound(in); got != want {
+			t.Errorf("pixelRound(%v) = %v, want %v", in, got, want)
 		}
+	}
+	appPrefs.SnapPixel = true
+	if got := pixelRound(12.3); got != 12 {
+		t.Errorf("pixelRound(12.3) with Snap to pixel = %v, want 12", got)
 	}
 	for in, want := range map[float64]string{12: "12", 12.5: "12.5", 12.504: "12.5", 0.333: "0.33"} {
 		if got := formatNumber(in); got != want {
@@ -134,9 +141,9 @@ func spacingSession(t *testing.T) *canvas {
 
 func TestDraggingNodeSnapsToEqualSpacing(t *testing.T) {
 	s := spacingSession(t)
-	from := P{s.panX + 750*s.zoom, s.panY + 50*s.zoom}
+	from := ble.Point{X: s.panX + 750*s.zoom, Y: s.panY + 50*s.zoom}
 	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X - 97*s.zoom, from.Y}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: from.X - 97*s.zoom, Y: from.Y}, ui.InputEvent{})
 	if n := len(s.drag.spacing); n != 3 {
 		t.Errorf("%d spacing marks while dragging, want 3", n)
 	}
@@ -152,9 +159,9 @@ func TestDraggingNodeSnapsToEqualSpacing(t *testing.T) {
 
 func TestDraggingFarFromEqualSpacingStaysPut(t *testing.T) {
 	s := spacingSession(t)
-	from := P{s.panX + 750*s.zoom, s.panY + 50*s.zoom}
+	from := ble.Point{X: s.panX + 750*s.zoom, Y: s.panY + 50*s.zoom}
 	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X - 90*s.zoom, from.Y}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: from.X - 90*s.zoom, Y: from.Y}, ui.InputEvent{})
 	if len(s.drag.spacing) != 0 {
 		t.Errorf("spacing marks 10 away: %+v", s.drag.spacing)
 	}
@@ -171,9 +178,9 @@ func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
 	appPrefs.SnapPixel = false
 	s := spacingSession(t)
 	s.snapOn = false
-	from := P{s.panX + 750*s.zoom, s.panY + 50*s.zoom}
+	from := ble.Point{X: s.panX + 750*s.zoom, Y: s.panY + 50*s.zoom}
 	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X - 20.3*s.zoom, from.Y + 7.8*s.zoom}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: from.X - 20.3*s.zoom, Y: from.Y + 7.8*s.zoom}, ui.InputEvent{})
 	s.drop(from, ui.InputEvent{})
 	s.InvalidateLayout()
 	d := s.Doc.Find("d")
@@ -183,14 +190,14 @@ func TestDragWithoutPixelSnapLandsOnHalfPixels(t *testing.T) {
 
 	appPrefs.SnapPixel = true
 	s.press(from, ui.InputEvent{})
-	s.dragMove(P{from.X - 20.3*s.zoom, from.Y + 7.8*s.zoom}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: from.X - 20.3*s.zoom, Y: from.Y + 7.8*s.zoom}, ui.InputEvent{})
 	s.drop(from, ui.InputEvent{})
 }
 
 func TestHoverMeasureTargetNeedsAltAndAnotherLayer(t *testing.T) {
 	s := spacingSession(t)
 	s.Sel = []string{"a"}
-	at := func(x float64) P { return P{s.panX + x*s.zoom, s.panY + 50*s.zoom} }
+	at := func(x float64) ble.Point { return ble.Point{X: s.panX + x*s.zoom, Y: s.panY + 50*s.zoom} }
 	s.trackHover(at(250), false)
 	if _, _, ok := s.hoverMeasureTarget(); ok {
 		t.Error("measured without Alt")

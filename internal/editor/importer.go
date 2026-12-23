@@ -22,10 +22,10 @@ import (
 
 func (s *canvas) ImportPath(p string) {
 	var err error
-	switch strings.ToLower(filepath.Ext(p)) {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp":
+	switch {
+	case imagestore.IsImageFile(p):
 		err = s.ImportImageFile(p)
-	case ".svg":
+	case strings.EqualFold(filepath.Ext(p), ".svg"):
 		err = s.ImportSVGFile(p)
 	default:
 		s.Status = "Unsupported file: " + filepath.Base(p)
@@ -169,10 +169,13 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 			}
 			parent.AppendChild(n)
 		case "line":
-			x1, y1 := atf(at, "x1"), atf(at, "y1")
-			x2, y2 := atf(at, "x2"), atf(at, "y2")
-			n := mkNode(newID, "path", at, ox+math.Min(x1, x2), oy+math.Min(y1, y2))
-			n.Set("geometry", fmt.Sprintf("M%g %g L%g %g", x1-math.Min(x1, x2), y1-math.Min(y1, y2), x2-math.Min(x1, x2), y2-math.Min(y1, y2)))
+			from, to := ble.Point{X: atf(at, "x1"), Y: atf(at, "y1")}, ble.Point{X: atf(at, "x2"), Y: atf(at, "y2")}
+			o := ble.BoundsOf(from, to)
+			n := mkNode(newID, "path", at, ox+o.X, oy+o.Y)
+			n.Set("geometry", render.SVGPathData(func(b render.PathBuilder) {
+				b.MoveTo(from.X-o.X, from.Y-o.Y)
+				b.LineTo(to.X-o.X, to.Y-o.Y)
+			}))
 			parent.AppendChild(n)
 		case "path":
 			gd := at["d"]
@@ -203,24 +206,22 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	if len(rootN.Children()) == 0 {
 		return fmt.Errorf("svg import: no drawable elements in %s", name)
 	}
-	minX, minY, maxX, maxY := math.MaxFloat64, math.MaxFloat64, -math.MaxFloat64, -math.MaxFloat64
+	var boxes []ble.Rect
 	for _, ch := range rootN.Children() {
 		x, _ := ch.Num("x")
 		y, _ := ch.Num("y")
 		w, _ := ch.Num("width")
 		h, _ := ch.Num("height")
-		minX, minY = math.Min(minX, x), math.Min(minY, y)
-		maxX, maxY = math.Max(maxX, x+w), math.Max(maxY, y+h)
+		boxes = append(boxes, ble.Rect{X: x, Y: y, W: w, H: h})
 	}
-	rootN.Set("x", minX)
-	rootN.Set("y", minY)
-	rootN.Set("width", maxX-minX)
-	rootN.Set("height", maxY-minY)
-	for _, ch := range rootN.Children() {
-		x, _ := ch.Num("x")
-		y, _ := ch.Num("y")
-		ch.Set("x", x-minX)
-		ch.Set("y", y-minY)
+	all, _ := ble.UnionAll(boxes...)
+	rootN.Set("x", all.X)
+	rootN.Set("y", all.Y)
+	rootN.Set("width", all.W)
+	rootN.Set("height", all.H)
+	for i, ch := range rootN.Children() {
+		ch.Set("x", boxes[i].X-all.X)
+		ch.Set("y", boxes[i].Y-all.Y)
 	}
 	err := s.WS.Edit("Import SVG", func(d *ble.Document) error {
 		d.AddChild(s.DrawParent(), rootN)

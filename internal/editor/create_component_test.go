@@ -57,7 +57,7 @@ func TestInstanceInsertAndDetachInsideAFrame(t *testing.T) {
 	s.Doc.FindLocal("a").Set("reusable", true)
 	s.InvalidateLayout()
 	s.Enter = "box"
-	s.insertInstanceID("a", P{5, 6})
+	s.insertInstanceID("a", ble.Point{X: 5, Y: 6})
 	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
 		t.Fatalf("selection after inserting an instance = %v, want it inside box", s.Sel)
 	}

@@ -44,9 +44,9 @@ func multiNum(t *testing.T, s *canvas, id, key string) float64 {
 
 func TestDraggingAMemberMovesTheWholeSelection(t *testing.T) {
 	s := multiSession(t, "a", "b")
-	s.press(P{150, 50}, ui.InputEvent{}) // on b
-	s.dragMove(P{170, 60}, ui.InputEvent{})
-	s.drop(P{170, 60}, ui.InputEvent{})
+	s.press(ble.Point{X: 150, Y: 50}, ui.InputEvent{}) // on b
+	s.dragMove(ble.Point{X: 170, Y: 60}, ui.InputEvent{})
+	s.drop(ble.Point{X: 170, Y: 60}, ui.InputEvent{})
 	if len(s.Sel) != 2 {
 		t.Fatalf("selection after drag = %v, want both layers", s.Sel)
 	}

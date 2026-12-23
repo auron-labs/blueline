@@ -7,10 +7,11 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/render"
 	"blueline/internal/session"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -54,9 +55,9 @@ type canvas struct {
 
 	drag *gesture
 
-	hoverPt   P    // last pointer position, screen space
-	altHeld   bool // Alt was down at the last pointer or key event
-	deepHeld  bool // ⌘ was down at the last pointer or key event
+	hoverPt   ble.Point // last pointer position, screen space
+	altHeld   bool      // Alt was down at the last pointer or key event
+	deepHeld  bool      // ⌘ was down at the last pointer or key event
 	selColors selectionColorsCache
 	labels    labelFits // canvas labels as measured and shortened
 	titles    titleCache
@@ -156,13 +157,13 @@ const (
 
 type gesture struct {
 	kind   gestureKind
-	mode   mode // the mode that started the gesture and continues it, nil for none
-	start  P    // document-space press point
-	last   P
-	screen P // last screen point (pan)
+	mode   mode      // the mode that started the gesture and continues it, nil for none
+	start  ble.Point // document-space press point
+	last   ble.Point
+	screen ble.Point // last screen point (pan)
 	// pressScreen is where a pan began; secondary marks one made with the
 	// right button, which is a click, not a pan, while it has not moved.
-	pressScreen P
+	pressScreen ble.Point
 	secondary   bool
 	handle      int
 	moved       bool
@@ -171,7 +172,7 @@ type gesture struct {
 	drill       string // press on a selection's content: selected on release if no drag follows
 	section     string // the section a press took hold of, moved with its members
 	pinned      bool   // the status message explains the gesture and outlives it
-	basePos     map[string]P
+	basePos     map[string]ble.Point
 	baseBox     map[string]ble.Rect
 	drawR       ble.Rect
 	guides      []guide
@@ -187,9 +188,9 @@ type gesture struct {
 	// resize of a lone rotated node: its transform and its ancestors'
 	oriented *orientedResize
 	// rotate gesture state
-	rotCenter P
-	rotStart  map[string]float64 // per-node base rotation
-	rotPos    map[string]P       // per-node base x/y
+	rotCenter ble.Point
+	rotStart  map[string]float64   // per-node base rotation
+	rotPos    map[string]ble.Point // per-node base x/y
 	// scale gesture state: the nodes as they were when the drag began
 	scaleIDs  []string
 	scaleBase []*ble.Node
@@ -206,9 +207,6 @@ type guide struct {
 	from, to float64
 }
 
-// P is a point in canvas coordinates.
-type P struct{ X, Y float64 }
-
 func newCanvas(doc *ble.Document) *canvas { return canvasOn(session.New(doc)) }
 
 func canvasOn(s *session.Session) *canvas {
@@ -221,25 +219,42 @@ func canvasOn(s *session.Session) *canvas {
 	}
 }
 
-func (v *viewport) toDoc(p P) P { return P{(p.X - v.panX) / v.zoom, (p.Y - v.panY) / v.zoom} }
-
-func (v *viewport) toScreen(p P) P { return P{p.X*v.zoom + v.panX, p.Y*v.zoom + v.panY} }
-
-func (v *viewport) scrRect(r ble.Rect) ui.Rect {
-	return ui.Rect{
-		X: float32(r.X*v.zoom + v.panX), Y: float32(r.Y*v.zoom + v.panY),
-		W: float32(r.W * v.zoom), H: float32(r.H * v.zoom),
-	}
+func (v *viewport) toDoc(p ble.Point) ble.Point {
+	return ble.Point{X: (p.X - v.panX) / v.zoom, Y: (p.Y - v.panY) / v.zoom}
 }
 
-func (v *viewport) zoomAt(pt P, factor float64) {
+func (v *viewport) toScreen(p ble.Point) ble.Point {
+	return ble.Point{X: p.X*v.zoom + v.panX, Y: p.Y*v.zoom + v.panY}
+}
+
+// screenRect is the document rect r in screen space.
+func (v *viewport) screenRect(r ble.Rect) ble.Rect {
+	return ble.Rect{X: r.X*v.zoom + v.panX, Y: r.Y*v.zoom + v.panY, W: r.W * v.zoom, H: r.H * v.zoom}
+}
+
+// scrRect is the document rect r in screen space, for the painter.
+func (v *viewport) scrRect(r ble.Rect) ui.Rect { return uiRect(v.screenRect(r)) }
+
+// uiRect is r for the painter, which measures in float32.
+func uiRect(r ble.Rect) ui.Rect {
+	return ui.Rect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}
+}
+
+// bleRect is the painter's r for the geometry of ble.Rect.
+func bleRect(r ui.Rect) ble.Rect {
+	return ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}
+}
+
+func (v *viewport) zoomAt(pt ble.Point, factor float64) {
 	z := math.Max(0.05, math.Min(64, v.zoom*factor))
 	v.panX = pt.X - (pt.X-v.panX)*z/v.zoom
 	v.panY = pt.Y - (pt.Y-v.panY)*z/v.zoom
 	v.zoom = z
 }
 
-func (v *viewport) zoomCentre(factor float64) { v.zoomAt(P{v.viewW / 2, v.viewH / 2}, factor) }
+func (v *viewport) zoomCentre(factor float64) {
+	v.zoomAt(ble.Point{X: v.viewW / 2, Y: v.viewH / 2}, factor)
+}
 
 // fitRect zooms and pans to centre u in a view of the given size, or in
 // 800x600 when the size is not yet known.
@@ -255,7 +270,7 @@ func (v *viewport) fitRect(u ble.Rect, viewW, viewH float64) {
 	v.panY = pad + (viewH-pad*2-u.H*z)/2 - u.Y*z
 }
 
-func evPt(ev ui.InputEvent) P { return P{float64(ev.X), float64(ev.Y)} }
+func evPt(ev ui.InputEvent) ble.Point { return ble.Point{X: float64(ev.X), Y: float64(ev.Y)} }
 
 // layout is the session's layout, with the hover dropped if its layer is gone
 // and the Layers panel folded when a design first has layers.
@@ -302,10 +317,8 @@ func (cv *canvas) collapseDeepLayers(laid *ble.LaidOut) {
 // selects directly, and hits outside it are nil.
 func (cv *canvas) selectable(e *ble.Expanded) *ble.Expanded {
 	if cv.Enter != "" {
-		for cur := e; cur != nil; cur = cur.Parent {
-			if cur.Path() == cv.Enter {
-				return e
-			}
+		if within(e, cv.Enter) {
+			return e
 		}
 		return nil
 	}
@@ -373,8 +386,13 @@ func (cv *canvas) selectionWithin(e *ble.Expanded) bool {
 }
 
 func (cv *canvas) insideSelection(e *ble.Expanded) bool {
-	for cur := e.Parent; cur != nil; cur = cur.Parent {
-		if slices.Contains(cv.Sel, cur.Path()) {
+	return slices.ContainsFunc(cv.Sel, func(id string) bool { return within(e.Parent, id) })
+}
+
+// within reports whether e is the layer at path or inside it.
+func within(e *ble.Expanded, path string) bool {
+	for cur := e; cur != nil; cur = cur.Parent {
+		if cur.Path() == path {
 			return true
 		}
 	}
@@ -383,7 +401,7 @@ func (cv *canvas) insideSelection(e *ble.Expanded) bool {
 
 // hit returns the expanded node a click selects at a document point:
 // normally the outermost level, the deepest with ⌘.
-func (cv *canvas) hit(p P) *ble.Expanded {
+func (cv *canvas) hit(p ble.Point) *ble.Expanded {
 	best := cv.hitRaw(p)
 	if best == nil {
 		return nil
@@ -395,7 +413,7 @@ func (cv *canvas) hit(p P) *ble.Expanded {
 // or flipped node is hit where it is drawn: the point is carried into each
 // node's layout frame through the inverse of its ancestors' transforms and
 // its own, so the empty corners of a rotated node's bounds fall through.
-func (cv *canvas) hitRaw(p P) *ble.Expanded {
+func (cv *canvas) hitRaw(p ble.Point) *ble.Expanded {
 	roots := cv.layout().Roots
 	for _, root := range slices.Backward(roots) {
 		if e := cv.hitIn(root, p, cv.Enter); e != nil {
@@ -407,10 +425,10 @@ func (cv *canvas) hitRaw(p P) *ble.Expanded {
 
 // hitIn is hitRaw in one top-level layer. A non-empty enter is the path of
 // the container the hit must be in.
-func (cv *canvas) hitIn(root *ble.Expanded, p P, enter string) *ble.Expanded {
+func (cv *canvas) hitIn(root *ble.Expanded, p ble.Point, enter string) *ble.Expanded {
 	var best *ble.Expanded
-	var visit func(e *ble.Expanded, q P)
-	visit = func(e *ble.Expanded, q P) {
+	var visit func(e *ble.Expanded, q ble.Point)
+	visit = func(e *ble.Expanded, q ble.Point) {
 		b, ok := cv.layout().Boxes[e]
 		if !ok {
 			return
@@ -422,21 +440,12 @@ func (cv *canvas) hitIn(root *ble.Expanded, p P, enter string) *ble.Expanded {
 		if enabled, ok := cv.Doc.EvalBool(e.Node, "enabled", t); ok && !enabled {
 			return
 		}
-		q = P(cv.Doc.NodeTransform(e, b, t).Invert(ble.Point(q)))
-		if !(q.X >= b.X && q.X <= b.X+b.W && q.Y >= b.Y && q.Y <= b.Y+b.H) {
+		q = cv.Doc.NodeTransform(e, b, t).Invert(q)
+		if !b.Contains(q) {
 			return
 		}
-		if enter != "" {
-			inside := false
-			for cur := e; cur != nil; cur = cur.Parent {
-				if cur.Path() == enter {
-					inside = true
-					break
-				}
-			}
-			if !inside {
-				return
-			}
+		if enter != "" && !within(e, enter) {
+			return
 		}
 		for _, v := range slices.Backward(e.Children) {
 			visit(v, q)
@@ -484,7 +493,7 @@ func (cv *canvas) setDescendant(ref *ble.Node, path, key string, v any) {
 	ref.Set("descendants", m)
 }
 
-func (cv *canvas) press(pt P, ev ui.InputEvent) {
+func (cv *canvas) press(pt ble.Point, ev ui.InputEvent) {
 	dp := cv.toDoc(pt)
 	if cv.spaceDown {
 		cv.drag = &gesture{kind: gestPan, screen: pt}
@@ -521,7 +530,7 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 			return
 		}
 		if h >= 0 && cv.Tool == session.ToolSelect {
-			g := &gesture{kind: gestResize, handle: h, start: dp, baseBox: map[string]ble.Rect{}, basePos: map[string]P{}}
+			g := &gesture{kind: gestResize, handle: h, start: dp, baseBox: map[string]ble.Rect{}, basePos: map[string]ble.Point{}}
 			for _, e := range cv.SelectionNodes() {
 				if b, ok := cv.layout().Boxes[e]; ok {
 					g.baseBox[e.Path()] = b
@@ -575,7 +584,7 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 			}
 			g := &gesture{
 				kind: gestPress, start: dp, additive: ev.Mods&ui.Shift != 0, drill: drill,
-				basePos: map[string]P{}, baseBox: map[string]ble.Rect{},
+				basePos: map[string]ble.Point{}, baseBox: map[string]ble.Rect{},
 			}
 			for _, e2 := range cv.SelectionNodes() {
 				b, ok := cv.layout().Boxes[e2]
@@ -584,7 +593,7 @@ func (cv *canvas) press(pt P, ev ui.InputEvent) {
 				}
 				id := e2.Path()
 				g.baseBox[id] = b
-				g.basePos[id] = P{b.X, b.Y}
+				g.basePos[id] = ble.Point{X: b.X, Y: b.Y}
 			}
 			cv.drag = g
 			return
@@ -644,21 +653,21 @@ func (cv *canvas) exitEnter() {
 // orientedSelection is the lone selected node, when the select tool shows
 // it with handles that follow its drawn shape because rotation or flips
 // (its own or an ancestor's) move it away from its layout box.
-func (cv *canvas) orientedSelection() (*ble.Expanded, xchain, bool) {
+func (cv *canvas) orientedSelection() (*ble.Expanded, ble.Chain, bool) {
 	nodes := cv.SelectionNodes()
 	if cv.Tool != session.ToolSelect || len(nodes) != 1 {
 		return nil, nil, false
 	}
-	c := cv.xchainOf(nodes[0])
-	return nodes[0], c, !c.identity()
+	c := cv.chainOf(nodes[0])
+	return nodes[0], c, !c.Identity()
 }
 
 // handlePoints are the eight handle positions in screen space, clockwise
 // from the top-left corner: on the drawn shape of a lone rotated node,
 // otherwise on the union box. Drawing and hit testing both read them.
-func (cv *canvas) handlePoints() ([8]P, bool) {
+func (cv *canvas) handlePoints() ([8]ble.Point, bool) {
 	if e, c, ok := cv.orientedSelection(); ok {
-		h := quadHandles(c.quad(cv.layout().Boxes[e]))
+		h := quadHandles(drawnQuad(c, cv.layout().Boxes[e]))
 		for i := range h {
 			h[i] = cv.toScreen(h[i])
 		}
@@ -666,16 +675,16 @@ func (cv *canvas) handlePoints() ([8]P, bool) {
 	}
 	b, ok := cv.SelBox()
 	if !ok {
-		return [8]P{}, false
+		return [8]ble.Point{}, false
 	}
-	var h [8]P
+	var h [8]ble.Point
 	for i := range h {
 		h[i] = cv.toScreen(boxHandle(b, i))
 	}
 	return h, true
 }
 
-func (cv *canvas) handleAt(pt P) int {
+func (cv *canvas) handleAt(pt ble.Point) int {
 	handles, ok := cv.handlePoints()
 	if !ok {
 		return -1
@@ -686,9 +695,9 @@ func (cv *canvas) handleAt(pt P) int {
 		}
 	}
 	// rotate zones: just outside the four corners (handles 8–11).
-	corners := [4]P{handles[0], handles[2], handles[4], handles[6]}
+	corners := [4]ble.Point{handles[0], handles[2], handles[4], handles[6]}
 	for i, h := range corners {
-		d := math.Hypot(pt.X-h.X, pt.Y-h.Y)
+		d := pt.Dist(h)
 		if d > 6 && d <= 15 {
 			return 8 + i
 		}
@@ -696,7 +705,7 @@ func (cv *canvas) handleAt(pt P) int {
 	return -1
 }
 
-func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
+func (cv *canvas) dragMove(pt ble.Point, ev ui.InputEvent) {
 	g := cv.drag
 	if g == nil {
 		return
@@ -710,7 +719,7 @@ func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
 	}
 	switch g.kind { //nolint:exhaustive // pen and point drags are handled by their modes
 	case gestPan:
-		if dragDistance(pt, g.pressScreen) > secondaryClickTolerance {
+		if pt.Dist(g.pressScreen) > secondaryClickTolerance {
 			g.moved = true
 		}
 		cv.panX += pt.X - g.screen.X
@@ -763,11 +772,7 @@ func (cv *canvas) dragMove(pt P, ev ui.InputEvent) {
 		g.last = dp
 	case gestDraw:
 		g.last = dp
-		g.drawR = ble.Rect{
-			X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
-			W: math.Abs(g.last.X - g.start.X),
-			H: math.Abs(g.last.Y - g.start.Y),
-		}
+		g.drawR = ble.BoundsOf(g.start, g.last)
 	}
 }
 
@@ -782,7 +787,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	if cv.snapOn && g.section == "" && len(g.baseBox) == 1 {
 		dx, dy = cv.snapDelta(g, dx, dy)
 	}
-	moved := make(map[*ble.Expanded]P, len(g.basePos))
+	moved := make(map[*ble.Expanded]ble.Point, len(g.basePos))
 	for id, base := range g.basePos {
 		if e := cv.FindPath(id); e != nil {
 			moved[e] = base
@@ -792,11 +797,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	// stays cheap on a large design.
 	cv.showError(cv.WS.Edit("Move", func(*ble.Document) error {
 		for e, base := range moved {
-			x, y := base.X+dx, base.Y+dy
-			if !appPrefs.SnapPixel {
-				x, y = roundHalf(x), roundHalf(y)
-			}
-			cv.placeAt(e, x, y)
+			cv.setPosition(e, pixelRound(base.X+dx), pixelRound(base.Y+dy))
 		}
 		cv.moveSection(g, dx, dy)
 		return nil
@@ -829,7 +830,7 @@ func (cv *canvas) startReorder(g *gesture) bool {
 // updateReorder finds where the dragged layer would land among its in-flow
 // siblings by comparing the pointer with their midpoints along the parent's
 // main axis, and places the insertion line in that gap.
-func (cv *canvas) updateReorder(g *gesture, dp P) {
+func (cv *canvas) updateReorder(g *gesture, dp ble.Point) {
 	e := cv.FindPath(g.flowPath)
 	if e == nil {
 		return
@@ -930,31 +931,31 @@ func (cv *canvas) setPosition(e *ble.Expanded, x, y float64) {
 }
 
 // parentOrigin is the document-space point e's x and y are relative to.
-func (cv *canvas) parentOrigin(e *ble.Expanded) P {
+func (cv *canvas) parentOrigin(e *ble.Expanded) ble.Point {
 	if e.Parent != nil {
 		if b, ok := cv.layout().Boxes[e.Parent]; ok {
-			return P{b.X, b.Y}
+			return ble.Point{X: b.X, Y: b.Y}
 		}
 	}
-	return P{}
+	return ble.Point{}
 }
 
 // drawOrigin is the document-space point new layers' x and y are relative
 // to: the entered container's box, or the canvas origin.
-func (cv *canvas) drawOrigin() P {
+func (cv *canvas) drawOrigin() ble.Point {
 	if cv.DrawParent() == nil {
-		return P{}
+		return ble.Point{}
 	}
 	b := cv.layout().Boxes[cv.FindPath(cv.Enter)]
-	return P{b.X, b.Y}
+	return ble.Point{X: b.X, Y: b.Y}
 }
 
-func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
+func (cv *canvas) applyResize(g *gesture, dp ble.Point, constrain bool) {
 	if g.oriented != nil {
 		cv.applyOrientedResize(g, dp, constrain)
 		return
 	}
-	b, ok := unionAll(g.baseBox)
+	b, ok := ble.UnionAll(slices.Collect(maps.Values(g.baseBox))...)
 	if !ok {
 		return
 	}
@@ -982,16 +983,8 @@ func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
 			if e == nil {
 				continue
 			}
-			nx := nb.X + (bb.X-b.X)*sx
-			ny := nb.Y + (bb.Y-b.Y)*sy
-			nw, nh := bb.W*sx, bb.H*sy
-			if appPrefs.SnapPixel {
-				nx, ny = math.Round(nx), math.Round(ny)
-				nw, nh = math.Round(nw), math.Round(nh)
-			} else {
-				nx, ny = roundHalf(nx), roundHalf(ny)
-				nw, nh = roundHalf(nw), roundHalf(nh)
-			}
+			nx, ny := pixelRound(nb.X+(bb.X-b.X)*sx), pixelRound(nb.Y+(bb.Y-b.Y)*sy)
+			nw, nh := pixelRound(bb.W*sx), pixelRound(bb.H*sy)
 			if !cv.inFlow(e) {
 				cv.setPosition(e, nx, ny)
 			}
@@ -999,19 +992,6 @@ func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
 			cv.setProp(e, "height", nh)
 		}
 	}))
-}
-
-func unionAll(m map[string]ble.Rect) (ble.Rect, bool) {
-	var u ble.Rect
-	first := true
-	for _, b := range m {
-		if first {
-			u, first = b, false
-		} else {
-			u = u.Union(b)
-		}
-	}
-	return u, !first
 }
 
 func resizeRect(b ble.Rect, h int, dx, dy float64) ble.Rect {
@@ -1044,11 +1024,7 @@ func resizeRect(b ble.Rect, h int, dx, dy float64) ble.Rect {
 }
 
 func (cv *canvas) applyMarquee(g *gesture) {
-	mr := ble.Rect{
-		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
-		W: math.Abs(g.last.X - g.start.X),
-		H: math.Abs(g.last.Y - g.start.Y),
-	}
+	mr := ble.BoundsOf(g.start, g.last)
 	if mr.W < 2 && mr.H < 2 {
 		return
 	}
@@ -1196,7 +1172,7 @@ type snapAxis struct {
 	ok    bool
 }
 
-func (cv *canvas) drop(pt P, ev ui.InputEvent) {
+func (cv *canvas) drop(pt ble.Point, ev ui.InputEvent) {
 	g := cv.drag
 	cv.drag = nil
 	if g == nil {
@@ -1235,11 +1211,8 @@ func (cv *canvas) drop(pt P, ev ui.InputEvent) {
 
 // finishZoom zooms in or out at pt for a click, or fits the dragged region
 // to the view. A drag under 4 screen px on either axis counts as a click.
-func (cv *canvas) finishZoom(g *gesture, pt P, out bool) {
-	r := ble.Rect{
-		X: min(g.start.X, g.last.X), Y: min(g.start.Y, g.last.Y),
-		W: math.Abs(g.last.X - g.start.X), H: math.Abs(g.last.Y - g.start.Y),
-	}
+func (cv *canvas) finishZoom(g *gesture, pt ble.Point, out bool) {
+	r := ble.BoundsOf(g.start, g.last)
 	switch {
 	case out:
 		cv.zoomAt(pt, 0.5)
@@ -1313,7 +1286,10 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 	case session.ToolLine:
 		n := mk("path", map[string]any{
 			"x": x, "y": y, "width": w, "height": h,
-			"geometry":    fmt.Sprintf("M0 0 L%g %g", r.W, r.H),
+			"geometry": render.SVGPathData(func(b render.PathBuilder) {
+				b.MoveTo(0, 0)
+				b.LineTo(r.W, r.H)
+			}),
 			"stroke":      "#202430",
 			"strokeWidth": 2.0,
 		})
@@ -1626,7 +1602,7 @@ func (cv *canvas) createComponent() {
 
 // insertInstanceID places a ref by id, including library aliases
 // ("alias:id").
-func (cv *canvas) insertInstanceID(id string, at P) {
+func (cv *canvas) insertInstanceID(id string, at ble.Point) {
 	parent := cv.DrawParent()
 	n, err := cv.WS.Instantiate(id, parent, at.X, at.Y)
 	if err != nil {

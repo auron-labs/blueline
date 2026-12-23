@@ -3,8 +3,6 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
-	"math"
-	"reflect"
 	"slices"
 
 	s "github.com/auron-labs/mygo/style"
@@ -67,7 +65,7 @@ func (cv *canvas) spacingFrame() (*ble.Expanded, string, bool) {
 
 // spacingHandles are the grips shown for a pointer at pt (screen space), or
 // nil when the pointer is not over the frame. A drag keeps its handles.
-func (cv *canvas) spacingHandles(pt P) []spacingHandle {
+func (cv *canvas) spacingHandles(pt ble.Point) []spacingHandle {
 	e, layout, ok := cv.spacingFrame()
 	if !ok {
 		return nil
@@ -81,7 +79,7 @@ func (cv *canvas) spacingHandles(pt P) []spacingHandle {
 	if cv.drag != nil && !dragging || cv.pointerOff {
 		return nil
 	}
-	if !dragging && (pt.X < float64(frame.X) || pt.X > float64(frame.X+frame.W) || pt.Y < float64(frame.Y) || pt.Y > float64(frame.Y+frame.H)) {
+	if !dragging && !bleRect(frame).Contains(pt) {
 		return nil
 	}
 	if frame.W < spacingMinFrame || frame.H < spacingMinFrame {
@@ -146,20 +144,13 @@ func (cv *canvas) spacingHandles(pt P) []spacingHandle {
 	// would cover them.
 	handles, haveHandles := cv.handlePoints()
 	return slices.DeleteFunc(out, func(h spacingHandle) bool {
-		grab := gripGrab(h.grip)
+		grab := h.grab()
 		for _, k := range e.Children {
-			if rectsOverlap(grab, cv.scrRect(cv.layout().Boxes[k])) {
+			if !grab.Intersect(cv.screenRect(cv.layout().Boxes[k])).Empty() {
 				return true
 			}
 		}
-		if haveHandles {
-			for _, p := range handles {
-				if float32(p.X) >= grab.X-6 && float32(p.X) <= grab.X+grab.W+6 && float32(p.Y) >= grab.Y-6 && float32(p.Y) <= grab.Y+grab.H+6 {
-					return true
-				}
-			}
-		}
-		return false
+		return haveHandles && slices.ContainsFunc(handles[:], grab.Inflate(6).Contains)
 	})
 }
 
@@ -173,20 +164,12 @@ func centredGrip(zone ui.Rect, vertical bool) ui.Rect {
 	return ui.Rect{X: zone.X + (zone.W-w)/2, Y: zone.Y + (zone.H-h)/2, W: w, H: h}
 }
 
-func gripGrab(g ui.Rect) ui.Rect {
-	return ui.Rect{X: g.X - spacingGrabSlack, Y: g.Y - spacingGrabSlack, W: g.W + 2*spacingGrabSlack, H: g.H + 2*spacingGrabSlack}
-}
+// grab is where a press takes the handle: its grip and a little around it.
+func (h spacingHandle) grab() ble.Rect { return bleRect(h.grip).Inflate(spacingGrabSlack) }
 
-func rectsOverlap(a, b ui.Rect) bool {
-	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
-}
+func (h spacingHandle) contains(pt ble.Point) bool { return h.grab().Contains(pt) }
 
-func (h spacingHandle) contains(pt P) bool {
-	g := gripGrab(h.grip)
-	return pt.X >= float64(g.X) && pt.X <= float64(g.X+g.W) && pt.Y >= float64(g.Y) && pt.Y <= float64(g.Y+g.H)
-}
-
-func (cv *canvas) spacingHandleAt(pt P) (spacingHandle, bool) {
+func (cv *canvas) spacingHandleAt(pt ble.Point) (spacingHandle, bool) {
 	for _, h := range cv.spacingHandles(pt) {
 		if h.contains(pt) {
 			return h, true
@@ -195,12 +178,16 @@ func (cv *canvas) spacingHandleAt(pt P) (spacingHandle, bool) {
 	return spacingHandle{}, false
 }
 
-// paddingSides spreads a raw padding value over top, right, bottom, left,
-// with numbers as float64 so sides compare equal however they were parsed.
+// paddingSides spreads a raw padding value over top, right, bottom, left:
+// each a float64, so sides compare equal however they were parsed, or a
+// variable reference. Like layout, it reads anything else as 0.
 func paddingSides(raw any) [4]any {
 	list, ok := raw.([]any)
-	if !ok || len(list) != 2 && len(list) != 4 {
+	switch {
+	case !ok:
 		list = []any{raw}
+	case len(list) != 2 && len(list) != 4:
+		list = []any{nil}
 	}
 	var sides [4]any
 	for i := range sides {
@@ -215,7 +202,7 @@ func paddingSides(raw any) [4]any {
 		}
 		if f, ok := ble.Number(item); ok {
 			item = f
-		} else if item == nil {
+		} else if !isBound(item) {
 			item = 0.0
 		}
 		sides[i] = item
@@ -231,11 +218,10 @@ func isBound(raw any) bool {
 // packPadding writes four raw sides in the narrowest form that is no
 // narrower than the form the document already used.
 func packPadding(sides [4]any, form int) any {
-	same := reflect.DeepEqual
-	if form == 1 && same(sides[0], sides[1]) && same(sides[0], sides[2]) && same(sides[0], sides[3]) {
+	if form == 1 && sides[0] == sides[1] && sides[0] == sides[2] && sides[0] == sides[3] {
 		return sides[0]
 	}
-	if form <= 2 && same(sides[0], sides[2]) && same(sides[1], sides[3]) {
+	if form <= 2 && sides[0] == sides[2] && sides[1] == sides[3] {
 		return []any{sides[0], sides[1]}
 	}
 	return []any{sides[0], sides[1], sides[2], sides[3]}
@@ -248,7 +234,7 @@ func paddingForm(raw any) int {
 	return 1
 }
 
-func (cv *canvas) beginSpacingDrag(pt P) bool {
+func (cv *canvas) beginSpacingDrag(pt ble.Point) bool {
 	h, ok := cv.spacingHandleAt(pt)
 	if !ok {
 		return false
@@ -266,7 +252,7 @@ func (cv *canvas) beginSpacingDrag(pt P) bool {
 
 // applySpacingDrag sets the dragged padding or gap for the pointer at dp.
 // Alt also moves the opposite padding side and Shift every side.
-func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
+func (cv *canvas) applySpacingDrag(g *gesture, dp ble.Point, mods ui.Modifiers) {
 	d := g.space
 	e := cv.FindPath(d.path)
 	if e == nil {
@@ -280,16 +266,14 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	if !h.gap && (h.side == 1 || h.side == 2) {
 		delta = -delta // the right and bottom bands grow towards the frame'cv centre
 	}
-	v := d.startVal + delta
-	if appPrefs.SnapPixel {
-		v = math.Round(v)
-	} else {
-		v = roundHalf(v)
-	}
-	v = max(v, 0)
+	v := max(pixelRound(d.startVal+delta), 0)
 	d.shown = v
 
-	cv.showError(cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
+	label := "Set padding"
+	if h.gap {
+		label = "Set gap"
+	}
+	cv.showError(cv.WS.EditSimple(label, func(*ble.Document) {
 		if h.gap {
 			cv.setProp(e, "gap", v)
 			return
@@ -316,20 +300,20 @@ func (h spacingHandle) cursor() s.CursorShape {
 }
 
 func (cv *canvas) drawSpacingHandles(p *ui.Painter) {
-	accent := s.Hex("#087CFA")
+	accent := selectionBlue
 	pt := cv.hoverPt
 	handles := cv.spacingHandles(pt)
 	for _, h := range handles {
 		active := cv.drag != nil && cv.drag.space != nil && cv.drag.space.handle.gap == h.gap && cv.drag.space.handle.side == h.side
 		hot := active || cv.drag == nil && h.contains(pt)
-		col, fill := accent, s.RGBA(8, 124, 250, 0.07)
+		col, fill := accent, selectionBlue.Alpha(0.07)
 		if h.disabled {
-			col, fill = s.Hex("#8A8F98"), s.RGBA(138, 143, 152, 0.07)
+			col, fill = unavailableGrey, unavailableGrey.Alpha(0.07)
 		}
 		if hot {
-			fill = s.RGBA(8, 124, 250, 0.16)
+			fill = selectionBlue.Alpha(0.16)
 			if h.disabled {
-				fill = s.RGBA(138, 143, 152, 0.16)
+				fill = unavailableGrey.Alpha(0.16)
 			}
 		}
 		p.Fill(h.zone, fill, 0)
@@ -345,14 +329,13 @@ func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, 
 	if active {
 		value = cv.drag.space.shown
 	}
-	label := formatNumber(value)
-	w := float32(len(label))*6.5 + 10
-	pill := ui.Rect{X: h.grip.X + h.grip.W/2 - w/2, Y: h.grip.Y - 20, W: w, H: 16}
-	if h.vertical && h.side == 0 {
-		pill.Y = h.grip.Y + h.grip.H + 4
-	}
-	p.Fill(pill, col, 8)
-	p.Text(p.ShapeText(label, s.FontSize(11), 0), pill.X+5, pill.Y+3, s.RGB(255, 255, 255))
+	drawMeasurePill(p, value, col, func(w float32) ui.Rect {
+		pill := ui.Rect{X: h.grip.X + h.grip.W/2 - w/2, Y: h.grip.Y - 20, W: w, H: 16}
+		if h.vertical && h.side == 0 {
+			pill.Y = h.grip.Y + h.grip.H + 4
+		}
+		return pill
+	})
 }
 
 // spacingSignature changes whenever the revealed handles or the hot one do,

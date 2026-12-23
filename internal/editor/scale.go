@@ -34,16 +34,16 @@ func (cv *canvas) beginScale(h int) {
 	cv.drag = g
 }
 
-func boxHandle(b ble.Rect, i int) P {
+func boxHandle(b ble.Rect, i int) ble.Point {
 	x := [8]float64{b.X, b.X + b.W/2, b.X + b.W, b.X + b.W, b.X + b.W, b.X + b.W/2, b.X, b.X}
 	y := [8]float64{b.Y, b.Y, b.Y, b.Y + b.H/2, b.Y + b.H, b.Y + b.H, b.Y + b.H, b.Y + b.H/2}
-	return P{x[i], y[i]}
+	return ble.Point{X: x[i], Y: y[i]}
 }
 
 // scaleFactor is the uniform factor a handle dragged to dp implies: the
 // axis the pointer has moved furthest along decides. An edge handle has
 // no span on its other axis, which therefore never counts.
-func scaleFactor(grab, anchor, dp P) float64 {
+func scaleFactor(grab, anchor, dp ble.Point) float64 {
 	factor := 1.0
 	for _, axis := range [][3]float64{{grab.X, anchor.X, dp.X}, {grab.Y, anchor.Y, dp.Y}} {
 		span := axis[0] - axis[1]
@@ -57,12 +57,12 @@ func scaleFactor(grab, anchor, dp P) float64 {
 	return max(factor, minScale)
 }
 
-func (cv *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
+func (cv *canvas) applyScale(g *gesture, dp ble.Point, fromCentre bool) {
 	b := g.scaleBox
 	grab := boxHandle(b, g.handle)
 	anchor := boxHandle(b, (g.handle+4)%8)
 	if fromCentre {
-		anchor = P{b.X + b.W/2, b.Y + b.H/2}
+		anchor = b.Centre()
 	}
 	factor := scaleFactor(grab, anchor, dp)
 

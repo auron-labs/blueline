@@ -116,12 +116,12 @@ func TestEditorOps(t *testing.T) {
 	}
 
 	s.Sel = []string{top}
-	s.beginRotate(P{50, 50})
+	s.beginRotate(ble.Point{X: 50, Y: 50})
 	if s.drag == nil {
 		t.Fatal("beginRotate did not start a gesture")
 	}
-	s.applyRotate(s.drag, P{50, 90}, false)
-	s.drop(P{50, 90}, ui.InputEvent{})
+	s.applyRotate(s.drag, ble.Point{X: 50, Y: 90}, false)
+	s.drop(ble.Point{X: 50, Y: 90}, ui.InputEvent{})
 	s.InvalidateLayout()
 	e = s.FindPath(top)
 	rot, _ := d.EvalNum(e.Node, "rotation", s.Doc.ThemeAt(e))
@@ -145,10 +145,10 @@ func TestPenToolAndPathEdit(t *testing.T) {
 
 	// pen: three corner points + one smooth, closed
 	s.Tool = session.ToolPen
-	s.penPress(P{0, 0})
-	s.penPress(P{100, 0})
-	s.penPress(P{100, 100})
-	s.penDragPull(P{140, 100}) // smooth handles on the last point
+	s.penPress(ble.Point{X: 0, Y: 0})
+	s.penPress(ble.Point{X: 100, Y: 0})
+	s.penPress(ble.Point{X: 100, Y: 100})
+	s.penDragPull(ble.Point{X: 140, Y: 100}) // smooth handles on the last point
 	if s.drag == nil {
 		t.Fatal("pen drag not active")
 	}
@@ -188,7 +188,7 @@ func TestPenToolAndPathEdit(t *testing.T) {
 	if !s.pathEdit.active() || len(s.pathEdit.pts) != 3 {
 		t.Fatalf("enterPathEdit: %q %d", s.pathEdit.path, len(s.pathEdit.pts))
 	}
-	s.pathEdit.pts[1].P = P{120, 0}
+	s.pathEdit.pts[1].P = ble.Point{X: 120, Y: 0}
 	s.writeBackPoints("move")
 	s.InvalidateLayout()
 	if n2 := s.FindPath(s.pathEdit.path); n2 == nil {
@@ -653,9 +653,9 @@ func TestPenPathInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 	s := nestedSession(t)
 	s.Enter = "box"
 	s.Tool = session.ToolPen
-	s.penPress(P{120, 70})
-	s.penPress(P{160, 70})
-	s.penPress(P{160, 110})
+	s.penPress(ble.Point{X: 120, Y: 70})
+	s.penPress(ble.Point{X: 160, Y: 70})
+	s.penPress(ble.Point{X: 160, Y: 110})
 	s.drag = nil
 	s.commitPen()
 	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
@@ -678,7 +678,14 @@ func TestPathEditKeepsAStraightLineInPlace(t *testing.T) {
 	if len(s.pathEdit.pts) != 2 {
 		t.Fatalf("points = %d", len(s.pathEdit.pts))
 	}
-	if a, b := s.pathEdit.pts[0].P, s.pathEdit.pts[1].P; a != (P{40, 30}) || b != (P{100, 30}) {
+	if a, b := s.pathEdit.pts[0].P, s.pathEdit.pts[1].P; a != (ble.Point{X: 40, Y: 30}) || b != (ble.Point{X: 100, Y: 30}) {
 		t.Errorf("line runs from %v to %v, want (40,30) to (100,30)", a, b)
+	}
+}
+
+func TestPenGeometryWritesPlainNumbers(t *testing.T) {
+	pts := []penPoint{{P: ble.Point{X: 0, Y: 0}}, {P: ble.Point{X: 1_200_000.25, Y: 1.0049}}}
+	if got, want := penGeometry(pts, false, 0, 0), "M0 0L1200000.25 1.005"; got != want {
+		t.Fatalf("geometry = %q, want %q", got, want)
 	}
 }
