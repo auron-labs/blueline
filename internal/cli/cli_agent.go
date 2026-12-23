@@ -300,12 +300,11 @@ func (s *agentStream) event(e agent.Event) {
 
 // call is the turn's call with the ID, or nil.
 func (s *agentStream) call(id string) *agent.Call {
-	for _, step := range s.turn.Steps {
-		if step.Call != nil && step.Call.ID == id {
-			return step.Call
-		}
+	i := s.turn.CallStep(id)
+	if i < 0 {
+		return nil
 	}
-	return nil
+	return s.turn.Steps[i].Call
 }
 
 func (s *agentStream) mark(symbol, tag string) string {
@@ -425,7 +424,7 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 	// Edits are validated one by one, so what the agent did before stopping is
 	// a valid design; keep it.
 	if saveErr := h.SaveChanged(); saveErr != nil {
-		return "", cliexit.Fail("agent", saveErr)
+		return "", cliexit.Fail("agent", errors.Join(runErr, saveErr))
 	}
 	switch {
 	case ctx.Err() != nil:

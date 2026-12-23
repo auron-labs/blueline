@@ -45,15 +45,11 @@ var toolsJSON []byte
 // Tool is one tool's definition.
 type Tool struct {
 	Name string
-	// ReadOnly is the definition's readOnlyHint: the tool changes nothing.
-	ReadOnly bool
 	// TakesFilePath reports whether the tool's input has a filePath, which
 	// names the design it works on.
 	TakesFilePath bool
 	// Definition is the tool's whole MCP definition, as JSON.
 	Definition json.RawMessage
-	// InputSchema is the JSON Schema of the tool's input.
-	InputSchema json.RawMessage
 }
 
 // Tools lists the definitions of the tools agents are offered, in
@@ -68,9 +64,6 @@ var Tools = sync.OnceValue(func() []Tool {
 		var t struct {
 			Name        string          `json:"name"`
 			InputSchema json.RawMessage `json:"inputSchema"`
-			Annotations struct {
-				ReadOnly bool `json:"readOnlyHint"`
-			} `json:"annotations"`
 		}
 		if err := json.Unmarshal(raw, &t); err != nil {
 			panic("toolspec: mcp_tools.json: " + err.Error())
@@ -82,7 +75,7 @@ var Tools = sync.OnceValue(func() []Tool {
 			panic("toolspec: mcp_tools.json: " + t.Name + ": " + err.Error())
 		}
 		_, takesFilePath := schema.Properties["filePath"]
-		tools[i] = Tool{Name: t.Name, ReadOnly: t.Annotations.ReadOnly, TakesFilePath: takesFilePath, Definition: raw, InputSchema: t.InputSchema}
+		tools[i] = Tool{Name: t.Name, TakesFilePath: takesFilePath, Definition: raw}
 	}
 	return tools
 })

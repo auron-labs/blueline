@@ -61,5 +61,10 @@ func NewKey() (string, error) {
 	if err := atomicfile.WriteFile(path, []byte(key), 0o600); err != nil {
 		return "", fmt.Errorf("save pairing key: %w", err)
 	}
+	// atomicfile keeps a replaced file's permissions; a new key is private
+	// whatever the old file allowed.
+	if err := os.Chmod(path, 0o600); err != nil {
+		return "", fmt.Errorf("save pairing key: %w", err)
+	}
 	return key, nil
 }
