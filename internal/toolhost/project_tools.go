@@ -174,7 +174,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		}
 	}
 	title := strings.TrimSpace(p.Title)
-	if title == "" || title == "." || title == ".." || strings.ContainsAny(title, `/\`) {
+	if !docpath.IsName(title) {
 		return nil, fmt.Errorf("create_design_system: %q is not a valid design system name", p.Title)
 	}
 	project, err := c.project(c.turn, c.root)

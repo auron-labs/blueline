@@ -42,6 +42,12 @@ func Title(name string) string {
 	return name
 }
 
+// IsName reports whether name can be one file or folder name in a project on
+// any platform: not empty, "." or "..", and free of both path separators.
+func IsName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`)
+}
+
 func hasSuffixFold(s, suffix string) bool {
 	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
 }

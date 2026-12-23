@@ -47,3 +47,14 @@ func TestCanonicalResolvesLinksAboveMissingFiles(t *testing.T) {
 		t.Fatalf("Canonical = %s, want %s", got, want)
 	}
 }
+
+func TestIsNameRefusesPathsOnEveryPlatform(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Home": true, "My designs": true, "..Home": true,
+		"": false, ".": false, "..": false, "a/b": false, `a\b`: false, "../x": false,
+	} {
+		if got := IsName(name); got != want {
+			t.Errorf("IsName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

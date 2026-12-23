@@ -148,7 +148,7 @@ func DiscoverFolders(p Project) ([]string, error) {
 }
 
 func checkFolderName(parent, name string) error {
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+	if !docpath.IsName(name) {
 		return fmt.Errorf("%q is not a valid folder name", name)
 	}
 	if reservedFolder(parent, name) {

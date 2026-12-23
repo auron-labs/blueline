@@ -21,8 +21,7 @@ func DesignRenameTarget(from, name string) (string, error) {
 		file += docpath.DocumentExt
 	}
 	stem := file[:len(file)-len(docpath.DocumentExt)]
-	if stem == "" || stem == "." || stem == ".." || strings.ContainsAny(file, `/\`) ||
-		docpath.IsLibrary(file) && !docpath.IsLibrary(from) {
+	if !docpath.IsName(stem) || docpath.IsLibrary(file) && !docpath.IsLibrary(from) {
 		return "", fmt.Errorf("%q is not a valid design name", name)
 	}
 	target := filepath.Join(filepath.Dir(from), file)
