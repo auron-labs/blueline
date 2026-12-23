@@ -6,7 +6,7 @@ package toolhost
 // open designs in step: every design that uses the file runs again.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"errors"
@@ -86,7 +86,7 @@ func (c *toolCall) writeProjectFile() (any, error) {
 	if err := os.MkdirAll(filepath.Dir(file.path), 0o750); err != nil {
 		return nil, fmt.Errorf("write_project_file: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(file.path, []byte(*p.Content), 0o644); err != nil {
+	if err := atomicfile.WriteFile(file.path, []byte(*p.Content), 0o644); err != nil {
 		return nil, fmt.Errorf("write_project_file: %w", err)
 	}
 	if strings.HasSuffix(file.rel, ".ts") {
@@ -172,7 +172,7 @@ func writeScriptTypes(project projects.Project) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 			return fmt.Errorf("create project folder: %w", err)
 		}
-		if err := appdata.WriteFileAtomic(target, []byte(content), 0o644); err != nil {
+		if err := atomicfile.WriteFile(target, []byte(content), 0o644); err != nil {
 			return err
 		}
 	}

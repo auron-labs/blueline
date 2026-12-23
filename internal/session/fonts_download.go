@@ -6,7 +6,7 @@ package session
 // sent. A family that cannot be fetched keeps its fallback rendering.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"context"
 	"errors"
@@ -323,7 +323,7 @@ func downloadFont(r fontRequest) error {
 		if _, err := sfnt.Parse(data); err != nil {
 			return fmt.Errorf("%s: not a usable font: %w", src, err)
 		}
-		if err := appdata.WriteFileAtomic(filepath.Join(dir, face.fileName()), data, 0o644); err != nil {
+		if err := atomicfile.WriteFile(filepath.Join(dir, face.fileName()), data, 0o644); err != nil {
 			return err
 		}
 	}

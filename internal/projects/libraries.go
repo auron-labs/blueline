@@ -5,7 +5,7 @@ package projects
 // the designs, so design discovery never lists it.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
 	"encoding/json"
@@ -155,7 +155,7 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {
 		return VendoredLibrary{}, fmt.Errorf("replace library file: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(filepath.Join(stage, slug+libraryFileExt), data, 0o600); err != nil {
+	if err := atomicfile.WriteFile(filepath.Join(stage, slug+libraryFileExt), data, 0o600); err != nil {
 		return VendoredLibrary{}, fmt.Errorf("write library file: %w", err)
 	}
 	dest := filepath.Join(libsDir, slug)

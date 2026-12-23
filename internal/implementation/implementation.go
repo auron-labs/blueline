@@ -5,7 +5,7 @@
 package implementation
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"context"
@@ -96,14 +96,10 @@ func (f File) save(root string) error {
 	if f.Links == nil {
 		f.Links = []Link{}
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode %s: %w", fileName, err)
-	}
 	if err := projects.Initialize(projects.Project{Path: root}); err != nil {
 		return err
 	}
-	return appdata.WriteFileAtomic(Path(root), append(data, '\n'), 0o644)
+	return atomicfile.WriteJSON(Path(root), f, 0o644)
 }
 
 // SetEnabled turns tracking on or off, creating the file if needed and keeping

@@ -4,7 +4,7 @@ package projects
 // the global store, previewing what an update would change and applying it.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
 	"errors"
@@ -263,7 +263,7 @@ func stageUpdate(stage string, global libraries.Library, next, vendored *ble.Doc
 	if err != nil {
 		return nil, err
 	}
-	return dropped, appdata.WriteFileAtomic(filepath.Join(stage, fileName), data, 0o600)
+	return dropped, atomicfile.WriteFile(filepath.Join(stage, fileName), data, 0o600)
 }
 
 // swapDir puts the staged folder in place of dest, restoring dest if that fails.

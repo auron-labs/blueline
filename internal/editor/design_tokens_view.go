@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -425,5 +425,5 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 
 // Replace only after a complete write so an export failure keeps the previous file.
 func writeTokenExport(path string, data []byte) error {
-	return appdata.WriteFileAtomic(path, data, 0o600)
+	return atomicfile.WriteFile(path, data, 0o600)
 }

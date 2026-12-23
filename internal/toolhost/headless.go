@@ -7,7 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/projects"
@@ -173,7 +173,7 @@ func writeDesign(path string, d *ble.Document) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return data, appdata.WriteFileAtomic(path, data, 0o644)
+	return data, atomicfile.WriteFile(path, data, 0o644)
 }
 
 // SaveChanged saves every design with unsaved changes, stopping at the first

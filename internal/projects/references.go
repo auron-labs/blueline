@@ -4,7 +4,7 @@ package projects
 // files move.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"bytes"
 	"errors"
@@ -114,11 +114,7 @@ func retargetedFile(file, oldDir, newDir string, moved func(string) (string, boo
 }
 
 func rewriteFile(file string, data []byte) error {
-	info, err := os.Stat(file)
-	if err != nil {
-		return fmt.Errorf("update references: %w", err)
-	}
-	if err := appdata.WriteFileAtomic(file, data, info.Mode().Perm()); err != nil {
+	if err := atomicfile.WriteFile(file, data, 0o644); err != nil {
 		return fmt.Errorf("update references in %s: %w", file, err)
 	}
 	return nil
@@ -166,7 +162,7 @@ func copyStored(target, fromDir, toDir string) (string, bool) {
 		return to, bytes.Equal(existing, data) // never replace a different file
 	case errors.Is(err, fs.ErrNotExist):
 		if err = os.MkdirAll(filepath.Dir(to), 0o755); err == nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
-			err = appdata.WriteFileAtomic(to, data, 0o644)
+			err = atomicfile.WriteFile(to, data, 0o644)
 		}
 	}
 	if err != nil {

@@ -2,6 +2,7 @@ package extapi
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -58,7 +59,7 @@ func NewKey() (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", fmt.Errorf("save pairing key: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(path, []byte(key), 0o600); err != nil {
+	if err := atomicfile.WriteFile(path, []byte(key), 0o600); err != nil {
 		return "", fmt.Errorf("save pairing key: %w", err)
 	}
 	return key, nil

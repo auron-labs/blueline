@@ -5,7 +5,7 @@ package cli
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
@@ -241,7 +241,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 		return fmt.Errorf("create output folder: %w", err)
 	}
 	// Copy the file as it is rather than re-serialising, so nothing in it changes.
-	return appdata.WriteFileAtomic(out, source, 0o644)
+	return atomicfile.WriteFile(out, source, 0o644)
 }
 
 func writeNewDesign(path string) error {

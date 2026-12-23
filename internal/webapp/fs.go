@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"errors"
@@ -286,16 +287,14 @@ func writeFile(path string, mode os.FileMode, body io.Reader) (os.FileInfo, erro
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	} else if mode == 0 {
+	if mode == 0 {
 		mode = 0o644
 	}
 	data, err := io.ReadAll(body)
 	if err != nil {
 		return nil, fmt.Errorf("read the contents: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(path, data, mode); err != nil {
+	if err := atomicfile.WriteFile(path, data, mode); err != nil {
 		return nil, err
 	}
 	return os.Stat(path)

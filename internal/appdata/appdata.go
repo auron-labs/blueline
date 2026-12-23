@@ -59,30 +59,3 @@ func MoveHistory(legacy string) error {
 	}
 	return nil
 }
-
-// WriteFileAtomic replaces path through a temporary file in the same
-// directory, so an interrupted write leaves the previous content intact.
-func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".blueline-*")
-	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
-	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if ce := f.Close(); err == nil {
-		err = ce
-	}
-	if err == nil {
-		err = os.Chmod(f.Name(), perm)
-	}
-	if err != nil {
-		return fmt.Errorf("write file: %w", err)
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		return fmt.Errorf("replace file: %w", err)
-	}
-	return nil
-}

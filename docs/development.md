@@ -137,7 +137,8 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/ble` | Document parsing, validation, components, variables, layout, scripts, and undo and redo. |
 | `internal/agent` | Local harness discovery, Codex and ACP communication, and the MCP server configuration passed to agents. |
 | `internal/applog` | Log and crash-output files for the app and the background process, through the framework's `logging`. |
-| `internal/appdata` | The per-user Blueline folder, including the version history folder shared by the app and the headless commands, and atomic file writes. |
+| `internal/appdata` | The per-user Blueline folder, including the version history folder shared by the app and the headless commands. |
+| `internal/atomicfile` | Atomic file replacement, for every file Blueline writes that a crash must not leave half-written. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |
 | `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |

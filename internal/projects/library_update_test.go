@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
 	"errors"
@@ -50,7 +50,7 @@ func (f *updateFixture) write(path string, d *ble.Document) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if err := appdata.WriteFileAtomic(path, data, 0o600); err != nil {
+	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
 		f.t.Fatal(err)
 	}
 }

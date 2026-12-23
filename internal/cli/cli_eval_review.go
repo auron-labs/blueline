@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"blueline/internal/atomicfile"
 	"cmp"
 	"errors"
 	"fmt"
@@ -121,7 +122,7 @@ func writeEvalReview(dirA, dirB, out string) (string, error) {
 	if err := reviewPage.Execute(&page, pairs); err != nil {
 		return "", fmt.Errorf("render review: %w", err)
 	}
-	if err := writeJSON(filepath.Join(out, "answer-key.json"), key); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(out, "answer-key.json"), key, 0o644); err != nil {
 		return "", err
 	}
 	index := filepath.Join(reviewDir, "index.html")

@@ -5,6 +5,7 @@ package history
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"bytes"
 	"cmp"
 	"compress/gzip"
@@ -46,7 +47,6 @@ const (
 	indexName    = "index.json"
 	undoDirName  = "undo"
 	snapshotExt  = ".ble.gz"
-	tempPrefix   = ".history-"
 	dirPerm      = 0o700
 	filePerm     = 0o600
 	snapshotGlob = "*" + snapshotExt
@@ -300,16 +300,10 @@ func readIndex(dir string) (index, error) {
 }
 
 func writeIndex(dir string, idx index) error {
-	data, err := json.MarshalIndent(idx, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode history index: %w", err)
+	if err := atomicfile.WriteJSON(filepath.Join(dir, indexName), idx, filePerm); err != nil {
+		return fmt.Errorf("write history index: %w", err)
 	}
-	return writeFileAtomic(filepath.Join(dir, indexName), func(w io.Writer) error {
-		if _, err := w.Write(data); err != nil {
-			return fmt.Errorf("write history index: %w", err)
-		}
-		return nil
-	})
+	return nil
 }
 
 // writeSnapshot stores data under its hash unless that content is stored.
@@ -318,13 +312,18 @@ func writeSnapshot(dir, hash string, data []byte) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	return writeFileAtomic(path, func(w io.Writer) error {
-		zw := gzip.NewWriter(w)
-		if _, err := io.Copy(zw, bytes.NewReader(data)); err != nil {
-			return fmt.Errorf("write snapshot: %w", err)
-		}
-		return zw.Close()
-	})
+	var zipped bytes.Buffer
+	zw := gzip.NewWriter(&zipped)
+	if _, err := zw.Write(data); err != nil {
+		return fmt.Errorf("compress snapshot: %w", err)
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("compress snapshot: %w", err)
+	}
+	if err := atomicfile.WriteFile(path, zipped.Bytes(), filePerm); err != nil {
+		return fmt.Errorf("write snapshot: %w", err)
+	}
+	return nil
 }
 
 func removeUnreferenced(dir string, idx index) error {
@@ -343,31 +342,4 @@ func removeUnreferenced(dir string, idx index) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// writeFileAtomic writes path through a temporary file in the same
-// directory, so a reader never sees a partial file.
-func writeFileAtomic(path string, write func(io.Writer) error) error {
-	f, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*")
-	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
-	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	err = f.Chmod(filePerm)
-	if err == nil {
-		err = write(f)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if ce := f.Close(); err == nil {
-		err = ce
-	}
-	if err != nil {
-		return fmt.Errorf("write temp file: %w", err)
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		return fmt.Errorf("replace file: %w", err)
-	}
-	return nil
 }

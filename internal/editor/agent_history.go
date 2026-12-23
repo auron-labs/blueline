@@ -8,6 +8,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -195,7 +196,7 @@ func writeStoredConversation(path string, stored storedConversation) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create agent history dir: %w", err)
 	}
-	return appdata.WriteFileAtomic(path, raw, 0o600)
+	return atomicfile.WriteFile(path, raw, 0o600)
 }
 
 // removeConversation deletes a saved conversation; removing the current one

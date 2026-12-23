@@ -4,6 +4,7 @@ package cli
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -209,7 +210,7 @@ runs:
 // writeSummary writes summary.json and summary.md into dir and returns the
 // path of summary.md.
 func writeSummary(dir string, summary evalSummary) (string, error) {
-	if err := writeJSON(filepath.Join(dir, "summary.json"), summary); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(dir, "summary.json"), summary, 0o644); err != nil {
 		return "", err
 	}
 	md := filepath.Join(dir, "summary.md")
@@ -250,7 +251,7 @@ func remeasure(dir string) (string, error) {
 				return "", fmt.Errorf("read tool calls: %w", err)
 			}
 		}
-		if err := writeJSON(filepath.Join(runDir, "metrics.json"), m); err != nil {
+		if err := atomicfile.WriteJSON(filepath.Join(runDir, "metrics.json"), m, 0o644); err != nil {
 			return "", err
 		}
 		runs = append(runs, *m)
@@ -297,7 +298,7 @@ func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir strin
 	}
 	_, _, code := runHeadlessAgent(ctx, agentFlags{out: design, prompt: b.Prompt, agent: f.agent, model: f.model}, stream)
 	calls, usage := stream.activity()
-	if err := writeJSON(filepath.Join(dir, "tools.json"), calls); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(dir, "tools.json"), calls, 0o644); err != nil {
 		return nil, err
 	}
 	if _, err := os.Stat(design); err != nil {
@@ -318,7 +319,7 @@ func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir strin
 	m.Prompt, m.Seed = b.Prompt, b.Seed
 	m.SkillsRead = skillsRead(calls)
 	m.Activity = &runActivity{ToolCalls: len(calls), Usage: usage}
-	if err := writeJSON(filepath.Join(dir, "metrics.json"), m); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(dir, "metrics.json"), m, 0o644); err != nil {
 		errs = append(errs, err)
 	}
 	return m, errors.Join(errs...)
@@ -743,15 +744,4 @@ func printComparison(a, b evalSummary) {
 	tally("finding", a.Findings, b.Findings)
 	tally("read", a.SkillReads, b.SkillReads)
 	_ = w.Flush()
-}
-
-func writeJSON(path string, v any) error {
-	raw, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode %s: %w", filepath.Base(path), err)
-	}
-	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil { //nolint:gosec // G306: output the person asked for
-		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
-	}
-	return nil
 }

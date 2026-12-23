@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
@@ -111,7 +112,7 @@ func TestEvalImportsSeedAndItsSystemBeforeRunningAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(briefs, []evalBrief{{ID: "seeded", Prompt: "Rename the title", Seed: seed}}); err != nil {
+	if err := atomicfile.WriteJSON(briefs, []evalBrief{{ID: "seeded", Prompt: "Rename the title", Seed: seed}}, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "base")
@@ -162,10 +163,10 @@ func TestEvalReviewMatchesTrialsAndBlindsRunSources(t *testing.T) {
 			metrics.Prompt = "Review the <five screens>"
 			runs = append(runs, runSummary{Brief: "onboarding", Trial: 2})
 		}
-		if err := writeJSON(filepath.Join(run, "metrics.json"), metrics); err != nil {
+		if err := atomicfile.WriteJSON(filepath.Join(run, "metrics.json"), metrics, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := writeJSON(filepath.Join(dir, "summary.json"), evalSummary{Label: filepath.Base(dir), Runs: runs}); err != nil {
+		if err := atomicfile.WriteJSON(filepath.Join(dir, "summary.json"), evalSummary{Label: filepath.Base(dir), Runs: runs}, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -198,7 +199,7 @@ func TestEvalReviewMatchesTrialsAndBlindsRunSources(t *testing.T) {
 	}
 
 	baseline := runMetrics{Brief: "onboarding", Trial: 1, Prompt: "A different exercise"}
-	if err := writeJSON(filepath.Join(dirs[0], name, "metrics.json"), baseline); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(dirs[0], name, "metrics.json"), baseline, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, code := runCLI(t, "", "eval", "review", dirs[0], dirs[1], "--out", t.TempDir()); code != exitFailed || !strings.Contains(stderr, "different prompts or seeds") {

@@ -6,7 +6,7 @@ package session
 // when artwork arrives. Only the validated prefix and name are sent.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/icons"
 	"context"
 	"encoding/json"
@@ -132,7 +132,7 @@ func writeCachedIconify(name string, data []byte) {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "writeCachedIconify", "session", fmt.Errorf("create icon cache: %w", err))
 		return
 	}
-	if err := appdata.WriteFileAtomic(path, data, 0o644); err != nil {
+	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "writeCachedIconify", "session", fmt.Errorf("write icon cache: %w", err))
 	}
 }

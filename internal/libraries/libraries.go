@@ -5,6 +5,7 @@ package libraries
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"crypto/rand"
 	"errors"
@@ -91,7 +92,7 @@ func Save(path string, doc *ble.Document) error {
 	if err != nil {
 		return err
 	}
-	return appdata.WriteFileAtomic(path, data, 0o600)
+	return atomicfile.WriteFile(path, data, 0o600)
 }
 
 // List scans the store, sorted by name. A missing store is empty.

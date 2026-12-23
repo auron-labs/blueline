@@ -5,7 +5,7 @@
 package repair
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
@@ -262,10 +262,10 @@ func Write(res *Result, now time.Time) error {
 		return fmt.Errorf("stat %s: %w", res.Path, err)
 	}
 	backup := res.Path + ".bak-" + now.Format(BackupTimeLayout)
-	if err := appdata.WriteFileAtomic(backup, orig, info.Mode().Perm()); err != nil {
+	if err := atomicfile.WriteFile(backup, orig, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("write backup %s: %w", backup, err)
 	}
-	if err := appdata.WriteFileAtomic(res.Path, res.Fixed, info.Mode().Perm()); err != nil {
+	if err := atomicfile.WriteFile(res.Path, res.Fixed, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", res.Path, err)
 	}
 	res.Status, res.Backup = StatusRepaired, backup

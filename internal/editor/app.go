@@ -4,7 +4,7 @@ package editor
 // inspector and status bar, built on mygo's native view tree.
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/markup"
 	"blueline/internal/render"
@@ -1421,7 +1421,7 @@ func (a *editorApp) saveLibrary() {
 		if !strings.HasSuffix(path, ".lib.ble") {
 			path = strings.TrimSuffix(path, ".ble") + ".lib.ble"
 		}
-		reportError(appdata.WriteFileAtomic(path, data, 0o644))
+		reportError(atomicfile.WriteFile(path, data, 0o644))
 	}()
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/mcpserver"
 	"blueline/internal/projects"
 	"encoding/json"
@@ -99,11 +100,7 @@ func installMCPServer(path string) (bool, error) {
 	if config["mcpServers"], err = json.Marshal(servers); err != nil {
 		return false, fmt.Errorf("encode mcp servers: %w", err)
 	}
-	out, err := json.MarshalIndent(config, "", "  ")
-	if err != nil {
-		return false, fmt.Errorf("encode mcp config: %w", err)
-	}
-	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil { //nolint:gosec // G306: user MCP config files are conventionally user-readable
+	if err := atomicfile.WriteJSON(path, config, 0o644); err != nil {
 		return false, fmt.Errorf("write mcp config: %w", err)
 	}
 	return true, nil

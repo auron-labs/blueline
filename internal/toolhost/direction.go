@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,7 +142,7 @@ func (c *toolCall) dealDirectionTool() (any, error) {
 		err = os.MkdirAll(filepath.Dir(path), 0o700)
 	}
 	if err == nil {
-		err = appdata.WriteFileAtomic(path, raw, 0o600)
+		err = atomicfile.WriteFile(path, raw, 0o600)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("write direction log: %w", err)

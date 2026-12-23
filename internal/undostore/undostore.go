@@ -10,7 +10,7 @@
 package undostore
 
 import (
-	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"bytes"
 	"cmp"
@@ -138,7 +138,7 @@ func (s *Store) Save(hash string, steps []ble.SavedStep) error {
 	if err != nil {
 		return fmt.Errorf("encode undo index: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(filepath.Join(s.folder(), hash+indexSuffix), data, filePerm); err != nil {
+	if err := atomicfile.WriteFile(filepath.Join(s.folder(), hash+indexSuffix), data, filePerm); err != nil {
 		return fmt.Errorf("write undo index: %w", err)
 	}
 	return s.dropOldIndexes(s.folder())
@@ -173,7 +173,7 @@ func (s *Store) ensureWritten(st ble.SavedStep) (writtenStep, error) {
 	if err := zw.Close(); err != nil {
 		return writtenStep{}, fmt.Errorf("compress undo step: %w", err)
 	}
-	if err := appdata.WriteFileAtomic(s.stepPath(st.ID), zipped.Bytes(), filePerm); err != nil {
+	if err := atomicfile.WriteFile(s.stepPath(st.ID), zipped.Bytes(), filePerm); err != nil {
 		return writtenStep{}, fmt.Errorf("write undo step: %w", err)
 	}
 	w := writtenStep{rev: st.Rev, images: imageNames(text)}

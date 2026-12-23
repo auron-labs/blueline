@@ -4,6 +4,7 @@ package projects
 
 import (
 	"blueline/internal/appdata"
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"encoding/json"
 	"errors"
@@ -148,14 +149,10 @@ func Save(ps []Project) error {
 	if e != nil {
 		return e
 	}
-	b, e := json.MarshalIndent(ps, "", "  ")
-	if e != nil {
-		return fmt.Errorf("encode projects: %w", e)
-	}
 	if e = os.MkdirAll(filepath.Dir(p), 0o700); e != nil {
 		return fmt.Errorf("create app data folder: %w", e)
 	}
-	return appdata.WriteFileAtomic(p, b, 0o600)
+	return atomicfile.WriteJSON(p, ps, 0o600)
 }
 
 func projectLocation(path string) (string, error) {
@@ -860,7 +857,7 @@ func SaveSelected(path string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return fmt.Errorf("create app data folder: %w", err)
 	}
-	if err := os.WriteFile(p, []byte(path), 0o600); err != nil {
+	if err := atomicfile.WriteFile(p, []byte(path), 0o600); err != nil {
 		return fmt.Errorf("remember selected project: %w", err)
 	}
 	return nil
