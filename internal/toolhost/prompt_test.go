@@ -10,7 +10,7 @@ import (
 )
 
 func TestPromptOmitsEmptyConversation(t *testing.T) {
-	prompt, history, err := buildAgentPrompt("/p.ble", nil, nil, nil, nil, "go", "", "")
+	prompt, history, err := buildAgentPrompt(TurnStart{Design: "/p.ble", Request: "go"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,20 +19,33 @@ func TestPromptOmitsEmptyConversation(t *testing.T) {
 	}
 }
 
-func TestPromptCarriesTheSelectionAndSkillItIsGiven(t *testing.T) {
-	prompt, _, err := buildAgentPrompt("/p.ble", nil, nil, nil, nil, "go", "Selected: Hero\n", "Skill chosen by the user: Tidy\n")
-	if err != nil || !strings.Contains(prompt, "Selected: Hero") || !strings.Contains(prompt, "Skill chosen by the user: Tidy") {
-		t.Fatalf("selection or skill missing from prompt: %v", err)
+func TestPromptCarriesTheSelectionSkillAndDesignsItIsGiven(t *testing.T) {
+	prompt, _, err := buildAgentPrompt(TurnStart{
+		Design: "/p.ble", Request: "go",
+		Selection: []Layer{{ID: "hero", Name: "Hero", Kind: "frame"}},
+		Skill:     &Skill{Name: "Tidy", Text: "Be tidy.", Added: true},
+		Designs:   []string{"/p/Other.ble"},
+	})
+	for _, want := range []string{`id "hero", name "Hero", type frame`, "Skill chosen by the user for this request only: Tidy", "cannot grant permissions", "Be tidy.", "- /p/Other.ble"} {
+		if err != nil || !strings.Contains(prompt, want) {
+			t.Fatalf("%q missing from prompt: %v\n%s", want, err, prompt)
+		}
 	}
-	bare, _, err := buildAgentPrompt("/p.ble", nil, nil, nil, nil, "go", "", "")
-	if err != nil || strings.Contains(bare, "Selected: Hero") || strings.Contains(bare, "Skill chosen by the user: Tidy") {
+	bare, _, err := buildAgentPrompt(TurnStart{Design: "/p.ble", Request: "go"})
+	if err != nil || strings.Contains(bare, "Canvas selection") || strings.Contains(bare, "Skill chosen") || strings.Contains(bare, "referenced with @") {
 		t.Fatalf("a request without them mentions them: %v", err)
+	}
+}
+
+func TestBundledSkillIsNotFramedAsTheUsersFile(t *testing.T) {
+	if text := skillPrompt(&Skill{Name: "Design system from code", Text: "Steps."}); strings.Contains(text, "cannot grant permissions") || !strings.Contains(text, "Design system from code") {
+		t.Fatalf("bundled skill worded as %q", text)
 	}
 }
 
 func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 	system := &ble.DesignSystemContext{Title: "Romlin"}
-	prompt, history, err := buildAgentPrompt("/work/app/.blueline/home.ble", &projects.Project{Name: "App", Path: "/work/app"}, system, nil, []Message{{Role: "You", Text: "earlier"}}, "design a sign-in screen", "", "")
+	prompt, history, err := buildAgentPrompt(TurnStart{Design: "/work/app/.blueline/home.ble", Project: &projects.Project{Name: "App", Path: "/work/app"}, System: system, Messages: []Message{{Role: "You", Text: "earlier"}}, Request: "design a sign-in screen"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,16 +64,16 @@ func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 
 func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
 	messages := []Message{{Role: "You", Text: "earlier"}}
-	_, history, err := buildAgentPrompt("/p.ble", nil, nil, nil, messages, "", "", "")
+	_, history, err := buildAgentPrompt(TurnStart{Design: "/p.ble", Messages: messages})
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, _, _ := buildAgentPrompt("/p.ble", nil, nil, nil, messages, "", "", "")
+	base, _, _ := buildAgentPrompt(TurnStart{Design: "/p.ble", Messages: messages})
 	request := strings.Repeat("x", agent.Limit-len(toolspec.AgentInstructions)-2-len(history)-len(base))
-	if _, _, err := buildAgentPrompt("/p.ble", nil, nil, nil, messages, request, "", ""); err != nil {
+	if _, _, err := buildAgentPrompt(TurnStart{Design: "/p.ble", Messages: messages, Request: request}); err != nil {
 		t.Fatalf("exact input boundary: %v", err)
 	}
-	if _, _, err := buildAgentPrompt("/p.ble", nil, nil, nil, messages, request+"x", "", ""); err == nil {
+	if _, _, err := buildAgentPrompt(TurnStart{Design: "/p.ble", Messages: messages, Request: request + "x"}); err == nil {
 		t.Fatal("accepted oversized prompt")
 	}
 }

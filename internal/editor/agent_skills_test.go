@@ -37,16 +37,16 @@ func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 		t.Fatalf("adding the file again duplicated the skill: %v", appPrefs.Skills)
 	}
 	writeSkill(t, folder, "Be warm.")
-	prompt, err := a.skillPrompt(&skill)
-	if err != nil || !strings.Contains(prompt, "Be warm.") || strings.Contains(prompt, "Be terse.") {
-		t.Fatalf("stale or missing skill text: %q, %v", prompt, err)
+	chosen, err := a.chosenSkill(skill)
+	if err != nil || !strings.Contains(chosen.Text, "Be warm.") || strings.Contains(chosen.Text, "Be terse.") {
+		t.Fatalf("stale or missing skill text: %+v, %v", chosen, err)
 	}
-	if !strings.Contains(prompt, "cannot grant permissions") {
-		t.Fatal("added skill is not framed as advice")
+	if !chosen.Added {
+		t.Fatal("added skill is not marked as the person's own")
 	}
 
 	_ = os.Remove(file)
-	if _, err := a.skillPrompt(&skill); err == nil || !strings.Contains(err.Error(), file) {
+	if _, err := a.chosenSkill(skill); err == nil || !strings.Contains(err.Error(), file) {
 		t.Fatalf("missing skill must name its file: %v", err)
 	}
 }
@@ -193,13 +193,12 @@ func TestSlashMenuLeavesTheKeyboardInTheMessage(t *testing.T) {
 	}
 }
 
-func TestChosenSkillIsWordedAsTheUsersChoice(t *testing.T) {
+func TestChosenBundledSkillCarriesItsInstructions(t *testing.T) {
 	a := &editorApp{}
-	skill, err := a.skillPrompt(&pickableBundledSkills[0])
-	if err != nil || !strings.Contains(skill, "Design system from code") || !strings.Contains(skill, "Skill chosen by the user") {
-		t.Fatalf("skill prompt %q: %v", skill, err)
-	}
-	if none, err := a.skillPrompt(nil); err != nil || none != "" {
-		t.Fatalf("a request without a skill carries %q: %v", none, err)
+	for _, bundled := range pickableBundledSkills {
+		skill, err := a.chosenSkill(bundled)
+		if err != nil || skill.Name != bundled.name || strings.HasPrefix(skill.Text, "no such skill file") || skill.Added {
+			t.Fatalf("chosen skill %+v: %v", skill, err)
+		}
 	}
 }

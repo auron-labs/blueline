@@ -81,15 +81,8 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 	}
 }
 
-func TestAgentPromptListsCanvasSelectionOnlyWhenPresent(t *testing.T) {
-	if got := selectionPrompt(nil); got != "" {
-		t.Errorf("an empty selection is described as %q", got)
-	}
-	layers := []selectedLayer{{path: "card-1/button/label", name: "Label", kind: "text"}}
-	with := selectionPrompt(layers)
-	if !strings.Contains(with, `"card-1/button/label"`) || !strings.Contains(with, `"Label"`) || !strings.Contains(with, "text") {
-		t.Errorf("prompt lacks the selected layer:\n%s", with)
-	}
+func TestSelectionSummaryNamesTwoLayers(t *testing.T) {
+	layers := []toolhost.Layer{{ID: "card-1/button/label", Name: "Label", Kind: "text"}}
 	if got := summarizeLayers(append(layers, layers...)); got != "Label (text), Label (text)" {
 		t.Errorf("summary=%q", got)
 	}

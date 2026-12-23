@@ -213,16 +213,3 @@ func referencedMentions(root string, mentions []string, request string, attached
 	}
 	return files, designs
 }
-
-// designReferences is the prompt section naming the designs a request references.
-func designReferences(designs []string) string {
-	if len(designs) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("\n\nDesigns the user referenced with @ in this request. Open one with open_design, or pass its path as filePath:\n")
-	for _, path := range designs {
-		b.WriteString("- " + path + "\n")
-	}
-	return b.String()
-}

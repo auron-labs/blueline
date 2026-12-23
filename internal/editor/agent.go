@@ -485,10 +485,14 @@ func (a *editorApp) startAgent() {
 	conversation := p.conversation()
 	request := strings.TrimSpace(p.prompt)
 	layers := a.agentSelection()
-	skill, err := a.skillPrompt(p.skill)
-	if err != nil {
-		p.notice = err.Error()
-		return
+	var skill *toolhost.Skill
+	if p.skill != nil {
+		chosen, err := a.chosenSkill(*p.skill)
+		if err != nil {
+			p.notice = err.Error()
+			return
+		}
+		skill = &chosen
 	}
 	mentionedFiles, mentionedDesigns := referencedMentions(dir, p.mentions, request, p.attachments)
 	images, attached, err := toolhost.ReadAttachments(append(slices.Clone(p.attachments), mentionedFiles...))
@@ -502,7 +506,7 @@ func (a *editorApp) startAgent() {
 	var token string
 	token, req, err := appTools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
-		Messages: conversation.PromptMessages(), Request: request + attached + designReferences(mentionedDesigns), Selection: selectionPrompt(layers), Skill: skill,
+		Messages: conversation.PromptMessages(), Request: request + attached, Selection: layers, Skill: skill, Designs: mentionedDesigns,
 		Images: images, Model: model, Effort: effort,
 		Conversation: conversation.ID, SessionID: conversation.SessionFor(provider.Name), Token: conversation.turnToken(),
 		OnSession: func(id string) {

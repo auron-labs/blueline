@@ -162,7 +162,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 func TestAgentIsToldAboutTrackingOnlyInTrackingProjects(t *testing.T) {
 	for _, tracking := range []bool{false, true} {
 		_, root, _ := trackedProject(t, tracking)
-		prompt, _, err := buildAgentPrompt("x.ble", &projects.Project{Name: "P", Path: root}, nil, nil, nil, "do it", "", "")
+		prompt, _, err := buildAgentPrompt(TurnStart{Design: "x.ble", Project: &projects.Project{Name: "P", Path: root}, Request: "do it"})
 		if err != nil {
 			t.Fatal(err)
 		}

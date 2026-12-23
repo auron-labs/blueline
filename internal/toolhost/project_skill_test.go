@@ -69,7 +69,7 @@ func TestAgentPromptPointsAtProjectGuidance(t *testing.T) {
 	project := &projects.Project{Name: "App", Path: root}
 	prompt := func() string {
 		t.Helper()
-		out, _, err := buildAgentPrompt(filepath.Join(root, ".blueline", "home.ble"), project, nil, nil, nil, "design it", "", "")
+		out, _, err := buildAgentPrompt(TurnStart{Design: filepath.Join(root, ".blueline", "home.ble"), Project: project, Request: "design it"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestAgentPromptIncludesProjectPrompt(t *testing.T) {
 	root := t.TempDir()
 	project := &projects.Project{Name: "App", Path: root}
 	build := func() (string, error) {
-		out, _, err := buildAgentPrompt(filepath.Join(root, ".blueline", "home.ble"), project, nil, nil, nil, "design it", "", "")
+		out, _, err := buildAgentPrompt(TurnStart{Design: filepath.Join(root, ".blueline", "home.ble"), Project: project, Request: "design it"})
 		return out, err
 	}
 	if out, err := build(); err != nil || strings.Contains(out, "PROMPT.md") {

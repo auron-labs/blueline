@@ -119,10 +119,11 @@ type TurnStart struct {
 	WorkDir   string
 	Messages  []Message
 	Request   string
-	// Selection and Skill are the panel's; the CLI has neither. Each is the
-	// text the prompt carries for it.
-	Selection string
-	Skill     string
+	// Selection, Skill and Designs are the panel's; the CLI has none. Designs
+	// are the ones the request references.
+	Selection []Layer
+	Skill     *Skill
+	Designs   []string
 	Images    []string
 	Model     string
 	Effort    string
@@ -151,7 +152,7 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	if err != nil {
 		return "", agent.Request{}, err
 	}
-	prompt, history, err := buildAgentPrompt(t.Design, t.Project, t.System, t.Libraries, t.Messages, t.Request, t.Selection, t.Skill) //nolint:contextcheck // prompt building does bounded file IO without a request context
+	prompt, history, err := buildAgentPrompt(t) //nolint:contextcheck // prompt building does bounded file IO without a request context
 	if err != nil {
 		return "", agent.Request{}, err
 	}
