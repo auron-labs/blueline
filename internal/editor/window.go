@@ -380,10 +380,9 @@ func (w *editorWindow) switchTo(s *workspace) {
 		return
 	}
 	s.opening = true
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.switchTo", "editor")
+	inBackground(w.win, "editorWindow.switchTo", func() func() {
 		path, err := projectDesignToOpen(s.key)
-		update(w.win, func() {
+		return func() {
 			s.opening = false
 			if err == nil {
 				_, err = w.sh.openProjectDesign(path)
@@ -393,8 +392,8 @@ func (w *editorWindow) switchTo(s *workspace) {
 				return
 			}
 			w.leaveHome()
-		})
-	}()
+		}
+	})
 }
 
 // openProject shows the registered project p, adding it to the sidebar.

@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 )
 
@@ -140,18 +139,17 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	name := p.provider
 	p.optionsFor, p.options, p.loadingOptions = name, agent.Options{}, true
 	dir := workDir()
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("agentPanel.loadOptions", "editor")
+	inBackground(win, "agentPanel.loadOptions", func() func() {
 		options, err := agentOptions(context.Background(), provider, dir)
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.loadOptions", "editor", fmt.Errorf("agent: options for %s: %w", name, err))
 		}
-		update(win, func() {
+		return func() {
 			if !p.closed && p.optionsFor == name {
 				p.options, p.loadingOptions = options, false
 			}
-		})
-	}()
+		}
+	})
 }
 
 func (p *agentPanel) refreshProviders(prefs *prefs, win *mygo.Window, workDir func() string) {
@@ -159,15 +157,14 @@ func (p *agentPanel) refreshProviders(prefs *prefs, win *mygo.Window, workDir fu
 		return
 	}
 	p.discovering = true
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("agentPanel.refreshProviders", "editor")
+	inBackground(win, "agentPanel.refreshProviders", func() func() {
 		providers, err := detectAgents()
-		update(win, func() {
+		return func() {
 			if !p.closed {
 				p.setProviders(prefs, providers, err)
 				p.optionsFor = ""
 				p.loadOptions(win, workDir)
 			}
-		})
-	}()
+		}
+	})
 }

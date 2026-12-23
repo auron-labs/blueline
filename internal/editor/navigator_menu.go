@@ -190,18 +190,17 @@ func (w *editorWindow) newDesign() {
 func (w *editorWindow) newProjectDesign(s *workspace, folder string) {
 	w.nav.query = "" // the search would hide it
 	project := projects.Project{Name: s.name, Path: s.key}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newProjectDesign", "editor")
+	inBackground(w.win, "editorWindow.newProjectDesign", func() func() {
 		path, err := projects.CreateDesignIn(project, folder, "Untitled")
-		update(w.win, func() {
+		return func() {
 			if err != nil {
 				reportError(err)
 				return
 			}
 			s.rescanNow()
 			w.showDesign(s, nil, path)
-		})
-	}()
+		}
+	})
 }
 
 // moveDesign asks for the folder to move a design's file to.

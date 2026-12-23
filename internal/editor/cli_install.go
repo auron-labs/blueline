@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 type cliInstall struct {
@@ -45,8 +44,7 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 		return
 	}
 	s.busy = true
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("cliInstall.run", "editor")
+	inBackground(win, "cliInstall.run", func() func() {
 		var err error
 		if before != nil {
 			err = before()
@@ -55,14 +53,14 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 		if err == nil {
 			err = statusErr
 		}
-		update(win, func() {
+		return func() {
 			s.busy = false
 			if s.closed {
 				return
 			}
 			s.status, s.checked, s.err = status, true, err
-		})
-	}()
+		}
+	})
 }
 
 // statusLine names the status for the Settings row, which words a mismatch

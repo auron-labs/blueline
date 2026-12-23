@@ -147,10 +147,9 @@ func (a *editorApp) newNavigationDocument() {
 	}
 	a.nav.creating = true
 	project := *p
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.newNavigationDocument", "editor")
+	inBackground(a.win, "editorApp.newNavigationDocument", func() func() {
 		path, err := projects.CreateDesignIn(project, "", "Untitled")
-		update(a.win, func() {
+		return func() {
 			if a.nav.closed {
 				return
 			}
@@ -161,8 +160,8 @@ func (a *editorApp) newNavigationDocument() {
 			}
 			a.openNavigationDocument(path)
 			a.refreshNavigation(a.doc.Path())
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) openNavigationDocument(path string) {

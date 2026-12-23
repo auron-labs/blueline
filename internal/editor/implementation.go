@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -95,20 +94,19 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 		return
 	}
 	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.links.File.ForDesign(st.design)
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("implementationState.loadDetails", "editor")
+	inBackground(win, "implementationState.loadDetails", func() func() {
 		details := map[string]implementation.Detail{}
 		for _, l := range links {
 			if check, ok := stale[l.Node]; ok {
 				details[l.Node] = l.Detail(root, snapshot, check)
 			}
 		}
-		update(win, func() {
+		return func() {
 			if st.root == root && st.path == path && st.detailGen == gen {
 				st.details = details
 			}
-		})
-	}()
+		}
+	})
 }
 
 // implementationStatusText is how a layer's link stands, with the report's
@@ -279,10 +277,9 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		return
 	}
 	win, root := a.win, st.root
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.markImplemented", "editor")
+	inBackground(win, "editorApp.markImplemented", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose the code files", DefaultPath: root, Multiple: true})
-		update(win, func() {
+		return func() {
 			switch {
 			case errors.Is(err, mygo.ErrCanceled), err == nil && len(paths) == 0:
 			case err != nil:
@@ -290,6 +287,6 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 			default:
 				stamp(paths)
 			}
-		})
-	}()
+		}
+	})
 }

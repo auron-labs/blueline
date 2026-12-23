@@ -271,10 +271,9 @@ func (w *editorWindow) importDesign(project projects.Project) {
 		}
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.importDesign", "editor")
+	inBackground(w.win, "editorWindow.importDesign", func() func() {
 		path, err := projects.ImportDesign(project, paths[0])
-		update(w.win, func() {
+		return func() {
 			if err == nil {
 				_, err = w.sh.openProjectDesign(path)
 			}
@@ -283,8 +282,8 @@ func (w *editorWindow) importDesign(project projects.Project) {
 				return
 			}
 			w.leaveHome()
-		})
-	}()
+		}
+	})
 }
 
 // openedAgos word how long ago a project was opened.

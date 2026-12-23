@@ -15,7 +15,6 @@ import (
 	"sync"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
@@ -107,8 +106,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	if look, ok := looks.Lookup(d.look); ok {
 		from = look.Document()
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("systemDocumentDialog.create", "editor")
+	inBackground(win, "systemDocumentDialog.create", func() func() {
 		var path string
 		var err error
 		if source == "" {
@@ -116,7 +114,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		} else {
 			path, err = projects.CreateNamedDesignUsingSystem(p, "Untitled", source, modes)
 		}
-		update(win, func() {
+		return func() {
 			d.busy = false
 			if err != nil {
 				d.err = err.Error()
@@ -124,8 +122,8 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 			}
 			d.open = false
 			open(path)
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) chooseDesignSystem() {

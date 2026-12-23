@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -76,20 +75,19 @@ func (a *editorApp) showTokenImport(path string, source *ble.TokenImport, err er
 }
 
 func (a *editorApp) readTokenImport(path string) {
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.readTokenImport", "editor")
+	inBackground(a.win, "editorApp.readTokenImport", func() func() {
 		data, err := os.ReadFile(path) //nolint:gosec // G304: reads the token file the user picked
 		var source *ble.TokenImport
 		if err == nil {
 			source, err = ble.ParseDesignTokens(data)
 		}
-		update(a.win, func() {
+		return func() {
 			if a.nav.closed {
 				return
 			}
 			a.showTokenImport(path, source, err)
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) chooseTokenImport() {
@@ -372,11 +370,10 @@ func (a *editorApp) saveTokenExport() {
 	}
 	data := append([]byte(nil), x.data...)
 	x.busy = true
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveTokenExport", "editor")
+	inBackground(a.win, "editorApp.saveTokenExport", func() func() {
 		// Replaced only once written whole, so a failure keeps the previous file.
 		err := atomicfile.WriteFile(path, data, 0o600)
-		update(a.win, func() {
+		return func() {
 			x.busy = false
 			if err != nil {
 				x.err = err.Error()
@@ -384,8 +381,8 @@ func (a *editorApp) saveTokenExport() {
 			}
 			x.open = false
 			a.cv.Status = "Exported supported tokens to " + filepath.Base(path)
-		})
-	}()
+		}
+	})
 }
 
 func writeTokenSystem(p *projects.Project, title, path string) (string, error) {

@@ -28,10 +28,9 @@ import (
 // long repeated list (0 for all), then imports on the UI thread at the spot
 // place returns then. done runs on the UI thread with the outcome.
 func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, keep int, place func() (x, y float64), done func(error)) {
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.importPageContent", "editor")
+	inBackground(a.win, "editorApp.importPageContent", func() func() {
 		capture, err := pagecapture.CaptureDOM(page, rootExpr, isPage, keep)
-		update(a.win, func() {
+		return func() {
 			if err == nil {
 				start := time.Now()
 				x, y := place()
@@ -40,8 +39,8 @@ func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage b
 				pagecapture.LogPerf("import %dms on the UI thread, %d layers", time.Since(start).Milliseconds(), imported.Summary.Layers)
 			}
 			done(err)
-		})
-	}()
+		}
+	})
 }
 
 // importFromPane imports what rootExpr evaluates to in the pane's page. When
@@ -50,10 +49,9 @@ func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage b
 func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool, done func(error)) {
 	b := &a.browser
 	b.importing, b.notice = true, ""
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.importFromPane", "editor")
+	inBackground(a.win, "editorApp.importFromPane", func() func() {
 		lists, err := pagecapture.FindRepeats(page, rootExpr)
-		update(a.win, func() {
+		return func() {
 			switch {
 			case err != nil:
 				done(err)
@@ -66,8 +64,8 @@ func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool
 					cancel:     func() { done(nil) },
 				}
 			}
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) importBrowserPage() {

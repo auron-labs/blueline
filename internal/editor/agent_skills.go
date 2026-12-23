@@ -13,7 +13,6 @@ import (
 	"slices"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 type skillKind int
@@ -175,10 +174,9 @@ func (a *editorApp) addSkillDialog(folder bool) {
 	} else {
 		options.Filters = []mygo.FileFilter{{Name: "Skills", Extensions: []string{"md"}}}
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.addSkillDialog", "editor")
+	inBackground(win, "editorApp.addSkillDialog", func() func() {
 		paths, err := mygo.Dialog.Open(options)
-		update(win, func() {
+		return func() {
 			p := a.panel()
 			if p.closed || (err == nil && len(paths) == 0) {
 				return
@@ -192,6 +190,6 @@ func (a *editorApp) addSkillDialog(folder bool) {
 				}
 			}
 			p.notice = err.Error()
-		})
-	}()
+		}
+	})
 }

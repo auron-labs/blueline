@@ -11,12 +11,14 @@ package editor
 // changed is bumped for you after each input event the window sees (see
 // observeChanges). Call it yourself where no input leads to the change: in a
 // timer, in a handler of an overlay that is not built with popover, dialog or
-// renderMenu, and after a goroutine's work, which runs in update.
+// renderMenu, and after a goroutine's work, which runs in update (inBackground
+// does both).
 
 import (
 	"blueline/internal/ble"
 
 	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -55,6 +57,17 @@ func update(win *mygo.Window, fn func()) {
 		return
 	}
 	win.Update(run)
+}
+
+// inBackground runs work on a goroutine of its own, then the function work
+// returns on win's UI thread, as update does. A panic in work is reported as
+// name's.
+func inBackground(win *mygo.Window, name string, work func() (done func())) {
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags(name, "editor")
+		done := work()
+		update(win, done)
+	}()
 }
 
 // live makes a binding of read, which runs again when the editor changed. Give
