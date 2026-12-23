@@ -79,7 +79,7 @@ func (p Project) Rel(path string) (string, bool) {
 	}
 	root := docpath.Canonical(DesignDir(docpath.Canonical(p.Path)))
 	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return "", false
 	}
 	return filepath.ToSlash(rel), true

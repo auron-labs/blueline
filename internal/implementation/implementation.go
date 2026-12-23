@@ -300,18 +300,13 @@ func resolveCode(root, path string) (abs, rel string, err error) {
 		return "", "", fmt.Errorf("%s: %w", path, err)
 	}
 	rel, err = filepath.Rel(realRoot, abs)
-	if err != nil || escapes(rel) {
+	if err != nil || !filepath.IsLocal(rel) {
 		return "", "", fmt.Errorf("%s is outside the project", path)
 	}
 	if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
 		return "", "", fmt.Errorf("%s is not a file", path)
 	}
 	return abs, filepath.ToSlash(rel), nil
-}
-
-// escapes reports whether rel, a path relative to the project root, leaves it.
-func escapes(rel string) bool {
-	return rel == ".." || strings.HasPrefix(filepath.ToSlash(rel), "../")
 }
 
 func hashFile(path string) (string, error) {

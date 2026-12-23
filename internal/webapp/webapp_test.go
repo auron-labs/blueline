@@ -380,3 +380,33 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+func TestLinksToFilesOutsideTheRootsAreRefused(t *testing.T) {
+	ts := newTestServer(t)
+	id := ts.openSession(t)
+	// Beside the project, on its volume, as a hard link needs.
+	outside := filepath.Join(filepath.Dir(ts.project), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(ts.project, ".blueline", "home.ble")
+	if err := os.WriteFile(inside, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ op, target string }{
+		{"link", outside},
+		{"symlink", outside},
+		{"symlink", "../secret.txt"},
+	} {
+		path := filepath.Join(ts.project, "escape")
+		if res, _, _ := ts.call(t, id, "api/fs/"+c.op, map[string]any{"path": path, "target": c.target}, nil); res["error"] != "EACCES" {
+			t.Errorf("%s to %s = %v, want EACCES", c.op, c.target, res)
+		}
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s to %s made %s: %v", c.op, c.target, path, err)
+		}
+	}
+	if res, _, _ := ts.call(t, id, "api/fs/link", map[string]any{"path": filepath.Join(ts.project, "copy.ble"), "target": inside}, nil); res["error"] != nil {
+		t.Errorf("link inside the project = %v", res)
+	}
+}

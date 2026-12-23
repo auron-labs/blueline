@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -115,7 +114,7 @@ func (r *fileRoots) leadsTo(path string) bool {
 
 func within(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // fsArgs are the arguments of a filesystem call from client.js.
@@ -161,6 +160,17 @@ func (s *Server) fsCall(op string, a fsArgs, body io.Reader) (any, []byte, error
 	}
 	if a.To != "" && !s.files.allows(filepath.Clean(a.To)) {
 		return nil, nil, errOutside
+	}
+	// A hard link to a file outside the roots would expose it. A symbolic
+	// link is held to the same rule, so no link made here leads out of them.
+	if a.Target != "" {
+		target := a.Target
+		if op == "symlink" && !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		if !filepath.IsAbs(target) || !s.files.allows(filepath.Clean(target)) {
+			return nil, nil, errOutside
+		}
 	}
 	switch op {
 	case "open":

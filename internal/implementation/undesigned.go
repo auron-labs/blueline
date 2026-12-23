@@ -142,7 +142,7 @@ func insideProject(root, p string) (string, error) {
 		p = rel
 	}
 	rel := path.Clean(filepath.ToSlash(p))
-	if escapes(rel) {
+	if !filepath.IsLocal(rel) {
 		return "", fmt.Errorf("%s is outside the project", p)
 	}
 	return rel, nil

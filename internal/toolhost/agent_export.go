@@ -175,7 +175,7 @@ func (t *agentTurn) allowsFolder(dir string) bool {
 		root = t.project.Path
 	}
 	rel, err := filepath.Rel(docpath.Canonical(root), docpath.Canonical(dir))
-	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return err == nil && filepath.IsLocal(rel)
 }
 
 func (c *toolCall) exportForAgents() (any, error) {
