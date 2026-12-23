@@ -251,3 +251,14 @@ export default { generate() { return { children: rows }; } };`)
 		t.Fatalf("run: %d children, %v", len(run.Children), run.Err)
 	}
 }
+
+func TestScriptTypesDeclareTheModuleFunctions(t *testing.T) {
+	if strings.Contains(ScriptTypes, scriptFunctionsMarker) {
+		t.Fatal("blueline.d.ts still holds the marker the declarations replace")
+	}
+	for _, f := range scriptFunctions {
+		if !strings.Contains(ScriptTypes, "export function "+f.name+"(") {
+			t.Errorf("blueline.d.ts does not declare %s", f.name)
+		}
+	}
+}

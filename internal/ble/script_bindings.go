@@ -19,31 +19,79 @@ import (
 	"github.com/MoeForge/moejs"
 )
 
-// bluelineModuleSource is the module a script imports from "blueline". It
-// forwards to the native functions installed for the run.
-const bluelineModuleSource = `
-const native = globalThis.__blueline;
-export const defineScript = (script) => script;
-export const token = native.token;
-export const textStyle = native.textStyle;
-export const component = native.component;
-export const icon = native.icon;
-export const measureText = native.measureText;
-`
+// scriptFunction is a function of the "blueline" module: its declaration in
+// blueline.d.ts and the lookup it runs.
+type scriptFunction struct {
+	name, doc string
+	params    []string // TypeScript parameters, one per argument
+	result    string   // TypeScript result type
+	call      func(e *scriptEnv, args []any) (any, error)
+}
+
+// scriptFunctions is the "blueline" module's host API. The module source,
+// the natives a run installs and blueline.d.ts are all made from it.
+var scriptFunctions = []scriptFunction{
+	{
+		"token", "`\"$alias:name\"` for a token of the attached design system, else `\"$name\"` for a variable of the design.",
+		[]string{"name: TokenName"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.token(a[0]) },
+	},
+	{
+		"textStyle", "The text style's properties, token references to spread into a text node.",
+		[]string{"name: TextStyleName"},
+		"TextStyleProps",
+		func(e *scriptEnv, a []any) (any, error) { return e.textStyle(a[0]) },
+	},
+	{
+		"component", "The reference of a reusable component, for a `ref` node.",
+		[]string{"id: ComponentName"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.component(a[0]) },
+	},
+	{
+		"icon", "A checked icon name in an Iconify icon set (Lucide by default).",
+		[]string{"name: string", "library?: IconLibrary"},
+		"string",
+		func(e *scriptEnv, a []any) (any, error) { return e.icon(a[0], a[1]) },
+	},
+	{
+		"measureText", "Sizes text as the layout would.",
+		[]string{"content: string", "style: { textStyle: TextStyleName } | TextFont", "maxWidth?: number"},
+		"{ width: number; height: number; lineCount: number }",
+		func(e *scriptEnv, a []any) (any, error) { return e.measureText(a[0], a[1], a[2]) },
+	},
+}
+
+// scriptFunctionsMarker is the line of blueline.d.ts that the declarations of
+// scriptFunctions replace.
+const scriptFunctionsMarker = "  // scriptFunctions\n"
+
+// scriptFunctionDeclarations are the declarations of scriptFunctions for
+// blueline.d.ts.
+func scriptFunctionDeclarations() string {
+	var b strings.Builder
+	for _, f := range scriptFunctions {
+		fmt.Fprintf(&b, "  /** %s */\n  export function %s(%s): %s;\n", f.doc, f.name, strings.Join(f.params, ", "), f.result)
+	}
+	return b.String()
+}
 
 var bluelineModule = sync.OnceValues(func() (*moejs.Module, error) {
-	return moejs.Compile("blueline", bluelineModuleSource)
+	var src strings.Builder
+	src.WriteString("const native = globalThis.__blueline;\nexport const defineScript = (script) => script;\n")
+	for _, f := range scriptFunctions {
+		fmt.Fprintf(&src, "export const %[1]s = native.%[1]s;\n", f.name)
+	}
+	return moejs.Compile("blueline", src.String())
 })
 
 // install gives the run the native functions the "blueline" module forwards
 // to.
 func (env *scriptEnv) install() error {
-	native := map[string]any{
-		"token":       env.nativeLookup(1, func(e *scriptEnv, a []any) (any, error) { return e.token(a[0]) }),
-		"textStyle":   env.nativeLookup(1, func(e *scriptEnv, a []any) (any, error) { return e.textStyle(a[0]) }),
-		"component":   env.nativeLookup(1, func(e *scriptEnv, a []any) (any, error) { return e.component(a[0]) }),
-		"icon":        env.nativeLookup(2, func(e *scriptEnv, a []any) (any, error) { return e.icon(a[0], a[1]) }),
-		"measureText": env.nativeLookup(3, func(e *scriptEnv, a []any) (any, error) { return e.measureText(a[0], a[1], a[2]) }),
+	native := make(map[string]any, len(scriptFunctions))
+	for _, f := range scriptFunctions {
+		native[f.name] = env.nativeLookup(len(f.params), f.call)
 	}
 	if err := env.js.SetGlobal("__blueline", native); err != nil {
 		return fmt.Errorf("set global __blueline: %w", err)
