@@ -4,6 +4,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/docpath"
+	"blueline/internal/httpjson"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -19,15 +20,25 @@ import (
 	"time"
 )
 
-// The flags of opening a file as client.js numbers them.
+// The flags of opening a file, numbered as Node.js numbers them on Linux.
+// client.js gets them from the page and hands them to Go's js/wasm port as
+// its fs.constants, so the editor's calls arrive numbered this way.
 const (
 	jsWRONLY    = 1
 	jsRDWR      = 2
 	jsCREAT     = 64
 	jsEXCL      = 128
 	jsTRUNC     = 512
+	jsAPPEND    = 1024
 	jsDIRECTORY = 65536
 )
+
+// fsConstants are the numbers client.js reads files' flags and modes by.
+var fsConstants = map[string]int{
+	"O_WRONLY": jsWRONLY, "O_RDWR": jsRDWR, "O_CREAT": jsCREAT, "O_EXCL": jsEXCL,
+	"O_TRUNC": jsTRUNC, "O_APPEND": jsAPPEND, "O_DIRECTORY": jsDIRECTORY,
+	"S_IFMT": syscall.S_IFMT, "S_IFDIR": syscall.S_IFDIR,
+}
 
 // mygoSibling matches the file mygo writes a document into before swapping
 // it in for the document, a swap it cannot make in browsers (its
@@ -134,7 +145,7 @@ type fsArgs struct {
 func (s *Server) fs(w http.ResponseWriter, r *http.Request, _ *session) {
 	var a fsArgs
 	if err := args(r, &a); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	op := r.PathValue("op")

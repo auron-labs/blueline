@@ -11,10 +11,9 @@
   const decoder = new TextDecoder();
   let session = "";
 
-  // The flags of opening a file, numbered as Node.js numbers them on Linux;
-  // the server reads them the same way.
-  const O = { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024, O_DIRECTORY: 65536 };
-  const S_IFMT = 0o170000, S_IFDIR = 0o040000;
+  // The numbers of files' flags and modes, as the server reads them. start
+  // fills them in before Go reads them as fs.constants.
+  const O = {};
 
   function lost() {
     if (document.getElementById("blueline-lost")) return;
@@ -62,7 +61,7 @@
   }
 
   function statOf(st) {
-    return { ...st, isDirectory: () => (st.mode & S_IFMT) === S_IFDIR };
+    return { ...st, isDirectory: () => (st.mode & O.S_IFMT) === O.S_IFDIR };
   }
 
   function op(name, args, body) {
@@ -111,11 +110,11 @@
     open(path, flags, mode, cb) {
       const { result, data } = op("open", { path, flags, mode });
       if (result.error) return cb(fsError(result.error));
-      const writable = (flags & 3) !== 0;
+      const writable = (flags & (O.O_WRONLY | O.O_RDWR)) !== 0;
       const fd = nextFD++;
       files.set(fd, {
         path, flags, writable, stat: result.stat,
-        dir: (result.stat.mode & S_IFMT) === S_IFDIR,
+        dir: (result.stat.mode & O.S_IFMT) === O.S_IFDIR,
         data: data.slice(), size: data.length, pos: 0,
         // Truncating takes effect when the file is written back.
         dirty: writable && (flags & O.O_TRUNC) !== 0,
@@ -214,7 +213,9 @@
     },
 
     // start opens a session with the server and runs the editor in it.
-    async start(wasm) {
+    // constants numbers files' flags and modes as the server does.
+    async start(wasm, constants) {
+      Object.assign(O, constants);
       const res = await fetch("api/session", { method: "POST", headers: { "X-Blueline-Session": "new" } });
       if (!res.ok) throw new Error(await res.text());
       const { id, env } = await res.json();

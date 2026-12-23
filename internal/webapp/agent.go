@@ -9,6 +9,7 @@ package webapp
 import (
 	"blueline/internal/agent"
 	"blueline/internal/docpath"
+	"blueline/internal/httpjson"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -18,6 +19,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/auron-labs/mygo/framework/logging"
@@ -52,44 +54,48 @@ func (s *Server) agentTools(clientID, projectRoot, name string, payload json.Raw
 
 // provider finds the installed agent by name, detecting agents again when it
 // is not among those found last.
-func (s *Server) provider(name string, detect bool) (agent.Provider, error) {
+func (s *Server) provider(name string) (agent.Provider, error) {
 	s.mu.Lock()
 	providers := s.providers
 	s.mu.Unlock()
-	if detect || providers == nil {
-		found, err := agent.DetectProviders()
-		if err != nil {
+	if !slices.ContainsFunc(providers, func(p agent.Provider) bool { return p.Name == name }) {
+		var err error
+		if providers, err = s.detectProviders(); err != nil {
 			return agent.Provider{}, err
 		}
-		s.mu.Lock()
-		s.providers, providers = found, found
-		s.mu.Unlock()
 	}
-	for _, p := range providers {
-		if p.Name == name {
-			return p, nil
-		}
-	}
-	if !detect {
-		return s.provider(name, true)
+	if i := slices.IndexFunc(providers, func(p agent.Provider) bool { return p.Name == name }); i >= 0 {
+		return providers[i], nil
 	}
 	return agent.Provider{}, fmt.Errorf("%s is not installed on the computer serving Blueline", name)
 }
 
-func (s *Server) agentProviders(w http.ResponseWriter, _ *http.Request, _ *session) {
-	providers, err := agent.DetectProviders()
+// detectProviders finds the installed agents and keeps them for provider.
+func (s *Server) detectProviders() ([]agent.Provider, error) {
+	found, err := agent.DetectProviders()
 	if err != nil {
-		writeJSON(w, map[string]any{"error": err.Error()})
-		return
+		return nil, err
 	}
 	s.mu.Lock()
-	s.providers = providers
+	s.providers = found
 	s.mu.Unlock()
+	return found, nil
+}
+
+// The agent panel's requests answer a failure as {"error": ...}, which the
+// tab shows.
+
+func (s *Server) agentProviders(w http.ResponseWriter, _ *http.Request, _ *session) {
+	providers, err := s.detectProviders()
+	if err != nil {
+		httpjson.Write(w, http.StatusOK, map[string]any{"error": err.Error()})
+		return
+	}
 	names := make([]string, len(providers))
 	for i, p := range providers {
 		names[i] = p.Name
 	}
-	writeJSON(w, map[string]any{"names": names})
+	httpjson.Write(w, http.StatusOK, map[string]any{"names": names})
 }
 
 func (s *Server) agentOptions(w http.ResponseWriter, r *http.Request, _ *session) {
@@ -97,28 +103,26 @@ func (s *Server) agentOptions(w http.ResponseWriter, r *http.Request, _ *session
 		Provider string `json:"provider"`
 		Dir      string `json:"dir"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if !httpjson.Decode(w, r, &in, maxBody) {
 		return
 	}
-	provider, err := s.provider(in.Provider, false)
+	provider, err := s.provider(in.Provider)
 	if err == nil {
 		var options agent.Options
 		options, err = provider.Options(r.Context(), in.Dir)
 		if err == nil {
-			writeJSON(w, map[string]any{"options": options}) //nolint:contextcheck // writeJSON only writes the response
+			httpjson.Write(w, http.StatusOK, map[string]any{"options": options})
 			return
 		}
 	}
-	writeJSON(w, map[string]any{"error": err.Error()}) //nolint:contextcheck // writeJSON only writes the response
+	httpjson.Write(w, http.StatusOK, map[string]any{"error": err.Error()})
 }
 
 func (s *Server) closeAgentSession(w http.ResponseWriter, r *http.Request, _ *session) {
 	var in struct {
 		Conversation string `json:"conversation"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if !httpjson.Decode(w, r, &in, maxBody) {
 		return
 	}
 	agent.CloseSession(in.Conversation)
@@ -132,14 +136,13 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 		Provider string        `json:"provider"`
 		Request  agent.Request `json:"request"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil { //nolint:musttag // agent.Request's field names are the wire format; both ends are this code
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if !httpjson.Decode(w, r, &in, maxBody) {
 		return
 	}
 	req := in.Request
 	token := req.Tools.Env[toolhost.AgentTurnEnv]
 	if token == "" {
-		http.Error(w, "the turn has no token", http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, "the turn has no token")
 		return
 	}
 	root := docpath.Canonical(req.Tools.Env[toolhost.ProjectRootEnv])
@@ -147,23 +150,23 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 	held := sess.locks[root] != nil
 	s.mu.Unlock()
 	if !held {
-		http.Error(w, errNotInBrowser.Error(), http.StatusForbidden)
+		httpjson.Error(w, http.StatusForbidden, errNotInBrowser.Error())
 		return
 	}
 	for _, image := range req.Images {
 		if !s.files.allows(image) {
-			http.Error(w, "an attachment is outside your Blueline projects", http.StatusForbidden)
+			httpjson.Error(w, http.StatusForbidden, "an attachment is outside your Blueline projects")
 			return
 		}
 	}
-	provider, err := s.provider(in.Provider, false)
+	provider, err := s.provider(in.Provider)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	command, err := toolhost.CLIPath()
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	req.Tools.Command, req.Tools.Args = command, []string{"mcp"}
@@ -247,8 +250,7 @@ func (s *Server) agentPermit(w http.ResponseWriter, r *http.Request, _ *session)
 		ID       string         `json:"id"`
 		Decision agent.Decision `json:"decision"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if !httpjson.Decode(w, r, &in, maxBody) {
 		return
 	}
 	s.mu.Lock()

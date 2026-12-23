@@ -164,6 +164,12 @@ func postServer(ctx context.Context, path string, body any) (*http.Response, err
 	if resp.StatusCode >= http.StatusBadRequest {
 		text, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
+		var failure struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(text, &failure) == nil && failure.Error != "" {
+			return nil, errors.New(failure.Error)
+		}
 		return nil, errors.New(string(bytes.TrimSpace(text)))
 	}
 	return resp, nil
