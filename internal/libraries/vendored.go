@@ -62,7 +62,7 @@ func DiscoverVendored(p projects.Project) ([]Vendored, error) {
 		libs = append(libs, readVendored(filepath.Join(projects.VendoredDir(root), e.Name())))
 	}
 	slices.SortStableFunc(libs, func(a, b Vendored) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		return projects.CompareNames(a.Name, b.Name)
 	})
 	return libs, nil
 }

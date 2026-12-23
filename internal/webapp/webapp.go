@@ -494,7 +494,7 @@ func writeResult(w http.ResponseWriter, result any, data []byte) {
 	raw, err := json.Marshal(result)
 	if err != nil {
 		errorreport.Capture(err, "writeResult", "webapp")
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")

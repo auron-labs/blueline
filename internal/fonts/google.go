@@ -221,8 +221,11 @@ func facesSpec(faces []Face) string {
 	spec := make([]string, 0, len(faces))
 	for _, f := range faces {
 		axis := strconv.Itoa(f.Weight)
-		if italics {
-			axis = map[bool]string{false: "0,", true: "1,"}[f.Italic] + axis
+		switch {
+		case f.Italic:
+			axis = "1," + axis
+		case italics:
+			axis = "0," + axis
 		}
 		spec = append(spec, axis)
 	}

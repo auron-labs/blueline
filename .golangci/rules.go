@@ -195,3 +195,26 @@ func droppedEditErrors(m dsl.Matcher) {
 			!m.File().Name.Matches(`(^|/)(harness[^/]*|[^/]+_test)\.go$`)).
 		Report(`show the error with showError instead of dropping it`)
 }
+
+// Names in project and library lists sort one way.
+func nameOrder(m dsl.Matcher) {
+	m.Import("strings")
+	m.Match(`strings.Compare(strings.ToLower($a), strings.ToLower($b))`).
+		Where(!m.File().PkgPath.Matches(`internal/projects$`)).
+		Report(`use projects.CompareNames`)
+}
+
+// Blueline's HTTP error replies are JSON, like every other reply. Tests that
+// stand in for other services answer as those services do.
+func httpErrors(m dsl.Matcher) {
+	m.Import("net/http")
+	m.Match(`http.Error($*_)`).
+		Where(!m.File().PkgPath.Matches(`internal/httpjson$`) && !m.File().Name.Matches(`_test\.go$`)).
+		Report(`use httpjson.Error`)
+}
+
+// A map literal indexed by a bool hides an if.
+func boolMaps(m dsl.Matcher) {
+	m.Match(`map[bool]$_{$*_}[$_]`).
+		Report(`use an if or switch`)
+}

@@ -9,6 +9,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/projects"
 	"cmp"
 	"errors"
 	"fmt"
@@ -118,7 +119,7 @@ func (s Store) List() ([]Library, error) {
 		libs = append(libs, lib)
 	}
 	slices.SortStableFunc(libs, func(a, b Library) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		return projects.CompareNames(a.Name, b.Name)
 	})
 	return libs, nil
 }

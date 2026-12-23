@@ -109,7 +109,10 @@ func (c *toolCall) findImage() (any, error) {
 			return
 		}
 		if b, ok := s.Layout().Boxes[e]; ok && orientation == "" {
-			orientation = map[bool]string{true: "landscape", false: "portrait"}[b.W >= b.H]
+			orientation = "portrait"
+			if b.W >= b.H {
+				orientation = "landscape"
+			}
 			if b.W > 0 && b.H > 0 && max(b.W/b.H, b.H/b.W) < 1.2 {
 				orientation = "square"
 			}
