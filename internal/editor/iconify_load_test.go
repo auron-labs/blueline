@@ -30,6 +30,8 @@ func TestCommittedEditStartsIconifyLoad(t *testing.T) {
 	t.Cleanup(func() { icons.IconifyAPI = prev })
 
 	cv := newCanvas(ble.NewDocument())
+	posted := make(chan func(), 4)
+	cv.runOnMain = func(f func()) { posted <- f }
 	changed := false
 	cv.AfterEdit = canvasAfterEdit(cv, func() { changed = true })
 	err := cv.WS.EditSimple("Add icon", func(d *ble.Document) {
@@ -46,11 +48,12 @@ func TestCommittedEditStartsIconifyLoad(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("no Iconify request followed the committed edit")
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for icons.IconifyStatusOf(name).State != icons.IconifyReady && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if got := icons.IconifyStatusOf(name); got.State != icons.IconifyReady {
-		t.Fatalf("icon status after the request = %+v", got)
+	for icons.IconifyStatusOf(name).State != icons.IconifyReady {
+		select {
+		case arrived := <-posted:
+			arrived()
+		case <-time.After(2 * time.Second):
+			t.Fatalf("icon status after the request = %+v", icons.IconifyStatusOf(name))
+		}
 	}
 }

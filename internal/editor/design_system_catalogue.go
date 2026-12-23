@@ -53,7 +53,8 @@ const (
 
 var catalogueSections = []string{sectionOverview, sectionColours, sectionTypography, sectionSpacing, sectionComponents}
 
-// catalogueSectionNames adds the token contract for a component library.
+// catalogueSectionNames is the catalogue's sections, with the token contract
+// added for a component library.
 func (a *editorApp) catalogueSectionNames() []string {
 	if a.cv.Doc.ComponentLibrary() == nil {
 		return catalogueSections

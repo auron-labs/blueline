@@ -69,7 +69,7 @@ func TestSidebarSearchChoosesByKeyboardAndEscapeRestoresTheTree(t *testing.T) {
 func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	w := testWindow(&editorWindow{shown: func() documentHandle { return nil }})
-	s := scannedSpace(t, w, "mobile/flows/Pay.ble")
+	s := scannedSpace(t, w, "mobile/flows/Pay.ble", "mobile-web/Home.ble")
 	designs := filepath.Join(s.key, ".blueline")
 	tt := sidebarTester(w)
 
@@ -97,6 +97,7 @@ func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 	}
 
 	w.sh.prefs.setRowsExpanded(true, folderRowKey(s.key, "mobile/flows"))
+	w.sh.prefs.setRowsExpanded(false, folderRowKey(s.key, "mobile-web"))
 	chooseContextItem(t, tt, "Folder mobile", "Rename")
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("phone")
@@ -107,6 +108,10 @@ func TestFolderRowTakesNewFoldersAndRenames(t *testing.T) {
 	}
 	if !w.sh.prefs.rowExpanded(folderRowKey(s.key, "phone"), false) || !w.sh.prefs.rowExpanded(folderRowKey(s.key, "phone/flows"), false) {
 		t.Fatalf("the renamed folders folded: %v", w.sh.prefs.NavigatorRows)
+	}
+	// A folder whose name only starts with the renamed one's keeps its row.
+	if _, moved := w.sh.prefs.NavigatorRows[folderRowKey(s.key, "phone-web")]; moved || w.sh.prefs.rowExpanded(folderRowKey(s.key, "mobile-web"), true) {
+		t.Fatalf("the rename reached mobile-web: %v", w.sh.prefs.NavigatorRows)
 	}
 }
 

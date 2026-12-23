@@ -93,7 +93,7 @@ type canvas struct {
 	showInspector bool
 
 	// The canvas modes. Their state is independent: more than one can hold
-	// state at once (see modes.go).
+	// state at once (see canvas_modes.go).
 	pen      penMode
 	pathEdit pathEditMode
 	textEdit textEditMode
@@ -737,7 +737,7 @@ func (cv *canvas) dragMove(pt ble.Point, ev ui.InputEvent) {
 		g.screen = pt
 	case gestPress:
 		dx, dy := dp.X-g.start.X, dp.Y-g.start.Y
-		if !g.moved && math.Hypot(dx*cv.zoom, dy*cv.zoom) > 3 {
+		if !g.moved && dp.Dist(g.start)*cv.zoom > 3 {
 			g.drill = "" // a drag, not a click
 			if cv.startReorder(g) {
 				g.moved = true

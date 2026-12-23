@@ -54,7 +54,6 @@ func (sh *shell) letGoOfProject(key string) {
 	}
 }
 
-// holdsProject reports whether the window holds the project at key.
 func (sh *shell) holdsProject(key string) bool {
 	h := &sh.holds
 	h.mu.Lock()

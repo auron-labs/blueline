@@ -30,9 +30,8 @@ func renderMenu(m *ui.Menu, entries []menuEntry) {
 	}
 }
 
-// layerMenuEntries are the operations on layer e, whose Layers path is id.
-// pick runs before those that act on the selection, to make the selection
-// what the menu is for.
+// layerMenuEntries are the operations on layer e. pick runs before those that
+// act on the selection, to make the selection what the menu is for.
 func (a *editorApp) layerMenuEntries(e *ble.Expanded, pick func()) []menuEntry {
 	s := a.cv
 	hidden := !e.Node.BoolOr("enabled", true)

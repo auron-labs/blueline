@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// walkSnap is snapping as it was before snapTargets: every layer but the
+// walkSnap is the reference snapTargets must match: every layer but the
 // moving one and its descendants considered in turn, in a walk of the layout.
 func walkSnap(cv *canvas, moving string, mx, my [3]float64, tol float64) (cx, cy snapAxis) {
 	cx.tol, cy.tol = tol, tol

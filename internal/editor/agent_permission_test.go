@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/apptest"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -109,7 +111,7 @@ func (p *permissionPanel) answerAsked(t *testing.T, answered <-chan permissionAn
 	return got.decision
 }
 
-// passed reports what a request the person is not asked about was answered.
+// passed returns the answer to a request the person was not asked about.
 func (p *permissionPanel) passed(t *testing.T, answered <-chan permissionAnswer) agent.Decision {
 	t.Helper()
 	p.pump(t)
@@ -274,15 +276,11 @@ func TestPermissionAfterTheTurnEndedIsDenied(t *testing.T) {
 
 type sentNotification struct{ id, title, body string }
 
-// badge is the count the fake Dock badge shows.
-var badge int
-
 // fakeNotifications has sh notify the test, with the app in the background or
-// not.
+// not, and clears the badge.
 func fakeNotifications(sh *shell, background bool) *[]sentNotification {
 	var sent []sentNotification
-	badge = 0
-	sh.desktop.setBadge = func(n int) { badge = n }
+	mygo.App.SetBadgeCount(0)
 	sh.desktop.inBackground = func() bool { return background }
 	sh.desktop.notify = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
 	return &sent
@@ -311,12 +309,12 @@ func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
-	if badge != 2 {
-		t.Fatalf("badge=%d, want 2", badge)
+	if got := apptest.Badge(); got != "2" {
+		t.Fatalf("badge=%q, want 2", got)
 	}
 	p.a.cv.sh.clearAgentBadge()
-	if badge != 0 {
-		t.Fatalf("badge=%d after the app became active", badge)
+	if got := apptest.Badge(); got != "" {
+		t.Fatalf("badge=%q after the app became active", got)
 	}
 }
 
@@ -326,8 +324,8 @@ func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
-	if len(*sent) != 0 || badge != 0 {
-		t.Fatalf("notified while focused: %+v badge=%d", *sent, badge)
+	if len(*sent) != 0 || apptest.Badge() != "" {
+		t.Fatalf("notified while focused: %+v badge=%q", *sent, apptest.Badge())
 	}
 
 	p = newPermissionPanel(t)

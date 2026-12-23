@@ -173,7 +173,7 @@ func (a *editorApp) addSkillDialog(folder bool) {
 	} else {
 		options.Filters = []mygo.FileFilter{{Name: "Skills", Extensions: []string{"md"}}}
 	}
-	inBackground(win, "editorApp.addSkillDialog", func() func() {
+	inBackground(onWindow(win), "editorApp.addSkillDialog", func() func() {
 		paths, err := mygo.Dialog.Open(options)
 		return func() {
 			p := a.panel()

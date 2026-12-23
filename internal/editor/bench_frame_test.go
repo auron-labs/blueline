@@ -74,8 +74,8 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	}
 }
 
-// A closed document must not stay reachable from package-level state: the
-// tool host's session map or the window registry.
+// A closed document must not stay reachable from the tool host's session map
+// or from the package-level revision its window's views follow.
 func TestClosedDocumentIsReleased(t *testing.T) {
 	var docRef weak.Pointer[ble.Document]
 	func() {

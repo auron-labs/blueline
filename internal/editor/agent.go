@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -63,7 +62,7 @@ type agentPanel struct {
 	modelOpen                          bool   // the model and reasoning menu
 	usageOpen                          bool   // the usage popover behind the composer's meter
 	modelFocus                         bool   // the menu moves the keyboard focus on its next build
-	modelColumn                        int    // column of the menu that holds it
+	modelColumn                        int    // column of the menu that holds the keyboard focus
 	modelQuery                         string // the menu's search text
 	modelShownQuery                    string // modelQuery the highlight was last reset for
 	modelCursor                        int    // index of the highlighted model among the listed ones, -1 to start at the chosen one
@@ -280,7 +279,6 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 	})
 }
 
-// transcriptScroll is the transcript's scrolling content.
 func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, markdownOptions *markdown.Options) {
 	p := a.panel()
 	ui.ScrollView().Key("agent-transcript-"+conversation.ID).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
@@ -496,7 +494,7 @@ func (a *editorApp) startAgent() {
 	}
 	model, effort := p.selection(a.cv.sh.prefs)
 	ctx, cancel := context.WithCancel(context.Background())
-	post := func(fn func()) { update(a.win, fn) }
+	post := onWindow(a.win)
 	var token string
 	token, req, err := a.cv.sh.tools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
@@ -544,15 +542,14 @@ func (a *editorApp) startAgent() {
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
 	p.cancel, p.running, p.turnID, p.turn = cancel, true, token, agentchat.NewTurn(time.Now())
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.startAgent", "editor")
+	inBackground(post, "editorApp.startAgent", func() func() {
 		defer discardPasted(sent)
 		summary, err := runAgent(ctx, provider, req)
-		post(func() {
+		return func() {
 			defer cancel()
 			a.finishAgent(ctx, conversation, token, summary, err)
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) agentWorkDir() string {

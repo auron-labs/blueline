@@ -34,7 +34,7 @@ func scannedSpace(t *testing.T, w *editorWindow, files ...string) *workspace {
 	return s
 }
 
-// outline is the rows as the tree reads: kind, depth and name.
+// rowOutline is the rows as the tree reads: kind, depth and name.
 func rowOutline(rows []navRow) []string {
 	kinds := map[navKind]string{navProject: "project", navSystem: "system", navFolder: "folder", navDesign: "design", navNote: "note", navGap: "gap"}
 	out := make([]string, 0, len(rows))

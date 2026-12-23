@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -179,7 +178,6 @@ func (a *editorApp) versionsOpen() bool {
 	return a.versions != nil && a.versions.open && a.versions.path == a.doc.Path()
 }
 
-// toggleVersionBrowser opens the popover of the design's versions, or closes it.
 func (a *editorApp) toggleVersionBrowser() {
 	switch {
 	case a.versionsOpen():
@@ -241,11 +239,10 @@ func (a *editorApp) selectVersion(i int) {
 		show(render())
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.selectVersion", "editor")
+	inBackground(onWindow(a.win), "editorApp.selectVersion", func() func() {
 		img, screens, err := render()
-		update(a.win, func() { show(img, screens, err) })
-	}()
+		return func() { show(img, screens, err) }
+	})
 }
 
 // readVersion is history.Store.Rebased on the user's history.

@@ -94,7 +94,7 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 		return
 	}
 	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.links.File.ForDesign(st.design)
-	inBackground(win, "implementationState.loadDetails", func() func() {
+	inBackground(onWindow(win), "implementationState.loadDetails", func() func() {
 		details := map[string]implementation.Detail{}
 		for _, l := range links {
 			if check, ok := stale[l.Node]; ok {
@@ -277,7 +277,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		return
 	}
 	win, root := a.win, st.root
-	inBackground(win, "editorApp.markImplemented", func() func() {
+	inBackground(onWindow(win), "editorApp.markImplemented", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose the code files", DefaultPath: root, Multiple: true})
 		return func() {
 			switch {

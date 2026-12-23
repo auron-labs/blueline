@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -65,5 +66,108 @@ func TestInstanceInsertAndDetachInsideAFrame(t *testing.T) {
 	s.detachInstance()
 	if len(s.Sel) != 1 || s.Sel[0] != inserted || s.FindPath(inserted).Node.Type == "ref" {
 		t.Errorf("selection after detach = %v, want the detached layer at %s", s.Sel, inserted)
+	}
+}
+
+// TestComponentFlows covers duplicate→instance, slot insertion,
+// paste-into-slot and go-to-component.
+func TestComponentFlows(t *testing.T) {
+	d := parseFixture(t, "components.ble")
+	s := newCanvas(d)
+
+	var origin *ble.Expanded
+	var visit func(list []*ble.Expanded)
+	visit = func(list []*ble.Expanded) {
+		for _, e := range list {
+			if e.Node.Reusable() && origin == nil {
+				origin = e
+			}
+			visit(e.Children)
+		}
+	}
+	visit(s.Layout().Roots)
+	if origin == nil {
+		t.Fatal("no reusable origin in fixture")
+	}
+
+	// duplicating an origin creates an instance, not a copy
+	before := d.NodeCount()
+	s.Sel = []string{origin.Path()}
+	s.duplicate()
+	s.InvalidateLayout()
+	var ref *ble.Node
+	d.EachNode(func(n *ble.Node) bool {
+		if n.Type == "ref" && n.RefID() == origin.Node.ID {
+			ref = n
+		}
+		return true
+	})
+	if ref == nil {
+		t.Fatal("duplicate of origin did not create a ref instance")
+	}
+	if d.NodeCount() != before+1 {
+		t.Fatalf("duplicate should add one node, got %d (was %d)", d.NodeCount(), before)
+	}
+
+	// instance + an empty frame descendant = slot → insert component
+	exp := s.FindPath(ref.ID)
+	var slot *ble.Expanded
+	visit2 := func(_ []*ble.Expanded) {}
+	_ = visit2
+	var findSlot func(list []*ble.Expanded)
+	findSlot = func(list []*ble.Expanded) {
+		for _, e := range list {
+			if slot == nil {
+				if _, _, ok := s.slotTarget(e); ok {
+					slot = e
+				}
+			}
+			findSlot(e.Children)
+		}
+	}
+	findSlot(exp.Children)
+	if slot != nil {
+		s.Sel = []string{slot.Path()}
+		if comp := s.Doc.Components()[0]; comp != nil {
+			s.insertIntoSlot(comp.ID)
+			s.InvalidateLayout()
+			desc, _ := ref.Get("descendants")
+			m, _ := desc.(map[string]any)
+			foundKids := false
+			for _, v := range m {
+				if spec, ok := v.(map[string]any); ok {
+					if _, has := spec["children"]; has {
+						foundKids = true
+					}
+				}
+			}
+			if !foundKids {
+				t.Fatal("insertIntoSlot wrote no children replacement")
+			}
+		}
+	}
+
+	s.Sel = []string{s.FindPath(ref.ID).Path()}
+	s.goToComponent()
+	if len(s.Sel) != 1 {
+		t.Fatalf("goToComponent sel=%v", s.Sel)
+	}
+	if s.FindPath(s.Sel[0]).Node != origin.Node && s.FindPath(s.Sel[0]).Source != origin.Node {
+		t.Fatal("goToComponent did not select the origin")
+	}
+}
+
+func TestGoToComponentSelectsTheOriginNotAnEarlierInstance(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"ref","id":"copy","ref":"button","x":0,"y":0},
+ {"type":"frame","id":"button","reusable":true,"x":200,"y":0,"width":80,"height":32}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.Sel = []string{"copy"}
+	s.goToComponent()
+	if !slices.Equal(s.Sel, []string{"button"}) {
+		t.Fatalf("selection = %v, want the component button", s.Sel)
 	}
 }

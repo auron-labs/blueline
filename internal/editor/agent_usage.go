@@ -72,7 +72,7 @@ func contextShare(u agent.Usage) (float64, bool) {
 	if u.ContextSize <= 0 {
 		return 0, false
 	}
-	return math.Min(float64(u.ContextUsed)/float64(u.ContextSize), 1), true
+	return min(float64(u.ContextUsed)/float64(u.ContextSize), 1), true
 }
 
 // meterLabel names what the meter shows, or "" when there is nothing to show:

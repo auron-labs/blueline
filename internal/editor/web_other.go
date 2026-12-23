@@ -121,14 +121,13 @@ func (t *toolSocket) serve(handler toolbus.Handler) {
 	if claim(toolSocketWait) {
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("toolSocket.serve", "editor")
+	inBackground(nil, "toolSocket.serve", func() func() {
 		for {
 			if claim(toolSocketWait) {
-				return
+				return nil
 			}
 		}
-	}()
+	})
 }
 
 // takenExtensionPort is the browser extension's port when the app owns the

@@ -12,13 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 func (s *canvas) ImportPath(p string) {
@@ -71,7 +68,7 @@ func (s *canvas) importImage(src string, pl imagePlacement) error {
 func (s *canvas) placeImage(url string, cfg image.Config, pl imagePlacement) error {
 	w, h := float64(cfg.Width)/pl.scale, float64(cfg.Height)/pl.scale
 	if pl.maxDim > 0 && (w > pl.maxDim || h > pl.maxDim) {
-		f := pl.maxDim / math.Max(w, h)
+		f := pl.maxDim / max(w, h)
 		w, h = w*f, h*f
 	}
 	x, y := s.FreeSpot()
@@ -115,11 +112,10 @@ func (s *canvas) pasteHTML(markup string) {
 		return
 	}
 	s.Status = "Pasting…"
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("canvas.pasteHTML", "editor")
+	inBackground(s.runOnMain, "canvas.pasteHTML", func() func() {
 		snippet.LoadHTMLImages()
-		s.runOnMain(insert)
-	}()
+		return insert
+	})
 }
 
 type svgXML struct {

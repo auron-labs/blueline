@@ -5,7 +5,6 @@ package editor
 // inspector and the Export and Import menus have files of their own.
 
 import (
-	"blueline/internal/ble"
 	"strconv"
 
 	"github.com/auron-labs/mygo"
@@ -72,10 +71,9 @@ type editorApp struct {
 	multiEdit            multiEditState
 	exportFormat         string // inspector export choices, kept while the selection changes
 	exportScale          string
-	exportOpen           bool                // the Export section shows its choices
-	paint                paintTarget         // whose paint choices show beside the inspector
-	paintQuery           string              // the colour token search of those choices
-	onExportLayer        func(*ble.Expanded) // replaces the save dialog, for tests
+	exportOpen           bool        // the Export section shows its choices
+	paint                paintTarget // whose paint choices show beside the inspector
+	paintQuery           string      // the colour token search of those choices
 	implementation       implementationState
 	implementationReport implementationReport
 	// postRefresh tells the views that the editor changed while a frame was

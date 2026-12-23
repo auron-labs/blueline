@@ -18,8 +18,9 @@ const (
 	labelNever                   // the design titles the screen itself
 )
 
-// labelFor says when to name e: screens always, component origins having
-// their own marker.
+// labelFor says when to name e: a screen always, unless a text above it titles
+// it; any other layer, component origins included as they have their own
+// marker, only while hovered.
 func (cv *canvas) labelFor(e *ble.Expanded) layerLabel {
 	if !e.Screen() {
 		return labelWhileHovered

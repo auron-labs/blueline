@@ -432,7 +432,6 @@ func (cv *canvas) hoveredLayer() *ble.Expanded {
 	return cv.FindPath(path)
 }
 
-// drawHoverOutline outlines the hovered layer.
 func (a *editorApp) drawHoverOutline(p *ui.Painter, accent style.Color) {
 	if e := a.cv.hoveredLayer(); e != nil {
 		a.cv.outlineNode(p, e, accent, 1.5)

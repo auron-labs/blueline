@@ -1,14 +1,13 @@
-package editor
+package ble
 
 import (
-	"blueline/internal/ble"
 	"bytes"
 	"testing"
 )
 
 func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
-	d.ThemeOverride = ble.Theme{"mode": "Console"}
+	d.ThemeOverride = Theme{"mode": "Console"}
 	before, _ := d.Bytes()
 	context := d.DesignSystemContext()
 	if context.Alias != "romlin" || context.Title != "Romlin" || context.ActiveTheme["mode"] != "Console" || context.Themes["mode"][0] != "Cabinet" {
@@ -30,11 +29,11 @@ func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {
 	if local.Alias != "" || local.Tokens["$color.action.primary"].Value != "$palette.accent" || local.Components["game-card"].Name == "" {
 		t.Fatal("library context must use local references")
 	}
-	if ble.NewDocument().DesignSystemContext() != nil {
+	if NewDocument().DesignSystemContext() != nil {
 		t.Fatal("ordinary document acquired a system")
 	}
-	detached := ble.NewDocument()
-	detached.Blueline = &ble.BluelineMetadata{SchemaVersion: 1, DesignSystemAlias: "romlin"}
+	detached := NewDocument()
+	detached.Blueline = &BluelineMetadata{SchemaVersion: 1, DesignSystemAlias: "romlin"}
 	if missing := detached.DesignSystemContext(); missing.Alias != "romlin" || missing.Unavailable == "" {
 		t.Fatal("missing attached system was hidden")
 	}

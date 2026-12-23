@@ -10,7 +10,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 // emptySlotAt returns the empty picture slot under a point in the canvas's
@@ -51,18 +50,17 @@ func (a *editorApp) dropImage(path string, x, y int) {
 
 // choosePicture asks for an image file and fills the slot at path with it.
 func (a *editorApp) choosePicture(path string) {
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.choosePicture", "editor")
+	inBackground(onWindow(a.win), "editorApp.choosePicture", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose picture", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions}}})
 		if errors.Is(err, mygo.ErrCanceled) || err == nil && len(paths) == 0 {
-			return
+			return nil
 		}
-		update(a.win, func() {
+		return func() {
 			if err != nil {
 				a.cv.showError(err)
 			} else if e := a.cv.FindPath(path); e != nil {
 				a.cv.showError(a.cv.fillPictureSlot(e, paths[0]))
 			}
-		})
-	}()
+		}
+	})
 }

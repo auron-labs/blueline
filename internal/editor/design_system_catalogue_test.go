@@ -477,7 +477,7 @@ func TestCatalogueRenderedArtifacts(t *testing.T) {
 	a, tt := newCatalogueTester(t, catalogueFixture(t), 1440, 900)
 	save := func(name string) {
 		t.Helper()
-		f, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // G703: test file under t.TempDir()
+		f, err := os.Create(filepath.Join(dir, name+".png")) //nolint:gosec // G703: artifact file under the test's env dir
 		if err != nil {
 			t.Fatal(err)
 		}

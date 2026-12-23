@@ -21,20 +21,20 @@ func (a *editorApp) saveLibrary() {
 		s.Status = err.Error()
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.saveLibrary", "editor")
+	inBackground(nil, "editorApp.saveLibrary", func() func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Title: "Save library", DefaultPath: "library.lib.ble",
 		})
 		if err != nil || path == "" {
 			reportError(err)
-			return
+			return nil
 		}
 		if !docpath.IsLibrary(path) {
 			path = docpath.Title(path) + docpath.LibraryExt
 		}
 		reportError(atomicfile.WriteFile(path, data, 0o644))
-	}()
+		return nil
+	})
 }
 
 // exportMenu is the Export… menu: the design as an image, a
@@ -44,15 +44,15 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 	m.Item("Export token JSON…").OnClick(act(a.beginTokenExport))
 	export := func(m *ui.Menu, label, def string, fn func(string) error) {
 		m.Item(label).OnClick(func() {
-			go func() {
-				defer errorreport.RecoverAndRepanicWithTags("editorApp.exportMenu", "editor")
+			inBackground(nil, "editorApp.exportMenu", func() func() {
 				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
 				if err != nil || path == "" {
 					reportError(err)
-					return
+					return nil
 				}
 				reportError(fn(path))
-			}()
+				return nil
+			})
 		})
 	}
 	for _, f := range []struct{ label, def string }{
@@ -138,15 +138,14 @@ func (a *editorApp) importMenu(m *ui.Menu) {
 	m.Item("Import token JSON…").OnClick(act(a.chooseTokenImport))
 	pick := func(label string, exts []string, fn func(string) error) {
 		m.Item(label).OnClick(func() {
-			go func() {
-				defer errorreport.RecoverAndRepanicWithTags("editorApp.importMenu", "editor")
+			inBackground(onWindow(a.win), "editorApp.importMenu", func() func() {
 				paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: label, Filters: []mygo.FileFilter{{Name: label, Extensions: exts}}})
 				if err != nil || len(paths) == 0 {
 					reportError(err)
-					return
+					return nil
 				}
-				update(a.win, func() { reportError(fn(paths[0])) })
-			}()
+				return func() { reportError(fn(paths[0])) }
+			})
 		})
 	}
 	pick("Import image…", imagestore.Extensions, s.ImportImageFile)

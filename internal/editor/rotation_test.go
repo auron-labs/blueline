@@ -10,7 +10,7 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func near(a, b ble.Point) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
+func near(a, b ble.Point) bool { return a.Dist(b) < 1e-6 }
 
 func TestQuadOverlapsRect(t *testing.T) {
 	// a 100x100 square turned 45 degrees about (150,50): a diamond

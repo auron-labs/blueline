@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
@@ -122,9 +121,8 @@ func (s *canvas) fetchInBackground(operation string, fetch, arrived func()) {
 	if fetch == nil {
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags(operation, "editor")
+	inBackground(s.runOnMain, operation, func() func() {
 		fetch()
-		s.runOnMain(arrived)
-	}()
+		return arrived
+	})
 }

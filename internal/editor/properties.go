@@ -188,9 +188,9 @@ func (a *editorApp) layerActions(m *ui.Menu) {
 			m.Separator()
 		}
 	}
-	m.Item("Group (⌘G)").OnClick(act(s.groupSelection))
+	m.Item("Group (⌘G)").OnClick(act(s.groupSelection)) //nolint:gocritic // names the macOS default key on every platform and does not follow rebinding
 	m.Item("Create component").Disabled(len(sel) == 1 && sel[0].Node.Reusable()).OnClick(act(s.createComponent))
-	m.Item("Duplicate (⌘D)").OnClick(act(s.duplicate))
+	m.Item("Duplicate (⌘D)").OnClick(act(s.duplicate)) //nolint:gocritic // names the macOS default key on every platform and does not follow rebinding
 	m.Item("Delete").OnClick(act(s.deleteSelection))
 }
 
@@ -305,7 +305,6 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 	})
 }
 
-// effectsSection is the layer's effects.
 func (a *editorApp) effectsSection(e *ble.Expanded) {
 	a.sectionWith("Effects", sectionOptions{
 		empty:  func() bool { return len(ble.EffectList(a.fresh(e).Node.Value("effect"))) == 0 },

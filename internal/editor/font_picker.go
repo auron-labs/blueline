@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -87,19 +86,18 @@ func (a *editorApp) fontPickerButton(e *ble.Expanded, current func() string) {
 					}).Label("Fonts").Style(style.Width(style.Fill), style.Height(240))
 				})
 				components.Button("Add font file…", components.ButtonGhost).Style(style.Width(style.Fill)).OnClick(func() {
-					go func() {
-						defer errorreport.RecoverAndRepanicWithTags("editorApp.fontPickerButton", "editor")
+					inBackground(onWindow(a.win), "editorApp.fontPickerButton", func() func() {
 						paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Add font file", Filters: []mygo.FileFilter{{Name: "Fonts", Extensions: fonts.FileExtensions}}})
 						if errors.Is(err, mygo.ErrCanceled) || err == nil && len(paths) == 0 {
-							return
+							return nil
 						}
-						update(a.win, func() {
+						return func() {
 							if err == nil {
 								_, err = s.AddFontFile(paths[0])
 							}
 							reportError(err)
-						})
-					}()
+						}
+					})
 				})
 			})
 		})

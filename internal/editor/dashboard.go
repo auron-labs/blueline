@@ -146,7 +146,6 @@ func recentProjects(registered []projects.Project) []projects.Project {
 	return sorted
 }
 
-// homeView is Home.
 func (w *editorWindow) homeView() {
 	p := palette
 	d := w.dash
@@ -269,7 +268,7 @@ func (w *editorWindow) importDesign(project projects.Project) {
 		reportError(err)
 		return
 	}
-	inBackground(w.win, "editorWindow.importDesign", func() func() {
+	inBackground(onWindow(w.win), "editorWindow.importDesign", func() func() {
 		path, err := projects.ImportDesign(project, paths[0])
 		return func() {
 			if err == nil {

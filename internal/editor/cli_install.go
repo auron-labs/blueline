@@ -44,7 +44,7 @@ func (s *cliInstall) run(win *mygo.Window, before func() error) {
 		return
 	}
 	s.busy = true
-	inBackground(win, "cliInstall.run", func() func() {
+	inBackground(onWindow(win), "cliInstall.run", func() func() {
 		var err error
 		if before != nil {
 			err = before()

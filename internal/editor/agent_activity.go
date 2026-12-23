@@ -43,8 +43,8 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 	var feed []agentchat.FeedItem
 	rows := live(func() []liveFeedRow {
 		feed = agentchat.Feed(p.turn.Steps, true, false)
-		// The rows' handlers hold pointers into p.live: when it moves, all of
-		// them are made again.
+		// The rows' handlers hold pointers into p.turn.Steps: when its array
+		// moves, all of them are made again.
 		array := reflect.ValueOf(p.turn.Steps).Pointer()
 		out := make([]liveFeedRow, len(feed))
 		for i, item := range feed {
@@ -90,7 +90,6 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 	})
 }
 
-// agentFeedItem draws one item of a turn's feed.
 func (a *editorApp) agentFeedItem(item agentchat.FeedItem, steps []agentchat.Step, key string, clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
 	switch item.Kind {
 	case agentchat.FeedMessage:

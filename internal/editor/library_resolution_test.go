@@ -364,10 +364,10 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 		t.Fatalf("relative document directory was rebased twice: %s, %v", path, err)
 	}
 	if output := os.Getenv("BLUELINE_LIBRARY_ARTIFACT_DIR"); output != "" {
-		if err := os.MkdirAll(output, 0o755); err != nil { //nolint:gosec // G703: artifact dir under t.TempDir()
+		if err := os.MkdirAll(output, 0o755); err != nil { //nolint:gosec // G703: artifact dir comes from the test's own env var
 			t.Fatal(err)
 		}
-		f, err := os.Create(filepath.Join(output, "imported-image-owners.png")) //nolint:gosec // G703: artifact file under t.TempDir()
+		f, err := os.Create(filepath.Join(output, "imported-image-owners.png")) //nolint:gosec // G703: artifact file under the test's env dir
 		if err != nil {
 			t.Fatal(err)
 		}

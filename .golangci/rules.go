@@ -89,13 +89,13 @@ func pathContainment(m dsl.Matcher) {
 }
 
 // Waiting on another process goes through poll.Until, and waiting inside the
-// process through a channel or context. The exceptions are the frame-time
-// sampler, the browser relay retry and the end-to-end driver.
+// process through a channel or context, in tests too. The exceptions are the
+// frame-time sampler, the browser relay retry and the end-to-end driver.
 func sleeps(m dsl.Matcher) {
 	m.Import("time")
 	m.Match(`time.Sleep($_)`).
 		Where(!m.File().PkgPath.Matches(`internal/(poll|perf)$`) &&
-			!m.File().Name.Matches(`(^|/)(web_js|e2e|[^/]+_test)\.go$`)).
+			!m.File().Name.Matches(`(^|/)(web_js|e2e)\.go$`)).
 		Report(`wait with poll.Until, a channel or a context instead of sleeping`)
 }
 
@@ -226,4 +226,42 @@ func fontRegistration(m dsl.Matcher) {
 	m.Match(`ui.RegisterFont($*_)`).
 		Where(!m.File().PkgPath.Matches(`internal/fonts$`)).
 		Report(`register fonts through the fonts package`)
+}
+
+// Editor work off the UI thread goes through inBackground, which reports a
+// panic under the work's name and posts its result back to the UI thread.
+func editorGoroutines(m dsl.Matcher) {
+	m.Match(`go func() { $*_ }()`).
+		Where(m.File().PkgPath.Matches(`internal/editor(/|$)`) &&
+			!m.File().Name.Matches(`(^|/)(state|[^/]+_test)\.go$`)).
+		Report(`run background work with inBackground`)
+}
+
+// The editor takes the larger or smaller of two numbers with the builtin max
+// and min, and a distance with ble.Point.Dist.
+func editorMath(m dsl.Matcher) {
+	m.Import("math")
+	m.Match(`math.Max($*_)`, `math.Min($*_)`).
+		Where(m.File().PkgPath.Matches(`internal/editor(/|$)`)).
+		Report(`use the builtin max or min`)
+	m.Match(`math.Hypot($*_)`).
+		Where(m.File().PkgPath.Matches(`internal/editor(/|$)`)).
+		Report(`use ble.Point.Dist`)
+}
+
+// The selection accent is defined once, as selectionBlue.
+func selectionAccent(m dsl.Matcher) {
+	m.Match(`$f($s, $*_)`, `$f($_, $s, $*_)`, `$f($_, $_, $s, $*_)`, `$x = $s`, `$x := $s`, `return $s`, `const $x = $s`, `var $x = $s`).
+		Where(m["s"].Const && m["s"].Text.Matches(`^"#087[cC][fF][aA]`) && !m.File().Name.Matches(`(^|/)canvas_view\.go$`)).
+		Report(`use selectionBlue`)
+}
+
+// Shortcuts are shown through keybindings.go, which names the modifiers for
+// the platform and follows the person's own bindings.
+func modifierGlyphs(m dsl.Matcher) {
+	m.Match(`$f($s, $*_)`, `$f($_, $s, $*_)`, `$f($_, $_, $s, $*_)`, `$x = $s`, `$x := $s`, `return $s`, `const $x = $s`, `var $x = $s`,
+		`$x + $s`, `$s + $x`, `$x == $s`).
+		Where(m["s"].Const && m["s"].Text.Matches(`[⌘⌥⇧]`) &&
+			!m.File().Name.Matches(`(^|/)(keybindings|[^/]+_test)\.go$`)).
+		Report(`show shortcuts with shortcut.String or prefs.shortcutText`)
 }

@@ -236,12 +236,12 @@ func agentOptions(ctx context.Context, p agent.Provider, dir string) (agent.Opti
 }
 
 func closeAgentSession(conversation string) {
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("closeAgentSession", "editor")
+	inBackground(nil, "closeAgentSession", func() func() {
 		if err := askServer(context.Background(), "/api/agent/close", map[string]string{"conversation": conversation}, nil); err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "closeAgentSession", "editor", fmt.Errorf("agent: close session: %w", err))
 		}
-	}()
+		return nil
+	})
 }
 
 // turnMessage is one line of a turn's stream from the server.
