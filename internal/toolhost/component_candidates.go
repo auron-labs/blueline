@@ -9,6 +9,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/filestamp"
 	"blueline/internal/projects"
 	"encoding/json"
 	"fmt"
@@ -48,8 +49,7 @@ type componentScanKey struct {
 	open     bool
 	document uint64
 	revision uint64
-	modified int64
-	size     int64
+	stamp    filestamp.Stamp // of a design that is not open
 }
 
 type componentScanEntry struct {
@@ -246,11 +246,11 @@ func componentScanSource(path string, snapshot componentOpenSnapshot, open bool)
 	if open {
 		return snapshot.key, snapshot.data, snapshot.entry, nil
 	}
-	info, err := os.Stat(path) //nolint:gosec // G703: a design of the project
+	stamp, err := filestamp.Stat(path)
 	if err != nil {
 		return componentScanKey{}, nil, nil, fmt.Errorf("stat design: %w", err)
 	}
-	return componentScanKey{modified: info.ModTime().UnixNano(), size: info.Size()}, nil, nil, nil
+	return componentScanKey{stamp: stamp}, nil, nil, nil
 }
 
 func componentCandidateProblem(candidate ble.ComponentCandidate) string {
