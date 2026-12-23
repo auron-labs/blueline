@@ -6,7 +6,6 @@ package render
 
 import (
 	"blueline/internal/ble"
-	"math"
 
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -32,17 +31,11 @@ func Fragment(dst vec4, pos vec2) vec4 {
 func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32, span ui.Span, pl textPlacement) {
 	// Fills fill the box; glyphs can run past it, and italics past their lines.
 	area := box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}).Inflate(float64(s.Resolve(span.Style).FontSize()) * 0.3)
-	vis := p.Visible()
-	if kk := float64(st.px(1)); kk != 1 {
-		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
-	}
-	area = area.Intersect(ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)})
-	if area.W <= 0 || area.H <= 0 {
+	area = area.Intersect(st.visibleUnits(p))
+	if area.Empty() {
 		return
 	}
-	k := st.zoom * float64(p.Scale())
-	k = min(k, maxLayerSide/area.W, maxLayerSide/area.H)
-	w, h := max(1, int(math.Ceil(area.W*k))), max(1, int(math.Ceil(area.H*k)))
+	w, h, k := layerSize(area, st.zoom*float64(p.Scale()))
 
 	nested := *st
 	nested.zoom, nested.baked = k, true

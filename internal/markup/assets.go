@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	_ "image/gif"  // register the GIF decoder with image.DecodeConfig
+	_ "image/jpeg" // register the JPEG decoder with image.DecodeConfig
 	"image/png"
 	"net/http"
 	"os"
@@ -26,6 +28,8 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/style"
+	_ "golang.org/x/image/bmp"  // register the BMP decoder with image.DecodeConfig
+	_ "golang.org/x/image/webp" // register the WebP decoder with image.DecodeConfig
 )
 
 const assetsDir = "assets"

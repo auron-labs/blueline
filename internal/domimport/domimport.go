@@ -500,7 +500,7 @@ func (b *domBuilder) font(n *ble.Node, f *domFont) {
 	if f.Size > 0 {
 		n.Set("fontSize", ble.RoundTo(f.Size, 2))
 		if f.LineHeight > 0 {
-			n.Set("lineHeight", math.Round(f.LineHeight/f.Size*1000)/1000)
+			n.Set("lineHeight", ble.RoundTo(f.LineHeight/f.Size, 3))
 		}
 	}
 	if weight, _ := ble.ParseFontWeight(f.Weight); weight > 0 {

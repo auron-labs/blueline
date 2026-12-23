@@ -343,20 +343,13 @@ func (s *Session) SelectedSection() *ble.Node {
 // SelBox returns the union of the selection's boxes and whether it is
 // non-empty.
 func (s *Session) SelBox() (ble.Rect, bool) {
-	var u ble.Rect
-	first := true
+	var rects []ble.Rect
 	for _, e := range s.SelectionNodes() {
-		b, ok := s.Layout().Boxes[e]
-		if !ok {
-			continue
-		}
-		if first {
-			u, first = b, false
-		} else {
-			u = u.Union(b)
+		if b, ok := s.Layout().Boxes[e]; ok {
+			rects = append(rects, b)
 		}
 	}
-	return u, !first
+	return ble.UnionAll(rects...)
 }
 
 // RefOwner finds the document ref node whose subtree contains e, and

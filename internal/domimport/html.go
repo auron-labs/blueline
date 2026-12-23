@@ -13,12 +13,17 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	_ "image/gif"  // register the GIF decoder with image.DecodeConfig
+	_ "image/jpeg" // register the JPEG decoder with image.DecodeConfig
+	_ "image/png"  // register the PNG decoder with image.DecodeConfig
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	_ "golang.org/x/image/bmp"  // register the BMP decoder with image.DecodeConfig
+	_ "golang.org/x/image/webp" // register the WebP decoder with image.DecodeConfig
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )

@@ -98,15 +98,14 @@ func (s *Session) ImportDOMCapture(capture *domimport.Capture, x, y float64) (DO
 // CanvasBounds returns the union of the top-level layers and sections, or
 // false when there are none.
 func (s *Session) CanvasBounds() (ble.Rect, bool) {
-	u, ok := s.Layout().Bounds()
-	for _, n := range s.Doc.Sections() {
-		if !ok {
-			u, ok = n.SectionBox(), true
-		} else {
-			u = u.Union(n.SectionBox())
-		}
+	var rects []ble.Rect
+	if u, ok := s.Layout().Bounds(); ok {
+		rects = append(rects, u)
 	}
-	return u, ok
+	for _, n := range s.Doc.Sections() {
+		rects = append(rects, n.SectionBox())
+	}
+	return ble.UnionAll(rects...)
 }
 
 // FreeSpot is the top-left for imported content: level with and to the right

@@ -6,12 +6,12 @@ package imageenc
 // export scale, so higher scales raise resolution, not page size.
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 )
@@ -92,4 +92,4 @@ func PDF(w io.Writer, pages []Page) error {
 }
 
 // pdfNum formats a length with at most two decimals.
-func pdfNum(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }
+func pdfNum(v float64) string { return strconv.FormatFloat(ble.RoundTo(v, 2), 'f', -1, 64) }

@@ -7,7 +7,6 @@ package render
 
 import (
 	"blueline/internal/ble"
-	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/ui"
@@ -180,13 +179,11 @@ func blendIndex(mode string) int {
 // is beneath it in the given blend mode. area is in the painter's units and
 // must cover everything draw paints. Only that area is read and rewritten.
 func (st *drawState) blendedPaint(p *ui.Painter, e *ble.Expanded, stage int, area ui.Rect, mode string, draw func(cp *ui.Painter)) {
-	area = visibleArea(area, p.Visible())
-	if area.W <= 0 || area.H <= 0 {
+	area = area.Intersect(p.Visible())
+	if area.Empty() {
 		return
 	}
-	q := st.zoom * float64(p.Scale()) / float64(st.px(1))
-	q = min(q, maxLayerSide/float64(area.W), maxLayerSide/float64(area.H))
-	w, h := max(1, int(math.Ceil(float64(area.W)*q))), max(1, int(math.Ceil(float64(area.H)*q)))
+	w, h, q := layerSize(ble.Rect{W: float64(area.W), H: float64(area.H)}, st.zoom*float64(p.Scale())/float64(st.px(1)))
 	layer := st.layerCanvas(e, stage, w, h)
 	layer.Draw(p, func(cp *ui.Painter) {
 		to := ui.Scaling(float32(q), float32(q)).Then(ui.Translation(-area.X*float32(q), -area.Y*float32(q)))
@@ -197,12 +194,6 @@ func (st *drawState) blendedPaint(p *ui.Painter, e *ble.Expanded, stage int, are
 		Images:   [4]*ui.Bitmap{layer.Bitmap()},
 		Uniforms: map[string]any{"Mode": blendIndex(mode)},
 	})
-}
-
-func visibleArea(area, vis ui.Rect) ui.Rect {
-	x0, y0 := max(area.X, vis.X), max(area.Y, vis.Y)
-	x1, y1 := min(area.X+area.W, vis.X+vis.W), min(area.Y+area.H, vis.Y+vis.H)
-	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 // paintFills paints fills in order, compositing those with a blend mode with
