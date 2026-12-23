@@ -20,12 +20,15 @@ import (
 	"strings"
 )
 
-// codexFallbackModel runs when no model is chosen, for example when the
-// installed Codex does not report its model catalog.
 const (
+	// codexFallbackModel runs when no model is chosen, for example when the
+	// installed Codex does not report its model catalog.
 	codexFallbackModel = "gpt-6.1-sol"
-	Limit              = 16 << 20
-	summaryLimit       = 1 << 20
+	// Limit is the most bytes of a prompt sent to an agent and of one line of
+	// Claude's output. Codex lines and ACP frames may be eight times that.
+	Limit = 16 << 20
+	// summaryLimit is the most bytes of an agent's reply a turn accepts.
+	summaryLimit = 1 << 20
 )
 
 // cappedAgentLog keeps failed CLI diagnostics bounded even when a provider is noisy.
