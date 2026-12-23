@@ -67,7 +67,7 @@ func (x Transform) LinearInverse(d Point) Point {
 	return x.Matrix().Linear().Invert().Apply(d)
 }
 
-// Rotate rotates v clockwise by deg degrees.
+// Rotate turns the displacement v clockwise by deg degrees about the origin.
 func Rotate(v Point, deg float64) Point { return Rotation(deg, Point{}).Apply(v) }
 
 // StrokeWidth is the thickness the canvas draws a shape's stroke with: the

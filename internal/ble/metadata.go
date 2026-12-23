@@ -41,7 +41,8 @@ func (d *Document) LayerMetadata(id string) map[string]MetadataEntry {
 	return d.Blueline.LayerMetadata[id]
 }
 
-// AllLayerMetadata returns every layer's metadata, by layer id.
+// AllLayerMetadata returns every layer's metadata, by layer id. The map is the
+// document's own, as with LayerMetadata.
 func (d *Document) AllLayerMetadata() map[string]map[string]MetadataEntry {
 	if d.Blueline == nil {
 		return nil

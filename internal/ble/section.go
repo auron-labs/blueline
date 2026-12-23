@@ -25,7 +25,7 @@ const (
 	SectionDefaultHeight = 600.0
 )
 
-// Sections returns the document's sections, in order.
+// Sections returns the document's sections in layer order, lowest first.
 func (d *Document) Sections() []*Node {
 	var out []*Node
 	for _, n := range d.Children {
@@ -36,7 +36,7 @@ func (d *Document) Sections() []*Node {
 	return out
 }
 
-// Section returns the section with id, or nil.
+// Section returns the section with id, or nil when id names no section.
 func (d *Document) Section(id string) *Node {
 	for _, n := range d.Children {
 		if n.ID == id && n.Type == SectionType {
@@ -46,7 +46,8 @@ func (d *Document) Section(id string) *Node {
 	return nil
 }
 
-// SectionMembers returns the ids of the layers in a section.
+// SectionMembers returns the member ids a section lists, in the order written.
+// Until FitSections runs they may name layers that are gone or not top-level.
 func (n *Node) SectionMembers() []string {
 	list, _ := n.bluelineData()["members"].([]any)
 	var ids []string
@@ -75,7 +76,8 @@ func (n *Node) setSectionMembers(ids []string) {
 	n.Set("blueline", data)
 }
 
-// SectionBox is a section's box on the canvas.
+// SectionBox is a section's box on the canvas as stored; a missing coordinate
+// or size is 0.
 func (n *Node) SectionBox() Rect {
 	return Rect{X: n.NumOr("x", 0), Y: n.NumOr("y", 0), W: n.NumOr("width", 0), H: n.NumOr("height", 0)}
 }

@@ -27,7 +27,9 @@ func resolveURI(dir, uri string) (string, error) {
 	return filepath.Join(dir, uri), nil
 }
 
-// ImageURI resolves string-token aliases in the final value's source directory.
+// ImageURI resolves an image url value in theme to an absolute file path. A
+// url bound to a token is resolved against the folder of the document that
+// defines the token.
 func (d *Document) ImageURI(raw any, theme Theme) (string, error) {
 	value, owner, err := d.evalOwned(raw, theme)
 	if err != nil {
@@ -64,8 +66,9 @@ func rebaseScript(n *Node, fromDir, toDir string) {
 	}
 }
 
-// rebaseImageURLs copies literal fill URLs between document directories.
-// Empty toDir produces absolute paths for derived render values.
+// rebaseImageURLs rewrites the literal url of each image paint in value from
+// relative to fromDir to relative to toDir, or absolute when toDir is empty.
+// Token-bound urls are left as they are.
 func rebaseImageURLs(value any, fromDir, toDir string) any {
 	return rewriteValue("", value, func(_ string, v any) any {
 		out, ok := v.(map[string]any)
