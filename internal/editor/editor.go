@@ -1575,17 +1575,6 @@ func (cv *canvas) reorder(dir int) {
 	}))
 }
 
-// canCreateComponent reports whether e is a plain layer that can become
-// a component: not already reusable and not part of an instance.
-func (cv *canvas) canCreateComponent(e *ble.Expanded) bool {
-	n := cv.DocNode(e)
-	if n == nil || n.Reusable() {
-		return false
-	}
-	ref, _ := e.InstanceOwner()
-	return ref == nil
-}
-
 func (cv *canvas) createComponent() {
 	nodes := cv.SelectedDocNodes()
 	if len(nodes) == 0 {

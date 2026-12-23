@@ -118,17 +118,6 @@ func (a *editorApp) agentFeedItem(item agentchat.FeedItem, steps []agentchat.Ste
 	}
 }
 
-// idle reports whether the turn's live steps show nothing in progress: no
-// thought arriving and no call running.
-func idle(live []agentchat.Step) bool {
-	for _, step := range live {
-		if step.Thinking || step.Call != nil && step.Call.Status == agent.ToolRunning {
-			return false
-		}
-	}
-	return true
-}
-
 // agentWork is a group of calls and thoughts: one summary line that opens to
 // its rows. The group the turn is working in, and one holding a failed call,
 // start open.

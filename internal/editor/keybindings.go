@@ -335,7 +335,7 @@ func (sh *shell) registerGlobal(c *command) error {
 	}
 	err := mygo.GlobalShortcut.Register(keys[0].accelerator(), func() {
 		if sh.window != nil {
-			sh.commandFromMenu(sh.window.win, func(cv *canvas) { c.run(cv) })
+			sh.commandFromMenu(sh.window.win, func(cv *canvas) { c.do(cv) })
 		}
 	})
 	if err != nil {

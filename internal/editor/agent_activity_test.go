@@ -170,28 +170,6 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	}
 }
 
-// The transcript shows the turn as working whenever nothing else on screen
-// is in progress.
-func TestIdleTurnShowsWorking(t *testing.T) {
-	a := &editorApp{}
-	now := time.Now()
-	if !idle(a.agent.turn.Steps) {
-		t.Fatal("a turn with no activity yet is not idle")
-	}
-	a.agent.turn.Apply(agent.Event{Thought: true, NewMessage: true}, now)
-	if idle(a.agent.turn.Steps) {
-		t.Fatal("a thought in progress counts as idle")
-	}
-	a.agent.turn.Apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "execute", Status: agent.ToolRunning}}, now)
-	if idle(a.agent.turn.Steps) {
-		t.Fatal("a running call counts as idle")
-	}
-	a.agent.turn.Apply(agent.Event{Call: &agent.Call{ID: "c1", Status: agent.ToolDone}}, now)
-	if !idle(a.agent.turn.Steps) {
-		t.Fatal("a turn between steps is not idle")
-	}
-}
-
 func TestCallLabelTense(t *testing.T) {
 	tests := []struct {
 		call          agent.Call
