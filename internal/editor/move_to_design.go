@@ -9,11 +9,9 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
@@ -114,13 +112,9 @@ func (a *editorApp) moveSelection(path string) error {
 		}
 		boxes = append(boxes, s.layout().Boxes[e])
 	}
-	raw, _, err := s.clipboardString()
+	payload, err := s.clipboardPayload()
 	if err != nil {
 		return err
-	}
-	var payload clipPayload
-	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		return fmt.Errorf("read the layers to move: %w", err)
 	}
 	from, to := projects.ShortPath(a.doc.Path()), projects.ShortPath(path)
 	a.showDesign(path)
@@ -131,12 +125,7 @@ func (a *editorApp) moveSelection(path string) error {
 	if err := target.cv.receiveMoved(payload, boxes, "Move from "+from); err != nil {
 		return err
 	}
-	var nodes []*ble.Node
-	for _, e := range s.SelectionNodes() {
-		if n := s.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := s.SelectedDocNodes()
 	s.WS.Coalesce("")
 	if err := s.WS.Edit("Move to "+to, func(d *ble.Document) error {
 		for _, n := range nodes {
@@ -179,15 +168,8 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 	}
 	s.WS.Coalesce("")
 	err = s.WS.Edit(label, func(d *ble.Document) error {
-		notes, err := d.MergeClipDefs(defs, p.Vars, nodes, p.Imports, p.Themes, p.Directory)
-		if err != nil {
+		if err := s.adopt(d, p, defs, nodes); err != nil {
 			return err
-		}
-		if len(notes) > 0 {
-			s.Status = strings.Join(notes, "; ")
-		}
-		for _, n := range slices.Concat(defs, nodes) {
-			s.AdoptStoredImages(d, n)
 		}
 		newID := d.IDAllocator()
 		for i, n := range nodes {

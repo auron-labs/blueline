@@ -289,9 +289,12 @@ func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 }
 
 // showError puts a failed edit's error in the status bar.
-func (a *editorApp) showError(err error) {
+func (a *editorApp) showError(err error) { a.cv.showError(err) }
+
+// showError puts a failed edit's error in the status bar.
+func (cv *canvas) showError(err error) {
 	if err != nil {
-		a.cv.Status = err.Error()
+		cv.Status = err.Error()
 	}
 }
 

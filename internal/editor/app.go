@@ -1395,13 +1395,13 @@ func (a *editorApp) settingsSection() {
 
 func (a *editorApp) newBrowserNode() {
 	s := a.cv
-	_ = s.WS.EditSimple("New browser node", func(d *ble.Document) {
+	s.showError(s.WS.EditSimple("New browser node", func(d *ble.Document) {
 		d.AddChild(s.DrawParent(), ble.NewNode(d.NewID("browser"), "browser", map[string]any{
 			"name": "Browser", "x": 80.0, "y": 80.0, "width": 800.0, "height": 600.0,
 			"url": "https://example.com/", "zoom": 1.0, "scrollX": 0.0, "scrollY": 0.0,
 			"cornerRadius": 12.0, "stroke": "#202430", "strokeWidth": 1.0,
 		}))
-	})
+	}))
 }
 
 func (a *editorApp) saveLibrary() {
@@ -1509,14 +1509,14 @@ func (a *editorApp) scriptInputs(cur func() *ble.Expanded) {
 			if e == nil {
 				return
 			}
-			_ = s.WS.EditSimple("Set input", func(_ *ble.Document) {
+			s.showError(s.WS.EditSimple("Set input", func(_ *ble.Document) {
 				mm := map[string]any{}
 				raw, _ := e.Node.Get("inputs")
 				m, _ := raw.(map[string]any)
 				maps.Copy(mm, m)
 				mm[in.Name] = x
 				e.Node.Set("inputs", mm)
-			})
+			}))
 		}
 		switch in.Type {
 		case "number":

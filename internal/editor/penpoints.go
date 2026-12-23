@@ -282,7 +282,7 @@ func (cv *canvas) writeBackPoints(label string) {
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
 	r := penBounds(pts)
 	o := cv.parentOrigin(e)
-	_ = cv.WS.EditSimple(label, func(d *ble.Document) {
+	cv.showError(cv.WS.EditSimple(label, func(d *ble.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
@@ -292,7 +292,7 @@ func (cv *canvas) writeBackPoints(label string) {
 		n.Set("width", r.W)
 		n.Set("height", r.H)
 		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
-	})
+	}))
 }
 
 // pathEditPress hit-tests point/handle grips; returns true if a point

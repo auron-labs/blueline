@@ -324,9 +324,9 @@ func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
 	default:
 		ble.WriteGradient(paint, ble.DragGradientHandle(d.spec, d.kind, local, frame.box.W, frame.box.H))
 	}
-	_ = cv.WS.EditSimple("Edit fill", func(*ble.Document) {
+	cv.showError(cv.WS.EditSimple("Edit fill", func(*ble.Document) {
 		cv.setProp(e, "fill", ble.ReplaceFill(d.baseFill, d.index, paint))
-	})
+	}))
 }
 
 // cropPaint moves or scales the image to the pointer and stores the matching

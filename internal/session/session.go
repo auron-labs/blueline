@@ -364,6 +364,19 @@ func (s *Session) DocNode(e *ble.Expanded) *ble.Node {
 	return e.Node
 }
 
+// SelectedDocNodes are the document nodes of the selected layers, in
+// selection order. A selected instance counts as a whole; a layer inside an
+// instance has no node of its own and is left out.
+func (s *Session) SelectedDocNodes() []*ble.Node {
+	var nodes []*ble.Node
+	for _, e := range s.SelectionNodes() {
+		if n := s.DocNode(e); n != nil {
+			nodes = append(nodes, n)
+		}
+	}
+	return nodes
+}
+
 // DrawParent is the container a drawn node lands in (the entered
 // container, else the canvas root).
 func (s *Session) DrawParent() *ble.Node {

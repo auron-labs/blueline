@@ -289,7 +289,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	v = max(v, 0)
 	d.shown = v
 
-	_ = cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
+	cv.showError(cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
 		if h.gap {
 			cv.setProp(e, "gap", v)
 			return
@@ -302,7 +302,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 			}
 		}
 		cv.setProp(e, "padding", packPadding(sides, d.form))
-	})
+	}))
 }
 
 func (h spacingHandle) cursor() s.CursorShape {

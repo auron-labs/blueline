@@ -9,6 +9,7 @@ import (
 	"blueline/internal/domimport"
 	"blueline/internal/markup"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ func (s *canvas) copySelection(cut bool) {
 	if cut {
 		s.deleteSelection()
 	} else {
-		s.Status = fmt.Sprintf("Copied %d layer(s)", n)
+		s.Status = "Copied " + textfmt.Count(n, "layer", "layers")
 	}
 }
 
@@ -126,21 +127,17 @@ func (s *canvas) copyAsReact(mode string) {
 	s.Status = "Copied as " + label
 }
 
-func (s *canvas) clipboardString() (string, int, error) {
+// clipboardPayload is the selection as it goes on the clipboard.
+func (s *canvas) clipboardPayload() (clipPayload, error) {
 	p := clipPayload{Type: clipType, Directory: s.Doc.Dir()}
-	var nodes []*ble.Node
-	for _, e := range s.SelectionNodes() {
-		if n := s.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := s.SelectedDocNodes()
 	if len(nodes) == 0 {
-		return "", 0, errors.New("nothing to copy")
+		return p, errors.New("nothing to copy")
 	}
 	for _, n := range nodes {
 		raw, err := json.Marshal(n)
 		if err != nil {
-			return "", 0, fmt.Errorf("marshal copied node: %w", err)
+			return p, fmt.Errorf("marshal copied node: %w", err)
 		}
 		p.Nodes = append(p.Nodes, raw)
 	}
@@ -148,13 +145,44 @@ func (s *canvas) clipboardString() (string, int, error) {
 	for _, o := range defs {
 		raw, err := json.Marshal(o)
 		if err != nil {
-			return "", 0, fmt.Errorf("marshal clipboard dep: %w", err)
+			return p, fmt.Errorf("marshal clipboard dep: %w", err)
 		}
 		p.Defs = append(p.Defs, raw)
 	}
 	p.Vars, p.Imports, p.Themes = vars, imports, themes
+	return p, nil
+}
+
+func (s *canvas) clipboardString() (string, int, error) {
+	p, err := s.clipboardPayload()
+	if err != nil {
+		return "", 0, err
+	}
 	raw, err := json.Marshal(p)
-	return string(raw), len(nodes), err
+	return string(raw), len(p.Nodes), err
+}
+
+// decodeClip reads a payload Blueline put on the clipboard; ok is false for
+// anything else, or one with no layers.
+func decodeClip(raw string) (p clipPayload, ok bool) {
+	return p, json.Unmarshal([]byte(raw), &p) == nil && p.Type == clipType && len(p.Nodes) > 0
+}
+
+// adopt brings what the payload's layers depend on into d: component origins,
+// variables, imports and stored images. Notes on what could not come along
+// become the status.
+func (s *canvas) adopt(d *ble.Document, p clipPayload, defs, nodes []*ble.Node) error {
+	notes, err := d.MergeClipDefs(defs, p.Vars, nodes, p.Imports, p.Themes, p.Directory)
+	if err != nil {
+		return err
+	}
+	for _, n := range slices.Concat(defs, nodes) {
+		s.AdoptStoredImages(d, n)
+	}
+	if len(notes) > 0 {
+		s.Status = strings.Join(notes, "; ")
+	}
+	return nil
 }
 
 func (s *canvas) editCommand(name string) bool {
@@ -218,8 +246,8 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		s.pasteHTML(raw)
 		return
 	}
-	var p clipPayload
-	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+	p, ok := decodeClip(raw)
+	if !ok {
 		s.Status = "Nothing to paste"
 		return
 	}
@@ -228,11 +256,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 	idx := -1
 	var replaceNodes []*ble.Node
 	if replace {
-		for _, e := range s.SelectionNodes() {
-			if n := s.DocNode(e); n != nil {
-				replaceNodes = append(replaceNodes, n)
-			}
-		}
+		replaceNodes = s.SelectedDocNodes()
 		if len(replaceNodes) > 0 {
 			parent, idx = replaceNodes[0].Parent(), replaceNodes[0].Index()
 		}
@@ -250,15 +274,8 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			// remap parent to the transaction document
 			parent = d.Find(parent.ID)
 		}
-		notes, err := d.MergeClipDefs(defNodes, p.Vars, parsed, p.Imports, p.Themes, p.Directory)
-		if err != nil {
+		if err := s.adopt(d, p, defNodes, parsed); err != nil {
 			return err
-		}
-		for _, n := range slices.Concat(defNodes, parsed) {
-			s.AdoptStoredImages(d, n)
-		}
-		if len(notes) > 0 {
-			s.Status = strings.Join(notes, "; ")
 		}
 		for _, n := range replaceNodes {
 			n.Remove()
@@ -351,7 +368,7 @@ func (s *canvas) alignSelection(kind string) {
 	if !ok {
 		return
 	}
-	_ = s.WS.EditSimple("Align "+kind, func(_ *ble.Document) {
+	s.showError(s.WS.EditSimple("Align "+kind, func(_ *ble.Document) {
 		for _, e := range movable {
 			b := s.layout().Boxes[e]
 			nx, ny := b.X, b.Y
@@ -371,7 +388,7 @@ func (s *canvas) alignSelection(kind string) {
 			}
 			s.placeAt(e, nx, ny)
 		}
-	})
+	}))
 }
 
 // distributeSelection keeps the outermost movable layers where they are and
@@ -401,7 +418,7 @@ func (s *canvas) distributeSelection(horizontal bool) {
 		free -= size(s.layout().Boxes[e])
 	}
 	gap := free / float64(len(movable)-1)
-	_ = s.WS.EditSimple("Distribute", func(_ *ble.Document) {
+	s.showError(s.WS.EditSimple("Distribute", func(_ *ble.Document) {
 		pos := lo(first) + size(first) + gap
 		for _, e := range inner {
 			b := s.layout().Boxes[e]
@@ -412,7 +429,7 @@ func (s *canvas) distributeSelection(horizontal bool) {
 			}
 			pos += size(b) + gap
 		}
-	})
+	}))
 }
 
 func (s *canvas) sortSelAxis(list []*ble.Expanded, horizontal bool) {
@@ -440,12 +457,12 @@ func (s *canvas) flip(horizontal bool) {
 	if !horizontal {
 		key = "flipY"
 	}
-	_ = s.WS.EditSimple("Flip", func(d *ble.Document) {
+	s.showError(s.WS.EditSimple("Flip", func(d *ble.Document) {
 		for _, e := range sel {
 			cur, _ := d.EvalBool(e.Node, key, s.Doc.ThemeAt(e))
 			s.setProp(e, key, !cur)
 		}
-	})
+	}))
 }
 
 func (s *canvas) selectAll() {
@@ -462,13 +479,7 @@ func (s *canvas) selectAll() {
 }
 
 func (s *canvas) wrapFrame() {
-	sel := s.SelectionNodes()
-	var nodes []*ble.Node
-	for _, e := range sel {
-		if n := s.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := s.SelectedDocNodes()
 	if len(nodes) == 0 {
 		return
 	}
@@ -485,7 +496,7 @@ func (s *canvas) setFlex(on bool) {
 	if len(sel) == 0 {
 		return
 	}
-	_ = s.WS.EditSimple("Layout", func(_ *ble.Document) {
+	s.showError(s.WS.EditSimple("Layout", func(_ *ble.Document) {
 		for _, e := range sel {
 			if !session.IsContainer(e.Node) {
 				continue
@@ -496,7 +507,7 @@ func (s *canvas) setFlex(on bool) {
 				s.setProp(e, "layout", "none")
 			}
 		}
-	})
+	}))
 }
 
 func (s *canvas) beginRotate(pt P) {
@@ -541,7 +552,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	if snap {
 		deg = math.Round(deg/15) * 15
 	}
-	_ = s.WS.EditSimple("Rotate", func(_ *ble.Document) {
+	s.showError(s.WS.EditSimple("Rotate", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
 			e := s.FindPath(id)
 			if e == nil {
@@ -563,7 +574,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 			ny := ry - (bb.W/2*math.Sin(ang) + bb.H/2*math.Cos(ang))
 			s.setPosition(e, nx, ny)
 		}
-	})
+	}))
 }
 
 // shortcutTemplate is the in-app shortcut help (⌘? / ? button). {id} stands

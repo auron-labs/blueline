@@ -1015,10 +1015,10 @@ func (a *editorApp) variables() {
 						a.tokenValueField(name, theme, true)
 						ui.Row().Style(mygostyle.Gap(6)).Children(func() {
 							components.Button("Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
-								_ = s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
+								s.showError(s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) }))
 							})
 							components.Button("Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-								_ = s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
+								s.showError(s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) }))
 							})
 						})
 					})
@@ -1033,9 +1033,9 @@ func (a *editorApp) variables() {
 				components.MenuButton(add, func(m *components.Menu) {
 					for _, kind := range ble.VariableTypes {
 						m.Item(textfmt.Capitalise(kind)).OnClick(act(func() {
-							_ = s.WS.EditSimple("Add variable", func(d *ble.Document) {
+							s.showError(s.WS.EditSimple("Add variable", func(d *ble.Document) {
 								d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
-							})
+							}))
 						}))
 					}
 				})
