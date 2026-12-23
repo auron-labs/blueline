@@ -100,7 +100,6 @@ func Wait(ctx context.Context, root string, h Holder) (*Lock, error) {
 	})
 }
 
-// retryDelay is how often Wait tries the lock again.
 const retryDelay = 25 * time.Millisecond
 
 func acquire(root string, h Holder, lock func(*flock.Flock) (bool, error)) (*Lock, error) {

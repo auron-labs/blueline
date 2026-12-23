@@ -76,7 +76,7 @@ func (a *editorApp) startNavigation() {
 			documentPath := docpath.Canonical(path)
 			if p != nil {
 				if rel, err := filepath.Rel(docpath.Canonical(projects.DesignDir(p.Path)), documentPath); err == nil {
-					documentPath = filepath.Join(p.Path, ".blueline", rel)
+					documentPath = filepath.Join(projects.DesignDir(p.Path), rel)
 				}
 			}
 			snap := &navSnapshot{registered, p, designs, err, resolvedPath, documentPath, projectsLoaded}

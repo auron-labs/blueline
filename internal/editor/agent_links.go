@@ -94,7 +94,7 @@ func linkDesigns(text string, designs []projects.Design, plain bool) (string, bo
 	// Longest first, so "Home.lib.ble" is not taken for "Home.ble"'s neighbour "lib.ble".
 	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) })
 
-	const folder = ".blueline/"
+	const folder = docpath.DesignDirName + "/"
 	var out strings.Builder
 	found := false
 	literal := func(s string) {
