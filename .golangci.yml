@@ -183,6 +183,12 @@ linters:
               desc: run scripts through jsrun
             - pkg: github.com/agnivade/levenshtein
               desc: suggest names with jsrun.Similar
+        designcss:
+          files:
+            - "**/internal/ble/**"
+          deny:
+            - pkg: github.com/tdewolff/parse/v2/css
+              desc: it drops Tailwind @theme bodies and accepts unclosed blocks that css_variables.go must reject
         testsupport:
           files:
             - "!$test"
@@ -226,6 +232,8 @@ linters:
               desc: several times slower than ble's canonical form on duplicate detection
             - pkg: github.com/sahilm/fuzzy
               desc: scattered-letter matching and scoring would change search results and highlights
+            - pkg: github.com/go-openapi/jsonpointer
+              desc: escaping a token path is one line in tokenPath; the module adds nothing
         toolhost:
           files:
             - "**/internal/toolhost/**"
