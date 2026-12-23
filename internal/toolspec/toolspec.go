@@ -87,7 +87,8 @@ var Tools = sync.OnceValue(func() []Tool {
 	return tools
 })
 
-// Lookup is the definition of the named tool.
+// Lookup is the definition of the named tool among Tools, and false for a
+// tool agents are not offered, such as ImportPage.
 func Lookup(name string) (Tool, bool) {
 	for _, t := range Tools() {
 		if t.Name == name {

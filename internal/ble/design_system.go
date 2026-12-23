@@ -295,7 +295,11 @@ func (w *Workspace) UseLibrary(path string) (string, error) {
 	return alias, err
 }
 
-// AttachDesignSystem commits the relative import and primary alias together.
+// AttachDesignSystem makes the design system at path the design's own, as one
+// undo step: it imports the file relative to the saved design and sets it as
+// the primary system. Tokens and components of a previous system that the new
+// one also has are rebound to it. An unsaved design, a file that is not a
+// design system, or a result that does not validate is an error.
 func (w *Workspace) AttachDesignSystem(path string) error {
 	if w.Doc.dir == "" {
 		return errors.New("save the design before attaching a design system")
@@ -392,7 +396,9 @@ func (d *Document) SystemBindings(alias string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// ReloadLibraries replaces derived dependencies only after the new set validates.
+// ReloadLibraries reads the document's imported libraries from disk again. It
+// keeps the libraries already loaded when one of the new ones fails to load or
+// the document does not validate against them.
 func (d *Document) ReloadLibraries() error {
 	candidate := d.Clone()
 	if err := candidate.loadImports(); err != nil {

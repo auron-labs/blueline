@@ -117,7 +117,6 @@ func newRelay(projectDir string) (*relay, error) {
 	return r, nil
 }
 
-// appOwnsHost reports whether the running app owns the tool host.
 func appOwnsHost() bool {
 	st, err := daemon.Owner(context.Background())
 	return err == nil && st.Owner == toolbus.OwnerApp
@@ -159,7 +158,6 @@ func (r *relay) projectRoot(ctx context.Context, responses mcp.InputResponseMap)
 	return chosen, nil
 }
 
-// projectFolderKey names the input request that asks for the project folder.
 const projectFolderKey = "project_folder"
 
 // folderNeededError is the error of a call that cannot run until the client's user

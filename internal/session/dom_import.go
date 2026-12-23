@@ -109,7 +109,8 @@ func (s *Session) CanvasBounds() (ble.Rect, bool) {
 }
 
 // FreeSpot is the top-left for imported content: level with and to the right
-// of what is already on the canvas, or the origin on an empty canvas.
+// of what is already on the canvas, or the origin on an empty canvas or inside
+// an entered container.
 func (s *Session) FreeSpot() (x, y float64) {
 	if s.DrawParent() != nil {
 		return 0, 0

@@ -243,7 +243,9 @@ func CSSLinear(g GradientSpec, w, h float64) (angle, from, to float64) {
 	return angle, 0.5 + start.Sub(mid).dot(u)/extent, 0.5 + end.Sub(mid).dot(u)/extent
 }
 
-// StopPositions lists a gradient paint's stop positions in order.
+// StopPositions lists the position of each of a gradient paint's `colors`
+// stops in the order they are stored, which need not be sorted. A stop without
+// a position is at 0.
 func StopPositions(paint map[string]any) []float64 {
 	stops, _ := paint["colors"].([]any)
 	out := make([]float64, len(stops))

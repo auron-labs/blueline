@@ -27,15 +27,14 @@ import (
 // Reason says why a version was saved.
 type Reason string
 
+// The reasons are stored in the index and shown in the version list as they
+// read.
 const (
 	// Autosaved versions are coalesced: at most one per CoalesceWindow.
-	Autosaved Reason = "Autosaved"
-	// BeforeAgent marks a version saved before an agent changed the document.
-	BeforeAgent Reason = "Before agent changes"
-	// BeforeRestore marks a version saved before a restore.
+	Autosaved     Reason = "Autosaved"
+	BeforeAgent   Reason = "Before agent changes"
 	BeforeRestore Reason = "Before restoring a version"
-	// BeforeDelete marks a version saved before a delete.
-	BeforeDelete Reason = "Before deleting"
+	BeforeDelete  Reason = "Before deleting"
 )
 
 const (
@@ -77,7 +76,7 @@ type Store struct {
 	Now func() time.Time
 }
 
-// NewStore returns a Store keeping versions under root.
+// NewStore keeps versions under root, which is created when first written.
 func NewStore(root string) *Store {
 	return &Store{root: root, Now: time.Now}
 }

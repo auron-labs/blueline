@@ -7,6 +7,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
+	"blueline/internal/testsupport/testhome"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -45,7 +46,10 @@ func TestMain(m *testing.M) {
 	// again, so the default spawn fails; tests that need a daemon run one in
 	// this process.
 	daemon.Spawn = func() error { return errors.New("unexpected daemon spawn") }
-	os.Exit(m.Run())
+	remove := testhome.Set()
+	code := m.Run()
+	remove()
+	os.Exit(code)
 }
 
 // setSpawn replaces the daemon spawn for the test.

@@ -14,7 +14,7 @@ const (
 	EffectShader         = "shader"
 )
 
-// EffectList returns value as a list of effects.
+// EffectList is FillList for an effect value.
 func EffectList(value any) []any { return FillList(value) }
 
 // EffectEnabled reports whether an effect entry is enabled.
@@ -96,21 +96,21 @@ func ConvertEffect(effect any, kind string) map[string]any {
 	return out
 }
 
-// AddEffect appends an effect to an effect value.
+// AddEffect is AddFill for an effect value.
 func AddEffect(value, effect any) any { return AddFill(value, effect) }
 
 // RemoveEffect drops effect i. Removing the last effect clears the value (nil).
 func RemoveEffect(value any, i int) any { return RemoveFill(value, i) }
 
-// ReplaceEffect replaces effect i with effect.
+// ReplaceEffect is ReplaceFill for an effect value.
 func ReplaceEffect(value any, i int, effect any) any { return ReplaceFill(value, i, effect) }
 
-// UpdateEffect applies fn to a copy of effect i and returns the new value.
+// UpdateEffect is UpdateFill for an effect value.
 func UpdateEffect(value any, i int, fn func(effect map[string]any)) any {
 	return UpdateFill(value, i, fn)
 }
 
-// SetEffectEnabled shows or hides effect i.
+// SetEffectEnabled is SetPaintEnabled for an effect value.
 func SetEffectEnabled(value any, i int, enabled bool) any {
 	return SetPaintEnabled(value, i, enabled)
 }

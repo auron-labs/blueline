@@ -585,7 +585,7 @@ func splitIndexedProperty(property string) (name string, index int, indexed bool
 // fractional layout.
 const overflowTolerance = 0.5
 
-// RootOverflowFindings reports each frame inside one of l.Roots whose
+// RootOverflowFindings reports each frame inside root, one of l.Roots, whose
 // children extend past its edges, so they spill out of it. A clipping frame
 // hides what passes its edge on purpose, so it is not reported. The findings
 // depend only on the root's own boxes, so a root that a later Relayout keeps

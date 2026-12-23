@@ -37,10 +37,11 @@ func Path(name string) string {
 	return filepath.Join(dir, name+".log")
 }
 
-// Start sends slog to name.log in Dir, rotated by size, and fatal crash output
-// to name-crash.log beside it, keeping the previous run's as name-crash.log.1.
-// Logs also go to stderr. In development the crash output stays there too. It returns the function that puts them
-// back on stderr. A log that cannot be opened leaves output on stderr.
+// Start sends slog to name.log in Dir, rotated by size, as well as stderr, and
+// fatal crash output to name-crash.log beside it, keeping the previous run's as
+// name-crash.log.1. In development the crash output stays on stderr. The
+// returned stop puts both back on stderr. A log that cannot be opened leaves
+// output on stderr.
 func Start(name string, dev bool) (stop func()) {
 	dir, err := Dir()
 	if err != nil {
@@ -109,7 +110,8 @@ func (h levelHandler) WithGroup(name string) slog.Handler {
 // JSON logs v as JSON, encoded only when the record is written.
 type JSON struct{ V any }
 
-// LogValue encodes v.
+// LogValue is V as JSON, or V formatted with the marshalling error when it
+// cannot be encoded.
 func (j JSON) LogValue() slog.Value {
 	raw, err := json.Marshal(j.V)
 	if err != nil {

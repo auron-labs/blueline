@@ -64,7 +64,11 @@ func (d *Document) DuplicateVariable(name string) {
 // "$name" and qualify it as "alias:name".
 func ValidTokenName(name string) bool { return name != "" && !strings.ContainsAny(name, "$:") }
 
-// RenameVariable updates owned bindings; systems retain their old public name.
+// RenameVariable renames variable old to target and rewrites every reference
+// to it in the document's layers, variables and text styles. A contract token
+// is renamed with its variable. A design system keeps old as an alias of
+// target, marked RenamedTo, so designs bound to the old name still resolve. A
+// missing old, or an invalid or taken target, is an error.
 func (d *Document) RenameVariable(old, target string) error {
 	if old == target {
 		return nil
@@ -248,7 +252,8 @@ func eachThemeSelection(value any, visit func(selection map[string]any)) {
 	})
 }
 
-// MissingVariables includes expanded library bindings and alias failures.
+// MissingVariables is BindingErrors for the whole design laid out with
+// estimated text, so references inside instances of library components count.
 func (d *Document) MissingVariables() []string {
 	return d.BindingErrors(d.Layout(nil).Roots)
 }
@@ -356,7 +361,12 @@ func mapComponentRefs(value any, rename func(string) string) any {
 	return value
 }
 
-// ClipboardDeps carries local definitions transitively, but keeps imported items linked.
+// ClipboardDeps gathers what nodes need in another design: the local
+// components they instance and copies of the local variables they reference,
+// each with what it needs in turn, the canonical path of each import a
+// qualified reference names, and the modes of each axis a theme selection
+// names. Components and tokens of an import stay references to it. defs are
+// the document's own nodes: do not modify them.
 func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*Variable, imports map[string]string, themes map[string][]string) {
 	vars, imports, themes = map[string]*Variable{}, map[string]string{}, map[string][]string{}
 	grabThemes := func(value any) {
@@ -414,7 +424,13 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 	return defs, vars, imports, themes
 }
 
-// MergeClipDefs rewrites only incoming artwork; destination definitions keep their meaning.
+// MergeClipDefs makes nodes, copied with ClipboardDeps from a design in
+// sourceDir, fit d, and adds to d what they need: imports (reusing one of the
+// same file), modes, variables and the components it lacks. d's own
+// definitions keep their meaning: an incoming variable that differs from d's
+// of the same name is added under a fresh name, which nodes are rewritten to
+// use. nodes are rewritten in place for the caller to add. notes say what was
+// renamed or left out. Imports need d to have been saved.
 func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes []*Node, imports map[string]string, themes map[string][]string, sourceDir string) ([]string, error) {
 	var notes []string
 	aliases := map[string]string{}
@@ -555,7 +571,10 @@ func (d *Document) addThemeValue(axis, value string) {
 	d.Themes[axis] = append(d.Themes[axis], value)
 }
 
-// SetVariableThemeValue edits an exact selection without broadening an existing fallback.
+// SetVariableThemeValue sets the variable's value for exactly the modes in
+// theme: the entry for that selection is updated, or one is added, so a
+// broader entry keeps its value for the other modes. An unknown variable or
+// mode, or a number that is not finite, is an error.
 func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) error {
 	if number, ok := Number(value); ok && !finite(number) {
 		return fmt.Errorf("variable $%s needs a finite number", name)
@@ -600,7 +619,11 @@ func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) er
 	return nil
 }
 
-// CopyThemeMode copies ordered source entries, preserving every other-axis constraint.
+// CopyThemeMode adds mode target to axis, giving it every variable's values
+// in mode source: each entry that applies to source is copied for target,
+// keeping its constraints on other axes and its order. On an axis with no
+// modes, target becomes the first. A taken target or unknown source is an
+// error.
 func (d *Document) CopyThemeMode(axis, source, target string) error {
 	axis, target = strings.TrimSpace(axis), strings.TrimSpace(target)
 	if axis == "" || target == "" {
@@ -745,7 +768,8 @@ func (d *Document) moveThemeSelections(move themeMove) bool {
 	return found
 }
 
-// NodeTheme returns the node's own theme overrides (not inherited).
+// NodeTheme returns a copy of the modes the node's own `theme` property
+// selects, by axis; inherited modes are not included. It is never nil.
 func (n *Node) NodeTheme() map[string]string {
 	m, _ := n.get("theme")
 	out := map[string]string{}

@@ -152,7 +152,7 @@ func (n *Node) SetProps(props map[string]any) {
 	n.props = props
 }
 
-// Has reports whether the node has property key.
+// Has reports whether key is set on the node. Set with nil unsets it.
 func (n *Node) Has(key string) bool { _, ok := n.get(key); return ok }
 
 // Str returns property key as a string, or "" when it is absent or not a
@@ -309,7 +309,7 @@ func (n *Node) Each(fn func(*Node) bool) {
 	}
 }
 
-// Find returns the descendant with id, or nil.
+// Find returns n itself or the descendant with id, or nil.
 func (n *Node) Find(id string) *Node {
 	if n.ID == id {
 		return n
@@ -353,7 +353,7 @@ type Document struct {
 	hasSource bool
 
 	// changes is what tracked operations touched since the workspace last
-	// took it; see Workspace.edit.
+	// took it; see Workspace.apply.
 	changes changes
 
 	// prepared is the text PrepareText serialized, which the first workspace
@@ -397,7 +397,8 @@ func (d *Document) ReplaceWith(other *Document) {
 	}
 }
 
-// SetSourceSum records the SHA-256 of the bytes d was read from.
+// SetSourceSum records the SHA-256 of the bytes d was read from, for
+// SourceSum to report until ReplaceWith or Clone drops it.
 func (d *Document) SetSourceSum(sum [sha256.Size]byte) { d.source, d.hasSource = sum, true }
 
 // SourceSum returns the SHA-256 of the bytes d was read from, if recorded.
@@ -409,7 +410,6 @@ func (d *Document) attach() {
 	}
 }
 
-// attachTo puts n and its descendants in document d, n under parent.
 func (n *Node) attachTo(d *Document, parent *Node) {
 	n.parent, n.doc = parent, d
 	for _, c := range n.children {
@@ -437,9 +437,11 @@ func (d *Document) SetDir(dir string) {
 }
 
 // LibErrors returns the per-alias errors from loading the document's imports.
+// The map is the document's own and must not be modified.
 func (d *Document) LibErrors() map[string]error { return d.libErrs }
 
-// Library returns the loaded library document for alias, or nil.
+// Library returns the loaded library document for alias, or nil when the
+// alias is unknown or its library failed to load.
 func (d *Document) Library(alias string) *Document {
 	if d.libs == nil {
 		return nil
@@ -511,14 +513,16 @@ func (d *Document) ScreenCount() int {
 	return n
 }
 
-// NodeCount returns the number of nodes in the forest.
+// NodeCount returns the number of the document's own nodes, at every depth.
+// Library nodes are not counted.
 func (d *Document) NodeCount() int {
 	n := 0
 	d.EachNode(func(*Node) bool { n++; return true })
 	return n
 }
 
-// Components returns every reusable node in the forest.
+// Components returns the document's own reusable nodes, at every depth, in
+// document order.
 func (d *Document) Components() []*Node {
 	var out []*Node
 	d.EachNode(func(n *Node) bool {
@@ -778,7 +782,9 @@ func nodeFromJSON(cj *nodeJSON) (*Node, error) {
 	return n, nil
 }
 
-// MarshalJSON serializes the node for encoding/json.
+// MarshalJSON encodes the node as one JSON object: its properties plus id,
+// type and children, which win over properties of those names. Document.Write
+// is the line-per-node form a file is saved in.
 func (n *Node) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
 	maps.Copy(m, n.props)
@@ -873,7 +879,6 @@ func (t *docText) bytes() []byte {
 	return t.joined
 }
 
-// sameText reports whether two chunks are one slice or have equal bytes.
 func sameText(a, b []byte) bool { return sameChunk(a, b) || bytes.Equal(a, b) }
 
 // equal reports whether two texts are the same bytes. Replacing a layer with
@@ -1350,7 +1355,8 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 	d.recordInsert(n)
 }
 
-// Remove detaches the node from its parent and the document.
+// Remove takes the node out of its parent's children, or the top level. Doc
+// still returns the document it was in.
 func (n *Node) Remove() {
 	n.doc.touch()
 	// Record while the node still has its layer.
@@ -1386,7 +1392,8 @@ func (d *Document) Insert(parent *Node, index int, n *Node) {
 	d.recordInsert(n)
 }
 
-// siblings returns the child list containing n (top-level if nil-safe).
+// siblings returns the child list n is in: its parent's children or the
+// document's top-level layers. A nil node has none.
 func (n *Node) siblings() []*Node {
 	if n == nil {
 		return nil

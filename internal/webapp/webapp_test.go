@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -286,27 +288,45 @@ func TestATabHoldsItsProjectAndRunsItsToolCalls(t *testing.T) {
 	}
 }
 
-// fakeCodex is a Codex that reports a thread, says one thing and answers.
-const fakeCodex = `#!/bin/sh
-out=""
-while [ $# -gt 0 ]; do
-  case "$1" in --output-last-message) out="$2"; shift;; esac
-  shift
-done
-printf '%s\n' '{"type":"thread.started","thread_id":"thread-1"}'
-printf '%s\n' '{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"Working on it"}}'
-printf 'All done' > "$out"
-`
+// fakeCodexEnv makes this test binary play a Codex that reports a thread,
+// says one thing and answers.
+const fakeCodexEnv = "BLUELINE_TEST_FAKE_CODEX"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(fakeCodexEnv) != "" {
+		runFakeCodex(os.Args[1:])
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func runFakeCodex(args []string) {
+	fmt.Println(`{"type":"thread.started","thread_id":"thread-1"}`)
+	fmt.Println(`{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"Working on it"}}`)
+	if i := slices.Index(args, "--output-last-message"); i >= 0 && i+1 < len(args) {
+		_ = os.WriteFile(args[i+1], []byte("All done"), 0o600) //nolint:gosec // G703: the path the agent runner chose
+	}
+}
 
 func TestATabsAgentTurnRunsOnTheServer(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake agent is a shell script")
-	}
 	ts := newTestServer(t)
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(fakeCodex), 0o700); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
+	exe, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex := "codex"
+	if runtime.GOOS == "windows" {
+		codex += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(bin, codex), exe, 0o700); err != nil { //nolint:gosec // G306: the fake agent must be executable
+		t.Fatal(err)
+	}
+	t.Setenv(fakeCodexEnv, "1")
 	t.Setenv("PATH", bin)
 	t.Setenv(toolhost.CLIEnv, filepath.Join(bin, "blueline-cli"))
 	id := ts.openSession(t)

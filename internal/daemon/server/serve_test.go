@@ -103,16 +103,13 @@ func waitReady(t *testing.T, srv *Server) {
 }
 
 func TestServerStatusReportsURLAndNeverIdlesOut(t *testing.T) {
-	old := idleTimeout
-	idleTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { idleTimeout = old })
-	srv, exit := runServer(t, nil)
+	srv, _ := runServer(t, nil)
 	waitReady(t, srv)
-	time.Sleep(300 * time.Millisecond)
-	select {
-	case err := <-exit:
-		t.Fatalf("the server left while idle: %v", err)
-	default:
+	srv.d.mu.Lock()
+	idle := srv.d.idle
+	srv.d.mu.Unlock()
+	if idle != nil {
+		t.Fatal("the server has an idle timer, so it would leave while idle")
 	}
 	st, err := daemon.Owner(context.Background())
 	if err != nil || st.Owner != toolbus.OwnerDaemon || st.URL != "http://127.0.0.1:7420" {

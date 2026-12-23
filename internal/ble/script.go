@@ -228,7 +228,6 @@ func (env *scriptEnv) contextJSON(w, h float64, given any, varsRaw []byte) []byt
 	return b
 }
 
-// readInputs reads the input definitions of the default export.
 func (env *scriptEnv) readInputs(def moejs.Value) error {
 	v, err := env.js.Get(def, "inputs")
 	if err != nil {

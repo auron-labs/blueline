@@ -272,7 +272,6 @@ func readClause(calls []*agent.Call) string {
 	return textfmt.List(parts)
 }
 
-// bucketClause is the phrase for the calls of one bucket.
 func bucketClause(bucket int, calls []*agent.Call) FeedClause {
 	n := len(calls)
 	clause := func(past, running, what, whatRunning string) FeedClause {

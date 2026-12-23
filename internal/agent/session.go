@@ -400,7 +400,7 @@ func (k *keptSession) release(ctx context.Context, keep bool, err error) error {
 		keep = keep && !k.closing
 		k.busy = false
 		if keep {
-			k.idle = time.AfterFunc(idleTimeout, func() { k.expire() }) //nolint:contextcheck // the idle timer outlives the turn'k context
+			k.idle = time.AfterFunc(idleTimeout, func() { k.expire() }) //nolint:contextcheck // the idle timer outlives the turn's context
 		} else if sessions.kept[k.key] == k {
 			delete(sessions.kept, k.key)
 		}

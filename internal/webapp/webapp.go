@@ -159,7 +159,9 @@ func browserEnv(tmp string) (map[string]string, error) {
 	return env, nil
 }
 
-// Run serves the page and its API until ctx ends.
+// Run ends the sessions of tabs that stop polling. When ctx ends it closes
+// every session, the agents' tool socket and the agent sessions; Handler
+// serves the requests themselves.
 func (s *Server) Run(ctx context.Context) {
 	tick := time.NewTicker(sessionExpiry / 3)
 	defer tick.Stop()
@@ -189,7 +191,8 @@ func (s *Server) Run(ctx context.Context) {
 	}
 }
 
-// Handler is the server's HTTP handler.
+// Handler serves the editor page, its WebAssembly and loader, and the tabs'
+// API under /api, whose responses browsers may not cache.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page)

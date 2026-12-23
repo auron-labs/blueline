@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -164,17 +165,20 @@ func TestFailedIconifyLoadIsRetriedOnlyAfterBackoff(t *testing.T) {
 
 func TestIconifyFetchesInOneLoadRunTogether(t *testing.T) {
 	prepareIconifyTest(t)
-	var requests, active, mostActive atomic.Int32
+	var requests, active atomic.Int32
+	// Each request waits until two are in flight at once, which happens only
+	// when they run together.
+	together := make(chan struct{})
+	var meet sync.Once
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
-		now := active.Add(1)
-		for {
-			seen := mostActive.Load()
-			if now <= seen || mostActive.CompareAndSwap(seen, now) {
-				break
-			}
+		if active.Add(1) >= 2 {
+			meet.Do(func() { close(together) })
 		}
-		time.Sleep(30 * time.Millisecond)
+		select {
+		case <-together:
+		case <-time.After(5 * time.Second):
+		}
 		active.Add(-1)
 		w.Header().Set("Content-Type", "image/svg+xml")
 		fmt.Fprint(w, testIconifySVG)
@@ -191,7 +195,9 @@ func TestIconifyFetchesInOneLoadRunTogether(t *testing.T) {
 	if int(requests.Load()) != len(names) {
 		t.Errorf("%d requests, want %d", requests.Load(), len(names))
 	}
-	if mostActive.Load() < 2 {
-		t.Errorf("at most %d requests were active together", mostActive.Load())
+	select {
+	case <-together:
+	default:
+		t.Error("the requests ran one at a time")
 	}
 }

@@ -80,7 +80,8 @@ func Start(addr, owner string, call toolbus.Handler) (*Server, error) {
 	return s, nil
 }
 
-// Addr is the address the API listens on.
+// Addr is the host:port the API listens on, with the port the system chose
+// when Start was given port 0.
 func (s *Server) Addr() string { return s.ln.Addr().String() }
 
 // Close stops the API and frees its port.

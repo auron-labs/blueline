@@ -1,5 +1,5 @@
-// Wraps the panel's capture and pick scripts so executeScript({files}) can
-// run them in a tab.
+// Wraps internal/pagecapture's capture and pick scripts, which the app's browser
+// pane runs, so executeScript({files}) can run them in a tab.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import capture from "../../internal/pagecapture/contract.json";
 import { PICK_RESULT_TYPE, PICK_TOKEN } from "../lib/pick";

@@ -27,12 +27,10 @@ import (
 // IconifyState is where one icon is in the load lifecycle.
 type IconifyState int
 
+// The load states of an Iconify icon.
 const (
-	// IconifyUnloaded means nothing has tried to load the icon yet.
 	IconifyUnloaded IconifyState = iota
-	// IconifyLoading means a fetch is in flight.
 	IconifyLoading
-	// IconifyReady means artwork is in memory.
 	IconifyReady
 	// IconifyMissing means the API answered that it has no such icon.
 	IconifyMissing
@@ -100,7 +98,9 @@ func ParseIconifyName(name string) (string, bool) {
 	return prefix + ":" + icon, true
 }
 
-// IconifyStatusOf returns the state of a valid icon name.
+// IconifyStatusOf is the load state of a canonical icon name (see
+// ParseIconifyName); a name nothing has loaded is IconifyUnloaded. Problem says
+// why a missing or failed icon has no artwork.
 func IconifyStatusOf(name string) IconifyStatus {
 	entry := iconifyEntryOf(name)
 	return IconifyStatus{State: entry.state, Problem: entry.problem}

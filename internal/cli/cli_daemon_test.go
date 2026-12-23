@@ -41,12 +41,15 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		// A daemon started by a client that lost the race may still be coming up.
-		for toolbus.LockHeld(sock) {
-			if _, err := daemon.Stop(ctx); err != nil && ctx.Err() != nil {
-				t.Errorf("stop the daemon: %v", err)
-				return
+		var stopErr error
+		if poll.Until(ctx, 20*time.Millisecond, func() bool {
+			if !toolbus.LockHeld(sock) {
+				return true
 			}
-			time.Sleep(20 * time.Millisecond)
+			_, stopErr = daemon.Stop(ctx)
+			return false
+		}) != nil {
+			t.Errorf("stop the daemon: %v", stopErr)
 		}
 	})
 

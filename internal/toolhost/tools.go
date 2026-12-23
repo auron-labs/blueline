@@ -1,10 +1,12 @@
-// Package toolhost implements the tools agents use on Blueline designs: the
-// tool host that runs them in the editor or headless, the tool socket, and
-// the MCP server that relays an agent's calls to that socket.
+// Package toolhost implements the tools agents use on Blueline designs and
+// the tool host that runs them, in the editor or headless. toolbus carries
+// calls to it over the tool socket, and mcpserver relays an agent's calls
+// there.
 package toolhost
 
 // tools.go is the one list of agent tools, and the value a tool handler
-// receives. The tools' schemas are the wire contract in mcp_tools.json.
+// receives. The tools' schemas are the wire contract in
+// internal/toolspec/mcp_tools.json.
 
 import (
 	"blueline/internal/history"
@@ -19,10 +21,10 @@ import (
 
 // tool is an agent tool. A tool with offUI waits for something outside the
 // editor (the user, a web page), so it must not hold the UI thread; it takes
-// the thread itself for its short steps (see Env.onMain). A tracked tool
+// the thread itself for its short steps (see Env.OnMain). A tracked tool
 // exists only in projects that track implementation. An internal tool is
 // called over the tool socket by Blueline's own clients, never offered to
-// agents, and has no definition in mcp_tools.json.
+// agents, and has no definition in toolspec's mcp_tools.json.
 type tool struct {
 	name     string
 	offUI    bool
