@@ -428,8 +428,8 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 	// the system owns would hide the system's modes and leave its tokens
 	// without values; the system keeps supplying that axis instead.
 	var system *Document
-	if d.DesignSystem() == nil && d.Blueline != nil && d.Blueline.DesignSystemAlias != "" {
-		system = d.Library(d.Blueline.DesignSystemAlias)
+	if d.DesignSystem() == nil && d.DesignSystemAlias() != "" {
+		system = d.Library(d.DesignSystemAlias())
 	}
 	for _, axis := range sortedKeys(themes) {
 		if system != nil && len(system.Themes[axis]) > 0 {

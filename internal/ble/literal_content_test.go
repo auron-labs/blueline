@@ -12,7 +12,7 @@ func TestTextContentIsLiteralNotAVariable(t *testing.T) {
 	if got := d.BindingErrors(d.Layout(nil).Roots); len(got) != 0 {
 		t.Errorf("binding errors for literal content: %v", got)
 	}
-	if got := findingsFor(d.CheckBindings(), label.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), label.ID); len(got) != 0 {
 		t.Errorf("check findings for literal content: %+v", got)
 	}
 

@@ -11,12 +11,6 @@ import (
 	"strings"
 )
 
-// Quality finding kinds.
-const (
-	FindingGeneratedID = "generated-id"
-	FindingLowContrast = "low-contrast"
-)
-
 // Contrast ratios (WCAG 2.x). Text at least 24px, or 18.66px and bold, is
 // "large" and needs 3:1; smaller text needs 4.5:1.
 const (
@@ -28,19 +22,11 @@ const (
 // export: both flatten the design on white.
 var canvasColor = rgba.Color{R: 255, G: 255, B: 255, A: 255}
 
-// CheckQuality reports generated ids inside reusable components and
-// low-contrast text, judged in the document's current mode.
-func (d *Document) CheckQuality() []BindingFinding {
-	findings := make([]BindingFinding, 0, len(d.Children))
-	for _, root := range d.Children {
-		findings = append(findings, d.LayerQuality(root)...)
-	}
-	return findings
-}
-
-// LayerQuality is what CheckQuality reports inside the top-level layer root.
-func (d *Document) LayerQuality(root *Node) []BindingFinding {
-	var findings []BindingFinding
+// LayerQuality reports generated ids inside reusable components and
+// low-contrast text inside the top-level layer root, judged in the document's
+// current mode.
+func (d *Document) LayerQuality(root *Node) []Finding {
+	var findings []Finding
 	d.checkQuality(root, &canvasColor, false, &findings)
 	return findings
 }
@@ -48,12 +34,12 @@ func (d *Document) LayerQuality(root *Node) []BindingFinding {
 // checkQuality walks n; backdrop is the nearest filled ancestor's colour (the
 // canvas for none), nil when unknown: inside a component with no filled
 // ancestor, or under a fill that is not one opaque colour.
-func (d *Document) checkQuality(n *Node, backdrop *rgba.Color, inComponent bool, out *[]BindingFinding) {
+func (d *Document) checkQuality(n *Node, backdrop *rgba.Color, inComponent bool, out *[]Finding) {
 	if n.Reusable() {
 		inComponent, backdrop = true, nil // where a component sits is not known
 	}
 	if inComponent && generatedID.MatchString(n.ID) {
-		*out = append(*out, BindingFinding{NodeID: n.ID, Kind: FindingGeneratedID, Value: n.ID, Problem: "generated id; rename it to something readable such as " + suggestID(n)})
+		*out = append(*out, Finding{NodeID: n.ID, Kind: FindingGeneratedID, Value: n.ID, Problem: "generated id; rename it to something readable such as " + suggestID(n)})
 	}
 	if n.Type == "text" && backdrop != nil {
 		if finding, ok := d.contrastFinding(n, *backdrop); ok {
@@ -96,26 +82,23 @@ func suggestID(n *Node) string {
 	return `"` + slug + `"`
 }
 
-func (d *Document) contrastFinding(n *Node, backdrop rgba.Color) (BindingFinding, bool) {
+func (d *Document) contrastFinding(n *Node, backdrop rgba.Color) (Finding, bool) {
 	theme := d.NodeTheme(n)
 	fg, ok := d.solidFill(n, theme)
 	if !ok {
-		return BindingFinding{}, false
+		return Finding{}, false
 	}
 	fg = fg.Over(backdrop)
 	ratio := rgba.Contrast(fg, backdrop)
 	need := minContrastSmall
-	size, _ := d.EvalNum(n, "fontSize", theme)
-	if size == 0 {
-		size = DefaultFontSize
-	}
+	size := d.FontSize(n, theme)
 	if weight, _ := d.EvalNum(n, "fontWeight", theme); size >= 24 || size >= 18.66 && weight >= 700 {
 		need = minContrastLarge
 	}
 	if ratio >= need {
-		return BindingFinding{}, false
+		return Finding{}, false
 	}
-	return BindingFinding{
+	return Finding{
 		NodeID: n.ID, Property: "fill", Kind: FindingLowContrast, Value: fg.Hex(),
 		Problem: fmt.Sprintf("text colour %s on %s has contrast %.1f:1, below the %.1f:1 needed; use a colour that contrasts with its background", fg.Hex(), backdrop.Hex(), ratio, need),
 	}, true
@@ -130,29 +113,13 @@ func (d *Document) opaqueFill(n *Node) (rgba.Color, bool) {
 // solidFill resolves n's fill in theme when it is a single enabled colour
 // paint; gradients, images, meshes and stacks of paints are not judged.
 func (d *Document) solidFill(n *Node, theme Theme) (rgba.Color, bool) {
-	raw, has := n.get("fill")
-	if !has {
+	raw, _ := n.get("fill")
+	if len(FillList(raw)) != 1 {
 		return rgba.Color{}, false
 	}
-	if list, isList := raw.([]any); isList {
-		if len(list) != 1 {
-			return rgba.Color{}, false
-		}
-		raw = list[0]
-	}
-	if m, isMap := raw.(map[string]any); isMap {
-		if PaintType(m) != PaintColorType || !PaintEnabled(m) {
-			return rgba.Color{}, false
-		}
-		raw = m["color"]
-	}
-	value, err := d.Eval(raw, theme)
-	if err != nil {
+	paints := ResolvePaints(nil, d, raw, theme)
+	if len(paints) != 1 || paints[0].Kind != SolidPaint || !paints[0].HasColor {
 		return rgba.Color{}, false
 	}
-	s, isStr := value.(string)
-	if !isStr || !strings.HasPrefix(strings.TrimSpace(s), "#") {
-		return rgba.Color{}, false
-	}
-	return rgba.ParseHex(strings.TrimSpace(s))
+	return paints[0].Color, true
 }

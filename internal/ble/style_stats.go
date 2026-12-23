@@ -40,11 +40,7 @@ func (l *LaidOut) StyleStats() StyleStats {
 		}
 		switch n.Type {
 		case "text":
-			size, ok := d.EvalNum(n, "fontSize", theme)
-			if !ok || size == 0 {
-				size = DefaultFontSize
-			}
-			st.FontSizes = append(st.FontSizes, size)
+			st.FontSizes = append(st.FontSizes, d.FontSize(n, theme))
 		case "frame", "rectangle":
 			if r, _, ok := d.CornerRadii(n, theme); ok && r > 0 {
 				st.CornerRadii = append(st.CornerRadii, r)

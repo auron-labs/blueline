@@ -15,44 +15,6 @@ import (
 	"strings"
 )
 
-// Binding finding kinds.
-const (
-	FindingLiteral            = "literal"
-	FindingMissingToken       = "missing-token"
-	FindingUnresolvedToken    = "unresolved-token"
-	FindingDetachedInstance   = "detached-instance"
-	FindingUnknownIcon        = "unknown-icon"
-	FindingOverlap            = "overlap"
-	FindingOverflow           = "overflow"
-	FindingScriptError        = "script-error"
-	FindingComponentCandidate = "component-candidate"
-	FindingBrokenLink         = "broken-link"
-)
-
-// BindingFinding is one issue CheckBindings or CheckQuality reports.
-type BindingFinding struct {
-	NodeID   string `json:"nodeId"`
-	Property string `json:"property"` // "padding[1]" addresses one entry of a padding list
-	Kind     string `json:"kind"`
-	// Value is the literal, the unresolved "$token" reference, the edges an
-	// overflow passes ("bottom by 20"), or empty for a detached instance.
-	Value any `json:"value,omitempty"`
-	// SuggestedTokens are qualified "$alias:name" references, best match first.
-	SuggestedTokens []string `json:"suggestedTokens,omitempty"`
-	Component       string   `json:"component,omitempty"`
-	// Problem says why an icon cannot be drawn, why a token has no value, or
-	// which top-level frame an overlap is with and where.
-	Problem string `json:"problem,omitempty"`
-	// Candidate is the repeated-subtree data of a component-candidate finding.
-	Candidate *ComponentCandidate `json:"candidate,omitempty"`
-	// Spilling addresses the layers that pass the edges of an overflow's frame.
-	Spilling []string `json:"-"`
-	// With is the other layer of an overlap.
-	With string `json:"-"`
-	// Advisory marks a finding that needs judgment in the rendered design.
-	Advisory bool `json:"advisory,omitempty"`
-}
-
 type checkedProperty struct {
 	kind       string // token type: color, number or string
 	label      string
@@ -145,20 +107,11 @@ type detachable struct {
 	props    string // comparableProps of the expanded root
 }
 
-// CheckBindings reports bindings the document should use, judged in the
-// document's current mode (node `theme` overrides included).
-func (d *Document) CheckBindings() []BindingFinding {
-	check := d.NewBindingCheck()
-	findings := make([]BindingFinding, 0, len(d.Children))
-	for _, root := range d.Children {
-		findings = append(findings, check.Layer(root)...)
-	}
-	return findings
-}
-
-// BindingCheck runs CheckBindings one top-level layer at a time, so a caller
-// can check again only the layers that changed. It reads the design system
-// once: make a new one after the system, a component or a variable changes.
+// BindingCheck reports, one top-level layer at a time, the bindings the
+// document should use, judged in the document's current mode (node `theme`
+// overrides included). Checking by layer lets a caller check again only the
+// layers that changed. It reads the design system once: make a new one after
+// the system, a component or a variable changes.
 type BindingCheck struct{ c *bindingChecker }
 
 // NewBindingCheck reads the document's design system for a BindingCheck.
@@ -168,10 +121,10 @@ func (d *Document) NewBindingCheck() *BindingCheck {
 	return &BindingCheck{c}
 }
 
-// Layer is what CheckBindings reports inside the top-level layer root.
-func (b *BindingCheck) Layer(root *Node) []BindingFinding {
+// Layer reports the findings inside the top-level layer root.
+func (b *BindingCheck) Layer(root *Node) []Finding {
 	c := b.c
-	var findings []BindingFinding
+	var findings []Finding
 	var walk func(n *Node, inComponent bool)
 	walk = func(n *Node, inComponent bool) {
 		findings = append(findings, c.missingTokens(n)...)
@@ -179,7 +132,7 @@ func (b *BindingCheck) Layer(root *Node) []BindingFinding {
 		inComponent = inComponent || n.Reusable()
 		if !inComponent && n.Type != "ref" {
 			if component := c.detachedFrom(n); component != "" {
-				findings = append(findings, BindingFinding{NodeID: n.ID, Kind: FindingDetachedInstance, Component: component})
+				findings = append(findings, Finding{NodeID: n.ID, Kind: FindingDetachedInstance, Component: component})
 				return
 			}
 		}
@@ -233,11 +186,11 @@ func (c *bindingChecker) resolvedTokens(key string, theme Theme) map[string]any 
 	return values
 }
 
-func (c *bindingChecker) literals(n *Node) []BindingFinding {
+func (c *bindingChecker) literals(n *Node) []Finding {
 	if c.context == nil {
 		return nil
 	}
-	var findings []BindingFinding
+	var findings []Finding
 	for _, property := range checkedOrder {
 		spec := checkedProperties[property]
 		raw, ok := n.get(property)
@@ -249,7 +202,7 @@ func (c *bindingChecker) literals(n *Node) []BindingFinding {
 				continue
 			}
 			if tokens := c.matchingTokens(n, property, spec, entry.value); len(tokens) > 0 {
-				findings = append(findings, BindingFinding{NodeID: n.ID, Property: entry.property, Kind: FindingLiteral, Value: entry.value, SuggestedTokens: tokens})
+				findings = append(findings, Finding{NodeID: n.ID, Property: entry.property, Kind: FindingLiteral, Value: entry.value, SuggestedTokens: tokens})
 			}
 		}
 	}
@@ -392,8 +345,8 @@ func comparableValue(kind string, value any) (string, bool) {
 	return "", false
 }
 
-func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
-	var findings []BindingFinding
+func (c *bindingChecker) missingTokens(n *Node) []Finding {
+	var findings []Finding
 	var theme Theme
 	var seen map[string]bool
 	for _, property := range sortedKeys(n.props) {
@@ -410,7 +363,7 @@ func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 			}
 			seen[name] = true
 			if _, variable := c.d.VariableDefinition(name); variable == nil {
-				findings = append(findings, BindingFinding{
+				findings = append(findings, Finding{
 					NodeID: n.ID, Property: property, Kind: FindingMissingToken, Value: "$" + name,
 					SuggestedTokens: c.sameTokenInSystem(property, name),
 				})
@@ -422,7 +375,7 @@ func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
 				theme = c.d.NodeTheme(n)
 			}
 			if _, err := c.d.Eval("$"+name, theme); err != nil {
-				findings = append(findings, BindingFinding{
+				findings = append(findings, Finding{
 					NodeID: n.ID, Property: property, Kind: FindingUnresolvedToken, Value: "$" + name, Problem: err.Error(),
 				})
 			}
@@ -526,21 +479,23 @@ func (w *Workspace) BindToken(nodeID, property, token string) error {
 	return w.Edit("Bind "+property, func(d *Document) error { return d.bindToken(nodeID, property, token) })
 }
 
-// BindLiterals binds every literal finding of CheckBindings that in accepts to
-// the token it suggests first, and returns how many it bound. It edits the
+// BindLiterals binds every literal finding of a BindingCheck that in accepts
+// to the token it suggests first, and returns how many it bound. It edits the
 // document directly, so callers wrap it in their own edit.
-func (d *Document) BindLiterals(in func(BindingFinding) bool) int {
-	bound := 0
-	for _, f := range d.CheckBindings() {
-		if f.Kind == FindingLiteral && len(f.SuggestedTokens) > 0 && in(f) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
-			bound++
+func (d *Document) BindLiterals(in func(Finding) bool) int {
+	check, bound := d.NewBindingCheck(), 0
+	for _, root := range slices.Clone(d.Children) {
+		for _, f := range check.Layer(root) {
+			if f.Kind == FindingLiteral && len(f.SuggestedTokens) > 0 && in(f) && d.bindToken(f.NodeID, f.Property, f.SuggestedTokens[0]) == nil {
+				bound++
+			}
 		}
 	}
 	return bound
 }
 
 // BindMatching is BindLiterals as one undo step.
-func (w *Workspace) BindMatching(in func(BindingFinding) bool) (int, error) {
+func (w *Workspace) BindMatching(in func(Finding) bool) (int, error) {
 	bound := 0
 	err := w.Edit("Connect tokens", func(d *Document) error {
 		bound = d.BindLiterals(in)
@@ -553,7 +508,7 @@ func (w *Workspace) BindMatching(in func(BindingFinding) bool) (int, error) {
 // suggestion wins) as one undo step and returns how many it bound. Passing
 // node ids limits it to those nodes; none means the whole design.
 func (w *Workspace) ConnectTokens(nodeIDs ...string) (int, error) {
-	return w.BindMatching(func(f BindingFinding) bool {
+	return w.BindMatching(func(f Finding) bool {
 		return len(nodeIDs) == 0 || slices.Contains(nodeIDs, f.NodeID)
 	})
 }
@@ -621,65 +576,17 @@ func splitIndexedProperty(property string) (name string, index int, indexed bool
 	return name, index, err == nil
 }
 
-// PaintColor reads the colour of a fill or stroke: the value itself, or the
-// first layer's colour of a paint object or list.
-func PaintColor(value any) any {
-	switch value := value.(type) {
-	case map[string]any:
-		if fill, ok := value["fill"]; ok {
-			return PaintColor(fill)
-		}
-		return value["color"]
-	case []any:
-		if len(value) > 0 {
-			return PaintColor(value[0])
-		}
-		return nil
-	}
-	return value
-}
-
-// WithPaintColor replaces the colour of a fill or stroke value with color.
-func WithPaintColor(value, color any) any {
-	switch value := CloneValue(value).(type) {
-	case map[string]any:
-		if fill, ok := value["fill"]; ok {
-			value["fill"] = WithPaintColor(fill, color)
-			return value
-		}
-		if value["type"] == nil || value["type"] == "color" {
-			value["color"] = color
-			return value
-		}
-	case []any:
-		if len(value) > 0 {
-			value[0] = WithPaintColor(value[0], color)
-			return value
-		}
-	}
-	return color
-}
-
 // overflowTolerance absorbs sub-pixel rounding from text measurement and
 // fractional layout.
 const overflowTolerance = 0.5
 
-// OverflowFindings reports each frame whose children extend past its edges,
-// so they spill out of it. A clipping frame hides what passes its edge on
-// purpose, so it is not reported.
-func (l *LaidOut) OverflowFindings() []BindingFinding {
-	by := make([][]BindingFinding, len(l.Roots))
-	for i, root := range l.Roots {
-		by[i] = l.RootOverflowFindings(root)
-	}
-	return slices.Concat(by...)
-}
-
-// RootOverflowFindings is OverflowFindings for one of l.Roots. They depend
-// only on the root's own boxes, so a root that a later Relayout keeps keeps
-// its findings too.
-func (l *LaidOut) RootOverflowFindings(root *Expanded) []BindingFinding {
-	var findings []BindingFinding
+// RootOverflowFindings reports each frame inside one of l.Roots whose
+// children extend past its edges, so they spill out of it. A clipping frame
+// hides what passes its edge on purpose, so it is not reported. The findings
+// depend only on the root's own boxes, so a root that a later Relayout keeps
+// keeps its findings too.
+func (l *LaidOut) RootOverflowFindings(root *Expanded) []Finding {
+	var findings []Finding
 	var walk func(e *Expanded)
 	walk = func(e *Expanded) {
 		for _, child := range e.Children {
@@ -728,7 +635,7 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []BindingFinding {
 			owner = owner.Parent
 		}
 		past := strings.Join(edges, ", ")
-		findings = append(findings, BindingFinding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Spilling: all, Problem: fmt.Sprintf(
+		findings = append(findings, Finding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Spilling: all, Problem: fmt.Sprintf(
 			"content of %q (%s) extends past it on the %s (%s); let it fit its content (\"fit_content\"), make it larger, or shrink or wrap the content",
 			e.Name(), id, past, strings.Join(spilling, ", "))})
 	}
@@ -758,18 +665,14 @@ func (l *LaidOut) isLocal(e *Expanded) bool {
 	}
 	// Walking up from the ref is a check of its own depth; finding it by id
 	// searches the whole design for every frame that overflows.
-	root := e.Ref
-	for root.parent != nil {
-		root = root.parent
-	}
-	return slices.Contains(l.doc.Children, root)
+	return slices.Contains(l.doc.Children, e.Ref.layer())
 }
 
 // OverlapFindings reports each pair of top-level nodes whose boxes share
 // positive area; touching edges do not overlap. The finding is on the first
 // node of the pair.
-func (l *LaidOut) OverlapFindings() []BindingFinding {
-	var findings []BindingFinding
+func (l *LaidOut) OverlapFindings() []Finding {
+	var findings []Finding
 	for i, a := range l.Roots {
 		for _, b := range l.Roots[i+1:] {
 			shared := l.Boxes[a].Intersect(l.Boxes[b])
@@ -777,7 +680,7 @@ func (l *LaidOut) OverlapFindings() []BindingFinding {
 				continue
 			}
 			x, y, w, h := shared.X, shared.Y, shared.W, shared.H
-			findings = append(findings, BindingFinding{NodeID: a.Node.ID, Kind: FindingOverlap, With: b.Node.ID, Problem: fmt.Sprintf(
+			findings = append(findings, Finding{NodeID: a.Node.ID, Kind: FindingOverlap, With: b.Node.ID, Problem: fmt.Sprintf(
 				"%q (%s) overlaps %q (%s) at x=%g y=%g width=%g height=%g; move one clear",
 				a.Node.Name(), a.Node.ID, b.Node.Name(), b.Node.ID, x, y, w, h)})
 		}

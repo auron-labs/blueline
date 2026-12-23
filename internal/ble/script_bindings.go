@@ -147,18 +147,16 @@ func nameArg(fn string, v any) (string, error) {
 // styles and components, with the prefix its references carry: the design
 // itself when it is a system, else the attached one. owner is nil without one.
 func (d *Document) scriptSystem() (owner *Document, prefix string, err error) {
-	if d.DesignSystem() != nil {
-		return d, "", nil
-	}
-	if d.Blueline == nil || d.Blueline.DesignSystemAlias == "" {
+	owner, alias, ok := d.SystemOwner()
+	switch {
+	case !ok:
 		return nil, "", nil
-	}
-	alias := d.Blueline.DesignSystemAlias
-	owner = d.Library(alias)
-	if owner == nil || owner.DesignSystem() == nil {
+	case owner == nil:
 		return nil, "", fmt.Errorf("the attached design system %q could not be loaded", alias)
+	case alias != "":
+		prefix = alias + ":"
 	}
-	return owner, alias + ":", nil
+	return owner, prefix, nil
 }
 
 func (env *scriptEnv) token(arg any) (any, error) {

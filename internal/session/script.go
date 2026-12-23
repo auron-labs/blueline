@@ -28,12 +28,12 @@ func (s *Session) ScriptRuns() []ScriptNodeRun {
 }
 
 // scriptFindings reports each script node whose run failed.
-func scriptFindings(runs []ScriptNodeRun) []ble.BindingFinding {
-	var findings []ble.BindingFinding
+func scriptFindings(runs []ScriptNodeRun) []ble.Finding {
+	var findings []ble.Finding
 	for _, r := range runs {
 		if r.Run.Err != nil {
 			uri := r.Node.Str("scriptUri")
-			findings = append(findings, ble.BindingFinding{
+			findings = append(findings, ble.Finding{
 				NodeID: r.Node.ID, Property: "scriptUri", Kind: ble.FindingScriptError, Value: uri,
 				Problem: fmt.Sprintf("script %s failed: %v", uri, r.Run.Err),
 			})
@@ -44,7 +44,7 @@ func scriptFindings(runs []ScriptNodeRun) []ble.BindingFinding {
 
 // markGenerated tells a finding about a layer a script generated which script
 // node and file it came from, since the fix is in the script.
-func markGenerated(findings []ble.BindingFinding, runs []ScriptNodeRun) {
+func markGenerated(findings []ble.Finding, runs []ScriptNodeRun) {
 	origin := map[string]ScriptNodeRun{}
 	for _, r := range runs {
 		for _, child := range r.Run.Children {

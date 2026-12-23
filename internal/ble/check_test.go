@@ -13,8 +13,18 @@ func addNode(d *Document, parent *Node, typ string, props map[string]any) *Node 
 	return n
 }
 
-func findingsFor(findings []BindingFinding, nodeID string) []BindingFinding {
-	var out []BindingFinding
+// checkBindings is what a BindingCheck reports in every top-level layer.
+func checkBindings(d *Document) []Finding {
+	check := d.NewBindingCheck()
+	findings := make([]Finding, 0, len(d.Children))
+	for _, root := range d.Children {
+		findings = append(findings, check.Layer(root)...)
+	}
+	return findings
+}
+
+func findingsFor(findings []Finding, nodeID string) []Finding {
+	var out []Finding
 	for _, f := range findings {
 		if f.NodeID == nodeID {
 			out = append(out, f)
@@ -25,7 +35,7 @@ func findingsFor(findings []BindingFinding, nodeID string) []BindingFinding {
 
 func TestCheckBindingsBoundDocumentIsClean(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
-	if got := d.CheckBindings(); len(got) != 0 {
+	if got := checkBindings(d); len(got) != 0 {
 		t.Fatalf("a bound design reported %+v", got)
 	}
 }
@@ -38,8 +48,8 @@ func TestCheckBindingsLiteralsMatchTokensInTheCurrentMode(t *testing.T) {
 	console := addNode(d, nil, "frame", map[string]any{"theme": map[string]any{"mode": "Console"}})
 	inConsole := addNode(d, console, "rectangle", map[string]any{"fill": "#f4f0fa"}) // Cabinet value, wrong mode here
 
-	findings := d.CheckBindings()
-	want := []BindingFinding{{NodeID: cabinet.ID, Property: "fill", Kind: FindingLiteral, Value: "#F4F0FAFF", SuggestedTokens: []string{"$romlin:color.ink"}}}
+	findings := checkBindings(d)
+	want := []Finding{{NodeID: cabinet.ID, Property: "fill", Kind: FindingLiteral, Value: "#F4F0FAFF", SuggestedTokens: []string{"$romlin:color.ink"}}}
 	if got := findingsFor(findings, cabinet.ID); !reflect.DeepEqual(got, want) {
 		t.Errorf("opaque alpha: got %+v want %+v", got, want)
 	}
@@ -54,10 +64,10 @@ func TestCheckBindingsLiteralsMatchTokensInTheCurrentMode(t *testing.T) {
 	}
 
 	d.ThemeOverride = Theme{"mode": "Console"}
-	if got := findingsFor(d.CheckBindings(), cabinet.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), cabinet.ID); len(got) != 0 {
 		t.Errorf("Console mode still matched the Cabinet value: %+v", got)
 	}
-	if got := findingsFor(d.CheckBindings(), inConsole.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), inConsole.ID); len(got) != 0 {
 		t.Errorf("Console frame: %+v", got)
 	}
 }
@@ -69,7 +79,7 @@ func TestCheckBindingsTypeAndSpacing(t *testing.T) {
 	near := addNode(d, nil, "frame", map[string]any{"gap": 14., "padding": 0.})      // no spacing token is 14, 0 is the default
 	body := addNode(d, nil, "text", map[string]any{"content": "x", "fontSize": 16.}) // spacing token, not a size token
 
-	findings := d.CheckBindings()
+	findings := checkBindings(d)
 	got := map[string]string{}
 	for _, f := range findingsFor(findings, text.ID) {
 		got[f.Property] = f.SuggestedTokens[0]
@@ -101,7 +111,7 @@ func TestCheckBindingsUnresolvedInTheShownMode(t *testing.T) {
 	console := addNode(d, nil, "frame", map[string]any{"theme": map[string]any{"mode": "Console"}})
 	inConsole := addNode(d, console, "rectangle", map[string]any{"fill": "$romlin:color.ink"})
 
-	findings := d.CheckBindings()
+	findings := checkBindings(d)
 	got := findingsFor(findings, ink.ID)
 	if len(got) != 1 || got[0].Kind != FindingUnresolvedToken || got[0].Value != "$romlin:color.ink" || !strings.Contains(got[0].Problem, "mode Dark") {
 		t.Errorf("ink: %+v", got)
@@ -114,7 +124,7 @@ func TestCheckBindingsUnresolvedInTheShownMode(t *testing.T) {
 func TestCheckBindingsNeedsAnAttachedSystem(t *testing.T) {
 	d := NewDocument()
 	addNode(d, nil, "rectangle", map[string]any{"fill": "#ffffff"})
-	if got := d.CheckBindings(); len(got) != 0 {
+	if got := checkBindings(d); len(got) != 0 {
 		t.Fatalf("no system, got %+v", got)
 	}
 }
@@ -125,7 +135,7 @@ func TestCheckBindingsMissingTokens(t *testing.T) {
 	unqualified := addNode(d, nil, "rectangle", map[string]any{"fill": "$color.ink"})
 	nested := addNode(d, nil, "rectangle", map[string]any{"stroke": "$stroke.missing", "strokeWidth": 1.})
 
-	findings := d.CheckBindings()
+	findings := checkBindings(d)
 	if got := findingsFor(findings, gone.ID); len(got) != 1 || got[0].Kind != FindingMissingToken || got[0].Value != "$romlin:color.gone" || len(got[0].SuggestedTokens) != 0 {
 		t.Errorf("gone: %+v", got)
 	}
@@ -140,7 +150,7 @@ func TestCheckBindingsMissingTokens(t *testing.T) {
 func TestCheckBindingsLayerNamesAreNotTokens(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
 	named := addNode(d, nil, "text", map[string]any{"name": "$0.0000", "content": "$0.0000"})
-	if got := findingsFor(d.CheckBindings(), named.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), named.ID); len(got) != 0 {
 		t.Fatalf("a layer name was read as a token: %+v", got)
 	}
 }
@@ -151,11 +161,11 @@ func TestCheckBindingsDetachedInstances(t *testing.T) {
 	if err := ws.Detach(d.Find("play-card")); err != nil {
 		t.Fatal(err)
 	}
-	got := findingsFor(d.CheckBindings(), "play-card")
+	got := findingsFor(checkBindings(d), "play-card")
 	if len(got) != 1 || got[0].Kind != FindingDetachedInstance || got[0].Component != "romlin:game-card" {
 		t.Fatalf("detached card: %+v", got)
 	}
-	for _, f := range d.CheckBindings() {
+	for _, f := range checkBindings(d) {
 		if f.NodeID == "custom-card" {
 			t.Errorf("a linked instance was flagged: %+v", f)
 		}
@@ -165,11 +175,11 @@ func TestCheckBindingsDetachedInstances(t *testing.T) {
 	card := d.Find("play-card")
 	card.Set("x", 900.)
 	card.Children()[0].Set("content", "Another game")
-	if got := findingsFor(d.CheckBindings(), "play-card"); len(got) != 1 {
+	if got := findingsFor(checkBindings(d), "play-card"); len(got) != 1 {
 		t.Fatalf("edited copy: %+v", got)
 	}
 	card.Children()[0].Set("fontSize", 40.)
-	for _, f := range findingsFor(d.CheckBindings(), "play-card") {
+	for _, f := range findingsFor(checkBindings(d), "play-card") {
 		if f.Kind == FindingDetachedInstance {
 			t.Fatalf("a restyled copy is no longer the component: %+v", f)
 		}
@@ -204,7 +214,7 @@ func TestBindTokenIsOneUndoableStep(t *testing.T) {
 	if padding := n.Value("padding").([]any); padding[0] != "$romlin:space.md" || padding[1] != 24. {
 		t.Errorf("padding = %v", padding)
 	}
-	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), n.ID); len(got) != 0 {
 		t.Errorf("bound values still reported: %+v", got)
 	}
 	ws.Undo()
@@ -230,7 +240,7 @@ func TestBindLiteralsBindsOnlyAcceptedNodes(t *testing.T) {
 	err := ws.Edit("Add", func(d *Document) error {
 		in = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA", "cornerRadius": 8.})
 		out = addNode(d, nil, "rectangle", map[string]any{"fill": "#F4F0FA"})
-		if got := d.BindLiterals(func(f BindingFinding) bool { return f.NodeID == in.ID }); got != 2 {
+		if got := d.BindLiterals(func(f Finding) bool { return f.NodeID == in.ID }); got != 2 {
 			t.Errorf("bound %d, want 2", got)
 		}
 		return nil
@@ -278,7 +288,7 @@ func TestCheckBindingsSuggestsOnlyTokensOfTheRightKind(t *testing.T) {
 	rounded := addNode(d, nil, "frame", map[string]any{"cornerRadius": 6., "padding": 8.})
 	label := addNode(d, nil, "text", map[string]any{"content": "x", "fill": "#ffffff"})
 
-	findings := d.CheckBindings()
+	findings := checkBindings(d)
 	if got := findingsFor(findings, gap.ID); len(got) != 1 || got[0].Property != "fill" || !reflect.DeepEqual(got[0].SuggestedTokens, []string{"$surface.card"}) {
 		t.Errorf("a gap or padding matched a radius token, or a fill an on-colour: %+v", got)
 	}
@@ -301,7 +311,7 @@ func TestCheckBindingsUngroupedNumbersStillMatchByValue(t *testing.T) {
 		value      any
 	}{"size.a": {"number", "", 12.}})
 	n := addNode(d, nil, "frame", map[string]any{"gap": 12.})
-	if got := findingsFor(d.CheckBindings(), n.ID); len(got) != 1 {
+	if got := findingsFor(checkBindings(d), n.ID); len(got) != 1 {
 		t.Errorf("no role words anywhere should fall back to value: %+v", got)
 	}
 }
@@ -336,7 +346,11 @@ func TestOverflowFindings(t *testing.T) {
 	clipped := addNode(d, nil, "frame", map[string]any{"layout": "none", "x": 400., "width": 50., "height": 50., "clip": true})
 	addNode(d, clipped, "frame", map[string]any{"x": 20., "width": 100., "height": 10.})
 
-	got := d.Layout(nil).OverflowFindings()
+	laid := d.Layout(nil)
+	got := make([]Finding, 0, len(laid.Roots))
+	for _, root := range laid.Roots {
+		got = append(got, laid.RootOverflowFindings(root)...)
+	}
 	if len(got) != 1 || got[0].Kind != FindingOverflow {
 		t.Fatalf("want one overflow, got %+v", got)
 	}
@@ -364,7 +378,7 @@ func TestConnectTokensIsOneUndoStepScopedByIDs(t *testing.T) {
 	label := addNode(d, nil, "text", map[string]any{"content": "x", "fill": "#ffffff"})
 	box := addNode(d, nil, "frame", map[string]any{"gap": 8., "fill": "#ffffff"})
 	other := addNode(d, nil, "frame", map[string]any{"gap": 8.})
-	first := findingsFor(d.CheckBindings(), label.ID)[0].SuggestedTokens
+	first := findingsFor(checkBindings(d), label.ID)[0].SuggestedTokens
 	if len(first) < 2 {
 		t.Fatalf("want an ambiguous finding, got %v", first)
 	}
@@ -424,7 +438,7 @@ func TestCheckBindingsSuggestsTextStyleTokensInOneOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 20 {
-		got := d.CheckBindings()
+		got := checkBindings(d)
 		if len(got) != 1 || !slices.Equal(got[0].SuggestedTokens, []string{"$a.family", "$b.family"}) {
 			t.Fatalf("findings = %+v", got)
 		}

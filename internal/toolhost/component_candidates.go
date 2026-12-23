@@ -129,7 +129,7 @@ type componentOpenSnapshot struct {
 // candidates with an occurrence in that design into findings. Detection is
 // deliberately best-effort: an unreadable or malformed sibling never makes
 // checking the requested design fail.
-func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFinding {
+func (c *toolCall) componentCandidateFindings(filePath string) []ble.Finding {
 	root, ok := projects.RootOf(filePath)
 	if !ok {
 		return nil
@@ -210,10 +210,10 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 	if len(relevant) > 0 {
 		allowance = min(allowance, componentCandidatesPayloadBytes/len(relevant))
 	}
-	findings := make([]ble.BindingFinding, 0, len(relevant))
+	findings := make([]ble.Finding, 0, len(relevant))
 	for _, candidate := range relevant {
 		candidateCopy := capComponentCandidateWithin(candidate, allowance)
-		findings = append(findings, ble.BindingFinding{
+		findings = append(findings, ble.Finding{
 			NodeID:    candidate.Occurrences[0].NodeID,
 			Kind:      ble.FindingComponentCandidate,
 			Problem:   componentCandidateProblem(candidate),

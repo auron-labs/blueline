@@ -9,14 +9,14 @@ import (
 
 // tasteFindings lays out a document whose top level is the given layers and
 // returns its taste findings.
-func tasteFindings(t *testing.T, layers string) []BindingFinding {
+func tasteFindings(t *testing.T, layers string) []Finding {
 	t.Helper()
 	d, err := Parse(strings.NewReader(`{"version":"1","children":[`+layers+`]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	laid := d.Layout(nil)
-	findings := make([]BindingFinding, 0, len(laid.Roots))
+	findings := make([]Finding, 0, len(laid.Roots))
 	for _, root := range laid.Roots {
 		findings = append(findings, laid.LayerTaste(root)...)
 	}
@@ -101,12 +101,12 @@ func TestLayerTasteKinds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
-			has := func(findings []BindingFinding) bool {
-				return slices.ContainsFunc(findings, func(f BindingFinding) bool { return f.Kind == tc.kind })
+			has := func(findings []Finding) bool {
+				return slices.ContainsFunc(findings, func(f Finding) bool { return f.Kind == tc.kind })
 			}
 			if yes := tasteFindings(t, tc.yes); !has(yes) {
 				t.Errorf("not reported in %s\ngot %+v", tc.yes, yes)
-			} else if i := slices.IndexFunc(yes, func(f BindingFinding) bool { return f.Kind == tc.kind }); yes[i].Advisory == (tc.kind == FindingPlaceholderCopy) {
+			} else if i := slices.IndexFunc(yes, func(f Finding) bool { return f.Kind == tc.kind }); yes[i].Advisory == (tc.kind == FindingPlaceholderCopy) {
 				t.Errorf("%s advisory = %v", tc.kind, yes[i].Advisory)
 			}
 			if no := tasteFindings(t, tc.no); has(no) {

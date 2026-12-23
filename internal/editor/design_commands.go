@@ -74,14 +74,8 @@ func (a *editorApp) commandChoices(query string) []designCommand {
 // is still empty. An attached system that could not be loaded counts as
 // decided, since its overview is unknown.
 func lookUndecided(d *ble.Document) bool {
-	owner := d
-	if d.DesignSystem() == nil {
-		if d.Blueline == nil || d.Blueline.DesignSystemAlias == "" {
-			return true
-		}
-		owner = d.Library(d.Blueline.DesignSystemAlias)
-	}
-	return owner != nil && owner.DesignSystem() != nil && strings.TrimSpace(owner.DesignSystem().Overview) == ""
+	owner, _, ok := d.SystemOwner()
+	return !ok || owner != nil && strings.TrimSpace(owner.DesignSystem().Overview) == ""
 }
 
 // chooseCommand starts the message with "/verb ", replacing a typed /query,

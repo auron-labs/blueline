@@ -20,7 +20,7 @@ func TestCheckDesignWithoutSystemSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := got.(map[string]any)
-	if result["message"] == nil || len(result["findings"].([]ble.BindingFinding)) != 0 {
+	if result["message"] == nil || len(result["findings"].([]ble.Finding)) != 0 {
 		t.Errorf("result = %+v", result)
 	}
 }
@@ -39,7 +39,7 @@ func TestCheckDesignBindConnectsLiteralsInOneStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := got.(map[string]any)
-	if result["boundCount"] != 1 || len(result["findings"].([]ble.BindingFinding)) != 0 || s.WS.UndoDepth()-depth != 1 {
+	if result["boundCount"] != 1 || len(result["findings"].([]ble.Finding)) != 0 || s.WS.UndoDepth()-depth != 1 {
 		t.Errorf("result = %+v, undo steps = %d", result, s.WS.UndoDepth()-depth)
 	}
 	if s.Doc.Find("plain").Value("fill") != "$romlin:color.ink" {
@@ -80,7 +80,7 @@ func checkScoped(t *testing.T, s *session.Session, args string) map[string]any {
 
 func TestCheckDesignCapsFindingsDefectsFirst(t *testing.T) {
 	result := checkScoped(t, scopedCheckSession(t), `{"filePath":"/p/a.ble"}`)
-	findings := result["findings"].([]ble.BindingFinding)
+	findings := result["findings"].([]ble.Finding)
 	counts := result["counts"].(map[string]int)
 	if len(findings) != 50 || findings[0].Kind != ble.FindingOverlap || result["omitted"] != 7 || counts[ble.FindingLiteral] != 56 {
 		t.Errorf("findings = %d, first = %+v, omitted = %v, counts = %v", len(findings), findings[0], result["omitted"], counts)

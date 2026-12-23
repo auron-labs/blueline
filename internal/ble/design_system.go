@@ -113,6 +113,32 @@ func (d *Document) DesignSystem() *DesignSystemMetadata {
 	return d.Blueline.DesignSystem
 }
 
+// DesignSystemAlias is the alias the design imports its design system under,
+// "" when it has none attached.
+func (d *Document) DesignSystemAlias() string {
+	if d.Blueline == nil {
+		return ""
+	}
+	return d.Blueline.DesignSystemAlias
+}
+
+// SystemOwner is the design system that owns the design's tokens, text styles
+// and components, and the alias its references carry: the design itself when
+// it is a system (alias ""), else the attached one. ok is false with neither;
+// owner is nil when the attached one could not be loaded.
+func (d *Document) SystemOwner() (owner *Document, alias string, ok bool) {
+	if d.DesignSystem() != nil {
+		return d, "", true
+	}
+	if alias = d.DesignSystemAlias(); alias == "" {
+		return nil, "", false
+	}
+	if owner = d.Library(alias); owner == nil || owner.DesignSystem() == nil {
+		return nil, alias, true
+	}
+	return owner, alias, true
+}
+
 // NewDesignSystem returns an empty document carrying a design system with the
 // given title.
 func NewDesignSystem(title string) *Document {
@@ -549,7 +575,7 @@ func (w *Workspace) StopUsingLibrary(path string) error {
 		return errors.New("this design does not use that library")
 	}
 	for _, alias := range aliases {
-		if w.Doc.Blueline != nil && w.Doc.Blueline.DesignSystemAlias == alias {
+		if w.Doc.DesignSystemAlias() == alias {
 			return errors.New("that is the design's design system; change it instead")
 		}
 		if users := w.Doc.libraryUsers(alias); len(users) > 0 {

@@ -54,7 +54,7 @@ func (w *Workspace) ChangeDesignSystem(path string) (SystemChange, error) {
 	}
 	err := w.Edit(label, func(current *Document) error {
 		d := current.Clone()
-		first := d.Blueline == nil || d.Blueline.DesignSystemAlias == ""
+		first := d.DesignSystemAlias() == ""
 		var err error
 		if change, err = d.changeSystem(system, path, w.Measurer); err != nil {
 			return err
@@ -68,7 +68,7 @@ func (w *Workspace) ChangeDesignSystem(path string) (SystemChange, error) {
 				return fmt.Errorf("library %s: %w", alias, err)
 			}
 			if first {
-				change.Attached = d.BindLiterals(func(BindingFinding) bool { return true })
+				change.Attached = d.BindLiterals(func(Finding) bool { return true })
 			}
 		}
 		if err := d.Validate(); err != nil {
