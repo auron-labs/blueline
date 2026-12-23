@@ -89,13 +89,13 @@ func pathContainment(m dsl.Matcher) {
 }
 
 // Waiting on another process goes through poll.Until, and waiting inside the
-// process through a channel or context. The exceptions are the frame-time
-// sampler, the browser relay retry and the end-to-end driver.
+// process through a channel or context, in tests too. The exceptions are the
+// frame-time sampler, the browser relay retry and the end-to-end driver.
 func sleeps(m dsl.Matcher) {
 	m.Import("time")
 	m.Match(`time.Sleep($_)`).
 		Where(!m.File().PkgPath.Matches(`internal/(poll|perf)$`) &&
-			!m.File().Name.Matches(`(^|/)(web_js|e2e|[^/]+_test)\.go$`)).
+			!m.File().Name.Matches(`(^|/)(web_js|e2e)\.go$`)).
 		Report(`wait with poll.Until, a channel or a context instead of sleeping`)
 }
 
