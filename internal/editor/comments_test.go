@@ -86,14 +86,14 @@ func TestCommentsNeverAppearInRenders(t *testing.T) {
 func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 	s := commentSession(t)
 	s.Tool = session.ToolComment
-	s.pressComments(s.toScreen(P{20, 20})) // over Hero's frame
+	s.pressComments(s.toScreen(ble.Point{X: 20, Y: 20})) // over Hero's frame
 	if d := s.comments.draft; d == nil || d.nodeID != "home" {
 		t.Fatalf("draft %+v; a first click takes the screen", s.comments.draft)
 	}
 	s.comments.draft.text = "Looks heavy"
 	s.saveCommentDraft()
 	s.Tool = session.ToolComment
-	s.pressComments(s.toScreen(P{700, 700})) // empty canvas
+	s.pressComments(s.toScreen(ble.Point{X: 700, Y: 700})) // empty canvas
 	if d := s.comments.draft; d == nil || d.point == nil {
 		t.Fatalf("draft %+v", d)
 	}
@@ -110,7 +110,7 @@ func TestCommentToolPinsLayersAndPoints(t *testing.T) {
 	}
 	s.comments.focus = ""
 	s.Tool = session.ToolSelect
-	if !s.pressComments(P{float64(pins[0].x), float64(pins[0].y)}) || s.comments.focus != list[0].ID {
+	if !s.pressComments(ble.Point{X: float64(pins[0].x), Y: float64(pins[0].y)}) || s.comments.focus != list[0].ID {
 		t.Fatal("pressing a pin did not choose its comment")
 	}
 }

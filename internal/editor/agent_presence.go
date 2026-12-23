@@ -39,7 +39,7 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 			fade = 1 - float32(max(now.Sub(m.At), 0))/float32(session.AgentMarkLife)
 		}
 		if m.Write {
-			if cv.xchainOf(e).identity() {
+			if cv.chainOf(e).Identity() {
 				p.Fill(box, teal(0.12*fade), 0)
 			}
 			cv.outlineNode(p, e, teal(0.9*fade), 2)

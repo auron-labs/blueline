@@ -16,7 +16,7 @@ var (
 
 // trackHover records the pointer and Alt state, and reports whether the
 // canvas needs redrawing for the hover measurements.
-func (cv *canvas) trackHover(pt P, alt bool) bool {
+func (cv *canvas) trackHover(pt ble.Point, alt bool) bool {
 	changed := alt != cv.altHeld || (alt && pt != cv.hoverPt)
 	cv.hoverPt, cv.altHeld = pt, alt
 	return cv.updateHover() || changed
@@ -96,10 +96,8 @@ func (cv *canvas) hoverMeasureTarget() (sel, target ble.Rect, ok bool) {
 	if e == nil {
 		return ble.Rect{}, ble.Rect{}, false
 	}
-	for cur := e; cur != nil; cur = cur.Parent {
-		if slices.Contains(cv.Sel, cur.Path()) {
-			return ble.Rect{}, ble.Rect{}, false
-		}
+	if slices.ContainsFunc(cv.Sel, func(id string) bool { return within(e, id) }) {
+		return ble.Rect{}, ble.Rect{}, false
 	}
 	target, ok = cv.layout().Boxes[e]
 	return sel, target, ok
@@ -133,14 +131,19 @@ func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col style.Color
 	}
 	p.Line(x0, y0, x1, y1, 1, col)
 	cx, cy = (x0+x1)/2, (y0+y1)/2
-	label := formatNumber(mk.Value())
-	w := float32(len(label))*6.5 + 10
-	pill := ui.Rect{X: cx - w/2, Y: cy - 8, W: w, H: 16}
-	if mk.Horizontal {
-		pill.Y -= 12
-	} else {
-		pill.X += w/2 + 4
-	}
+	drawMeasurePill(p, mk.Value(), col, func(w float32) ui.Rect {
+		if mk.Horizontal {
+			return ui.Rect{X: cx - w/2, Y: cy - 20, W: w, H: 16}
+		}
+		return ui.Rect{X: cx + 4, Y: cy - 8, W: w, H: 16}
+	})
+}
+
+// drawMeasurePill labels a distance in a pill of col that place positions,
+// given the width the label needs.
+func drawMeasurePill(p *ui.Painter, value float64, col style.Color, place func(w float32) ui.Rect) {
+	label := formatNumber(value)
+	pill := place(float32(len(label))*6.5 + 10)
 	p.Fill(pill, col, 8)
 	p.Text(p.ShapeText(label, style.FontSize(11), 0), pill.X+5, pill.Y+3, style.RGB(255, 255, 255))
 }

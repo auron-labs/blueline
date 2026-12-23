@@ -286,7 +286,7 @@ func (a *editorApp) designLibrariesSection() {
 	p := appPalette()
 	o := sectionOptions{
 		quiet: true,
-		empty: func() bool { return len(a.usedLibraries()) == 0 && a.libraryError == "" },
+		empty: func() bool { return len(a.usedLibraries()) == 0 && a.libraryError.err == nil },
 		action: func() {
 			components.IconButton(lucide.Plus(), "Add component library", components.IconButtonCompact).Style(style.TextColor(p.tertiary)).
 				PopoverMenuButton(a.addLibraryMenu)
@@ -302,8 +302,8 @@ func (a *editorApp) designLibrariesSection() {
 				})
 			}
 		})
-		ui.Show(live(func() bool { return a.libraryError != "" }), func() {
-			ui.Text(live(func() string { return a.libraryError })).Style(style.FontSize(12), style.TextColor(p.danger), style.Width(style.Fill))
+		ui.Show(live(func() bool { return a.libraryError.err != nil }), func() {
+			ui.Text(live(func() string { return a.libraryError.String() })).Style(style.FontSize(12), style.TextColor(p.danger), style.Width(style.Fill))
 		})
 	})
 }
@@ -319,10 +319,8 @@ func (a *editorApp) addLibraryMenu(m *ui.Menu) {
 			}
 			listed = true
 			m.Item(lib.Name).OnClick(act(func() {
-				a.libraryError = ""
-				if _, err := a.cv.WS.UseLibrary(lib.Path); err != nil {
-					a.libraryError = lib.Name + ": " + err.Error()
-				}
+				_, err := a.cv.WS.UseLibrary(lib.Path)
+				a.libraryError = libraryFailure{library: lib.Name, err: err}
 				collapsedSections["Component libraries"] = false
 			}))
 		}

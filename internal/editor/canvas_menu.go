@@ -2,7 +2,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"math"
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -34,7 +33,7 @@ func renderMenu(m *ui.Menu, entries []menuEntry) {
 // layerMenuEntries are the operations on layer e, whose Layers path is id.
 // pick runs before those that act on the selection, to make the selection
 // what the menu is for.
-func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []menuEntry {
+func (a *editorApp) layerMenuEntries(e *ble.Expanded, pick func()) []menuEntry {
 	s := a.cv
 	hidden := !e.Node.BoolOr("enabled", true)
 	var entries []menuEntry
@@ -45,7 +44,7 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []m
 		menuEntry{label: "Duplicate", run: func() { pick(); s.duplicate() }},
 		menuEntry{label: "Move to Design…", disabled: len(a.moveTargets()) == 0, run: func() { pick(); a.openMoveDialog() }},
 		menuEntry{label: hiddenText(hidden), run: func() {
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
+			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
 		}},
 		menuEntry{label: "Compare with Before", disabled: s.compareSteps() == 0, run: func() { pick(); s.startCompare() }},
 		menuEntry{label: "Export…", run: func() { pick(); a.exportLayer(e) }},
@@ -58,8 +57,8 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []m
 // canvasMenuState is the context menu opened on the canvas by a right click.
 type canvasMenuState struct {
 	open bool
-	at   P      // where it opened, in the canvas's own axes
-	id   string // the layer it opened on
+	at   ble.Point // where it opened, in the canvas's own axes
+	id   string    // the layer it opened on
 }
 
 // secondaryClickTolerance is how far, in pixels, a right-button press may
@@ -69,7 +68,7 @@ const secondaryClickTolerance = 3
 // openCanvasMenu opens the context menu for the selected layer under pt,
 // else selects the layer a click would and opens it for that. Nothing opens
 // over empty canvas.
-func (a *editorApp) openCanvasMenu(pt P) {
+func (a *editorApp) openCanvasMenu(pt ble.Point) {
 	s := a.cv
 	e := s.hit(s.toDoc(pt))
 	if e == nil {
@@ -97,7 +96,7 @@ func (a *editorApp) canvasMenuEntries(e *ble.Expanded) []menuEntry {
 	command := func(label, id string) menuEntry {
 		return menuEntry{label: label, run: func() { s.editCommand(id) }}
 	}
-	rest := a.layerMenuEntries(e, e.Path(), func() {})
+	rest := a.layerMenuEntries(e, func() {})
 	entries := make([]menuEntry, 0, 6+len(rest))
 	if slot := s.emptySlotAt(a.canvasMenu.at); slot != nil {
 		path := slot.Path()
@@ -131,19 +130,30 @@ func (a *editorApp) canvasContextMenu() {
 		}
 		for _, en := range a.canvasMenuEntries(e) {
 			if en.divider {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
+				canvasMenuDivider()
 				continue
 			}
-			item := parts.Item().Label(en.label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
-			if en.disabled {
-				item.Disabled(true).Style(style.TextColor(p.muted))
-			} else {
-				item.OnClick(act(en.run))
-			}
-			item.Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
+			canvasMenuItem(parts, en.label, !en.disabled, en.run).Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
 		}
 		a.designMenuGroup(parts, e)
 	}, ui.Placement{})
+}
+
+// canvasMenuItem is an item of the canvas's context menu, which runs run
+// when enabled.
+func canvasMenuItem(parts *ui.MenuParts, label string, enabled bool, run func()) ui.Element {
+	p := appPalette()
+	item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
+	if !enabled {
+		item.Disabled(true).Style(style.TextColor(p.muted))
+	} else {
+		item.OnClick(act(run))
+	}
+	return item
+}
+
+func canvasMenuDivider() {
+	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(appPalette().border))
 }
 
 // designMenuGroup offers design passes for the selection the menu opened on.
@@ -151,22 +161,13 @@ func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
 	p := appPalette()
 	blocked := a.designCommandsBlocked()
 	item := func(label, request string) ui.Element {
-		item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
-		if blocked {
-			item.Disabled(true).Style(style.TextColor(p.muted))
-		} else {
-			item.OnClick(act(func() { a.runDesignCommand(request) }))
-		}
-		return item
+		return canvasMenuItem(parts, label, !blocked, func() { a.runDesignCommand(request) })
 	}
-	divider := func() {
-		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
-	}
-	divider()
+	canvasMenuDivider()
 	components.Text("Design").Style(style.Padding(4, 10, 2), style.FontSize(12), style.TextColor(p.muted))
 	if name, ok := directionTile(e); ok {
 		item("Use this direction", "Use this direction: "+name).Children(func() { components.Text("Use this direction").Style(style.FontSize(13)) })
-		divider()
+		canvasMenuDivider()
 	}
 	for _, verb := range canvasCommands {
 		c := commandFor(verb)
@@ -187,5 +188,3 @@ func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
 		}
 	})
 }
-
-func dragDistance(a, b P) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }

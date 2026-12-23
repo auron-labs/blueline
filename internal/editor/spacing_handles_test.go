@@ -59,17 +59,17 @@ func padding(s *canvas, id string) any {
 	return out
 }
 
-func dragFrom(cv *canvas, from P, dx, dy float64, mods ui.Modifiers) {
+func dragFrom(cv *canvas, from ble.Point, dx, dy float64, mods ui.Modifiers) {
 	cv.press(from, ui.InputEvent{})
-	cv.dragMove(P{from.X + dx, from.Y + dy}, ui.InputEvent{Mods: mods})
-	cv.drop(P{from.X + dx, from.Y + dy}, ui.InputEvent{})
+	cv.dragMove(ble.Point{X: from.X + dx, Y: from.Y + dy}, ui.InputEvent{Mods: mods})
+	cv.drop(ble.Point{X: from.X + dx, Y: from.Y + dy}, ui.InputEvent{})
 	cv.InvalidateLayout()
 }
 
 var (
-	topGrip  = P{200, 20}  // middle of the 40px top padding band
-	leftGrip = P{20, 100}  // middle of the left band
-	gapGrip  = P{135, 100} // between the first two children
+	topGrip  = ble.Point{X: 200, Y: 20}  // middle of the 40px top padding band
+	leftGrip = ble.Point{X: 20, Y: 100}  // middle of the left band
+	gapGrip  = ble.Point{X: 135, Y: 100} // between the first two children
 )
 
 func TestPaddingDragChangesOneSideAndWidensTheForm(t *testing.T) {
@@ -95,7 +95,7 @@ func TestPaddingDragFromEachSide(t *testing.T) {
 		t.Errorf("left drag: padding = %v", got)
 	}
 	s = handleSession(t, nil)
-	dragFrom(s, P{200, 180}, 0, -10, 0) // bottom band: dragging up grows it
+	dragFrom(s, ble.Point{X: 200, Y: 180}, 0, -10, 0) // bottom band: dragging up grows it
 	if got := padding(s, "card"); !reflect.DeepEqual(got, []any{40.0, 40.0, 50.0, 40.0}) {
 		t.Errorf("bottom drag: padding = %v", got)
 	}
@@ -149,7 +149,7 @@ func TestGapDragChangesGapInOneStep(t *testing.T) {
 	if s.WS.UndoDepth() != 1 {
 		t.Errorf("undo depth = %d, want one step", s.WS.UndoDepth())
 	}
-	dragFrom(s, P{140, 100}, -500, 0, 0)
+	dragFrom(s, ble.Point{X: 140, Y: 100}, -500, 0, 0)
 	if got := gapOf(s); got != 0.0 {
 		t.Errorf("gap = %v, want it clamped at 0", got)
 	}
@@ -179,7 +179,7 @@ func TestShiftDragLeavesBoundSidesAlone(t *testing.T) {
 
 func TestNoGapHandleWhenJustificationComputesTheGap(t *testing.T) {
 	s := handleSession(t, func(n *ble.Node) { n.Set("justifyContent", "space_between") })
-	s.press(P{200, 100}, ui.InputEvent{})
+	s.press(ble.Point{X: 200, Y: 100}, ui.InputEvent{})
 	if s.drag == nil || s.drag.kind == gestSpacing {
 		t.Fatalf("press between children started %+v", s.drag)
 	}
@@ -194,25 +194,25 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 	}
 
 	s = handleSession(t, nil)
-	s.press(P{80, 100}, ui.InputEvent{}) // a child beside a grip
-	s.drop(P{80, 100}, ui.InputEvent{})
+	s.press(ble.Point{X: 80, Y: 100}, ui.InputEvent{}) // a child beside a grip
+	s.drop(ble.Point{X: 80, Y: 100}, ui.InputEvent{})
 	if !reflect.DeepEqual(s.Sel, []string{"card/a"}) && !reflect.DeepEqual(s.Sel, []string{"a"}) {
 		t.Errorf("selection = %v, want the child", s.Sel)
 	}
 
 	s = handleSession(t, nil)
 	s.zoom = 0.2
-	if hs := s.spacingHandles(P{20, 20}); len(hs) != 0 {
+	if hs := s.spacingHandles(ble.Point{X: 20, Y: 20}); len(hs) != 0 {
 		t.Errorf("%d handles at low zoom", len(hs))
 	}
 	s.zoom = 1
 	s.Sel = []string{"a"}
-	if hs := s.spacingHandles(P{20, 20}); len(hs) != 0 {
+	if hs := s.spacingHandles(ble.Point{X: 20, Y: 20}); len(hs) != 0 {
 		t.Errorf("%d handles for a non-container selection", len(hs))
 	}
 	s.Sel = []string{"card"}
 	s.Tool = session.ToolScale
-	if hs := s.spacingHandles(P{20, 20}); len(hs) != 0 {
+	if hs := s.spacingHandles(ble.Point{X: 20, Y: 20}); len(hs) != 0 {
 		t.Errorf("%d handles under the scale tool", len(hs))
 	}
 }
@@ -220,7 +220,7 @@ func TestSpacingHandlesStayOutOfTheWay(t *testing.T) {
 func TestSpacingDragInInstanceWritesOverride(t *testing.T) {
 	s := handleSession(t, nil)
 	s.Sel = []string{"inst"}
-	dragFrom(s, P{700, 320}, 0, 20, 0) // the instance's top padding band
+	dragFrom(s, ble.Point{X: 700, Y: 320}, 0, 20, 0) // the instance's top padding band
 	if !reflect.DeepEqual(padding(s, "inst"), []any{60.0, 40.0, 40.0, 40.0}) {
 		t.Errorf("instance padding = %v", padding(s, "inst"))
 	}

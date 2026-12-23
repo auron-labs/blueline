@@ -17,7 +17,14 @@ type spacingMark struct {
 
 func (m spacingMark) Value() float64 { return m.To - m.From }
 
-func roundHalf(v float64) float64 { return math.Round(v*2) / 2 }
+// pixelRound rounds a position or size a drag sets: to whole pixels with Snap
+// to pixel on, else to half pixels.
+func pixelRound(v float64) float64 {
+	if appPrefs.SnapPixel {
+		return math.Round(v)
+	}
+	return math.Round(v*2) / 2
+}
 
 // spacingSnap is the result of snapping a moving rect to an equal gap.
 type spacingSnap struct {

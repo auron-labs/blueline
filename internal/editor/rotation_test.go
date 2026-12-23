@@ -10,14 +10,12 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func applyTo(x ble.Transform, p P) P { return P(x.Apply(ble.Point(p))) }
-
-func near(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
+func near(a, b ble.Point) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-6 }
 
 func TestQuadOverlapsRect(t *testing.T) {
 	// a 100x100 square turned 45 degrees about (150,50): a diamond
-	c := xchain{{Box: rect(150, 50, 100, 100), Rot: 45}}
-	q := c.quad(rect(150, 50, 100, 100))
+	c := ble.Chain{{Box: rect(150, 50, 100, 100), Rot: 45}}
+	q := drawnQuad(c, rect(150, 50, 100, 100))
 	cases := []struct {
 		name string
 		r    ble.Rect
@@ -35,7 +33,7 @@ func TestQuadOverlapsRect(t *testing.T) {
 			t.Errorf("%s: overlap = %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	plain := xchain{{Box: rect(0, 0, 10, 10)}}.quad(rect(0, 0, 10, 10))
+	plain := drawnQuad(ble.Chain{{Box: rect(0, 0, 10, 10)}}, rect(0, 0, 10, 10))
 	if quadOverlapsRect(plain, rect(10, 0, 5, 5)) || !quadOverlapsRect(plain, rect(9, 9, 5, 5)) {
 		t.Error("an axis-aligned quad must overlap exactly like intersecting rects")
 	}
@@ -43,13 +41,13 @@ func TestQuadOverlapsRect(t *testing.T) {
 
 func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
 	x := ble.Transform{Box: rect(150, 50, 100, 60), Rot: 30, FlipY: true}
-	anchor := func(box ble.Rect, h int) P {
-		return applyTo(ble.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}, boxHandle(box, h))
+	anchor := func(box ble.Rect, h int) ble.Point {
+		return ble.Transform{Box: box, Rot: x.Rot, FlipY: x.FlipY}.Apply(boxHandle(box, h))
 	}
 	for h := range 8 {
 		fixed := anchor(x.Box, (h+4)%8)
 		for _, constrain := range []bool{false, true} {
-			nb := resizedBox(x, h, P{23, -17}, constrain, func(v float64) float64 { return v })
+			nb := resizedBox(x, h, ble.Point{X: 23, Y: -17}, constrain, func(v float64) float64 { return v })
 			if got := anchor(nb, (h+4)%8); !near(got, fixed) {
 				t.Errorf("handle %d constrain=%v: opposite handle moved from %+v to %+v", h, constrain, fixed, got)
 			}
@@ -59,10 +57,10 @@ func TestResizedBoxKeepsOppositeCornerFixed(t *testing.T) {
 
 func TestResizedBoxFollowsThePointer(t *testing.T) {
 	x := ble.Transform{Box: rect(150, 50, 100, 100), Rot: 45}
-	grab := applyTo(x, boxHandle(x.Box, 4))
-	to := P{grab.X + 10, grab.Y + 40}
-	nb := resizedBox(x, 4, P{10, 40}, false, func(v float64) float64 { return v })
-	moved := applyTo(ble.Transform{Box: nb, Rot: 45}, boxHandle(nb, 4))
+	grab := x.Apply(boxHandle(x.Box, 4))
+	to := ble.Point{X: grab.X + 10, Y: grab.Y + 40}
+	nb := resizedBox(x, 4, ble.Point{X: 10, Y: 40}, false, func(v float64) float64 { return v })
+	moved := ble.Transform{Box: nb, Rot: 45}.Apply(boxHandle(nb, 4))
 	if !near(moved, to) {
 		t.Errorf("dragged corner ends at %+v, want %+v", moved, to)
 	}
@@ -84,14 +82,14 @@ func rotationSession(t *testing.T) *canvas {
 	return s
 }
 
-func (cv *canvas) screenOf(x, y float64) P { return cv.toScreen(P{x, y}) }
+func (cv *canvas) screenOf(x, y float64) ble.Point { return cv.toScreen(ble.Point{X: x, Y: y}) }
 
 func hitID(cv *canvas, x, y float64, deep bool) string {
 	var e *ble.Expanded
 	if deep {
-		e = cv.hitRaw(P{x, y})
+		e = cv.hitRaw(ble.Point{X: x, Y: y})
 	} else {
-		e = cv.hit(P{x, y})
+		e = cv.hit(ble.Point{X: x, Y: y})
 	}
 	if e == nil {
 		return ""
@@ -223,7 +221,7 @@ func TestHandlesFollowTheRotatedNode(t *testing.T) {
 		t.Errorf("handle 2 drawn at %+v, want %+v", pts[2], diamondRight)
 	}
 	// just outside a drawn corner is a rotate zone
-	out := P{diamondRight.X + 10, diamondRight.Y}
+	out := ble.Point{X: diamondRight.X + 10, Y: diamondRight.Y}
 	if h := s.handleAt(out); h != 9 {
 		t.Errorf("zone just outside the drawn top-right corner = %d, want 9", h)
 	}
@@ -238,7 +236,7 @@ func TestResizingARotatedNodeFromItsDrawnHandle(t *testing.T) {
 	}
 	before, _ := s.quadOf(s.FindPath("spin"))
 	s.press(bottom, ui.InputEvent{})
-	s.dragMove(P{bottom.X, bottom.Y + 50*s.zoom}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: bottom.X, Y: bottom.Y + 50*s.zoom}, ui.InputEvent{})
 	s.drop(bottom, ui.InputEvent{})
 	s.InvalidateLayout()
 	spin := s.Doc.Find("spin")
@@ -261,11 +259,11 @@ func TestResizingARotatedNodeFromItsDrawnHandle(t *testing.T) {
 func TestRotatingAnAlreadyRotatedNodeKeepsItsCentre(t *testing.T) {
 	s := rotationSession(t)
 	s.Sel = []string{"spin"}
-	centre := P{150, 50 + 50*math.Sqrt2}
+	centre := ble.Point{X: 150, Y: 50 + 50*math.Sqrt2}
 	corner := s.screenOf(220.710678, 120.710678)
-	from := P{corner.X + 10, corner.Y}
+	from := ble.Point{X: corner.X + 10, Y: corner.Y}
 	c := s.screenOf(centre.X, centre.Y)
-	to := P{c.X - (from.Y - c.Y), c.Y + (from.X - c.X)} // a quarter turn clockwise about the centre
+	to := ble.Point{X: c.X - (from.Y - c.Y), Y: c.Y + (from.X - c.X)} // a quarter turn clockwise about the centre
 	s.press(from, ui.InputEvent{})
 	s.dragMove(to, ui.InputEvent{})
 	s.drop(to, ui.InputEvent{})
@@ -274,7 +272,7 @@ func TestRotatingAnAlreadyRotatedNodeKeepsItsCentre(t *testing.T) {
 		t.Errorf("rotation = %v, want 135", got)
 	}
 	q, _ := s.quadOf(s.FindPath("spin"))
-	if got := (P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}); !near(got, centre) {
+	if got := (ble.Point{X: (q[0].X + q[2].X) / 2, Y: (q[0].Y + q[2].Y) / 2}); !near(got, centre) {
 		t.Errorf("centre moved from %+v to %+v", centre, got)
 	}
 }

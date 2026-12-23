@@ -91,10 +91,18 @@ func TestSplitMatchCountsRunes(t *testing.T) {
 	if before != "Éditeur " || match != "Dét" || after != "ails" {
 		t.Fatalf("split %q %q %q", before, match, after)
 	}
-	// Lowering İ takes two runes, so counting runes in the lowered text
-	// would cut past the end of this one.
+	// İ is two bytes and lowers to one, so counting bytes in the lowered text
+	// would cut in the wrong place.
 	before, match, after = splitMatch("İİx", "x")
 	if before != "İİ" || match != "x" || after != "" {
+		t.Fatalf("split %q %q %q", before, match, after)
+	}
+	// İ lowers to i, so a search for i lists İzmir and highlights its İ.
+	if !matchesQuery("İzmir", "i") {
+		t.Fatal("İzmir does not match i")
+	}
+	before, match, after = splitMatch("İzmir", "i")
+	if before != "" || match != "İ" || after != "zmir" {
 		t.Fatalf("split %q %q %q", before, match, after)
 	}
 }

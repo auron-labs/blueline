@@ -105,7 +105,7 @@ func TestPressesGoToTheSectionTitleAsDrawn(t *testing.T) {
 	cv.viewW, cv.viewH = 800, 600
 	cv.zoom, cv.panX, cv.panY = 0.05, 100, 100 // the title reaches down over the screen
 	title := cv.sectionLabel(doc.Section("top")).at
-	at := P{float64(title.X) + 4, float64(title.Y+title.H) - 2}
+	at := ble.Point{X: float64(title.X) + 4, Y: float64(title.Y+title.H) - 2}
 	if cv.hit(cv.toDoc(at)) == nil {
 		t.Fatal("no screen under the title")
 	}
@@ -120,7 +120,7 @@ func TestPressesGoToTheSectionTitleAsDrawn(t *testing.T) {
 	if long.W <= title.W {
 		t.Fatalf("left-out title %v not wider than %v", long.W, title.W)
 	}
-	if n := cv.titleAt(P{float64(long.X+long.W) - 1, float64(long.Y) + 4}); n != nil {
+	if n := cv.titleAt(ble.Point{X: float64(long.X+long.W) - 1, Y: float64(long.Y) + 4}); n != nil {
 		t.Errorf("a title left out takes presses: %q", n.Name())
 	}
 }

@@ -127,7 +127,7 @@ func (w *editorWindow) paletteSources() (found []paletteProject, files []palette
 		found = append(found, project)
 		for _, e := range entries {
 			files = append(files, paletteFile{
-				project: p.Name, folder: parentOf(e.rel), name: e.name, path: e.path, system: e.system,
+				project: p.Name, folder: projects.ParentFolder(e.rel), name: e.name, path: e.path, system: e.system,
 				modified: e.modified, app: e.app, unsaved: e.app != nil && e.app.doc.State().Edited,
 			})
 		}

@@ -328,17 +328,19 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 		} else {
 			d = cachedDesign(file, entry.Name(), fi)
 		}
-		d.Folder = parentFolder(rel)
+		d.Folder = ParentFolder(rel)
 		designs = append(designs, d)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list designs: %w", err)
 	}
-	slices.SortStableFunc(designs, func(a, b Design) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-	})
+	slices.SortStableFunc(designs, func(a, b Design) int { return CompareNames(a.Name, b.Name) })
 	return designs, nil
 }
+
+// CompareNames orders the names of designs, folders and projects as lists
+// show them: ignoring case.
+func CompareNames(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 
 func designName(file string) string { return strings.TrimSuffix(file, filepath.Ext(file)) }
 
@@ -884,7 +886,7 @@ func designProject(path string) ([]Project, int, string, error) {
 	}
 	rel, _ := found.Rel(canonical)
 	folder := ""
-	for name := range strings.SplitSeq(parentFolder(rel), "/") {
+	for name := range strings.SplitSeq(ParentFolder(rel), "/") {
 		if name != "" && reservedFolder(folder, name) {
 			return ps, -1, "", nil
 		}

@@ -7,14 +7,15 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/domimport"
+	"blueline/internal/imagestore"
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"blueline/internal/textfmt"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -185,14 +186,11 @@ func (s *canvas) adopt(d *ble.Document, p clipPayload, defs, nodes []*ble.Node) 
 	return nil
 }
 
-func (s *canvas) editCommand(name string) bool {
-	for i := range commands {
-		if cmd := &commands[i]; cmd.id == name && cmd.run != nil {
-			cmd.run(s)
-			return true
-		}
-	}
-	return false
+// editCommand runs the command a menu sent the canvas, and reports whether it
+// did anything.
+func (s *canvas) editCommand(id string) bool {
+	c := commandByID(id)
+	return c != nil && c.do(s)
 }
 
 func (s *canvas) pasteAtSelection() {
@@ -219,16 +217,14 @@ func (s *canvas) paste(replace bool) {
 		return
 	}
 	if data, err := clip.Data(transfer.PNG).Read(transfer.PNG); err == nil && len(data) > 0 {
-		tmp, err := os.CreateTemp("", "blueline-paste-*.png")
-		if err == nil {
-			_, _ = tmp.Write(data)
-			_ = tmp.Close()
-			defer func() { _ = os.Remove(tmp.Name()) }()
-			if err := s.importImage(tmp.Name(), imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"}); err != nil {
-				s.Status = err.Error()
-			}
-			return
+		url, cfg, err := imagestore.Store(s.Doc.Dir(), data)
+		if err != nil {
+			err = fmt.Errorf("image import: %w", err)
+		} else {
+			err = s.placeImage(url, cfg, imagePlacement{scale: 1, maxDim: 800, name: "Pasted image"})
 		}
+		s.showError(err)
+		return
 	}
 	s.pasteRaw(clip.Text(), replace)
 }
@@ -286,12 +282,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			// instance of it rather than a second origin.
 			if n.Reusable() && d.Find(n.ID) != nil {
 				ref := ble.NewNode("", "ref", map[string]any{"ref": n.ID})
-				if x, ok := n.Num("x"); ok {
-					ref.Set("x", x+16)
-				}
-				if y, ok := n.Num("y"); ok {
-					ref.Set("y", y+16)
-				}
+				shiftFrom(ref, n, pasteOffset)
 				if w, ok := n.Num("width"); ok {
 					ref.Set("width", w)
 				}
@@ -310,12 +301,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 			}
 			n.ReID(newID)
 			if !replace {
-				if x, ok := n.Num("x"); ok {
-					n.Set("x", x+16)
-				}
-				if y, ok := n.Num("y"); ok {
-					n.Set("y", y+16)
-				}
+				shiftFrom(n, n, pasteOffset)
 			}
 			if idx >= 0 {
 				d.Insert(parent, idx, n)
@@ -331,7 +317,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		s.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID(nodeIDs(newNodes))
+	s.showError(s.SelectByID(nodeIDs(newNodes)))
 }
 
 // alignTarget returns the selected layers an align or distribute can move and
@@ -354,10 +340,11 @@ func (s *canvas) alignTarget() (movable []*ble.Expanded, ref ble.Rect, ok bool) 
 		ref, ok = s.layout().Boxes[movable[0].Parent]
 		return movable, ref, ok
 	}
-	ref = s.layout().Boxes[movable[0]]
-	for _, e := range movable[1:] {
-		ref = ref.Union(s.layout().Boxes[e])
+	boxes := make([]ble.Rect, len(movable))
+	for i, e := range movable {
+		boxes[i] = s.layout().Boxes[e]
 	}
+	ref, _ = ble.UnionAll(boxes...)
 	return movable, ref, true
 }
 
@@ -398,7 +385,13 @@ func (s *canvas) distributeSelection(horizontal bool) {
 	if !ok || len(movable) < 3 {
 		return
 	}
-	s.sortSelAxis(movable, horizontal)
+	boxes := s.layout().Boxes
+	slices.SortStableFunc(movable, func(a, b *ble.Expanded) int {
+		if horizontal {
+			return cmp.Compare(boxes[a].X, boxes[b].X)
+		}
+		return cmp.Compare(boxes[a].Y, boxes[b].Y)
+	})
 	lo := func(b ble.Rect) float64 {
 		if horizontal {
 			return b.X
@@ -430,22 +423,6 @@ func (s *canvas) distributeSelection(horizontal bool) {
 			pos += size(b) + gap
 		}
 	}))
-}
-
-func (s *canvas) sortSelAxis(list []*ble.Expanded, horizontal bool) {
-	for i := 1; i < len(list); i++ {
-		for j := i; j > 0; j-- {
-			ba, bb := s.layout().Boxes[list[j-1]], s.layout().Boxes[list[j]]
-			less := bb.Y < ba.Y
-			if horizontal {
-				less = bb.X < ba.X
-			}
-			if !less {
-				break
-			}
-			list[j-1], list[j] = list[j], list[j-1]
-		}
-	}
 }
 
 func (s *canvas) flip(horizontal bool) {
@@ -488,7 +465,7 @@ func (s *canvas) wrapFrame() {
 		s.Status = err.Error()
 		return
 	}
-	_ = s.SelectByID([]string{f.ID})
+	s.showError(s.SelectByID([]string{f.ID}))
 }
 
 func (s *canvas) setFlex(on bool) {
@@ -510,28 +487,28 @@ func (s *canvas) setFlex(on bool) {
 	}))
 }
 
-func (s *canvas) beginRotate(pt P) {
+func (s *canvas) beginRotate(pt ble.Point) {
 	b, ok := s.SelBox()
 	if !ok {
 		return
 	}
 	g := &gesture{
 		kind: gestRotate, start: s.toDoc(pt),
-		baseBox: map[string]ble.Rect{}, basePos: map[string]P{},
-		rotCenter: P{b.X + b.W/2, b.Y + b.H/2},
-		rotStart:  map[string]float64{}, rotPos: map[string]P{},
+		baseBox: map[string]ble.Rect{}, basePos: map[string]ble.Point{},
+		rotCenter: b.Centre(),
+		rotStart:  map[string]float64{}, rotPos: map[string]ble.Point{},
 	}
 	if nodes := s.SelectionNodes(); len(nodes) == 1 {
 		// a rotated node turns about the middle of its drawn shape
 		if q, ok := s.quadOf(nodes[0]); ok {
-			g.rotCenter = P{(q[0].X + q[2].X) / 2, (q[0].Y + q[2].Y) / 2}
+			g.rotCenter = ble.Point{X: (q[0].X + q[2].X) / 2, Y: (q[0].Y + q[2].Y) / 2}
 		}
 	}
 	for _, e := range s.SelectionNodes() {
 		if bb, ok := s.layout().Boxes[e]; ok {
 			id := e.Path()
 			g.baseBox[id] = bb
-			g.rotPos[id] = P{bb.X, bb.Y}
+			g.rotPos[id] = ble.Point{X: bb.X, Y: bb.Y}
 			if n := s.DocNode(e); n != nil {
 				r, _ := s.Doc.EvalNum(n, "rotation", s.Doc.ThemeAt(e))
 				g.rotStart[id] = r
@@ -544,7 +521,7 @@ func (s *canvas) beginRotate(pt P) {
 
 // applyRotate rotates the selection around its union center; shift
 // snaps to 15°.
-func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
+func (s *canvas) applyRotate(g *gesture, dp ble.Point, snap bool) {
 	c := g.rotCenter
 	a0 := math.Atan2(g.start.Y-c.Y, g.start.X-c.X)
 	a1 := math.Atan2(dp.Y-c.Y, dp.X-c.X)
@@ -552,6 +529,7 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 	if snap {
 		deg = math.Round(deg/15) * 15
 	}
+	turn := ble.Rotation(deg, c)
 	s.showError(s.WS.EditSimple("Rotate", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
 			e := s.FindPath(id)
@@ -559,20 +537,14 @@ func (s *canvas) applyRotate(g *gesture, dp P, snap bool) {
 				continue
 			}
 			base := g.rotStart[id]
-			ang := (base + deg) * math.Pi / 180
 			s.setProp(e, "rotation", base+deg)
-			// keep the visual center fixed: rotation pivots the
-			// node's own top-left, so compensate x/y. A node already
-			// rotated has its centre away from the unrotated box's.
-			pos := g.rotPos[id]
-			mid := ble.Rotate(ble.Point{X: bb.W / 2, Y: bb.H / 2}, base)
-			cx, cy := pos.X+mid.X, pos.Y+mid.Y
-			sx, sy := cx-c.X, cy-c.Y
-			rx := c.X + sx*math.Cos(deg*math.Pi/180) - sy*math.Sin(deg*math.Pi/180)
-			ry := c.Y + sx*math.Sin(deg*math.Pi/180) + sy*math.Cos(deg*math.Pi/180)
-			nx := rx - (bb.W/2*math.Cos(ang) - bb.H/2*math.Sin(ang))
-			ny := ry - (bb.W/2*math.Sin(ang) + bb.H/2*math.Cos(ang))
-			s.setPosition(e, nx, ny)
+			// Rotation pivots the node's own top-left, so x and y move to
+			// keep its centre where the turn takes it. A node already rotated
+			// has its centre away from the unrotated box's.
+			half := ble.Point{X: bb.W / 2, Y: bb.H / 2}
+			centre := turn.Apply(g.rotPos[id].Add(ble.Rotate(half, base)))
+			at := centre.Sub(ble.Rotate(half, base+deg))
+			s.setPosition(e, at.X, at.Y)
 		}
 	}))
 }

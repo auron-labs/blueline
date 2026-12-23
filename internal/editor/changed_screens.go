@@ -49,16 +49,12 @@ func (cv *canvas) outlinedScreens() []*ble.Expanded {
 }
 
 func (cv *canvas) zoomFitOutlines() {
-	var all ble.Rect
-	for i, e := range cv.outlinedScreens() {
-		box := cv.layout().Boxes[e]
-		if i == 0 {
-			all = box
-		} else {
-			all = all.Union(box)
-		}
+	screens := cv.outlinedScreens()
+	boxes := make([]ble.Rect, 0, len(screens))
+	for _, e := range screens {
+		boxes = append(boxes, cv.layout().Boxes[e])
 	}
-	if all.W > 0 && all.H > 0 {
+	if all, _ := ble.UnionAll(boxes...); all.W > 0 && all.H > 0 {
 		cv.fitRect(all, cv.viewW, cv.viewH)
 	}
 }

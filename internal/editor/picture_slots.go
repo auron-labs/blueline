@@ -15,7 +15,7 @@ import (
 
 // emptySlotAt returns the empty picture slot under a point in the canvas's
 // own axes, the innermost when slots nest.
-func (s *canvas) emptySlotAt(pt P) *ble.Expanded {
+func (s *canvas) emptySlotAt(pt ble.Point) *ble.Expanded {
 	for e := s.hitRaw(s.toDoc(pt)); e != nil; e = e.Parent {
 		if _, ok := s.Doc.EmptyPictureSlot(e.Node, s.Doc.ThemeAt(e)); ok {
 			return e
@@ -40,7 +40,7 @@ func (s *canvas) fillPictureSlot(e *ble.Expanded, src string) error {
 func (a *editorApp) dropImage(path string, x, y int) {
 	if a.canvasEl != (ui.Element{}) && strings.ToLower(filepath.Ext(path)) != ".svg" {
 		if lx, ly, inside := a.canvasEl.WindowToLocal(float32(x), float32(y)); inside {
-			if e := a.cv.emptySlotAt(P{float64(lx), float64(ly)}); e != nil {
+			if e := a.cv.emptySlotAt(ble.Point{X: float64(lx), Y: float64(ly)}); e != nil {
 				a.showError(a.cv.fillPictureSlot(e, path))
 				return
 			}

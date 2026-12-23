@@ -162,10 +162,7 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 		return errors.New("the layers to move changed; try again")
 	}
 	x0, y0 := s.TopLevelFreeSpot()
-	minX, minY := boxes[0].X, boxes[0].Y
-	for _, box := range boxes {
-		minX, minY = min(minX, box.X), min(minY, box.Y)
-	}
+	all, _ := ble.UnionAll(boxes...)
 	s.WS.Coalesce("")
 	err = s.WS.Edit(label, func(d *ble.Document) error {
 		if err := s.adopt(d, p, defs, nodes); err != nil {
@@ -175,8 +172,8 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 		for i, n := range nodes {
 			box := boxes[i]
 			n.ReID(newID)
-			n.Set("x", x0+box.X-minX)
-			n.Set("y", y0+box.Y-minY)
+			n.Set("x", x0+box.X-all.X)
+			n.Set("y", y0+box.Y-all.Y)
 			if n.Value("width") == "fill_container" {
 				n.Set("width", box.W)
 			}

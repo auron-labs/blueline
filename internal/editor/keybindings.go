@@ -16,6 +16,38 @@ import (
 )
 
 // keyNames spells the keys a shortcut can use as menu accelerators do.
+// shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must
+// be held; any of those three not in mods or ignore must be absent. Modifiers
+// in ignore may be either way. Other modifiers never matter.
+type shortcut struct {
+	key    ui.Key
+	mods   ui.Modifiers
+	ignore ui.Modifiers
+}
+
+const anyMods = ui.Shift | ui.Alt
+
+func (sc shortcut) matches(ev ui.InputEvent) bool {
+	if ev.Key != sc.key {
+		return false
+	}
+	for _, m := range [...]ui.Modifiers{ui.Cmd, ui.Shift, ui.Alt} {
+		if sc.ignore&m == 0 && (ev.Mods&m != 0) != (sc.mods&m != 0) {
+			return false
+		}
+	}
+	return true
+}
+
+func plain(key ui.Key) shortcut       { return shortcut{key: key} }
+func cmdKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Cmd} }
+func shiftKey(key ui.Key) shortcut    { return shortcut{key: key, mods: ui.Shift} }
+func altKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Alt} }
+func cmdShiftKey(key ui.Key) shortcut { return shortcut{key: key, mods: ui.Cmd | ui.Shift} }
+
+func cmdAltKey(key ui.Key) shortcut                 { return shortcut{key: key, mods: ui.Cmd | ui.Alt} }
+func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
+
 var keyNames = func() map[ui.Key]string {
 	names := map[ui.Key]string{
 		ui.KeyMinus: "-", ui.KeyEqual: "=", ui.KeyComma: ",", ui.KeyPeriod: ".", ui.KeySlash: "/",
@@ -158,6 +190,24 @@ func shortcutText(c *command) string {
 		parts = append(parts, sc.String())
 	}
 	return strings.Join(parts, ", ")
+}
+
+// onCommandKeys runs fn for each of the command's keys, pressed anywhere in
+// the view being built, and follows the keys as Settings changes them.
+func onCommandKeys(id string, fn func()) {
+	c := commandByID(id)
+	ui.DynamicOn(live(func() string { return shortcutText(c) }), func(string) {
+		for _, sc := range c.shortcuts() {
+			ui.Shortcut(sc.mods, sc.key, act(fn))
+		}
+	})
+}
+
+// commandItem is a popover menu item that runs the command, with its first
+// key shown.
+func commandItem(m *ui.Menu, label, id string, cv *canvas) *ui.MenuItem {
+	c := commandByID(id)
+	return commandShortcut(m.Item(label), id).OnClick(act(func() { c.do(cv) }))
 }
 
 // commandShortcut shows the command's first key by a popover menu item.

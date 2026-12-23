@@ -27,7 +27,7 @@ func TestEllipsizeKeepsLabelsOnOneLineWithinWidth(t *testing.T) {
 			t.Errorf("width %v: %q measures %v", width, got, runeWidth(got))
 		}
 	}
-	if got := ellipsize("a\nb", 1000, runeWidth); got != "a b" {
+	if got, _ := new(labelFits).natural("a\nb", lookName); got != "a b" {
 		t.Errorf("line breaks must collapse, got %q", got)
 	}
 }

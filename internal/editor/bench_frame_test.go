@@ -352,7 +352,7 @@ func BenchmarkZoomFrame(b *testing.B) {
 			tt.Frame()
 			if !fit {
 				first := a.cv.layout().Boxes[a.cv.FindPath("s0")]
-				a.cv.zoomAt(a.cv.toScreen(P{first.X + first.W/2, first.Y + 300}), 1/a.cv.zoom)
+				a.cv.zoomAt(a.cv.toScreen(ble.Point{X: first.X + first.W/2, Y: first.Y + 300}), 1/a.cv.zoom)
 				tt.Frame()
 			}
 			x, y := benchScreenCentre(b, a)

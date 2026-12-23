@@ -90,7 +90,7 @@ func (w *editorWindow) addFolder(path string) error {
 	s.remember()
 	w.dash.reload()
 	w.dash.clearProjectSearch() // it is listed first, on the first page
-	w.revealInSidebar(s.key)
+	w.revealInSidebar(s.key, "")
 	return nil
 }
 

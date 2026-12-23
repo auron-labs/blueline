@@ -3,34 +3,10 @@ package editor
 import (
 	"blueline/internal/markup"
 	"math"
-	"strings"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/ui"
 )
-
-// shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must
-// be held; any of those three not in mods or ignore must be absent. Modifiers
-// in ignore may be either way. Other modifiers never matter.
-type shortcut struct {
-	key    ui.Key
-	mods   ui.Modifiers
-	ignore ui.Modifiers
-}
-
-const anyMods = ui.Shift | ui.Alt
-
-func (sc shortcut) matches(ev ui.InputEvent) bool {
-	if ev.Key != sc.key {
-		return false
-	}
-	for _, m := range [...]ui.Modifiers{ui.Cmd, ui.Shift, ui.Alt} {
-		if sc.ignore&m == 0 && (ev.Mods&m != 0) != (sc.mods&m != 0) {
-			return false
-		}
-	}
-	return true
-}
 
 // command is one user action reachable from the menu, the keyboard or both.
 // label names it in the menu and Settings; keys are its default shortcuts,
@@ -50,14 +26,17 @@ type command struct {
 	global bool
 }
 
-func plain(key ui.Key) shortcut       { return shortcut{key: key} }
-func cmdKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Cmd} }
-func shiftKey(key ui.Key) shortcut    { return shortcut{key: key, mods: ui.Shift} }
-func altKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Alt} }
-func cmdShiftKey(key ui.Key) shortcut { return shortcut{key: key, mods: ui.Cmd | ui.Shift} }
-
-func cmdAltKey(key ui.Key) shortcut                 { return shortcut{key: key, mods: ui.Cmd | ui.Alt} }
-func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
+// do runs the command on cv and reports whether it did anything.
+func (c *command) do(cv *canvas) bool {
+	if c.try != nil {
+		return c.try(cv)
+	}
+	if c.run != nil {
+		c.run(cv)
+		return true
+	}
+	return false
+}
 
 // commands lists every shortcut-bound or menu command. No two commands with
 // a run action may claim the same key press.
@@ -91,10 +70,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			id: "find", label: "Find…", keys: []shortcut{cmdKey(ui.KeyF)},
 			run: (*canvas).openFind,
 			// The menu takes the key over the whole window, so it finds in
-			// whatever the editor shows (see editorApp.openFind), or on Home.
+			// whatever the editor shows (see editorApp.findInView), or on Home.
 			window: func(w *mygo.Window) {
 				if app := editorFor(w); app != nil {
-					update(w, app.openFind)
+					update(w, app.findInView)
 				} else if appWindow != nil && appWindow.win == w && !appWindow.settings {
 					update(w, appWindow.dash.focusProjectSearch)
 				}
@@ -285,7 +264,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			run: func(cv *canvas) {
 				appPrefs.SnapPixel = !appPrefs.SnapPixel
 				appPrefs.save()
-				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
+				cv.Status = "Snap to pixel off"
+				if appPrefs.SnapPixel {
+					cv.Status = "Snap to pixel on"
+				}
 			},
 		},
 	}...)
@@ -302,7 +284,7 @@ func toolCommands() []command {
 	tools := make([]command, len(toolOrder))
 	for i, t := range toolOrder {
 		tools[i] = command{
-			id: "tool." + strings.ToLower(t.label), label: t.label + " Tool", keys: []shortcut{plain(t.key)},
+			id: toolCommandID(t.kind), label: t.label + " Tool", keys: []shortcut{plain(t.key)},
 			run: func(cv *canvas) {
 				if cv.pen.active() {
 					cv.commitPen()
@@ -332,23 +314,20 @@ func keyCommand(ev ui.InputEvent) *command {
 }
 
 func menuItem(id string) *mygo.MenuItem {
-	for i := range commands {
-		c := &commands[i]
-		if c.id != id {
-			continue
-		}
-		item := &mygo.MenuItem{Label: c.label}
-		if keys := c.shortcuts(); len(keys) > 0 {
-			item.Accelerator = keys[0].accelerator()
-		}
-		if c.window != nil {
-			item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }
-		} else {
-			item.Click = func(_ *mygo.MenuItem, w *mygo.Window) {
-				commandFromMenu(w, func(cv *canvas) { c.run(cv) })
-			}
-		}
-		return item
+	c := commandByID(id)
+	if c == nil {
+		panic("no command " + id)
 	}
-	panic("no command " + id)
+	item := &mygo.MenuItem{Label: c.label}
+	if keys := c.shortcuts(); len(keys) > 0 {
+		item.Accelerator = keys[0].accelerator()
+	}
+	if c.window != nil {
+		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }
+	} else {
+		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) {
+			commandFromMenu(w, func(cv *canvas) { c.do(cv) })
+		}
+	}
+	return item
 }

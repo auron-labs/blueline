@@ -29,7 +29,7 @@ func TestLinearHandlesFollowRotation(t *testing.T) {
 	}
 	diag := GradientSpec{Type: "linear", CenterX: 0.5, CenterY: 0.5, SizeW: 1, SizeH: 0.5, Rotation: 225}
 	start, end := diag.LinearLine(w, h)
-	if got := end.sub(start).length(); !near(got, 0.5*(w+h)/math.Sqrt2) {
+	if got := end.Sub(start).length(); !near(got, 0.5*(w+h)/math.Sqrt2) {
 		t.Errorf("half-size diagonal length = %v", got)
 	}
 }

@@ -7,95 +7,69 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
-	"fmt"
 	"math"
-	"strings"
+	"slices"
 )
 
 // penPoint is an editable anchor. C1/C2 are absolute doc-space control
 // handles; nil means the point has no handle on that side.
 type penPoint struct {
-	P  P
-	C1 *P // handle before the point (arrives)
-	C2 *P // handle after the point (leaves)
+	P  ble.Point
+	C1 *ble.Point // handle before the point (arrives)
+	C2 *ble.Point // handle after the point (leaves)
 }
 
+// penGeometry is the SVG path data of the points, relative to (ox, oy).
 func penGeometry(pts []penPoint, closed bool, ox, oy float64) string {
 	if len(pts) == 0 {
 		return ""
 	}
-	f := func(v float64) string { return fmt.Sprintf("%g", math.Round(v*100)/100) }
-	var b strings.Builder
-	fmt.Fprintf(&b, "M%s %s", f(pts[0].P.X-ox), f(pts[0].P.Y-oy))
-	for i := 1; i <= len(pts); i++ {
-		if i == len(pts) {
-			if !closed {
-				break
+	o := ble.Point{X: ox, Y: oy}
+	return render.SVGPathData(func(b render.PathBuilder) {
+		start := pts[0].P.Sub(o)
+		b.MoveTo(start.X, start.Y)
+		segments := len(pts) - 1
+		if closed {
+			segments++
+		}
+		for i := range segments {
+			prev, dst := pts[i], pts[(i+1)%len(pts)]
+			end := dst.P.Sub(o)
+			if prev.C2 == nil && dst.C1 == nil {
+				b.LineTo(end.X, end.Y)
+				continue
 			}
-		}
-		var dst penPoint
-		if i == len(pts) {
-			dst = pts[0]
-		} else {
-			dst = pts[i]
-		}
-		prev := pts[i-1]
-		if prev.C2 != nil || dst.C1 != nil {
-			c1x, c1y := prev.P.X, prev.P.Y
+			c1, c2 := prev.P, dst.P
 			if prev.C2 != nil {
-				c1x, c1y = prev.C2.X, prev.C2.Y
+				c1 = *prev.C2
 			}
-			c2x, c2y := dst.P.X, dst.P.Y
 			if dst.C1 != nil {
-				c2x, c2y = dst.C1.X, dst.C1.Y
+				c2 = *dst.C1
 			}
-			fmt.Fprintf(&b, " C%s %s %s %s %s %s",
-				f(c1x-ox), f(c1y-oy), f(c2x-ox), f(c2y-oy), f(dst.P.X-ox), f(dst.P.Y-oy))
-		} else {
-			fmt.Fprintf(&b, " L%s %s", f(dst.P.X-ox), f(dst.P.Y-oy))
+			c1, c2 = c1.Sub(o), c2.Sub(o)
+			b.CubeTo(c1.X, c1.Y, c2.X, c2.Y, end.X, end.Y)
 		}
-	}
-	if closed {
-		b.WriteString(" Z")
-	}
-	return b.String()
+		if closed {
+			b.Close()
+		}
+	})
 }
 
+// penBounds is the box of the points and their handles, at least 1 across
+// each way.
 func penBounds(pts []penPoint) ble.Rect {
-	r := ble.Rect{}
-	first := true
-	grow := func(x, y float64) {
-		if first {
-			r = ble.Rect{X: x, Y: y}
-			first = false
-			return
-		}
-		if x < r.X {
-			r.W += r.X - x
-			r.X = x
-		}
-		if y < r.Y {
-			r.H += r.Y - y
-			r.Y = y
-		}
-		r.W = math.Max(r.W, x-r.X)
-		r.H = math.Max(r.H, y-r.Y)
-	}
+	var all []ble.Point
 	for _, pt := range pts {
-		grow(pt.P.X, pt.P.Y)
+		all = append(all, pt.P)
 		if pt.C1 != nil {
-			grow(pt.C1.X, pt.C1.Y)
+			all = append(all, *pt.C1)
 		}
 		if pt.C2 != nil {
-			grow(pt.C2.X, pt.C2.Y)
+			all = append(all, *pt.C2)
 		}
 	}
-	if r.W < 1 {
-		r.W = 1
-	}
-	if r.H < 1 {
-		r.H = 1
-	}
+	r := ble.BoundsOf(all...)
+	r.W, r.H = max(r.W, 1), max(r.H, 1)
 	return r
 }
 
@@ -105,17 +79,17 @@ func geoToPen(g *render.Geometry) (pts []penPoint, closed bool, ok bool) {
 	if g == nil || len(g.Cmds) == 0 || g.Cmds[0].Op != 'M' {
 		return nil, false, false
 	}
-	cur := P{float64(g.Cmds[0].Pts[0]), float64(g.Cmds[0].Pts[1])}
+	cur := ble.Point{X: float64(g.Cmds[0].Pts[0]), Y: float64(g.Cmds[0].Pts[1])}
 	pts = append(pts, penPoint{P: cur})
 	for _, c := range g.Cmds[1:] {
 		switch c.Op {
 		case 'L':
-			cur = P{float64(c.Pts[0]), float64(c.Pts[1])}
+			cur = ble.Point{X: float64(c.Pts[0]), Y: float64(c.Pts[1])}
 			pts = append(pts, penPoint{P: cur})
 		case 'C':
-			c1 := P{float64(c.Pts[0]), float64(c.Pts[1])}
-			c2 := P{float64(c.Pts[2]), float64(c.Pts[3])}
-			end := P{float64(c.Pts[4]), float64(c.Pts[5])}
+			c1 := ble.Point{X: float64(c.Pts[0]), Y: float64(c.Pts[1])}
+			c2 := ble.Point{X: float64(c.Pts[2]), Y: float64(c.Pts[3])}
+			end := ble.Point{X: float64(c.Pts[4]), Y: float64(c.Pts[5])}
 			pts[len(pts)-1].C2 = &c1
 			pts = append(pts, penPoint{P: end, C1: &c2})
 		case 'Z':
@@ -138,12 +112,12 @@ func geoToPen(g *render.Geometry) (pts []penPoint, closed bool, ok bool) {
 
 // penPress handles a pen-tool click: append a corner point (drag turns
 // it smooth) or close the path by clicking the first anchor.
-func (cv *canvas) penPress(dp P) {
+func (cv *canvas) penPress(dp ble.Point) {
 	if !cv.pen.active() {
 		cv.pen.pts = []penPoint{{P: dp}}
 		return
 	}
-	if d := dist(dp, cv.pen.pts[0].P); len(cv.pen.pts) > 2 && d < 8/cv.zoom {
+	if d := dp.Dist(cv.pen.pts[0].P); len(cv.pen.pts) > 2 && d < 8/cv.zoom {
 		cv.pen.closed = true
 		cv.commitPen()
 		return
@@ -154,15 +128,15 @@ func (cv *canvas) penPress(dp P) {
 
 // penDragPull makes the just-placed point smooth by dragging out
 // symmetric handles.
-func (cv *canvas) penDragPull(dp P) {
+func (cv *canvas) penDragPull(dp ble.Point) {
 	g := cv.drag
 	i := g.handle
 	if i < 0 || i >= len(cv.pen.pts) {
 		return
 	}
 	base := cv.pen.pts[i].P
-	c2 := P{base.X + (dp.X - base.X), base.Y + (dp.Y - base.Y)}
-	c1 := P{base.X - (dp.X - base.X), base.Y - (dp.Y - base.Y)}
+	c2 := ble.Point{X: base.X + (dp.X - base.X), Y: base.Y + (dp.Y - base.Y)}
+	c1 := ble.Point{X: base.X - (dp.X - base.X), Y: base.Y - (dp.Y - base.Y)}
 	cv.pen.pts[i].C2 = &c2
 	cv.pen.pts[i].C1 = &c1
 }
@@ -181,7 +155,7 @@ func (cv *canvas) commitPen() {
 		n := ble.NewNode(d.NewID("path"), "path", map[string]any{
 			"x": r.X - o.X, "y": r.Y - o.Y, "width": r.W, "height": r.H,
 			"geometry": penGeometry(pts, closed, r.X, r.Y),
-			"stroke":   "#202430", "strokeWidth": 2.0,
+			"stroke":   newInk, "strokeWidth": newStrokeWidth,
 		})
 		if closed {
 			n.Set("fill", ble.DefaultFillColor)
@@ -195,7 +169,7 @@ func (cv *canvas) commitPen() {
 		return
 	}
 	if created != nil {
-		_ = cv.SelectByID([]string{created.ID})
+		cv.showError(cv.SelectByID([]string{created.ID}))
 	}
 }
 
@@ -223,8 +197,8 @@ func (cv *canvas) enterPathEdit(e *ble.Expanded) {
 	// Normalize: map geometry space onto the node's current box, then
 	// rewrite geometry in doc coords so handles live at doc points.
 	dx, dy, sx, sy := render.FitViewBox(render.ViewBox(n, g), b)
-	toDoc := func(p P) P {
-		return P{dx + p.X*sx, dy + p.Y*sy}
+	toDoc := func(p ble.Point) ble.Point {
+		return ble.Point{X: dx + p.X*sx, Y: dy + p.Y*sy}
 	}
 	for i := range pts {
 		pts[i].P = toDoc(pts[i].P)
@@ -237,17 +211,12 @@ func (cv *canvas) enterPathEdit(e *ble.Expanded) {
 			pts[i].C2 = &c
 		}
 	}
-	r := penBounds(pts)
 	o := cv.parentOrigin(e)
 	err = cv.WS.Edit("Edit path", func(d *ble.Document) error {
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X-o.X)
-		n.Set("y", r.Y-o.Y)
-		n.Set("width", r.W)
-		n.Set("height", r.H)
-		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
+		setPenPath(n, pts, closed, o)
 		n.Set("viewBox", nil)
 		return nil
 	})
@@ -280,48 +249,54 @@ func (cv *canvas) writeBackPoints(label string) {
 		return
 	}
 	pts, closed := cv.pathEdit.pts, cv.pathEdit.closed
-	r := penBounds(pts)
 	o := cv.parentOrigin(e)
 	cv.showError(cv.WS.EditSimple(label, func(d *ble.Document) {
 		n := e.Node
 		if tgt := d.Find(n.ID); tgt != nil {
 			n = tgt
 		}
-		n.Set("x", r.X-o.X)
-		n.Set("y", r.Y-o.Y)
-		n.Set("width", r.W)
-		n.Set("height", r.H)
-		n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
+		setPenPath(n, pts, closed, o)
 	}))
+}
+
+// setPenPath makes path node n the points, placed relative to origin, the
+// document position its x and y count from.
+func setPenPath(n *ble.Node, pts []penPoint, closed bool, origin ble.Point) {
+	r := penBounds(pts)
+	n.Set("x", r.X-origin.X)
+	n.Set("y", r.Y-origin.Y)
+	n.Set("width", r.W)
+	n.Set("height", r.H)
+	n.Set("geometry", penGeometry(pts, closed, r.X, r.Y))
 }
 
 // pathEditPress hit-tests point/handle grips; returns true if a point
 // gesture started.
-func (cv *canvas) pathEditPress(dp P, ev mods) bool {
+func (cv *canvas) pathEditPress(dp ble.Point, ev mods) bool {
 	tol := 7 / cv.zoom
 	// handles first (they sit on top)
 	for i, pt := range cv.pathEdit.pts {
-		if pt.C1 != nil && dist(dp, *pt.C1) < tol {
+		if pt.C1 != nil && dp.Dist(*pt.C1) < tol {
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, rotPos: map[string]P{"which": {1, 0}}, moved: true}
+			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, handleSide: 1, moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
-		if pt.C2 != nil && dist(dp, *pt.C2) < tol {
+		if pt.C2 != nil && dp.Dist(*pt.C2) < tol {
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, rotPos: map[string]P{"which": {2, 0}}, moved: true}
+			cv.drag = &gesture{kind: gestHandleMove, mode: &cv.pathEdit, handle: i, handleSide: 2, moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
 	}
 	for i, pt := range cv.pathEdit.pts {
-		if dist(dp, pt.P) < tol {
+		if dp.Dist(pt.P) < tol {
 			if ev.dbl {
 				cv.togglePointSmooth(i)
 				return true
 			}
 			cv.pathEdit.sel = i
-			cv.drag = &gesture{kind: gestPointMove, mode: &cv.pathEdit, handle: i, start: dp, moved: true}
+			cv.drag = &gesture{kind: gestPointMove, mode: &cv.pathEdit, handle: i, start: dp, pointBase: pt.clone(), moved: true}
 			cv.WS.BeginGesture()
 			return true
 		}
@@ -345,8 +320,8 @@ func (cv *canvas) togglePointSmooth(i int) {
 	}
 	pt := &cv.pathEdit.pts[i]
 	if pt.C1 == nil && pt.C2 == nil {
-		d := P{40, 0}
-		c1, c2 := P{pt.P.X - d.X, pt.P.Y - d.Y}, P{pt.P.X + d.X, pt.P.Y + d.Y}
+		d := ble.Point{X: 40, Y: 0}
+		c1, c2 := pt.P.Sub(d), pt.P.Add(d)
 		pt.C1, pt.C2 = &c1, &c2
 	} else {
 		pt.C1, pt.C2 = nil, nil
@@ -355,7 +330,7 @@ func (cv *canvas) togglePointSmooth(i int) {
 }
 
 // nearestSegment finds the segment index (i → i+1) closest to dp.
-func (cv *canvas) nearestSegment(dp P) (seg int, t float64) {
+func (cv *canvas) nearestSegment(dp ble.Point) (seg int, t float64) {
 	best := math.MaxFloat64
 	n := len(cv.pathEdit.pts)
 	last := n - 1
@@ -378,15 +353,15 @@ func (cv *canvas) nearestSegment(dp P) (seg int, t float64) {
 
 // segDist returns parameter t and distance of p to segment a-b
 // (straight-line approximation; curves use their chord).
-func segDist(p, a, b P) (t, d float64) {
+func segDist(p, a, b ble.Point) (t, d float64) {
 	dx, dy := b.X-a.X, b.Y-a.Y
 	l2 := dx*dx + dy*dy
 	if l2 == 0 {
-		return 0, dist(p, a)
+		return 0, p.Dist(a)
 	}
 	t = ((p.X-a.X)*dx + (p.Y-a.Y)*dy) / l2
-	tc := math.Max(0, math.Min(1, t))
-	return t, dist(p, P{a.X + dx*tc, a.Y + dy*tc})
+	tc := min(1, max(0, t))
+	return t, p.Dist(ble.Point{X: a.X + dx*tc, Y: a.Y + dy*tc})
 }
 
 // insertPoint splits segment seg at parameter t (de Casteljau for
@@ -394,18 +369,18 @@ func segDist(p, a, b P) (t, d float64) {
 func (cv *canvas) insertPoint(seg int, t float64) {
 	a := cv.pathEdit.pts[seg]
 	b := cv.pathEdit.pts[(seg+1)%len(cv.pathEdit.pts)]
-	np := penPoint{P: P{a.P.X + (b.P.X-a.P.X)*t, a.P.Y + (b.P.Y-a.P.Y)*t}}
+	np := penPoint{P: ble.Point{X: a.P.X + (b.P.X-a.P.X)*t, Y: a.P.Y + (b.P.Y-a.P.Y)*t}}
 	if a.C2 != nil || b.C1 != nil {
 		// de Casteljau split of cubic a.P→C2→C1→b.P
 		p0, p1, p2, p3 := a.P, a.C2, b.C1, b.P
-		c2, c1 := P{a.P.X, a.P.Y}, P{b.P.X, b.P.Y}
+		c2, c1 := ble.Point{X: a.P.X, Y: a.P.Y}, ble.Point{X: b.P.X, Y: b.P.Y}
 		if p1 != nil {
 			c2 = *p1
 		}
 		if p2 != nil {
 			c1 = *p2
 		}
-		l := func(u, v P) P { return P{u.X + (v.X-u.X)*t, u.Y + (v.Y-u.Y)*t} }
+		l := func(u, v ble.Point) ble.Point { return ble.Point{X: u.X + (v.X-u.X)*t, Y: u.Y + (v.Y-u.Y)*t} }
 		q0, q1, q2 := l(p0, c2), l(c2, c1), l(c1, p3)
 		r0, r1 := l(q0, q1), l(q1, q2)
 		np.P = l(r0, r1)
@@ -414,10 +389,9 @@ func (cv *canvas) insertPoint(seg int, t float64) {
 		b2 := cv.pathEdit.pts[(seg+1)%len(cv.pathEdit.pts)]
 		b2.C1 = &q2
 		cv.pathEdit.pts[(seg+1)%len(cv.pathEdit.pts)] = b2
-		cv.pathEdit.pts = append(cv.pathEdit.pts[:seg+1], append([]penPoint{nb}, cv.pathEdit.pts[seg+1:]...)...)
-	} else {
-		cv.pathEdit.pts = append(cv.pathEdit.pts[:seg+1], append([]penPoint{np}, cv.pathEdit.pts[seg+1:]...)...)
+		np = nb
 	}
+	cv.pathEdit.pts = slices.Insert(cv.pathEdit.pts, seg+1, np)
 	cv.writeBackPoints("Insert point")
 }
 
@@ -428,79 +402,63 @@ func (cv *canvas) deletePoint() {
 	if i < 0 || i >= len(cv.pathEdit.pts) || len(cv.pathEdit.pts) <= 2 {
 		return
 	}
-	cv.pathEdit.pts = append(cv.pathEdit.pts[:i], cv.pathEdit.pts[i+1:]...)
+	cv.pathEdit.pts = slices.Delete(cv.pathEdit.pts, i, i+1)
 	cv.pathEdit.sel = -1
 	cv.writeBackPoints("Delete point")
 }
 
-func (cv *canvas) ptMove(i int, dp P) {
+func (cv *canvas) ptMove(i int, dp ble.Point) {
 	if i < 0 || i >= len(cv.pathEdit.pts) {
 		return
 	}
-	d := P{dp.X - cv.drag.start.X, dp.Y - cv.drag.start.Y}
-	base := cv.dragBase(i)
-	cv.pathEdit.pts[i].P = P{base.P.X + d.X, base.P.Y + d.Y}
+	d := dp.Sub(cv.drag.start)
+	base := cv.drag.pointBase
+	cv.pathEdit.pts[i].P = base.P.Add(d)
 	if cv.pathEdit.pts[i].C1 != nil && base.C1 != nil {
-		c := P{base.C1.X + d.X, base.C1.Y + d.Y}
+		c := base.C1.Add(d)
 		cv.pathEdit.pts[i].C1 = &c
 	}
 	if cv.pathEdit.pts[i].C2 != nil && base.C2 != nil {
-		c := P{base.C2.X + d.X, base.C2.Y + d.Y}
+		c := base.C2.Add(d)
 		cv.pathEdit.pts[i].C2 = &c
 	}
 }
 
-func (cv *canvas) dragBase(i int) penPoint {
-	if cv.drag.rotPos == nil {
-		cv.drag.rotPos = map[string]P{}
+// clone is the point with handles of its own.
+func (pt penPoint) clone() penPoint {
+	if pt.C1 != nil {
+		c := *pt.C1
+		pt.C1 = &c
 	}
-	key := fmt.Sprintf("pt%d", i)
-	if _, ok := cv.drag.rotPos[key]; !ok {
-		pt := cv.pathEdit.pts[i]
-		cv.drag.rotPos[key] = pt.P
-		if pt.C1 != nil {
-			cv.drag.rotPos[key+"c1"] = *pt.C1
-		}
-		if pt.C2 != nil {
-			cv.drag.rotPos[key+"c2"] = *pt.C2
-		}
+	if pt.C2 != nil {
+		c := *pt.C2
+		pt.C2 = &c
 	}
-	out := penPoint{P: cv.drag.rotPos[key]}
-	if p, ok := cv.drag.rotPos[key+"c1"]; ok {
-		c := p
-		out.C1 = &c
-	}
-	if p, ok := cv.drag.rotPos[key+"c2"]; ok {
-		c := p
-		out.C2 = &c
-	}
-	return out
+	return pt
 }
 
-// hMove drags handle which(1|2) of point i to dp; holding Alt breaks
-// the mirror (independent handle).
-func (cv *canvas) hMove(i int, which float64, dp P, alt bool) {
+// hMove drags handle side (1 incoming, 2 outgoing) of point i to dp; holding
+// Alt breaks the mirror (independent handle).
+func (cv *canvas) hMove(i, side int, dp ble.Point, alt bool) {
 	if i < 0 || i >= len(cv.pathEdit.pts) {
 		return
 	}
 	pt := &cv.pathEdit.pts[i]
 	d := dp
-	if which == 1 {
+	if side == 1 {
 		pt.C1 = &d
 		if !alt && pt.C2 != nil {
-			c := P{2*pt.P.X - dp.X, 2*pt.P.Y - dp.Y}
+			c := pt.P.Add(pt.P.Sub(dp))
 			pt.C2 = &c
 		}
 	} else {
 		pt.C2 = &d
 		if !alt && pt.C1 != nil {
-			c := P{2*pt.P.X - dp.X, 2*pt.P.Y - dp.Y}
+			c := pt.P.Add(pt.P.Sub(dp))
 			pt.C1 = &c
 		}
 	}
 }
-
-func dist(a, b P) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
 
 // splitAtPoint opens a closed path at the selected anchor (the anchor
 // becomes both endpoints) or splits an open path into two path nodes.
@@ -512,7 +470,7 @@ func (cv *canvas) splitAtPoint() {
 	if cv.pathEdit.closed {
 		// open the loop: order points so i is first and last; the first
 		// endpoint loses its incoming handle, the duplicated last keeps it
-		rot := append(append([]penPoint{}, cv.pathEdit.pts[i:]...), cv.pathEdit.pts[:i]...)
+		rot := slices.Concat(cv.pathEdit.pts[i:], cv.pathEdit.pts[:i])
 		c1 := rot[0].C1
 		rot[0].C1 = nil
 		rot = append(rot, penPoint{P: rot[0].P, C1: c1})
@@ -525,7 +483,7 @@ func (cv *canvas) splitAtPoint() {
 	if i == 0 || i == len(cv.pathEdit.pts)-1 {
 		return // splitting at an endpoint is a no-op
 	}
-	tail := append([]penPoint{}, cv.pathEdit.pts[i:]...)
+	tail := slices.Clone(cv.pathEdit.pts[i:])
 	cv.pathEdit.pts = cv.pathEdit.pts[:i+1]
 	cv.pathEdit.sel = -1
 	e := cv.editNode()
@@ -537,17 +495,12 @@ func (cv *canvas) splitAtPoint() {
 				n = tgt
 			}
 			o := cv.parentOrigin(e)
-			r := penBounds(cv.pathEdit.pts)
-			n.Set("x", r.X-o.X)
-			n.Set("y", r.Y-o.Y)
-			n.Set("width", r.W)
-			n.Set("height", r.H)
-			n.Set("geometry", penGeometry(cv.pathEdit.pts, false, r.X, r.Y))
+			setPenPath(n, cv.pathEdit.pts, false, o)
 			nn := ble.NewNode(d.NewID("path"), "path", map[string]any{
 				"x": r2.X - o.X, "y": r2.Y - o.Y, "width": r2.W, "height": r2.H,
 				"geometry":    penGeometry(tail, false, r2.X, r2.Y),
 				"stroke":      n.Str("stroke"),
-				"strokeWidth": n.NumOr("strokeWidth", 2),
+				"strokeWidth": n.NumOr("strokeWidth", newStrokeWidth),
 			})
 			d.AddChild(n.Parent(), nn)
 		}
@@ -575,7 +528,7 @@ func (cv *canvas) liveTextEdit() {
 		return
 	}
 	cv.WS.Coalesce("text:" + cv.textEdit.path)
-	if err := cv.editProps("Edit text", e, func() { cv.setProp(e, "content", cv.textEdit.buf) }); err != nil {
+	if err := cv.editProps("Edit text", func() { cv.setProp(e, "content", cv.textEdit.buf) }); err != nil {
 		cv.Status = err.Error()
 	}
 }

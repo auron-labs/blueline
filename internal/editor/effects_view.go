@@ -15,13 +15,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// effectFocus is the effect the inspector is editing: an index into the
-// layer's effect list.
-type effectFocus struct {
-	path  string
-	index int
-}
-
 // effectChoices are the kinds the inspector can create, in menu order.
 var effectChoices = []struct{ kind, label string }{
 	{ble.EffectDropShadow, "Drop shadow"},
@@ -46,14 +39,7 @@ func effectLabel(effect any) string {
 // effectFocusFor points the focus at e's first effect, unless e is already the
 // focused layer, which keeps the chosen effect.
 func (cv *canvas) effectFocusFor(e *ble.Expanded) {
-	path := e.Path()
-	n := len(ble.EffectList(e.Node.Value("effect")))
-	if cv.effectFocus.path != path {
-		cv.effectFocus = effectFocus{path: path}
-	}
-	if cv.effectFocus.index >= n {
-		cv.effectFocus.index = max(0, n-1)
-	}
+	cv.effectFocus.follow(e.Path(), len(ble.EffectList(e.Node.Value("effect"))), 0)
 }
 
 func (cv *canvas) setEffect(e *ble.Expanded, label string, effect any) {
@@ -92,11 +78,7 @@ func (a *editorApp) effectStructure(e *ble.Expanded) effectStructure {
 
 // effectAt is effect i of e as the design has it now, nil once it is gone.
 func (a *editorApp) effectAt(e *ble.Expanded, i int) any {
-	effects := ble.EffectList(a.fresh(e).Node.Value("effect"))
-	if i >= len(effects) {
-		return nil
-	}
-	return effects[i]
+	return entryAt(ble.EffectList(a.fresh(e).Node.Value("effect")), i)
 }
 
 func (a *editorApp) effectSection(e *ble.Expanded) {
@@ -149,7 +131,7 @@ func (a *editorApp) effectRow(e *ble.Expanded, n, i, focus int) {
 			pick.Style(style.Opacity(0.5))
 		}
 		pick.OnClick(func() {
-			s.effectFocus = effectFocus{path: e.Path(), index: i}
+			s.effectFocus = listFocus{path: e.Path(), index: i}
 		})
 		eye, label := lucide.Eye(), fmt.Sprintf("Hide effect %d", i+1)
 		if !enabled {
@@ -162,10 +144,7 @@ func (a *editorApp) effectRow(e *ble.Expanded, n, i, focus int) {
 		rowActions(cell, 28, func() {
 			components.IconButton(lucide.X(), fmt.Sprintf("Remove effect %d", i+1), components.IconButtonCompact).OnClick(func() {
 				e := a.fresh(e)
-				if i < s.effectFocus.index {
-					s.effectFocus.index--
-				}
-				s.effectFocus.index = max(0, min(s.effectFocus.index, n-2))
+				s.effectFocus.removing(i, n)
 				s.setEffect(e, "Remove effect", ble.RemoveEffect(e.Node.Value("effect"), i))
 			})
 		})

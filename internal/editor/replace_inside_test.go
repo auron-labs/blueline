@@ -46,7 +46,7 @@ func TestInstanceFieldEditRecordsItsOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newCanvas(doc)
-	if err := s.editProps("Set Name", s.FindPath("page/inst/title"), func() {
+	if err := s.editProps("Set Name", func() {
 		s.setProp(s.FindPath("page/inst/title"), "name", "Heading")
 	}); err != nil {
 		t.Fatal(err)

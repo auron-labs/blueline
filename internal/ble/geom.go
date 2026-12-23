@@ -7,11 +7,18 @@ import "math"
 // Point is a position or displacement in document coordinates.
 type Point struct{ X, Y float64 }
 
-func (p Point) add(q Point) Point     { return Point{p.X + q.X, p.Y + q.Y} }
-func (p Point) sub(q Point) Point     { return Point{p.X - q.X, p.Y - q.Y} }
+// Add is p moved by q.
+func (p Point) Add(q Point) Point { return Point{p.X + q.X, p.Y + q.Y} }
+
+// Sub is the displacement from q to p.
+func (p Point) Sub(q Point) Point { return Point{p.X - q.X, p.Y - q.Y} }
+
 func (p Point) scale(f float64) Point { return Point{p.X * f, p.Y * f} }
 func (p Point) dot(q Point) float64   { return p.X*q.X + p.Y*q.Y }
 func (p Point) length() float64       { return math.Hypot(p.X, p.Y) }
+
+// Dist is the distance between p and q.
+func (p Point) Dist(q Point) float64 { return p.Sub(q).length() }
 
 // Rect is an axis-aligned box in document coordinates.
 type Rect struct {

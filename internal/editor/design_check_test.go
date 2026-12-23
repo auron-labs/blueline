@@ -162,7 +162,7 @@ func TestDesignTabCountsErrorsAfterEachChange(t *testing.T) {
 		t.Fatalf("no error count: %q", tt.Texts())
 	}
 	card := a.cv.FindPath("card")
-	if err := a.cv.editProps("Fill", card, func() { a.cv.setProp(card, "fill", "#ffffff") }); err != nil {
+	if err := a.cv.editProps("Fill", func() { a.cv.setProp(card, "fill", "#ffffff") }); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt)

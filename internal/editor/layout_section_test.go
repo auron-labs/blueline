@@ -141,3 +141,21 @@ func TestPaintChoicesDoNotReturnWithTheSelection(t *testing.T) {
 		t.Error("the fill's choices opened again")
 	}
 }
+
+func TestSizingFollowsWhatLayoutReads(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1",
+ "variables":{"size.hug":{"type":"string","value":"fit_content"}},
+ "children":[
+  {"type":"frame","id":"bound","x":0,"y":0,"width":"$size.hug","height":40},
+  {"type":"rectangle","id":"odd","x":0,"y":0,"width":"fitness","height":40}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	if got := s.sizingMode(s.FindPath("bound"), "width"); got != sizeHug {
+		t.Errorf("width bound to fit_content = %s, want %s", got, sizeHug)
+	}
+	if got := s.sizingMode(s.FindPath("odd"), "width"); got != sizeFixed {
+		t.Errorf("width %q = %s, want %s", "fitness", got, sizeFixed)
+	}
+}

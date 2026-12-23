@@ -38,7 +38,7 @@ func (r *zoomRig) move(x, y float64, mods ui.Modifiers) {
 	r.a.canvasPointer(ui.PointerEvent{Kind: ui.PointerMove, X: float32(x), Y: float32(y), Mods: mods})
 }
 
-func (r *zoomRig) drag(from, to P, mods ui.Modifiers) {
+func (r *zoomRig) drag(from, to ble.Point, mods ui.Modifiers) {
 	r.send(ui.InputPointerDown, from.X, from.Y, 0, mods)
 	r.move(to.X, to.Y, mods)
 	r.send(ui.InputPointerUp, to.X, to.Y, 0, mods)
@@ -50,7 +50,7 @@ func TestZoomToolClickZoomsAtPointer(t *testing.T) {
 	r := newZoomRig(t)
 	s := r.a.cv
 	s.panX, s.panY = 30, 40
-	pt := P{300, 200}
+	pt := ble.Point{X: 300, Y: 200}
 	before := s.toDoc(pt)
 	z := s.zoom
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
@@ -77,12 +77,12 @@ func TestZoomToolClickZoomsAtPointer(t *testing.T) {
 func TestZoomToolDragFitsRegionCentred(t *testing.T) {
 	r := newZoomRig(t)
 	s := r.a.cv
-	from, to := P{100, 100}, P{300, 200}
+	from, to := ble.Point{X: 100, Y: 100}, ble.Point{X: 300, Y: 200}
 	region := ble.Rect{X: s.toDoc(from).X, Y: s.toDoc(from).Y, W: 200 / s.zoom, H: 100 / s.zoom}
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
 	r.drag(from, to, 0)
-	c := P{region.X + region.W/2, region.Y + region.H/2}
-	sc := P{c.X*s.zoom + s.panX, c.Y*s.zoom + s.panY}
+	c := ble.Point{X: region.X + region.W/2, Y: region.Y + region.H/2}
+	sc := ble.Point{X: c.X*s.zoom + s.panX, Y: c.Y*s.zoom + s.panY}
 	if !closeTo(sc.X, 400) || !closeTo(sc.Y, 300) {
 		t.Errorf("region centre at %v, want view centre", sc)
 	}
@@ -96,7 +96,7 @@ func TestZoomToolTinyDragIsClick(t *testing.T) {
 	s := r.a.cv
 	z := s.zoom
 	r.send(ui.InputKeyDown, 0, 0, ui.KeyZ, 0)
-	r.drag(P{100, 100}, P{102, 101}, 0)
+	r.drag(ble.Point{X: 100, Y: 100}, ble.Point{X: 102, Y: 101}, 0)
 	if !closeTo(s.zoom, z*2) {
 		t.Errorf("zoom %v, want %v", s.zoom, z*2)
 	}
@@ -106,7 +106,7 @@ func TestZoomToolNeedsZHeldAndPlainPress(t *testing.T) {
 	r := newZoomRig(t)
 	s := r.a.cv
 	z := s.zoom
-	r.drag(P{10, 10}, P{12, 12}, 0) // no Z
+	r.drag(ble.Point{X: 10, Y: 10}, ble.Point{X: 12, Y: 12}, 0) // no Z
 	if s.zoom != z {
 		t.Errorf("zoom changed without Z")
 	}

@@ -65,8 +65,7 @@ type labelSet []canvasLabel
 // add places l unless it would overlap a label already placed.
 func (s *labelSet) add(l canvasLabel) {
 	for i := range *s {
-		at := (*s)[i].at
-		if l.at.X < at.X+at.W && at.X < l.at.X+l.at.W && l.at.Y < at.Y+at.H && at.Y < l.at.Y+l.at.H {
+		if !l.at.Intersect((*s)[i].at).Empty() {
 			return
 		}
 	}
@@ -112,10 +111,9 @@ func (cv *canvas) sectionTitles(view ui.Rect) labelSet {
 
 // titleAt is the section whose title, as drawn, is at the screen point pt; nil
 // for none. A title left out for want of room takes no presses.
-func (cv *canvas) titleAt(pt P) *ble.Node {
-	x, y := float32(pt.X), float32(pt.Y)
+func (cv *canvas) titleAt(pt ble.Point) *ble.Node {
 	for _, l := range cv.sectionTitles(ui.Rect{W: float32(cv.viewW), H: float32(cv.viewH)}) {
-		if x >= l.at.X-2 && x <= l.at.X+l.at.W+2 && y >= l.at.Y-2 && y <= l.at.Y+l.at.H+2 {
+		if bleRect(l.at).Inflate(2).Contains(pt) {
 			return l.section
 		}
 	}
@@ -128,7 +126,7 @@ func (cv *canvas) titleAt(pt P) *ble.Node {
 // but make way like them.
 func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 	laid := cv.layout()
-	accent := style.Hex("#087CFA")
+	accent := selectionBlue
 	labels := cv.sectionTitles(view)
 	outlined := cv.outlinedScreens()
 	// nameRoom is the width left to a screen's name beside the word "Changed".

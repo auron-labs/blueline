@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,12 +117,12 @@ func TestEditorOps(t *testing.T) {
 	}
 
 	s.Sel = []string{top}
-	s.beginRotate(P{50, 50})
+	s.beginRotate(ble.Point{X: 50, Y: 50})
 	if s.drag == nil {
 		t.Fatal("beginRotate did not start a gesture")
 	}
-	s.applyRotate(s.drag, P{50, 90}, false)
-	s.drop(P{50, 90}, ui.InputEvent{})
+	s.applyRotate(s.drag, ble.Point{X: 50, Y: 90}, false)
+	s.drop(ble.Point{X: 50, Y: 90}, ui.InputEvent{})
 	s.InvalidateLayout()
 	e = s.FindPath(top)
 	rot, _ := d.EvalNum(e.Node, "rotation", s.Doc.ThemeAt(e))
@@ -145,10 +146,10 @@ func TestPenToolAndPathEdit(t *testing.T) {
 
 	// pen: three corner points + one smooth, closed
 	s.Tool = session.ToolPen
-	s.penPress(P{0, 0})
-	s.penPress(P{100, 0})
-	s.penPress(P{100, 100})
-	s.penDragPull(P{140, 100}) // smooth handles on the last point
+	s.penPress(ble.Point{X: 0, Y: 0})
+	s.penPress(ble.Point{X: 100, Y: 0})
+	s.penPress(ble.Point{X: 100, Y: 100})
+	s.penDragPull(ble.Point{X: 140, Y: 100}) // smooth handles on the last point
 	if s.drag == nil {
 		t.Fatal("pen drag not active")
 	}
@@ -188,7 +189,7 @@ func TestPenToolAndPathEdit(t *testing.T) {
 	if !s.pathEdit.active() || len(s.pathEdit.pts) != 3 {
 		t.Fatalf("enterPathEdit: %q %d", s.pathEdit.path, len(s.pathEdit.pts))
 	}
-	s.pathEdit.pts[1].P = P{120, 0}
+	s.pathEdit.pts[1].P = ble.Point{X: 120, Y: 0}
 	s.writeBackPoints("move")
 	s.InvalidateLayout()
 	if n2 := s.FindPath(s.pathEdit.path); n2 == nil {
@@ -653,9 +654,9 @@ func TestPenPathInsideAnEnteredFrameIsParentRelative(t *testing.T) {
 	s := nestedSession(t)
 	s.Enter = "box"
 	s.Tool = session.ToolPen
-	s.penPress(P{120, 70})
-	s.penPress(P{160, 70})
-	s.penPress(P{160, 110})
+	s.penPress(ble.Point{X: 120, Y: 70})
+	s.penPress(ble.Point{X: 160, Y: 70})
+	s.penPress(ble.Point{X: 160, Y: 110})
 	s.drag = nil
 	s.commitPen()
 	if len(s.Sel) != 1 || !strings.HasPrefix(s.Sel[0], "box/") {
@@ -678,7 +679,66 @@ func TestPathEditKeepsAStraightLineInPlace(t *testing.T) {
 	if len(s.pathEdit.pts) != 2 {
 		t.Fatalf("points = %d", len(s.pathEdit.pts))
 	}
-	if a, b := s.pathEdit.pts[0].P, s.pathEdit.pts[1].P; a != (P{40, 30}) || b != (P{100, 30}) {
+	if a, b := s.pathEdit.pts[0].P, s.pathEdit.pts[1].P; a != (ble.Point{X: 40, Y: 30}) || b != (ble.Point{X: 100, Y: 30}) {
 		t.Errorf("line runs from %v to %v, want (40,30) to (100,30)", a, b)
+	}
+}
+
+func TestPenGeometryWritesPlainNumbers(t *testing.T) {
+	pts := []penPoint{{P: ble.Point{X: 0, Y: 0}}, {P: ble.Point{X: 1_200_000.25, Y: 1.0049}}}
+	if got, want := penGeometry(pts, false, 0, 0), "M0 0L1200000.25 1.005"; got != want {
+		t.Fatalf("geometry = %q, want %q", got, want)
+	}
+}
+
+func TestPathEditDragsAPointWithItsHandlesAndMirrorsAHandle(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"path","id":"wave","x":0,"y":0,"width":60,"height":10,"geometry":"M0 0C10 0 20 10 30 10C40 10 50 0 60 0","stroke":"#000000"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.enterPathEdit(s.layout().Roots[0])
+	drag := func(from, to ble.Point, alt bool) {
+		t.Helper()
+		if !s.pathEditPress(from, mods{}) {
+			t.Fatalf("no grip at %v", from)
+		}
+		ev := ui.InputEvent{}
+		if alt {
+			ev.Mods = ui.Alt
+		}
+		s.pathEdit.drag(s, s.drag, ble.Point{X: (from.X + to.X) / 2, Y: (from.Y + to.Y) / 2}, ev)
+		s.pathEdit.drag(s, s.drag, to, ev)
+		s.pathEdit.release(s, s.drag)
+		s.drag = nil
+	}
+	drag(ble.Point{X: 30, Y: 10}, ble.Point{X: 30, Y: 30}, false)
+	pt := s.pathEdit.pts[1]
+	if pt.P != (ble.Point{X: 30, Y: 30}) || *pt.C1 != (ble.Point{X: 20, Y: 30}) || *pt.C2 != (ble.Point{X: 40, Y: 30}) {
+		t.Fatalf("moved point = %v, handles %v %v, want (30,30) with handles (20,30) (40,30)", pt.P, *pt.C1, *pt.C2)
+	}
+	drag(ble.Point{X: 40, Y: 30}, ble.Point{X: 40, Y: 40}, false)
+	if pt := s.pathEdit.pts[1]; *pt.C2 != (ble.Point{X: 40, Y: 40}) || *pt.C1 != (ble.Point{X: 20, Y: 20}) {
+		t.Fatalf("handles %v %v, want the outgoing at (40,40) and the incoming mirrored to (20,20)", *pt.C1, *pt.C2)
+	}
+	drag(ble.Point{X: 20, Y: 20}, ble.Point{X: 10, Y: 20}, true)
+	if pt := s.pathEdit.pts[1]; *pt.C1 != (ble.Point{X: 10, Y: 20}) || *pt.C2 != (ble.Point{X: 40, Y: 40}) {
+		t.Fatalf("handles %v %v, want only the incoming moved with Alt", *pt.C1, *pt.C2)
+	}
+}
+
+func TestGoToComponentSelectsTheOriginNotAnEarlierInstance(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"ref","id":"copy","ref":"button","x":0,"y":0},
+ {"type":"frame","id":"button","reusable":true,"x":200,"y":0,"width":80,"height":32}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	s.Sel = []string{"copy"}
+	s.goToComponent()
+	if !slices.Equal(s.Sel, []string{"button"}) {
+		t.Fatalf("selection = %v, want the component button", s.Sel)
 	}
 }

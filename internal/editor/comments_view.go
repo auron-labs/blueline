@@ -51,7 +51,7 @@ func (cv *canvas) commentPins() []commentPin {
 	return pins
 }
 
-func (cv *canvas) pinAt(pt P) string {
+func (cv *canvas) pinAt(pt ble.Point) string {
 	pins := cv.commentPins()
 	for _, pin := range slices.Backward(pins) {
 		dx, dy := pt.X-float64(pin.x), pt.Y-float64(pin.y)
@@ -64,7 +64,7 @@ func (cv *canvas) pinAt(pt P) string {
 
 // pressComments handles a press with the comment tool, or on a pin with the
 // select tool. It reports whether the press was used.
-func (cv *canvas) pressComments(pt P) bool {
+func (cv *canvas) pressComments(pt ble.Point) bool {
 	if cv.Tool != session.ToolComment && cv.Tool != session.ToolSelect {
 		return false
 	}
@@ -91,7 +91,7 @@ func (cv *canvas) pressComments(pt P) bool {
 // drawCommentPins paints the pins, and the spot of a comment being written.
 // They are chrome: exports and renders never see them.
 func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
-	accent := style.Hex("#087CFA")
+	accent := selectionBlue
 	pin := func(x, y float32, label string, fill, ring style.Color) {
 		if x < -pinRadius || y < -pinRadius || x > r.W+pinRadius || y > r.H+pinRadius {
 			return
@@ -113,7 +113,7 @@ func (cv *canvas) drawCommentPins(p *ui.Painter, r ui.Rect) {
 	if d := cv.comments.draft; d != nil {
 		if at, ok := cv.commentPosition(ble.Comment{NodeID: d.nodeID, Point: d.point}); ok {
 			sp := cv.toScreen(at)
-			pin(float32(sp.X), float32(sp.Y), "+", style.RGBA(8, 124, 250, 0.7), style.RGB(255, 255, 255))
+			pin(float32(sp.X), float32(sp.Y), "+", selectionBlue.Alpha(0.7), style.RGB(255, 255, 255))
 		}
 	}
 }

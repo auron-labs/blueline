@@ -40,8 +40,8 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		e := a.fresh(e)
 		st := positionStructure{
 			flow:       s.inFlow(e),
-			widthFill:  sizingMode(e.Node, "width") == sizeFill,
-			heightFill: sizingMode(e.Node, "height") == sizeFill,
+			widthFill:  s.sizingMode(e, "width") == sizeFill,
+			heightFill: s.sizingMode(e, "height") == sizeFill,
 		}
 		st.inLayout = e.Parent != nil && e.Parent.Node.Type == "frame" && (st.flow || e.Node.Str("layoutPosition") == "absolute")
 		if st.flow {
@@ -68,7 +68,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		// A cell with a sizing choice takes its own row in a narrow panel,
 		// where half a row leaves no room for the value.
 		var minWidth float32
-		if len(sizingOptions(e.Node, "width", st.flow)) > 1 {
+		if len(s.sizingOptions(e, "width", st.flow)) > 1 {
 			minWidth = sizeCellMinWidth
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Wrap(true)).Children(func() {
@@ -115,10 +115,10 @@ func layoutCell(key, label string, value func() string) {
 func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool) {
 	s := a.cv
 	var mode func()
-	if options := sizingOptions(e.Node, property, flow); len(options) > 1 {
+	if options := s.sizingOptions(e, property, flow); len(options) > 1 {
 		mode = func() { a.sizingSelect(e, property, label, options) }
 	}
-	if sizingMode(e.Node, property) != sizeFill {
+	if s.sizingMode(e, property) != sizeFill {
 		a.fieldWith(e, property, label, "number", numberOptions{Hi: 1e6}, mode)
 		return
 	}
@@ -155,7 +155,7 @@ func (a *editorApp) autoLayoutFields(e *ble.Expanded) {
 	}
 	setLayout := func(value string) {
 		e := a.fresh(e)
-		a.showError(s.editProps("Set Direction", e, func() { s.setProp(e, "layout", value) }))
+		a.showError(s.editProps("Set Direction", func() { s.setProp(e, "layout", value) }))
 	}
 	ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
 		e := a.fresh(e)
@@ -253,7 +253,7 @@ func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 					cell.OnClick(func() {
 						e := a.fresh(e)
 						spread := strings.HasPrefix(a.alignment(e, "justifyContent"), "space")
-						a.showError(s.editProps("Set alignment", e, func() {
+						a.showError(s.editProps("Set alignment", func() {
 							if !spread {
 								s.setProp(e, "justifyContent", gridSteps[main])
 							}
@@ -290,7 +290,7 @@ func (a *editorApp) gapField(e *ble.Expanded) {
 				}
 			}
 			e := a.fresh(e)
-			a.showError(s.editProps("Set Justify", e, func() { s.setProp(e, "justifyContent", value) }))
+			a.showError(s.editProps("Set Justify", func() { s.setProp(e, "justifyContent", value) }))
 		})
 		cellChoice(current, names, "Spacing")
 	})
@@ -316,7 +316,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 			if v == "Sides" {
 				value = []any{pad[0], pad[1], pad[2], pad[3]}
 			}
-			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", value) }))
+			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", value) }))
 			changed()
 		})
 		cellChoice(choice, []string{"All", "Sides"}, "Padding sides")
@@ -346,7 +346,7 @@ func (a *editorApp) paddingSides(e *ble.Expanded) {
 			next[i] = v
 			e := a.fresh(e)
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.showError(s.editProps("Set padding", e, func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
+			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
 		}, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil)
 	}
 	fieldRow(func() { side(0, "T"); side(1, "R") })

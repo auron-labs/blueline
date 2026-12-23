@@ -78,12 +78,13 @@ func setRowsExpanded(open bool, keys ...string) {
 	appPrefs.save()
 }
 
-// revealInSidebar shows the sidebar with the rows of keys, outermost first,
-// open and the last of them in view.
-func (w *editorWindow) revealInSidebar(keys ...string) {
+// revealInSidebar shows the sidebar with the row of folder in the project at
+// root, "" for the project's own row, in view and the rows above it open.
+func (w *editorWindow) revealInSidebar(root, folder string) {
 	if !navigatorShown() {
 		setNavigatorShown(true)
 	}
+	keys := folderChain(root, folder)
 	setRowsExpanded(true, keys...)
 	w.nav.query = "" // the search may be hiding the row
 	w.nav.reveal = keys[len(keys)-1]

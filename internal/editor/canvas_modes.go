@@ -23,17 +23,17 @@ type mode interface {
 	// it consumed it.
 	key(cv *canvas, ev ui.InputEvent) bool
 	// press handles a left press and reports whether it consumed it.
-	press(cv *canvas, dp P, ev ui.InputEvent) bool
+	press(cv *canvas, dp ble.Point, ev ui.InputEvent) bool
 	// drag and release continue and finish a gesture the mode started.
-	drag(cv *canvas, g *gesture, dp P, ev ui.InputEvent)
+	drag(cv *canvas, g *gesture, dp ble.Point, ev ui.InputEvent)
 	release(cv *canvas, g *gesture)
 }
 
 type noMode struct{}
 
-func (noMode) press(*canvas, P, ui.InputEvent) bool     { return false }
-func (noMode) drag(*canvas, *gesture, P, ui.InputEvent) {}
-func (noMode) release(*canvas, *gesture)                {}
+func (noMode) press(*canvas, ble.Point, ui.InputEvent) bool     { return false }
+func (noMode) drag(*canvas, *gesture, ble.Point, ui.InputEvent) {}
+func (noMode) release(*canvas, *gesture)                        {}
 
 // keyModes lists, in the order they get it, the modes that act on a key before
 // the normal behaviour. Path editing and an in-progress pen path can both be
@@ -72,7 +72,7 @@ func (m *penMode) key(cv *canvas, _ ui.InputEvent) bool {
 	return true
 }
 
-func (m *penMode) press(cv *canvas, dp P, _ ui.InputEvent) bool {
+func (m *penMode) press(cv *canvas, dp ble.Point, _ ui.InputEvent) bool {
 	if cv.Tool != session.ToolPen {
 		return false
 	}
@@ -80,7 +80,7 @@ func (m *penMode) press(cv *canvas, dp P, _ ui.InputEvent) bool {
 	return true
 }
 
-func (m *penMode) drag(cv *canvas, _ *gesture, dp P, _ ui.InputEvent) { cv.penDragPull(dp) }
+func (m *penMode) drag(cv *canvas, _ *gesture, dp ble.Point, _ ui.InputEvent) { cv.penDragPull(dp) }
 
 func (m *penMode) draw(a *editorApp, p *ui.Painter) {
 	if m.active() {
@@ -116,7 +116,7 @@ func (m *pathEditMode) key(cv *canvas, ev ui.InputEvent) bool {
 
 // press grabs a point or handle; a press elsewhere leaves the mode and carries
 // on as an ordinary press.
-func (m *pathEditMode) press(cv *canvas, dp P, ev ui.InputEvent) bool {
+func (m *pathEditMode) press(cv *canvas, dp ble.Point, ev ui.InputEvent) bool {
 	if !m.active() {
 		return false
 	}
@@ -127,9 +127,9 @@ func (m *pathEditMode) press(cv *canvas, dp P, ev ui.InputEvent) bool {
 	return false
 }
 
-func (m *pathEditMode) drag(cv *canvas, g *gesture, dp P, ev ui.InputEvent) {
+func (m *pathEditMode) drag(cv *canvas, g *gesture, dp ble.Point, ev ui.InputEvent) {
 	if g.kind == gestHandleMove {
-		cv.hMove(g.handle, g.rotPos["which"].X, dp, ev.Mods&ui.Alt != 0)
+		cv.hMove(g.handle, g.handleSide, dp, ev.Mods&ui.Alt != 0)
 		return
 	}
 	cv.ptMove(g.handle, dp)
@@ -178,7 +178,7 @@ func (m *textEditMode) key(cv *canvas, _ ui.InputEvent) bool {
 }
 
 // press commits the text; clicking away ends the edit and the press carries on.
-func (m *textEditMode) press(cv *canvas, _ P, _ ui.InputEvent) bool {
+func (m *textEditMode) press(cv *canvas, _ ble.Point, _ ui.InputEvent) bool {
 	if m.active() {
 		cv.commitTextEdit()
 	}
@@ -224,7 +224,7 @@ func (m *presentMode) key(cv *canvas, ev ui.InputEvent) bool {
 
 // press follows the link under the pointer. It consumes every press, as the
 // editor's own layout lies behind the slide.
-func (m *presentMode) press(cv *canvas, _ P, ev ui.InputEvent) bool {
+func (m *presentMode) press(cv *canvas, _ ble.Point, ev ui.InputEvent) bool {
 	if !m.active() {
 		return false
 	}
@@ -307,16 +307,16 @@ func (cv *canvas) presentBack() {
 
 // presentFit is how a slide laid out at b is shown: its scale, and where its
 // document's origin falls on the canvas.
-func (cv *canvas) presentFit(b ble.Rect) (scale float64, origin P) {
+func (cv *canvas) presentFit(b ble.Rect) (scale float64, origin ble.Point) {
 	view := ble.Rect{W: cv.viewW, H: cv.viewH}
 	scale = view.ScaleToFit(b) * 0.9
-	origin = P(view.CentredOrigin(b, scale))
+	origin = view.CentredOrigin(b, scale)
 	return scale, origin
 }
 
 // presentLinkAt is the link of the innermost linked layer under a point of the
 // canvas in the slide being presented.
-func (cv *canvas) presentLinkAt(pt P) (ble.Link, bool) {
+func (cv *canvas) presentLinkAt(pt ble.Point) (ble.Link, bool) {
 	slide := cv.presentSlide()
 	if slide == nil {
 		return ble.Link{}, false
@@ -326,7 +326,7 @@ func (cv *canvas) presentLinkAt(pt P) (ble.Link, bool) {
 		return ble.Link{}, false
 	}
 	scale, origin := cv.presentFit(b)
-	for e := cv.hitIn(slide, P{(pt.X - origin.X) / scale, (pt.Y - origin.Y) / scale}, ""); e != nil; e = e.Parent {
+	for e := cv.hitIn(slide, ble.Point{X: (pt.X - origin.X) / scale, Y: (pt.Y - origin.Y) / scale}, ""); e != nil; e = e.Parent {
 		if link, ok := e.Node.Link(); ok {
 			return link, true
 		}

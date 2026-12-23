@@ -188,11 +188,15 @@ func (s *canvas) recolor(label string, uses []colorUse, colorFor func(colorUse) 
 	})
 }
 
-func (s *canvas) literalColor(u colorUse) any {
-	if col, ok := render.EvalColor(s.Doc, u.raw, s.Doc.ThemeAt(u.owner)); ok {
+func (s *canvas) literalColor(u colorUse) any { return s.detachedColor(u.raw, u.owner) }
+
+// detachedColor is raw as the literal colour it resolves to where e is, or raw
+// itself when it does not resolve.
+func (s *canvas) detachedColor(raw any, e *ble.Expanded) any {
+	if col, ok := render.EvalColor(s.Doc, raw, s.Doc.ThemeAt(e)); ok {
 		return colorHex(col)
 	}
-	return u.raw
+	return raw
 }
 
 // selectionColorsSection lists the colours used in the selection when there

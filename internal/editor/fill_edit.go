@@ -15,11 +15,41 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// fillFocus is the fill the inspector is editing: an index into the layer's
-// fill list.
-type fillFocus struct {
+// listFocus is the entry of a layer's fill or effect list the inspector is
+// editing.
+type listFocus struct {
 	path  string
 	index int
+}
+
+// follow points the focus at the layer at path, whose list has n entries:
+// at first when it is a different layer, and kept within the list. It
+// reports whether the layer changed.
+func (f *listFocus) follow(path string, n, first int) bool {
+	changed := f.path != path
+	if changed {
+		*f = listFocus{path: path, index: first}
+	}
+	if f.index >= n {
+		f.index = max(0, n-1)
+	}
+	return changed
+}
+
+// removing keeps the focus on the same entry as entry i of n is removed.
+func (f *listFocus) removing(i, n int) {
+	if i < f.index {
+		f.index--
+	}
+	f.index = max(0, min(f.index, n-2))
+}
+
+// entryAt is entry i of a fill or effect list, or nil past its end.
+func entryAt(list []any, i int) any {
+	if i >= len(list) {
+		return nil
+	}
+	return list[i]
 }
 
 // fillGrab is how close, in screen pixels, a pointer must be to a handle.
@@ -42,14 +72,9 @@ type fillDrag struct {
 // fillFocusFor points the focus at e: its top-most fill, unless e is already
 // the focused layer, which keeps the chosen fill.
 func (cv *canvas) fillFocusFor(e *ble.Expanded) {
-	path := e.Path()
 	n := len(ble.FillList(e.Node.Value("fill")))
-	if cv.fillFocus.path != path {
-		cv.fillFocus = fillFocus{path: path, index: max(0, n-1)}
+	if cv.fillFocus.follow(e.Path(), n, max(0, n-1)) {
 		cv.crop.on = false
-	}
-	if cv.fillFocus.index >= n {
-		cv.fillFocus.index = max(0, n-1)
 	}
 }
 
@@ -77,7 +102,7 @@ func (cv *canvas) activeFill() (e *ble.Expanded, index int, paint map[string]any
 type fillFrame struct {
 	s     *canvas
 	box   ble.Rect
-	chain xchain
+	chain ble.Chain
 }
 
 func (cv *canvas) fillFrameOf(e *ble.Expanded) (fillFrame, bool) {
@@ -85,26 +110,26 @@ func (cv *canvas) fillFrameOf(e *ble.Expanded) (fillFrame, bool) {
 	if !ok || box.W <= 0 || box.H <= 0 {
 		return fillFrame{}, false
 	}
-	return fillFrame{s: cv, box: box, chain: cv.xchainOf(e)}, true
+	return fillFrame{s: cv, box: box, chain: cv.chainOf(e)}, true
 }
 
-func (f fillFrame) screen(p ble.Point) P {
-	return f.s.toScreen(f.chain.toDoc(P{f.box.X + p.X, f.box.Y + p.Y}))
+func (f fillFrame) screen(p ble.Point) ble.Point {
+	return f.s.toScreen(f.chain.ToDoc(ble.Point{X: f.box.X + p.X, Y: f.box.Y + p.Y}))
 }
 
-func (f fillFrame) local(pt P) ble.Point {
-	p := f.chain.toLayout(f.s.toDoc(pt))
+func (f fillFrame) local(pt ble.Point) ble.Point {
+	p := f.chain.ToLayout(f.s.toDoc(pt))
 	return ble.Point{X: p.X - f.box.X, Y: p.Y - f.box.Y}
 }
 
 type fillHandle struct {
 	ble.GradientHandle
-	at P
+	at ble.Point
 }
 
 type meshVertexHandle struct {
 	index int
-	at    P
+	at    ble.Point
 	fixed bool // an edge vertex, which stays where it is
 }
 
@@ -128,7 +153,7 @@ func (cv *canvas) gradientHandles() (handles []fillHandle, ok bool) {
 
 // beginFillDrag starts dragging a gradient handle or the cropped image under
 // the pointer, and reports whether it took the press.
-func (cv *canvas) beginFillDrag(pt P) bool {
+func (cv *canvas) beginFillDrag(pt ble.Point) bool {
 	e, index, paint, ok := cv.activeFill()
 	if !ok {
 		return false
@@ -160,7 +185,7 @@ func (cv *canvas) beginFillDrag(pt P) bool {
 	return true
 }
 
-func (cv *canvas) beginGradientDrag(drag *fillDrag, paint map[string]any, pt P) bool {
+func (cv *canvas) beginGradientDrag(drag *fillDrag, paint map[string]any, pt ble.Point) bool {
 	handles, ok := cv.gradientHandles()
 	if !ok {
 		return false
@@ -204,7 +229,7 @@ func (cv *canvas) meshHandles() (handles []meshVertexHandle, ok bool) {
 
 // beginMeshDrag picks the movable vertex under the pointer. Edge vertices stay
 // where they are.
-func (cv *canvas) beginMeshDrag(drag *fillDrag, pt P) bool {
+func (cv *canvas) beginMeshDrag(drag *fillDrag, pt ble.Point) bool {
 	handles, ok := cv.meshHandles()
 	if !ok {
 		return false
@@ -218,14 +243,9 @@ func (cv *canvas) beginMeshDrag(drag *fillDrag, pt P) bool {
 	return false
 }
 
-func withinGrab(a, b P) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) <= fillGrab }
+func withinGrab(a, b ble.Point) bool { return a.Dist(b) <= fillGrab }
 
-func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, bool) {
-	rect, _, ok := cv.imageRectAndBitmap(e, paint, box)
-	return rect, ok
-}
-
-func (cv *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
+func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
 	url, err := cv.Doc.ImageURI(paint["url"], cv.Doc.ThemeAt(e))
 	if err != nil {
 		return ble.Rect{}, nil, false
@@ -239,10 +259,10 @@ func (cv *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box 
 	return ble.ImageRect(mode, float64(iw), float64(ih), box.W, box.H, ble.ReadCrop(paint["transform"])), img, true
 }
 
-// cropCorners are the image frame'cv corners on the screen, clockwise from the
+// cropCorners are the image frame's corners on the screen, clockwise from the
 // top-left.
-func cropCorners(frame fillFrame, r ble.Rect) [4]P {
-	return [4]P{
+func cropCorners(frame fillFrame, r ble.Rect) [4]ble.Point {
+	return [4]ble.Point{
 		frame.screen(ble.Point{X: r.X, Y: r.Y}), frame.screen(ble.Point{X: r.X + r.W, Y: r.Y}),
 		frame.screen(ble.Point{X: r.X + r.W, Y: r.Y + r.H}), frame.screen(ble.Point{X: r.X, Y: r.Y + r.H}),
 	}
@@ -251,7 +271,7 @@ func cropCorners(frame fillFrame, r ble.Rect) [4]P {
 // cropView is the image frame of the layer in crop mode, on the screen. ghost
 // is the whole image and where it is, set when the layer is drawn upright.
 type cropView struct {
-	corners [4]P
+	corners [4]ble.Point
 	ghost   *ui.Bitmap
 	node    ui.Rect
 }
@@ -265,21 +285,21 @@ func (cv *canvas) cropFrame() (cropView, bool) {
 	if !ok {
 		return cropView{}, false
 	}
-	rect, img, ok := cv.imageRectAndBitmap(e, paint, frame.box)
+	rect, img, ok := cv.imageRect(e, paint, frame.box)
 	if !ok {
 		return cropView{}, false
 	}
 	view := cropView{corners: cropCorners(frame, rect)}
-	if frame.chain.identity() {
+	if frame.chain.Identity() {
 		view.ghost = img
 		view.node = cv.scrRect(frame.box)
 	}
 	return view, true
 }
 
-func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt P) bool {
+func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt ble.Point) bool {
 	e := cv.FindPath(drag.path)
-	rect, ok := cv.imageRect(e, paint, frame.box)
+	rect, _, ok := cv.imageRect(e, paint, frame.box)
 	if !ok {
 		return false
 	}
@@ -290,8 +310,7 @@ func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[strin
 			return true
 		}
 	}
-	r := rect
-	if g := drag.grab; g.X >= r.X && g.X <= r.X+r.W && g.Y >= r.Y && g.Y <= r.Y+r.H {
+	if rect.Contains(drag.grab) {
 		drag.kind = "crop-move"
 		return true
 	}
@@ -300,7 +319,7 @@ func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[strin
 
 // applyFillDrag moves the dragged handle or image to the pointer, writing the
 // fill into the open gesture.
-func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
+func (cv *canvas) applyFillDrag(d *fillDrag, pt ble.Point) {
 	e := cv.FindPath(d.path)
 	if e == nil {
 		return
@@ -349,16 +368,16 @@ func (cv *canvas) setFill(e *ble.Expanded, label string, fill any) {
 	cv.setListProp(e, "fill", label, fill)
 }
 
-// setListProp writes a layer'cv list property (`fill` or `effect`) as one undo
+// setListProp writes a layer's list property (`fill` or `effect`) as one undo
 // step. An emptied list is removed, or set to an empty list on an instance,
-// where removing the key would show the component'cv list again.
+// where removing the key would show the component's list again.
 func (cv *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 	if list == nil {
 		if ref, _ := e.InstanceOwner(); ref != nil {
 			list = []any{}
 		}
 	}
-	if err := cv.editProps(label, e, func() { cv.setProp(e, key, list) }); err != nil {
+	if err := cv.editProps(label, func() { cv.setProp(e, key, list) }); err != nil {
 		cv.Status = err.Error()
 	}
 }
@@ -377,16 +396,16 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 		return
 	}
 	e, _, paint, _ := cv.activeFill()
-	accent, white := style.Hex("#087CFA"), style.RGB(255, 255, 255)
+	accent, white := selectionBlue, style.RGB(255, 255, 255)
 	frame, _ := cv.fillFrameOf(e)
 	spec := ble.ReadGradient(paint)
-	byKind := map[string]P{}
+	byKind := map[string]ble.Point{}
 	for _, h := range handles {
 		if h.Kind != ble.HandleStop {
 			byKind[h.Kind] = h.at
 		}
 	}
-	line := func(a, b P) {
+	line := func(a, b ble.Point) {
 		points := [][2]float32{{float32(a.X), float32(a.Y)}, {float32(b.X), float32(b.Y)}}
 		p.StrokePolyline(points, 3, style.RGBA(255, 255, 255, 0.9))
 		p.StrokePolyline(points, 1, accent)
@@ -401,23 +420,26 @@ func (cv *canvas) drawFillChrome(p *ui.Painter) {
 	default:
 		line(byKind[ble.HandleStart], byKind[ble.HandleEnd])
 	}
-	dot := func(at P, r float32, fill style.Color) {
-		rc := ui.Rect{X: float32(at.X) - r, Y: float32(at.Y) - r, W: 2 * r, H: 2 * r}
-		p.Fill(rc, white, r)
-		p.Fill(insetRect(rc, 1.5), fill, r)
-		p.Border(rc, accent, 1, r)
-	}
 	stops, _ := paint["colors"].([]any)
 	theme := cv.Doc.ThemeAt(e)
 	for _, h := range handles {
 		if h.Kind != ble.HandleStop {
-			dot(h.at, 6, white)
+			drawHandleDot(p, h.at, 6, white, accent, 1)
 			continue
 		}
 		stop, _ := stops[h.Index].(map[string]any)
 		c, _ := render.EvalColor(cv.Doc, stop["color"], theme)
-		dot(h.at, 5, c)
+		drawHandleDot(p, h.at, 5, c, accent, 1)
 	}
+}
+
+// drawHandleDot is a round handle of radius r at the screen point at: fill in
+// a white ring, edged with border.
+func drawHandleDot(p *ui.Painter, at ble.Point, r float32, fill, border style.Color, borderWidth float32) {
+	rc := ui.Rect{X: float32(at.X) - r, Y: float32(at.Y) - r, W: 2 * r, H: 2 * r}
+	p.Fill(rc, style.RGB(255, 255, 255), r)
+	p.Fill(insetRect(rc, 1.5), fill, r)
+	p.Border(rc, border, borderWidth, r)
 }
 
 // drawMeshChrome draws the mesh's grid lines and its vertices, the movable ones
@@ -426,7 +448,6 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	e, _, paint, _ := cv.activeFill()
 	spec := ble.ReadMesh(paint)
 	colors := ble.MeshColors(paint, spec)
-	accent, white := style.Hex("#087CFA"), style.RGB(255, 255, 255)
 	at := func(col, row int) [2]float32 {
 		h := handles[row*spec.Columns+col].at
 		return [2]float32{float32(h.X), float32(h.Y)}
@@ -437,7 +458,7 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 				if next[0] < spec.Columns && next[1] < spec.Rows {
 					line := [][2]float32{at(col, row), at(next[0], next[1])}
 					p.StrokePolyline(line, 3, style.RGBA(255, 255, 255, 0.6))
-					p.StrokePolyline(line, 1, style.RGBA(8, 124, 250, 0.8))
+					p.StrokePolyline(line, 1, selectionBlue.Alpha(0.8))
 				}
 			}
 		}
@@ -445,16 +466,11 @@ func (cv *canvas) drawMeshChrome(p *ui.Painter, handles []meshVertexHandle) {
 	theme := cv.Doc.ThemeAt(e)
 	for _, h := range handles {
 		c, _ := render.EvalColor(cv.Doc, colors[h.index], theme)
-		r := float32(5)
-		rc := ui.Rect{X: float32(h.at.X) - r, Y: float32(h.at.Y) - r, W: 2 * r, H: 2 * r}
-		p.Fill(rc, white, r)
 		if h.fixed {
-			p.Fill(insetRect(rc, 1.5), c, r)
-			p.Border(rc, style.RGBA(8, 124, 250, 0.6), 1, r)
-			continue
+			drawHandleDot(p, h.at, 5, c, selectionBlue.Alpha(0.6), 1)
+		} else {
+			drawHandleDot(p, h.at, 5, c, selectionBlue, 1.5)
 		}
-		p.Fill(insetRect(rc, 1.5), c, r)
-		p.Border(rc, accent, 1.5, r)
 	}
 }
 
@@ -465,18 +481,18 @@ func (cv *canvas) drawEllipse(p *ui.Painter, frame fillFrame, spec ble.GradientS
 		at := frame.screen(spec.EllipsePoint(2*math.Pi*float64(i)/steps, frame.box.W, frame.box.H))
 		points = append(points, [2]float32{float32(at.X), float32(at.Y)})
 	}
-	p.StrokePolyline(points, 1, style.RGBA(8, 124, 250, 0.7))
+	p.StrokePolyline(points, 1, selectionBlue.Alpha(0.7))
 }
 
 // drawCropFrame outlines the image and, upright, shows the part of it that the
 // layer hides faintly beside the layer.
 func (cv *canvas) drawCropFrame(p *ui.Painter, view cropView) {
-	accent := style.Hex("#087CFA")
+	accent := selectionBlue
 	corners := view.corners
 	if view.ghost != nil {
 		whole := ui.Rect{X: float32(corners[0].X), Y: float32(corners[0].Y), W: float32(corners[2].X - corners[0].X), H: float32(corners[2].Y - corners[0].Y)}
 		n := view.node
-		// the four strips of the image outside the layer'cv box
+		// the four strips of the image outside the layer's box
 		for _, strip := range []ui.Rect{
 			{X: whole.X, Y: whole.Y, W: whole.W, H: n.Y - whole.Y},
 			{X: whole.X, Y: n.Y + n.H, W: whole.W, H: whole.Y + whole.H - n.Y - n.H},

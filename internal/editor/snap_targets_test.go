@@ -81,7 +81,7 @@ func moveGesture(t *testing.T, cv *canvas, path string) *gesture {
 	}
 	b := cv.layout().Boxes[e]
 	cv.Sel = []string{path}
-	return &gesture{kind: gestMove, baseBox: map[string]ble.Rect{path: b}, basePos: map[string]P{path: {b.X, b.Y}}}
+	return &gesture{kind: gestMove, baseBox: map[string]ble.Rect{path: b}, basePos: map[string]ble.Point{path: {X: b.X, Y: b.Y}}}
 }
 
 func TestSnapMatchesConsideringEveryLayer(t *testing.T) {

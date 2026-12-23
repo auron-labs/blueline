@@ -156,12 +156,11 @@ func measureLabel(text string, look labelLook) float32 {
 	return w
 }
 
-// ellipsize shortens text so that measure(result) fits within width, cutting
-// at a rune boundary and appending an ellipsis. Text that already fits, and
-// text of which not even the ellipsis fits, are returned as they are or
-// reduced to the ellipsis alone.
+// ellipsize shortens text, on one line, so that measure(result) fits within
+// width, cutting at a rune boundary and appending an ellipsis. Text that
+// already fits, and text of which not even the ellipsis fits, are returned as
+// they are or reduced to the ellipsis alone.
 func ellipsize(text string, width float32, measure func(string) float32) string {
-	text = strings.Join(strings.Fields(text), " ")
 	if measure(text) <= width {
 		return text
 	}

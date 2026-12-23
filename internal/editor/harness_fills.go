@@ -101,9 +101,9 @@ func focusHarnessFill(cv *canvas, id string, index int) {
 	cv.fillFocus.index = index
 }
 
-func harnessDragFrom(cv *canvas, from, to P) {
+func harnessDragFrom(cv *canvas, from, to ble.Point) {
 	cv.press(from, ui.InputEvent{})
-	cv.dragMove(P{from.X + 2, from.Y}, ui.InputEvent{})
+	cv.dragMove(ble.Point{X: from.X + 2, Y: from.Y}, ui.InputEvent{})
 	cv.dragMove(to, ui.InputEvent{})
 	cv.drop(to, ui.InputEvent{})
 }
@@ -112,7 +112,7 @@ func harnessMoveGradientEnd(cv *canvas) {
 	handles, _ := cv.gradientHandles()
 	for _, h := range handles {
 		if h.Kind == ble.HandleEnd {
-			harnessDragFrom(cv, h.at, P{h.at.X - 150, h.at.Y - 60})
+			harnessDragFrom(cv, h.at, ble.Point{X: h.at.X - 150, Y: h.at.Y - 60})
 			return
 		}
 	}
@@ -122,11 +122,11 @@ func harnessMoveCroppedImage(cv *canvas) {
 	e := cv.FindPath(harnessCropNode)
 	frame, _ := cv.fillFrameOf(e)
 	paint := ble.FillList(e.Node.Value("fill"))[0].(map[string]any)
-	rect, _ := cv.imageRect(e, paint, frame.box)
+	rect, _, _ := cv.imageRect(e, paint, frame.box)
 	corner := frame.screen(ble.Point{X: rect.X + rect.W, Y: rect.Y + rect.H})
-	harnessDragFrom(cv, corner, P{corner.X + 90, corner.Y + 60})
+	harnessDragFrom(cv, corner, ble.Point{X: corner.X + 90, Y: corner.Y + 60})
 	middle := frame.screen(ble.Point{X: frame.box.W / 2, Y: frame.box.H / 2})
-	harnessDragFrom(cv, middle, P{middle.X - 120, middle.Y - 40})
+	harnessDragFrom(cv, middle, ble.Point{X: middle.X - 120, Y: middle.Y - 40})
 }
 
 // HarnessFills builds the editor on a layer with three fills, the gradient

@@ -38,14 +38,14 @@ func selectionSession(t *testing.T) *canvas {
 }
 
 func clickAt(cv *canvas, x, y float64) {
-	cv.press(P{x, y}, ui.InputEvent{})
-	cv.drop(P{x, y}, ui.InputEvent{})
+	cv.press(ble.Point{X: x, Y: y}, ui.InputEvent{})
+	cv.drop(ble.Point{X: x, Y: y}, ui.InputEvent{})
 	cv.updateHover()
 }
 
 func TestClicksReachTheScreenThenWhatIsInsideIt(t *testing.T) {
 	s := selectionSession(t)
-	s.trackHover(P{220, 70}, false)
+	s.trackHover(ble.Point{X: 220, Y: 70}, false)
 	if s.hover != "board/one" {
 		t.Fatalf("hover before any selection = %q, want the screen", s.hover)
 	}
@@ -53,7 +53,7 @@ func TestClicksReachTheScreenThenWhatIsInsideIt(t *testing.T) {
 	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
 		t.Fatalf("first click selected %v, want the screen", s.Sel)
 	}
-	s.trackHover(P{220, 70}, false)
+	s.trackHover(ble.Point{X: 220, Y: 70}, false)
 	if s.hover != "board/one/badge" {
 		t.Fatalf("hover in the selected screen = %q, want the element under the pointer", s.hover)
 	}
@@ -74,9 +74,9 @@ func TestClicksReachTheScreenThenWhatIsInsideIt(t *testing.T) {
 func TestDraggingASelectedScreenMovesItNotItsContent(t *testing.T) {
 	s := selectionSession(t)
 	clickAt(s, 220, 70)
-	s.press(P{220, 70}, ui.InputEvent{})
-	s.dragMove(P{240, 70}, ui.InputEvent{})
-	s.drop(P{240, 70}, ui.InputEvent{})
+	s.press(ble.Point{X: 220, Y: 70}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: 240, Y: 70}, ui.InputEvent{})
+	s.drop(ble.Point{X: 240, Y: 70}, ui.InputEvent{})
 	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
 		t.Fatalf("selection after drag = %v, want the screen", s.Sel)
 	}
@@ -84,7 +84,7 @@ func TestDraggingASelectedScreenMovesItNotItsContent(t *testing.T) {
 
 func TestHiddenLayersAreNotHit(t *testing.T) {
 	s := selectionSession(t)
-	if e := s.hitRaw(P{320, 70}); e == nil || e.Node.ID != "one" {
+	if e := s.hitRaw(ble.Point{X: 320, Y: 70}); e == nil || e.Node.ID != "one" {
 		t.Fatalf("hit %v, want the screen beneath the hidden layer", e)
 	}
 }
@@ -94,9 +94,9 @@ func TestMovingANestedLayerStaysRelativeToItsParent(t *testing.T) {
 	s.snapOn = false
 	clickAt(s, 220, 70)
 	clickAt(s, 220, 70)
-	s.press(P{220, 70}, ui.InputEvent{})
-	s.dragMove(P{235, 80}, ui.InputEvent{})
-	s.drop(P{235, 80}, ui.InputEvent{})
+	s.press(ble.Point{X: 220, Y: 70}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: 235, Y: 80}, ui.InputEvent{})
+	s.drop(ble.Point{X: 235, Y: 80}, ui.InputEvent{})
 	n := s.Doc.FindLocal("badge")
 	if x, _ := n.Num("x"); x != 215 {
 		t.Fatalf("x = %v, want 215 relative to the screen", x)
@@ -132,12 +132,12 @@ func reorderSession(t *testing.T) *canvas {
 	return s
 }
 
-func dragLayer(cv *canvas, id string, to P) {
+func dragLayer(cv *canvas, id string, to ble.Point) {
 	b := cv.layout().Boxes[cv.FindPath(id)]
-	from := P{b.X + b.W/2, b.Y + b.H/2}
+	from := ble.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	cv.Sel = []string{id}
 	cv.press(from, ui.InputEvent{})
-	cv.dragMove(P{from.X + 10, from.Y + 10}, ui.InputEvent{})
+	cv.dragMove(ble.Point{X: from.X + 10, Y: from.Y + 10}, ui.InputEvent{})
 	cv.dragMove(to, ui.InputEvent{})
 	cv.drop(to, ui.InputEvent{})
 	cv.InvalidateLayout()
@@ -156,15 +156,15 @@ func childOrder(s *canvas, id string) string {
 func TestDraggingAnAutoLayoutChildReorders(t *testing.T) {
 	cases := []struct {
 		name, parent, layer string
-		to                  P
+		to                  ble.Point
 		want                string
 	}{
-		{"row forward", "row", "a", P{145, 25}, "baxhc"},
-		{"row to the front", "row", "c", P{5, 25}, "cabxh"},
-		{"row backward", "row", "c", P{70, 25}, "acbxh"},
-		{"column forward", "col", "p", P{25, 460}, "qrp"},
-		{"column backward", "col", "r", P{25, 205}, "rpq"},
-		{"column middle", "col", "p", P{25, 320}, "qpr"},
+		{"row forward", "row", "a", ble.Point{X: 145, Y: 25}, "baxhc"},
+		{"row to the front", "row", "c", ble.Point{X: 5, Y: 25}, "cabxh"},
+		{"row backward", "row", "c", ble.Point{X: 70, Y: 25}, "acbxh"},
+		{"column forward", "col", "p", ble.Point{X: 25, Y: 460}, "qrp"},
+		{"column backward", "col", "r", ble.Point{X: 25, Y: 205}, "rpq"},
+		{"column middle", "col", "p", ble.Point{X: 25, Y: 320}, "qpr"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -184,11 +184,11 @@ func TestReorderIsOneUndoStepAndDropInPlaceWritesNothing(t *testing.T) {
 	s := reorderSession(t)
 	before, _ := s.Doc.Bytes()
 	depth := s.WS.UndoDepth()
-	dragLayer(s, "row/b", P{60, 30}) // still between a and c
+	dragLayer(s, "row/b", ble.Point{X: 60, Y: 30}) // still between a and c
 	if after, _ := s.Doc.Bytes(); string(after) != string(before) || s.WS.UndoDepth() != depth {
 		t.Fatal("dropping in the original position changed the document or history")
 	}
-	dragLayer(s, "row/a", P{145, 25})
+	dragLayer(s, "row/a", ble.Point{X: 145, Y: 25})
 	if s.WS.UndoDepth() != depth+1 {
 		t.Fatalf("undo depth = %d, want %d", s.WS.UndoDepth(), depth+1)
 	}
@@ -202,7 +202,7 @@ func TestReorderIsOneUndoStepAndDropInPlaceWritesNothing(t *testing.T) {
 func TestReorderIgnoresAbsoluteAndHiddenSiblings(t *testing.T) {
 	s := reorderSession(t)
 	// Past c's midpoint: lands after c, not between the hidden or absolute layers.
-	dragLayer(s, "row/b", P{390, 25})
+	dragLayer(s, "row/b", ble.Point{X: 390, Y: 25})
 	if got := childOrder(s, "row"); got != "axhcb" {
 		t.Fatalf("order = %s, want axhcb", got)
 	}
@@ -212,9 +212,9 @@ func TestDraggingSeveralAutoLayoutChildrenLeavesTheDocumentAlone(t *testing.T) {
 	s := selectionSession(t)
 	s.Sel = []string{"board/one", "board/two"}
 	before, _ := s.Doc.Bytes()
-	s.press(P{220, 70}, ui.InputEvent{}) // inside a selected screen: no re-selection
-	s.dragMove(P{700, 70}, ui.InputEvent{})
-	s.drop(P{700, 70}, ui.InputEvent{})
+	s.press(ble.Point{X: 220, Y: 70}, ui.InputEvent{}) // inside a selected screen: no re-selection
+	s.dragMove(ble.Point{X: 700, Y: 70}, ui.InputEvent{})
+	s.drop(ble.Point{X: 700, Y: 70}, ui.InputEvent{})
 	if after, _ := s.Doc.Bytes(); string(before) != string(after) {
 		t.Fatal("dragging a multi-selection changed the document")
 	}
@@ -226,9 +226,9 @@ func TestDraggingSeveralAutoLayoutChildrenLeavesTheDocumentAlone(t *testing.T) {
 func TestDraggingAHuggedScreenReordersItInsteadOfDrilling(t *testing.T) {
 	s := selectionSession(t)
 	s.Sel = []string{"board/one"}
-	s.press(P{220, 70}, ui.InputEvent{})
-	s.dragMove(P{700, 70}, ui.InputEvent{})
-	s.drop(P{700, 70}, ui.InputEvent{})
+	s.press(ble.Point{X: 220, Y: 70}, ui.InputEvent{})
+	s.dragMove(ble.Point{X: 700, Y: 70}, ui.InputEvent{})
+	s.drop(ble.Point{X: 700, Y: 70}, ui.InputEvent{})
 	s.InvalidateLayout()
 	if len(s.Sel) != 1 || s.Sel[0] != "board/one" {
 		t.Fatalf("selection = %v, want the screen", s.Sel)
@@ -334,9 +334,9 @@ func TestOptionDragOfANestedLayerMovesTheCopy(t *testing.T) {
 	s := nestedSession(t)
 	s.snapOn = false
 	s.Sel = []string{"box/a"}
-	s.press(P{140, 80}, ui.InputEvent{Mods: ui.Alt})
-	s.dragMove(P{170, 80}, ui.InputEvent{Mods: ui.Alt})
-	s.drop(P{170, 80}, ui.InputEvent{Mods: ui.Alt})
+	s.press(ble.Point{X: 140, Y: 80}, ui.InputEvent{Mods: ui.Alt})
+	s.dragMove(ble.Point{X: 170, Y: 80}, ui.InputEvent{Mods: ui.Alt})
+	s.drop(ble.Point{X: 170, Y: 80}, ui.InputEvent{Mods: ui.Alt})
 	if x := s.Doc.FindLocal("a").NumOr("x", 0); x != 10 {
 		t.Errorf("original moved to x %v, want 10", x)
 	}

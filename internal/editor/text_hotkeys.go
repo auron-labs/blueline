@@ -36,16 +36,22 @@ func textStep(id, label string, key shortcut, property string, dir float64) comm
 	return textCommand(id, label, key, func(cv *canvas) bool {
 		switch property {
 		case "fontSize":
-			return cv.stepText(property, "Font size", dir, func(cur float64) float64 { return math.Max(1, cur+dir) }, 16)
+			return cv.stepText(property, "Font size", func(cur float64) float64 { return max(1, cur+dir) }, 16)
 		case "fontWeight":
-			return cv.stepText(property, "Font weight", dir, nil, 400)
+			// Weights move along the 100-900 scale, snapping off-scale values.
+			return cv.stepText(property, "Font weight", func(cur float64) float64 {
+				if dir > 0 {
+					return min(900, math.Floor(cur/100)*100+100)
+				}
+				return max(100, math.Ceil(cur/100)*100-100)
+			}, 400)
 		case "letterSpacing":
-			return cv.stepText(property, "Letter spacing", dir, func(cur float64) float64 {
-				return math.Max(-20, math.Min(100, math.Round(cur*10+dir)/10))
+			return cv.stepText(property, "Letter spacing", func(cur float64) float64 {
+				return min(100, max(-20, math.Round(cur*10+dir)/10))
 			}, 0)
 		default:
-			return cv.stepText(property, "Line height", dir, func(cur float64) float64 {
-				return math.Max(0.1, math.Min(10, math.Round(cur*10+dir)/10))
+			return cv.stepText(property, "Line height", func(cur float64) float64 {
+				return min(10, max(0.1, math.Round(cur*10+dir)/10))
 			}, 1.2)
 		}
 	})
@@ -63,19 +69,10 @@ func (cv *canvas) selectedText() []*ble.Expanded {
 
 // stepText applies next to a numeric property of every selected text layer.
 // unset is the value assumed for a layer that does not set the property.
-func (cv *canvas) stepText(property, label string, dir float64, next func(float64) float64, unset float64) bool {
+func (cv *canvas) stepText(property, label string, next func(float64) float64, unset float64) bool {
 	texts := cv.selectedText()
 	if len(texts) == 0 {
 		return false
-	}
-	if property == "fontWeight" {
-		// Weights move along the 100-900 scale, snapping off-scale values.
-		next = func(cur float64) float64 {
-			if dir > 0 {
-				return math.Min(900, math.Floor(cur/100)*100+100)
-			}
-			return math.Max(100, math.Ceil(cur/100)*100-100)
-		}
 	}
 	return cv.setText(texts, property, label, "step:"+property, func(e *ble.Expanded) any {
 		cur := unset

@@ -29,9 +29,9 @@ func scaleSession(t *testing.T) *canvas {
 func dragHandle(cv *canvas, h int, dx, dy float64, mods ui.Modifiers) {
 	b, _ := cv.SelBox()
 	hp := boxHandle(b, h)
-	from := P{hp.X*cv.zoom + cv.panX, hp.Y*cv.zoom + cv.panY}
+	from := ble.Point{X: hp.X*cv.zoom + cv.panX, Y: hp.Y*cv.zoom + cv.panY}
 	cv.press(from, ui.InputEvent{})
-	cv.dragMove(P{from.X + dx*cv.zoom, from.Y + dy*cv.zoom}, ui.InputEvent{Mods: mods})
+	cv.dragMove(ble.Point{X: from.X + dx*cv.zoom, Y: from.Y + dy*cv.zoom}, ui.InputEvent{Mods: mods})
 	cv.drop(from, ui.InputEvent{})
 	cv.InvalidateLayout()
 }

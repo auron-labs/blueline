@@ -26,21 +26,21 @@ type movableDocument interface {
 	MoveTo(dir string) error
 }
 
-// renameProjectFolder renames a folder of p's designs. Open designs, given in
-// open, follow their files, as do version history and implementation links.
-// Main thread only.
-func renameProjectFolder[D movableDocument](p projects.Project, folder, name string, open []D) error {
+// renameProjectFolder renames a folder of p's designs and returns its new
+// path, "" when it stayed. Open designs, given in open, follow their files, as
+// do version history and implementation links. Main thread only.
+func renameProjectFolder[D movableDocument](p projects.Project, folder, name string, open []D) (string, error) {
 	// The references are rewritten on disk, so nothing may be newer in memory.
 	for _, doc := range open {
 		if p.Contains(doc.Path()) && doc.State().Edited {
 			if err := doc.Save(); err != nil {
-				return fmt.Errorf("save %s before renaming the folder: %w", filepath.Base(doc.Path()), err)
+				return "", fmt.Errorf("save %s before renaming the folder: %w", filepath.Base(doc.Path()), err)
 			}
 		}
 	}
 	renamed, moves, err := projects.RenameFolder(p, folder, name)
 	if renamed == "" {
-		return err
+		return "", err
 	}
 	errs := []error{err, implementation.Rename(p.Path, folder, renamed)}
 	store, err := historyStore()
@@ -56,7 +56,7 @@ func renameProjectFolder[D movableDocument](p projects.Project, folder, name str
 			errs = append(errs, followMovedFile(open[i], move.To))
 		}
 	}
-	return errors.Join(errs...)
+	return renamed, errors.Join(errs...)
 }
 
 // followMovedFile points doc at to, where its file already is. A document only

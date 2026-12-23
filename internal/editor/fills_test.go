@@ -186,7 +186,7 @@ func TestFillTokenChosenFromTheSearchedList(t *testing.T) {
 
 // dragFillHandle presses the fill handle of the given kind and drags it to a
 // document-space point.
-func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
+func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to ble.Point) {
 	t.Helper()
 	handles, ok := cv.gradientHandles()
 	if !ok {
@@ -198,7 +198,7 @@ func dragFillHandle(t *testing.T, cv *canvas, kind string, index int, to P) {
 			if cv.drag == nil || cv.drag.kind != gestFill {
 				t.Fatalf("pressing the %s handle did not start a fill drag", kind)
 			}
-			cv.dragMove(P{h.at.X + 1, h.at.Y}, ui.InputEvent{})
+			cv.dragMove(ble.Point{X: h.at.X + 1, Y: h.at.Y}, ui.InputEvent{})
 			cv.dragMove(cv.toScreen(to), ui.InputEvent{})
 			cv.drop(cv.toScreen(to), ui.InputEvent{})
 			cv.InvalidateLayout()
@@ -223,7 +223,7 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 	focusGradient(s)
 	// rotation 270 runs left to right across the 200x100 box at y=200.
 	handles, _ := s.gradientHandles()
-	var start, end P
+	var start, end ble.Point
 	for _, h := range handles {
 		switch h.Kind {
 		case ble.HandleStart:
@@ -236,7 +236,7 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 		t.Fatalf("line = %v -> %v, want (0,250) -> (200,250)", start, end)
 	}
 
-	dragFillHandle(t, s, ble.HandleEnd, 0, P{200, 300}) // end to the bottom-right corner
+	dragFillHandle(t, s, ble.HandleEnd, 0, ble.Point{X: 200, Y: 300}) // end to the bottom-right corner
 	g := ble.ReadGradient(gradientOf(t, s, "grad"))
 	startAfter, endAfter := g.LinearLine(200, 100)
 	if math.Abs(startAfter.X) > 0.01 || math.Abs(startAfter.Y-50) > 0.01 || math.Abs(endAfter.X-200) > 0.01 || math.Abs(endAfter.Y-100) > 0.01 {
@@ -257,7 +257,7 @@ func TestGradientHandlesFollowTheFillAndDragIsOneUndoStep(t *testing.T) {
 func TestDraggingAMiddleStopMovesItAlongTheLine(t *testing.T) {
 	s := fillsSession(t)
 	focusGradient(s)
-	dragFillHandle(t, s, ble.HandleStop, 1, P{150, 260}) // 75% along the line; off-line pointer projects onto it
+	dragFillHandle(t, s, ble.HandleStop, 1, ble.Point{X: 150, Y: 260}) // 75% along the line; off-line pointer projects onto it
 	stops := ble.StopPositions(gradientOf(t, s, "grad"))
 	if stops[0] != 0 || stops[2] != 1 || math.Abs(stops[1]-0.75) > 1e-6 {
 		t.Errorf("stop positions = %v", stops)
@@ -273,12 +273,12 @@ func TestDraggingARadialCentreAndRadius(t *testing.T) {
 		map[string]any{"color": "#FFFFFF", "position": 0.0}, map[string]any{"color": "#000000", "position": 1.0},
 	}})
 	focusGradient(s)
-	dragFillHandle(t, s, ble.HandleCenter, 0, P{50, 225})
+	dragFillHandle(t, s, ble.HandleCenter, 0, ble.Point{X: 50, Y: 225})
 	g := ble.ReadGradient(gradientOf(t, s, "grad"))
 	if math.Abs(g.CenterX-0.25) > 1e-6 || math.Abs(g.CenterY-0.25) > 1e-6 {
 		t.Errorf("centre = %v,%v", g.CenterX, g.CenterY)
 	}
-	dragFillHandle(t, s, ble.HandleRadiusX, 0, P{100, 225}) // 50 from the centre: half the 200 width
+	dragFillHandle(t, s, ble.HandleRadiusX, 0, ble.Point{X: 100, Y: 225}) // 50 from the centre: half the 200 width
 	if g := ble.ReadGradient(gradientOf(t, s, "grad")); math.Abs(g.SizeW-0.5) > 1e-6 || g.SizeH != 1 {
 		t.Errorf("size = %v x %v", g.SizeW, g.SizeH)
 	}
@@ -311,16 +311,16 @@ func focusCrop(cv *canvas) {
 func picRect(t *testing.T, s *canvas) ble.Rect {
 	t.Helper()
 	paint := ble.FillList(s.Doc.Find("pic").Value("fill"))[0].(map[string]any)
-	r, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes[s.FindPath("pic")])
+	r, _, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes[s.FindPath("pic")])
 	if !ok {
 		t.Fatal("no image")
 	}
 	return r
 }
 
-func cropDrag(cv *canvas, from, to P) {
+func cropDrag(cv *canvas, from, to ble.Point) {
 	cv.press(cv.toScreen(from), ui.InputEvent{})
-	cv.dragMove(cv.toScreen(P{from.X + 1, from.Y}), ui.InputEvent{})
+	cv.dragMove(cv.toScreen(ble.Point{X: from.X + 1, Y: from.Y}), ui.InputEvent{})
 	cv.dragMove(cv.toScreen(to), ui.InputEvent{})
 	cv.drop(cv.toScreen(to), ui.InputEvent{})
 	cv.InvalidateLayout()
@@ -332,7 +332,7 @@ func TestCropDragMovesTheImageInOneUndoStep(t *testing.T) {
 	if r := picRect(t, s); math.Abs(r.X+50) > 1e-6 || math.Abs(r.W-200) > 1e-6 {
 		t.Fatalf("start rect = %+v, want the 40x20 image covering the 100x100 box", r)
 	}
-	cropDrag(s, P{50, 450}, P{20, 450}) // 30 to the left, inside the image
+	cropDrag(s, ble.Point{X: 50, Y: 450}, ble.Point{X: 20, Y: 450}) // 30 to the left, inside the image
 	if r := picRect(t, s); math.Abs(r.X+80) > 1e-3 || math.Abs(r.Y) > 1e-3 || math.Abs(r.W-200) > 1e-3 {
 		t.Errorf("rect after the move = %+v, want x -80", r)
 	}
@@ -340,7 +340,7 @@ func TestCropDragMovesTheImageInOneUndoStep(t *testing.T) {
 		t.Errorf("undo depth %d, want one step", s.WS.UndoDepth())
 	}
 	// Dragging further than the image allows stops where the box is still covered.
-	cropDrag(s, P{20, 450}, P{-200, 450})
+	cropDrag(s, ble.Point{X: 20, Y: 450}, ble.Point{X: -200, Y: 450})
 	if r := picRect(t, s); math.Abs(r.X+100) > 1e-3 {
 		t.Errorf("rect = %+v, want it stopped with its right edge on the box's", r)
 	}
@@ -356,7 +356,7 @@ func TestCropDragScalesFromTheOppositeCorner(t *testing.T) {
 	focusCrop(s)
 	frame, _ := s.fillFrameOf(s.FindPath("pic"))
 	corner := frame.screen(ble.Point{X: 150, Y: 100}) // bottom-right of the image frame
-	to := s.toDoc(P{corner.X + 100, corner.Y + 50})
+	to := s.toDoc(ble.Point{X: corner.X + 100, Y: corner.Y + 50})
 	s.press(corner, ui.InputEvent{})
 	if s.drag == nil || s.drag.fill.kind != "crop-scale" {
 		t.Fatalf("pressing the image corner started %+v", s.drag)
@@ -380,8 +380,8 @@ func TestCropModeEndsOnEscapeAndOnClickingAway(t *testing.T) {
 		t.Error("Esc left crop mode on")
 	}
 	focusCrop(s)
-	s.press(s.toScreen(P{600, 600}), ui.InputEvent{}) // empty canvas
-	s.drop(s.toScreen(P{600, 600}), ui.InputEvent{})
+	s.press(s.toScreen(ble.Point{X: 600, Y: 600}), ui.InputEvent{}) // empty canvas
+	s.drop(s.toScreen(ble.Point{X: 600, Y: 600}), ui.InputEvent{})
 	if s.crop.active() {
 		t.Error("clicking away left crop mode on")
 	}
@@ -393,12 +393,20 @@ func TestCropModeEndsOnEscapeAndOnClickingAway(t *testing.T) {
 func TestRemovingAFillBelowTheFocusKeepsTheFocusedFill(t *testing.T) {
 	s := fillsSession(t)
 	s.Doc.Find("box").Set("fill", []any{"#FF0000", "#00FF00", "#0000FF", "#FFFFFF"})
-	s.fillFocus = fillFocus{path: "box", index: 2}
+	s.fillFocus = listFocus{path: "box", index: 2}
 	tt := inspect(s, "box")
 	if err := tt.Click("Remove fill 1"); err != nil {
 		t.Fatal(err)
 	}
 	if s.fillFocus.index != 1 {
 		t.Errorf("focus index %d, want 1 (still the blue fill)", s.fillFocus.index)
+	}
+}
+
+func TestEveryBlendModeHasALabel(t *testing.T) {
+	for _, mode := range ble.BlendModes {
+		if blendLabels[mode] == "" {
+			t.Errorf("blend mode %q has no label", mode)
+		}
 	}
 }

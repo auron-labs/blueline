@@ -73,7 +73,7 @@ func (w *editorWindow) designMenu(m *ui.Menu, r navRow) {
 		m.Separator()
 		m.Submenu("Import…", r.app.importMenu)
 		m.Submenu("Export…", r.app.exportMenu)
-		commandShortcut(m.Item("Present"), "present").Disabled(r.app.showsCatalogue()).OnClick(act(r.app.cv.startPresent))
+		commandItem(m, "Present", "present", r.app.cv).Disabled(r.app.showsCatalogue())
 	}
 	if r.app != nil {
 		m.Separator()
@@ -167,7 +167,7 @@ func (w *editorWindow) currentFolder() (*workspace, string, bool) {
 		}
 	}
 	if app := w.editor(); app != nil && app.space.key != "" {
-		return app.space, parentOf(app.space.designRel(app)), true
+		return app.space, projects.ParentFolder(app.space.designRel(app)), true
 	}
 	return nil, "", false
 }
