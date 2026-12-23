@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 )
 
-// Load reads the document at path.
+// Load reads the document at path, resolving what it names from path's folder.
 func Load(path string) (*ble.Document, error) {
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
@@ -21,7 +21,8 @@ func Load(path string) (*ble.Document, error) {
 	return Parse(data, path)
 }
 
-// Parse reads data as the document at path.
+// Parse reads data as the document at path, which need not exist: only its
+// folder is used, to resolve what the document names.
 func Parse(data []byte, path string) (*ble.Document, error) {
 	dir, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {

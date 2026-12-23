@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Until calls done at once and then every interval until it returns true. It
-// returns nil then, or the cause of ctx ending first.
+// Until calls done at once and then at each tick of every until it returns
+// true. It returns nil then, or the cause of ctx ending first.
 func Until(ctx context.Context, every time.Duration, done func() bool) error {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
