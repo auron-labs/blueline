@@ -186,7 +186,7 @@ func (cv *canvas) commitPen() {
 			"stroke":   "#202430", "strokeWidth": 2.0,
 		})
 		if closed {
-			n.Set("fill", "#D9D9D9")
+			n.Set("fill", ble.DefaultFillColor)
 		}
 		d.AddChild(parent, n)
 		created = n

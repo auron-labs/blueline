@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/rgba"
 	"errors"
 	"fmt"
 	"maps"
@@ -216,10 +217,7 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 }
 
 func colorHex(c mygostyle.Color) string {
-	if c.A == 255 {
-		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
-	}
-	return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
+	return rgba.Color{R: c.R, G: c.G, B: c.B, A: c.A}.Hex()
 }
 
 func supportsPaint(e *ble.Expanded) bool {

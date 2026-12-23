@@ -9,6 +9,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/rgba"
 	"maps"
 	"math"
 
@@ -19,15 +20,15 @@ import (
 // ParseColor converts a hex colour to ui.Color. Every colour of every node
 // passes through it on each paint.
 func ParseColor(s string) (mygostyle.Color, bool) {
-	r, g, b, a, ok := ble.ParseHexColor(s)
+	c, ok := rgba.ParseHex(s)
 	if !ok {
 		return mygostyle.Color{}, false
 	}
-	return mygostyle.RGBA(r, g, b, float32(a)/255), true
+	return UIColor(c), true
 }
 
 // UIColor converts a document color to a painter color.
-func UIColor(c ble.Color) mygostyle.Color {
+func UIColor(c rgba.Color) mygostyle.Color {
 	return mygostyle.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
 

@@ -6,6 +6,7 @@ package ble
 // longer instances.
 
 import (
+	"blueline/internal/rgba"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -374,8 +375,8 @@ func isOnColor(ref string) bool {
 func comparableValue(kind string, value any) (string, bool) {
 	switch kind {
 	case "color":
-		color, ok := value.(string)
-		return normalizeColor(color), ok && normalizeColor(color) != ""
+		color, _ := value.(string)
+		return rgba.NormalizeHex(strings.TrimSpace(color))
 	case "number":
 		if f, ok := Number(value); ok {
 			return strconv.FormatFloat(f, 'g', -1, 64), true
@@ -390,23 +391,6 @@ func comparableValue(kind string, value any) (string, bool) {
 		return s, ok && s != ""
 	}
 	return "", false
-}
-
-// normalizeColor returns lower-case #rrggbb[aa] with an opaque alpha dropped,
-// or "" for anything that is not a hex colour.
-func normalizeColor(s string) string {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "#") {
-		return ""
-	}
-	r, g, b, a, ok := ParseHexColor(s)
-	if !ok {
-		return ""
-	}
-	if a == 255 {
-		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
-	}
-	return fmt.Sprintf("#%02x%02x%02x%02x", r, g, b, a)
 }
 
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {

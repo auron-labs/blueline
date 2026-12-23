@@ -7,6 +7,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/rgba"
 	"image"
 	"image/color"
 	"math"
@@ -169,11 +170,9 @@ func fillTriangle(img *image.RGBA, a, b, c meshVertex) {
 				continue
 			}
 			img.SetRGBA(x, y, color.RGBA{
-				R: toByte(wa*a.r + wb*b.r + wc*c.r), G: toByte(wa*a.g + wb*b.g + wc*c.g),
-				B: toByte(wa*a.b + wb*b.b + wc*c.b), A: toByte(wa*a.a + wb*b.a + wc*c.a),
+				R: rgba.Channel(wa*a.r + wb*b.r + wc*c.r), G: rgba.Channel(wa*a.g + wb*b.g + wc*c.g),
+				B: rgba.Channel(wa*a.b + wb*b.b + wc*c.b), A: rgba.Channel(wa*a.a + wb*b.a + wc*c.a),
 			})
 		}
 	}
 }
-
-func toByte(v float64) uint8 { return uint8(math.Round(max(0, min(1, v)) * 255)) }

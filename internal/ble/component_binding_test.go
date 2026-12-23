@@ -98,8 +98,11 @@ func TestBindContractBindsUnbindsAndKeepsHash(t *testing.T) {
 	}
 
 	// rebinding keeps the original default
-	if err := ws.BindContract(systemPath, map[string]BindingTarget{"primary": {Literal: "#FF0000"}}); err != nil {
+	if err := ws.BindContract(systemPath, map[string]BindingTarget{"primary": {Literal: "#f00"}}); err != nil {
 		t.Fatal(err)
+	}
+	if got := d.ComponentLibrary().Bindings["primary"].Value; got != "#FF0000" {
+		t.Fatalf("a literal colour is stored as %v, want it normalised like a token", got)
 	}
 	if !reflect.DeepEqual(meta.Bindings["primary"].Default, original) {
 		t.Fatalf("rebinding replaced the default: %v", d.ComponentLibrary().Bindings["primary"].Default)

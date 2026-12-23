@@ -6,7 +6,7 @@ import (
 )
 
 func TestMeshPatchPassesThroughItsVertices(t *testing.T) {
-	paint := NewMeshGradient("#112233")
+	paint := newMeshGradient("#112233")
 	SetMeshPoint(paint, 4, Pt{0.6, 0.35})
 	m := ReadMesh(paint)
 	cell := m.Cell(0, 0)
@@ -21,7 +21,7 @@ func TestMeshPatchPassesThroughItsVertices(t *testing.T) {
 }
 
 func TestRegularMeshStaysOnTheGrid(t *testing.T) {
-	m := ReadMesh(NewMeshGradient(nil))
+	m := ReadMesh(newMeshGradient(nil))
 	got := m.Cell(1, 1).At(0.5, 0.5)
 	if math.Hypot(got.X-0.75, got.Y-0.75) > 1e-9 {
 		t.Errorf("middle of the last cell = %v, want (0.75, 0.75)", got)
@@ -29,7 +29,7 @@ func TestRegularMeshStaysOnTheGrid(t *testing.T) {
 }
 
 func TestExplicitHandlesBendTheEdge(t *testing.T) {
-	paint := NewMeshGradient(nil)
+	paint := newMeshGradient(nil)
 	paint["points"].([]any)[4] = map[string]any{"position": []any{0.5, 0.5}, "leftHandle": []any{-0.3, 0.2}}
 	m := ReadMesh(paint)
 	if h := m.Points[4].Left; h == nil || h.X != -0.3 || h.Y != 0.2 {
@@ -41,7 +41,7 @@ func TestExplicitHandlesBendTheEdge(t *testing.T) {
 }
 
 func TestMeshEditsKeepEdgesAndBindings(t *testing.T) {
-	paint := NewMeshGradient(nil)
+	paint := newMeshGradient(nil)
 	SetMeshColor(paint, 4, "$brand")
 	SetMeshPoint(paint, 0, Pt{0.4, 0.4}) // an edge vertex
 	if p := ReadMesh(paint).Points[0].Pos; p != (Pt{0, 0}) {

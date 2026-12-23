@@ -165,7 +165,7 @@ func (a *editorApp) addFillButton(e *ble.Expanded) {
 	components.IconButton(lucide.Plus(), "Add fill", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
 		e := a.fresh(e)
 		s.fillFocus.index = len(ble.FillList(e.Node.Value("fill")))
-		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), "#D9D9D9"))
+		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), ble.DefaultFillColor))
 	})
 }
 

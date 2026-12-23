@@ -50,7 +50,7 @@ func ReadMesh(paint map[string]any) MeshSpec {
 				continue
 			}
 		}
-		m.Points[i] = MeshPoint{Pos: m.DefaultPosition(i)}
+		m.Points[i] = MeshPoint{Pos: m.defaultPosition(i)}
 	}
 	return m
 }
@@ -94,8 +94,8 @@ func readPt(v any) (Pt, bool) {
 	return Pt{x, y}, okX && okY
 }
 
-// DefaultPosition returns the regular-grid position of vertex i.
-func (m MeshSpec) DefaultPosition(i int) Pt {
+// defaultPosition returns the regular-grid position of vertex i.
+func (m MeshSpec) defaultPosition(i int) Pt {
 	return Pt{X: float64(i%m.Columns) / float64(m.Columns-1), Y: float64(i/m.Columns) / float64(m.Rows-1)}
 }
 
@@ -191,9 +191,9 @@ func (c MeshCell) At(u, v float64) Pt {
 	return top.scale(1 - v).add(bot.scale(v)).add(left.scale(1 - u)).add(right.scale(u)).sub(corners)
 }
 
-// NewMeshGradient is a mesh gradient with a regular three by three grid.
+// newMeshGradient is a mesh gradient with a regular three by three grid.
 // color, when given, colours the top-left vertex.
-func NewMeshGradient(color any) map[string]any {
+func newMeshGradient(color any) map[string]any {
 	palette := []any{
 		"#FF8A5B", "#E5446D", "#7A5AF8",
 		"#FFC857", "#F06292", "#5B8DEF",
@@ -205,7 +205,7 @@ func NewMeshGradient(color any) map[string]any {
 	m := MeshSpec{Columns: defaultMeshSize, Rows: defaultMeshSize}
 	points := make([]any, len(palette))
 	for i := range points {
-		points[i] = ptValue(m.DefaultPosition(i))
+		points[i] = ptValue(m.defaultPosition(i))
 	}
 	return map[string]any{"type": PaintMeshGradientType, "columns": float64(m.Columns), "rows": float64(m.Rows), "colors": palette, "points": points}
 }
@@ -223,7 +223,7 @@ func ResizeMesh(paint map[string]any, columns, rows int) {
 	nextColors := make([]any, columns*rows)
 	points := make([]any, columns*rows)
 	for i := range nextColors {
-		pos := next.DefaultPosition(i)
+		pos := next.defaultPosition(i)
 		col := int(pos.X*float64(old.Columns-1) + 0.5)
 		row := int(pos.Y*float64(old.Rows-1) + 0.5)
 		nextColors[i] = colors[row*old.Columns+col]

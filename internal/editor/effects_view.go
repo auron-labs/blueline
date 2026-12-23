@@ -246,7 +246,7 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 			if c := fields()["color"]; c != nil {
 				return c
 			}
-			return "#00000040"
+			return ble.DefaultShadowColor
 		}
 		a.paintColorField(e, "effect-color-"+key, "Shadow color", color, func(v any) {
 			edit("Set shadow color", ble.UpdateEffect(value(), i, func(p map[string]any) { p["color"] = v }))

@@ -142,11 +142,11 @@ func TestTokenInterchangeColorPrecisionAndBoundaries(t *testing.T) {
 		}
 	}
 	for _, legacy := range []string{"#1G2", "#GG0000", "112233", "#123456junk", "#12345", "#1234567"} {
-		if _, err := ble.TokenHex(legacy); err == nil {
+		if _, _, err := ble.ImportTokenValue("color", legacy); err == nil {
 			t.Fatal("accepted", legacy)
 		}
 	}
-	if got, err := ble.TokenHex("#abcd"); err != nil || got != "#AABBCCDD" {
+	if got, _, err := ble.ImportTokenValue("color", "#abcd"); err != nil || got != "#AABBCCDD" {
 		t.Fatalf("legacy: %s %v", got, err)
 	}
 	for _, tc := range []struct {

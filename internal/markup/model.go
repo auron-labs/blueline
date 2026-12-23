@@ -649,9 +649,9 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 			x, y := b.length(offset["x"], t, 0).Text, b.length(offset["y"], t, 0).Text
 			blur := b.length(m["blur"], t, 0).Text
 			spread := b.length(m["spread"], t, 0).Text
-			c, ok := b.color(cmp.Or(m["color"], "#00000040"), t)
+			c, ok := b.color(cmp.Or(m["color"], ble.DefaultShadowColor), t)
 			if !ok {
-				c, _ = b.color("#00000040", t)
+				c, _ = b.color(ble.DefaultShadowColor, t)
 			}
 			if kind == ble.EffectInnerShadow {
 				boxShadows = append(boxShadows, fmt.Sprintf("inset %s %s %s %s %s", x, y, blur, spread, c.Text))
@@ -696,7 +696,7 @@ func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	} else if family, ok := d.EvalStr(n, "fontFamily", t); ok && family != "" {
 		el.set("font-family", cssFamily(family))
 	}
-	size := b.length(n.Value("fontSize"), t, 16)
+	size := b.length(n.Value("fontSize"), t, ble.DefaultFontSize)
 	if size.Num <= 0 {
 		size = px(16)
 	}

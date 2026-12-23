@@ -67,7 +67,7 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Th
 			}
 			ox, oy = float64(st.px(ox)), float64(st.px(oy))
 			blur := float64(st.px(st.effectNum(m["blur"], t)))
-			c, ok := EvalColor(st.d, cmp.Or(m["color"], "#00000040"), t)
+			c, ok := EvalColor(st.d, cmp.Or(m["color"], ble.DefaultShadowColor), t)
 			if !ok {
 				c = s.RGBA(0, 0, 0, 0.2510)
 			}

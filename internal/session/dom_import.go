@@ -8,6 +8,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/rgba"
 	"bytes"
 	"cmp"
 	"context"
@@ -732,11 +733,11 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 // captureColor converts a CSS colour to the document's #RRGGBB[AA] form,
 // reporting false for anything invisible or not a colour.
 func captureColor(css string) (string, bool) {
-	hex, ok := ble.ParseCSSColor(css)
-	if !ok || len(hex) == 9 && strings.HasSuffix(hex, "00") {
+	c, ok := rgba.ParseCSS(css)
+	if !ok || c.A == 0 {
 		return "", false
 	}
-	return strings.ToUpper(hex), true
+	return c.Hex(), true
 }
 
 func roundPx(v float64) float64 { return math.Round(v*100) / 100 }

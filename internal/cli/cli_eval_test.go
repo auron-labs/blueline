@@ -48,10 +48,10 @@ func TestEvalRunsBriefsAndMeasuresThem(t *testing.T) {
 
 	var m runMetrics
 	readJSON(t, filepath.Join(run, "metrics.json"), &m)
-	if len(m.Pages) != 1 || m.Pages[0].Hex != "#f7f1e8" || !warmNearWhite(&m.Pages[0]) {
+	if len(m.Pages) != 1 || m.Pages[0].Hex != "#F7F1E8" || !warmNearWhite(&m.Pages[0]) {
 		t.Fatalf("pages = %+v, want the cream frame", m.Pages)
 	}
-	if m.Accent == nil || m.Accent.Hex != "#c0532d" || m.Accent.AreaShare <= 0 || m.Accent.AreaShare >= 0.1 {
+	if m.Accent == nil || m.Accent.Hex != "#C0532D" || m.Accent.AreaShare <= 0 || m.Accent.AreaShare >= 0.1 {
 		t.Fatalf("accent = %+v, want the terracotta button covering a small share", m.Accent)
 	}
 	if !slices.Equal(m.SkillsRead, []string{"craft.md"}) || !slices.Equal(m.Fonts, []string{"monospace", "serif"}) {

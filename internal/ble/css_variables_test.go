@@ -5,34 +5,6 @@ import (
 	"testing"
 )
 
-func TestParseCSSColor(t *testing.T) {
-	for in, want := range map[string]string{
-		"#abc":                            "#AABBCC",
-		"#11223380":                       "#11223380",
-		"rgb(255, 0, 0)":                  "#FF0000",
-		"rgb(0 128 255 / 50%)":            "#0080FF80",
-		"hsl(0 100% 50%)":                 "#FF0000",
-		"hsla(120, 100%, 25%, 1)":         "#008000",
-		"222.2 84% 4.9%":                  "#020817",
-		"oklch(62.8% 0.2577 29.23)":       "#FF0000",
-		"oklch(1 0 0)":                    "#FFFFFF",
-		"oklch(0 0 0 / 0.5)":              "#00000080",
-		"oklab(0.7 -0.155885 0.09 / 0.2)": "#28BC5E33",
-		"color(srgb 0.157304 0.737493 0.36709 / 0.2)": "#28BC5E33",
-		"oklab(1 0 0)": "#FFFFFF",
-		"white":        "#FFFFFF",
-	} {
-		if got, ok := ParseCSSColor(in); !ok || got != want {
-			t.Errorf("%q = %q (%v), want %q", in, got, ok, want)
-		}
-	}
-	for _, in := range []string{"", "red", "12px", "rgb(1,2)", "#12", "color-mix(in srgb, red, blue)", "color(display-p3 1 0 0)"} {
-		if got, ok := ParseCSSColor(in); ok {
-			t.Errorf("%q parsed as %q", in, got)
-		}
-	}
-}
-
 func TestParseCSSDeclarations(t *testing.T) {
 	got, err := ParseCSSDeclarations(`
 		/* --hidden: 1 */

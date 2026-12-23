@@ -928,7 +928,7 @@ type EstimateMeasurer struct{}
 func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
 	fs, _ := d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
-		fs = 16
+		fs = DefaultFontSize
 	}
 	pad := 0.0
 	if n.Type == "note" {

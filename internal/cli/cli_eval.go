@@ -4,8 +4,8 @@ package cli
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"blueline/internal/rgba"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"cmp"
@@ -332,8 +332,8 @@ type colourMetric struct {
 }
 
 func colourOf(hex string) colourMetric {
-	r, g, b, _, _ := ble.ParseHexColor(hex)
-	l, c, h := ble.OKLCH(r, g, b)
+	colour, _ := rgba.ParseHex(hex)
+	l, c, h := colour.OKLCH()
 	round := func(v float64, places float64) float64 { p := math.Pow(10, places); return math.Round(v*p) / p }
 	return colourMetric{Hex: hex, Lightness: round(l*100, 1), Chroma: round(c, 3), Hue: round(h, 0)}
 }

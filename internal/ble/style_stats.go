@@ -11,7 +11,7 @@ import (
 
 // StyleStats is a census of a laid-out design, instances included.
 type StyleStats struct {
-	PageFills []string // each top-level frame's solid fill as #rrggbb, "" when it has none; components are not pages
+	PageFills []string // each top-level frame's solid fill as #RRGGBB, "" when it has none; components are not pages
 	// ColourUses counts the nodes (shapes, text, icons) whose fill is each
 	// solid colour; ColourArea adds up the box area of the non-text ones.
 	// Overlapping boxes are counted once each.
@@ -32,8 +32,8 @@ func (l *LaidOut) StyleStats() StyleStats {
 	walk = func(e *Expanded, top, inStroked bool) {
 		n, theme := e.Node, d.ThemeAt(e)
 		hex := ""
-		if c, _, ok := d.solidFill(n, theme); ok {
-			hex = hexOf(c)
+		if c, ok := d.solidFill(n, theme); ok {
+			hex = c.Opaque().Hex()
 			st.ColourUses[hex]++
 			if b := l.Boxes[e]; n.Type != "text" {
 				st.ColourArea[hex] += b.W * b.H
@@ -43,7 +43,7 @@ func (l *LaidOut) StyleStats() StyleStats {
 		case "text":
 			size, ok := d.EvalNum(n, "fontSize", theme)
 			if !ok || size == 0 {
-				size = defaultFontSize
+				size = DefaultFontSize
 			}
 			st.FontSizes = append(st.FontSizes, size)
 		case "frame", "rectangle":

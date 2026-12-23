@@ -50,7 +50,7 @@ func NewEffect(kind string) map[string]any {
 	case EffectInnerShadow:
 		return map[string]any{
 			"type": "shadow", "shadowType": "inner",
-			"offset": map[string]any{"x": 0.0, "y": 2.0}, "blur": 4.0, "color": "#00000040",
+			"offset": map[string]any{"x": 0.0, "y": 2.0}, "blur": 4.0, "color": DefaultShadowColor,
 		}
 	case EffectLayerBlur:
 		return map[string]any{"type": "blur", "radius": 8.0}
@@ -59,7 +59,7 @@ func NewEffect(kind string) map[string]any {
 	}
 	return map[string]any{
 		"type": "shadow", "shadowType": "outer",
-		"offset": map[string]any{"x": 0.0, "y": 4.0}, "blur": 8.0, "color": "#00000040",
+		"offset": map[string]any{"x": 0.0, "y": 4.0}, "blur": 8.0, "color": DefaultShadowColor,
 	}
 }
 

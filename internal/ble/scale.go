@@ -22,8 +22,6 @@ import (
 // Point is a position in document coordinates.
 type Point struct{ X, Y float64 }
 
-const defaultFontSize = 16
-
 // ScaleNodes scales the subtrees of the nodes with the given ids by
 // factor about anchor (document coordinates). Nodes placed by a layout
 // keep their slot; only their size and contents scale. Instances scale
@@ -237,7 +235,7 @@ func scaledProps(nodeType string, props map[string]any, f float64) map[string]an
 		if v, ok := props["fontSize"]; ok {
 			setIfChanged(out, "fontSize", v, scaleLengths(v, f))
 		} else {
-			out["fontSize"] = roundScaled(defaultFontSize * f)
+			out["fontSize"] = roundScaled(DefaultFontSize * f)
 		}
 	}
 	return out
