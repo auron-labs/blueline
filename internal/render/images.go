@@ -6,7 +6,6 @@ package render
 
 import (
 	"blueline/internal/ble"
-	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -18,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/auron-labs/mygo/ui"
+	"github.com/jellydator/ttlcache/v3"
 	_ "golang.org/x/image/bmp"  // register the BMP decoder with image.Decode
 	_ "golang.org/x/image/webp" // register the WebP decoder with image.Decode
 )
@@ -27,8 +27,8 @@ import (
 type ImageCache struct {
 	mu     sync.Mutex
 	items  map[string]*cacheItem
-	layers map[layerKey]*ui.Canvas
-	meshes map[string]*ui.Bitmap
+	layers *ttlcache.Cache[layerKey, *ui.Canvas]
+	meshes *ttlcache.Cache[string, *ui.Bitmap]
 }
 
 type layerKey struct {
@@ -42,21 +42,13 @@ const maxLayers = 48
 // layer returns the canvas for key of exactly w×h pixels, reusing the last one
 // when its size has not changed.
 func (c *ImageCache) layer(key layerKey, w, h int) *ui.Canvas {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if cv := c.layers[key]; cv != nil {
-		if cw, ch := cv.Size(); cw == w && ch == h {
-			return cv
+	if it := c.layers.Get(key); it != nil {
+		if cw, ch := it.Value().Size(); cw == w && ch == h {
+			return it.Value()
 		}
 	}
-	if len(c.layers) >= maxLayers {
-		clear(c.layers)
-	}
-	if c.layers == nil {
-		c.layers = map[layerKey]*ui.Canvas{}
-	}
 	cv := ui.NewCanvas(w, h)
-	c.layers[key] = cv
+	c.layers.Set(key, cv, ttlcache.NoTTL)
 	return cv
 }
 
@@ -69,24 +61,21 @@ type cacheItem struct {
 
 // NewImageCache returns an empty image cache.
 func NewImageCache() *ImageCache {
-	return &ImageCache{items: map[string]*cacheItem{}}
+	return &ImageCache{
+		items:  map[string]*cacheItem{},
+		layers: ttlcache.New(ttlcache.WithCapacity[layerKey, *ui.Canvas](maxLayers)),
+		meshes: ttlcache.New(ttlcache.WithCapacity[string, *ui.Bitmap](maxMeshBitmaps)),
+	}
 }
 
 // Get returns the decoded image for a URL, or nil on failure.
 func (c *ImageCache) Get(d *ble.Document, url string) *ui.Bitmap {
-	it := c.lookup(d, url)
-	if it == nil {
-		return nil
-	}
-	return it.bmp
+	return c.lookup(d, url).bmp
 }
 
 // Info reports the pixel size of the image at url and any decode error.
 func (c *ImageCache) Info(d *ble.Document, url string) (w, h int, err error) {
 	it := c.lookup(d, url)
-	if it == nil {
-		return 0, 0, errors.New("not requested")
-	}
 	return it.w, it.h, it.err
 }
 

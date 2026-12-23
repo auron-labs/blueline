@@ -7,14 +7,15 @@ package render
 
 import (
 	"blueline/internal/fonts"
-	"sync"
+	"sync/atomic"
 
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
+	"github.com/jellydator/ttlcache/v3"
 )
 
-// maxWrappedTexts bounds the cache; past it the cache starts over, which
-// costs one reshaping of what is still shown.
+// maxWrappedTexts bounds each cache; past it the least recently used text is
+// shaped again when next shown.
 const maxWrappedTexts = 1 << 14
 
 type wrapKey struct {
@@ -37,61 +38,45 @@ func shapeKey(span ui.Span, width float32) wrapKey {
 	}
 }
 
-var wrapped = struct {
-	sync.Mutex
-	fonts uint64 // the fonts.Generation the entries were shaped with
-	lines map[wrapKey][]textLine
-	sizes map[wrapKey][2]float32
-}{lines: map[wrapKey][]textLine{}, sizes: map[wrapKey][2]float32{}}
+var (
+	shapedLines = ttlcache.New(ttlcache.WithCapacity[wrapKey, []textLine](maxWrappedTexts))
+	shapedSizes = ttlcache.New(ttlcache.WithCapacity[wrapKey, [2]float32](maxWrappedTexts))
+	shapedFonts atomic.Uint64 // the fonts.Generation the entries were shaped with
+)
 
-// lockWrapped locks the cache, first dropping what was shaped before a font
-// was registered: that font can shape and so wrap the same text differently.
-func lockWrapped() {
-	wrapped.Lock()
-	if g := fonts.Generation(); g != wrapped.fonts {
-		clear(wrapped.lines)
-		clear(wrapped.sizes)
-		wrapped.fonts = g
+// dropStaleShapes empties the caches once a font has been registered since
+// they were filled: that font can shape and so wrap the same text differently.
+func dropStaleShapes() {
+	if g := fonts.Generation(); shapedFonts.Swap(g) != g {
+		shapedLines.DeleteAll()
+		shapedSizes.DeleteAll()
 	}
 }
 
 // cachedWrappedLines is wrappedLines, kept for the next paint. The result is
 // shared and must not be modified.
 func cachedWrappedLines(span ui.Span, width float32) []textLine {
+	dropStaleShapes()
 	key := shapeKey(span, width)
-	lockWrapped()
-	lines, ok := wrapped.lines[key]
-	wrapped.Unlock()
-	if ok {
-		return lines
+	if it := shapedLines.Get(key); it != nil {
+		return it.Value()
 	}
-	lines = wrappedLines(span, width)
-	lockWrapped()
-	if len(wrapped.lines) >= maxWrappedTexts {
-		clear(wrapped.lines)
-	}
-	wrapped.lines[key] = lines
-	wrapped.Unlock()
+	lines := wrappedLines(span, width)
+	shapedLines.Set(key, lines, ttlcache.NoTTL)
 	return lines
 }
 
 // MeasureSpan is the width and height span takes wrapped at wrap (none for
 // 0), laid out as RichText lays it out.
 func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
+	dropStaleShapes()
 	key := shapeKey(span, wrap)
-	lockWrapped()
-	size, ok := wrapped.sizes[key]
-	wrapped.Unlock()
-	if ok {
+	if it := shapedSizes.Get(key); it != nil {
+		size := it.Value()
 		return size[0], size[1]
 	}
 	w, h = shapeSpan(span, wrap)
-	lockWrapped()
-	if len(wrapped.sizes) >= maxWrappedTexts {
-		clear(wrapped.sizes)
-	}
-	wrapped.sizes[key] = [2]float32{w, h}
-	wrapped.Unlock()
+	shapedSizes.Set(key, [2]float32{w, h}, ttlcache.NoTTL)
 	return w, h
 }
 
