@@ -101,7 +101,7 @@ export default defineScript({
 	if err == nil || !strings.Contains(err.Error(), `unknown token "color.inc"; similar: color.ink`) {
 		t.Fatalf("error = %v", err)
 	}
-	if !strings.Contains(err.Error(), "scripts/main.ts:5") {
+	if !strings.Contains(err.Error(), "scripts/main.ts:5:52: unknown token") {
 		t.Errorf("error does not name the script line: %v", err)
 	}
 }

@@ -139,6 +139,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/applog` | Log and crash-output files for the app and the background process, through the framework's `logging`. |
 | `internal/appdata` | Where Blueline keeps per-user state: its configuration folder (version history, Agent conversations, project locks), its cache folder and `~/.blueline` (the tool socket), and the key that names a document's or project's folder in them. |
 | `internal/atomicfile` | Atomic file replacement, for every file Blueline writes that a crash must not leave half-written. |
+| `internal/jsrun` | The sandbox scripts and the execute tool run JavaScript and TypeScript in: time and memory limits, console, seeded `Math.random`, a module loader confined to one folder, and error positions in the script. |
 | `internal/docpath` | Blueline's file kinds (`.ble` designs and `.lib.ble` design systems), the `.blueline` design folder and the canonical spelling of a document's path. |
 | `internal/history` | Saved document versions, stored outside the documents. |
 | `internal/benchdoc` | Large deterministic documents for benchmarks. |
@@ -161,6 +162,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, library, history, app data, file, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, library, history, app data, file, script sandbox, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `jsrun`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
 - The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

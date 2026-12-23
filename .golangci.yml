@@ -68,6 +68,7 @@ linters:
             - "**/internal/appdata/**"
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
+            - "**/internal/jsrun/**"
             - "**/internal/implementation/**"
             - "**/internal/projectlock/**"
           deny:
