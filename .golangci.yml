@@ -92,6 +92,7 @@ linters:
         headless:
           files:
             - "**/internal/toolhost/**"
+            - "**/internal/pagecapture/**"
             - "**/internal/toolbus/**"
             - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"

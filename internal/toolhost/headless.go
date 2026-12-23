@@ -10,6 +10,7 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"context"
@@ -82,7 +83,9 @@ func (e *headlessEnv) CloseDesign(path string) {
 	}
 }
 
-func (e *headlessEnv) OpenBrowser(*session.Session) (BrowserPage, error) { return nil, ErrNoBrowser }
+func (e *headlessEnv) OpenBrowser(*session.Session) (pagecapture.Page, error) {
+	return nil, ErrNoBrowser
+}
 
 func (e *headlessEnv) ActiveProject() *projects.Project { return e.project }
 

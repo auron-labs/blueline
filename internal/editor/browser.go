@@ -7,7 +7,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/toolhost"
+	"blueline/internal/pagecapture"
 	"fmt"
 
 	"github.com/auron-labs/mygo"
@@ -37,7 +37,7 @@ func (cv *canvas) OpenBrowserWindow(e *ble.Expanded) {
 	n := e.Node
 	url := "about:blank"
 	if saved := n.Str("url"); saved != "" {
-		u, err := toolhost.NormalizeBrowserURL(saved)
+		u, err := pagecapture.NormalizeURL(saved)
 		if err != nil {
 			cv.Status = err.Error()
 			return

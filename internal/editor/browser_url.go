@@ -1,11 +1,11 @@
 package editor
 
 // browser_url.go holds the pure rules of the built-in browser: which
-// addresses it opens (see toolhost.NormalizeBrowserURL), the viewport sizes of
+// addresses it opens (see pagecapture.NormalizeURL), the viewport sizes of
 // its device presets and the zoom the page shows at.
 
 import (
-	"blueline/internal/toolhost"
+	"blueline/internal/pagecapture"
 	"fmt"
 	"math"
 	"net/url"
@@ -14,7 +14,7 @@ import (
 )
 
 func browserURLAllowed(rawURL string) bool {
-	_, err := toolhost.NormalizeBrowserURL(rawURL)
+	_, err := pagecapture.NormalizeURL(rawURL)
 	return err == nil
 }
 

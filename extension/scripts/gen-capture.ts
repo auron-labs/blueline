@@ -1,18 +1,25 @@
 // Wraps the panel's capture and pick scripts so executeScript({files}) can
-// run them in a tab. 20 matches toolhost.DefaultKeepRepeats.
+// run them in a tab.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import capture from "../../internal/pagecapture/contract.json";
+import { PICK_RESULT_TYPE, PICK_TOKEN } from "../lib/pick";
+
+const captureArgs = (root: string, isPage: boolean) =>
+  `${root}, ${isPage}, ${capture.keepRepeats}, false, ${capture.maxImageBytes}`;
 
 export function pageCaptureScript(captureSource: string): string {
-  return `(${captureSource})(document.documentElement, true, 20, false)`;
+  return `(${captureSource})(${captureArgs("document.documentElement", true)})`;
 }
 
 // The element script runs the picker with its bar, captures what was picked,
 // and posts the capture to the background, which answers with the import's
 // outcome for the bar to show. A new pick in the tab replaces this one's
-// picker under the same token, so this script only ever touches its own.
+// picker under the same token, which settles this one as cancelled, so this
+// script only ever touches its own.
 export function elementCaptureScript(pickSource: string, captureSource: string): string {
   return `void (async () => {
-  const token = "__blueline_extension_pick";
+  const token = ${JSON.stringify(PICK_TOKEN)};
+  const resultType = ${JSON.stringify(PICK_RESULT_TYPE)};
   const startedAt = Date.now();
   const runtime = (typeof browser !== "undefined" ? browser : chrome).runtime;
   // A capture slower than this has stalled; the person is told rather than
@@ -34,10 +41,10 @@ export function elementCaptureScript(pickSource: string, captureSource: string):
     if (pick && pick.cancel) pick.cancel();
     const superseded = !mine();
     if (!superseded) delete window[token];
-    let result = await send(Object.assign({}, message, { startedAt }));
+    let result = await send(Object.assign({ type: resultType }, message, { startedAt }));
     if (!result.sent && message.status === "captured") {
       result = await send({
-        type: "blueline:pick-result",
+        type: resultType,
         status: "error",
         error: "That element is too large to send. Pick a smaller part of the page.",
         startedAt,
@@ -61,22 +68,9 @@ export function elementCaptureScript(pickSource: string, captureSource: string):
   try {
     (${pickSource})(token, { toolbar: true });
     pick = window[token];
-    const state = await new Promise((resolve) => {
-      const poll = () => {
-        if (!mine()) {
-          resolve("cancelled");
-          return;
-        }
-        if (pick.state !== "picking") {
-          resolve(pick.state);
-          return;
-        }
-        setTimeout(poll, 100);
-      };
-      poll();
-    });
-    if (state !== "picked") {
-      await finish({ type: "blueline:pick-result", status: "cancelled" });
+    const state = await pick.settled;
+    if (state !== "picked" || !mine()) {
+      await finish({ status: "cancelled" });
       return;
     }
     const el = pick.el;
@@ -84,15 +78,14 @@ export function elementCaptureScript(pickSource: string, captureSource: string):
     say("Sending to Blueline\u2026", "busy");
     let timer;
     const captured = await Promise.race([
-      (${captureSource})(el, false, 20, false),
+      (${captureSource})(${captureArgs("el", false)}),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error("Reading that element took too long. Try a smaller part of the page.")), CAPTURE_TIMEOUT_MS);
       }),
     ]).finally(() => clearTimeout(timer));
-    await finish({ type: "blueline:pick-result", status: "captured", capture: captured && captured.json });
+    await finish({ status: "captured", capture: captured && captured.json });
   } catch (error) {
     await finish({
-      type: "blueline:pick-result",
       status: "error",
       error: error instanceof Error ? error.message : String(error),
     });
@@ -101,8 +94,8 @@ export function elementCaptureScript(pickSource: string, captureSource: string):
 }
 
 export function writeCaptureScripts(): void {
-  const captureSource = readFileSync(new URL("../../internal/toolhost/dom_capture.js", import.meta.url), "utf8");
-  const pickSource = readFileSync(new URL("../../internal/toolhost/dom_pick.js", import.meta.url), "utf8");
+  const captureSource = readFileSync(new URL("../../internal/pagecapture/dom_capture.js", import.meta.url), "utf8");
+  const pickSource = readFileSync(new URL("../../internal/pagecapture/dom_pick.js", import.meta.url), "utf8");
   mkdirSync(new URL("../public/", import.meta.url), { recursive: true });
   writeFileSync(new URL("../public/capture.js", import.meta.url), pageCaptureScript(captureSource));
   writeFileSync(new URL("../public/capture-element.js", import.meta.url), elementCaptureScript(pickSource, captureSource));

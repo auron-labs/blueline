@@ -1,6 +1,4 @@
-package toolhost
-
-// browser_url.go: the addresses the built-in browser opens.
+package pagecapture
 
 import (
 	"errors"
@@ -29,12 +27,12 @@ func isLocalHost(host string) bool {
 	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
 }
 
-// NormalizeBrowserURL turns what the user typed into a loadable address.
+// NormalizeURL turns what the user typed into a loadable address.
 // A bare host gets https, a bare local host (localhost:3000, 127.0.0.1,
 // [::1], 192.168.1.20:3000, myhost.local) gets http. Only https is accepted,
 // plus http for localhost and local network hosts (see isLocalHost): file:,
 // javascript:, data: and the like never load.
-func NormalizeBrowserURL(raw string) (string, error) {
+func NormalizeURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", errors.New("Enter a web address.") //nolint:revive,staticcheck // shown as is under the browser pane's address field

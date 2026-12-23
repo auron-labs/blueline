@@ -11,6 +11,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
@@ -340,7 +341,7 @@ func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
 	recordVersion(path, data, reason)
 }
 
-func (appEnv) OpenBrowser(s *session.Session) (toolhost.BrowserPage, error) {
+func (appEnv) OpenBrowser(s *session.Session) (pagecapture.Page, error) {
 	for _, app := range allEditors() {
 		if app.cv.Session == s {
 			return app.openBrowser()

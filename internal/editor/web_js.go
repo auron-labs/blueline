@@ -299,5 +299,5 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 	}
 }
 
-// extensionPortTaken is false in a browser: the page has no extension API to bind.
-func extensionPortTaken() bool { return false }
+// takenExtensionPort is "" in a browser: the page has no extension API to bind.
+func takenExtensionPort() string { return "" }

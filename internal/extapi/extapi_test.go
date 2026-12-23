@@ -117,7 +117,7 @@ func TestNewKeyStopsTheOldKey(t *testing.T) {
 
 func TestOversizedBodyIsRefused(t *testing.T) {
 	s, key := startAPI(t, noCall)
-	body := strings.NewReader(`{"capture":"` + strings.Repeat("a", maxBody) + `"}`)
+	body := strings.NewReader(`{"capture":"` + strings.Repeat("a", int(maxBody)) + `"}`)
 	res := send(t, s, http.MethodPost, "/v1/import", body, map[string]string{"Authorization": "Bearer " + key})
 	if res.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d", res.StatusCode)

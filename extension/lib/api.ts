@@ -1,6 +1,8 @@
 // Client for Blueline's local HTTP API. Every thrown Error carries a message
 // fit to show the user.
-const BASE = "http://127.0.0.1:7421";
+import api from "../../internal/extapi/extension.json";
+
+const BASE = `http://${api.addr}`;
 
 export const NOT_RUNNING = "Open Blueline, then try again.";
 export const BAD_KEY = "Blueline didn't accept the pairing key. Copy it again from Blueline → Settings.";

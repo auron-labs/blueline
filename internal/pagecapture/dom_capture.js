@@ -1,11 +1,12 @@
 // Reads layout, computed style, text, images and inline SVG from a page into
-// a JSON payload (see domCapture in dom_import.go). It takes the element to
+// a JSON payload (see session.PrepareDOMCapture). It takes the element to
 // capture; the page root is the document element. keep, when above 0, is how
 // many items of each long repeated list to capture. With findOnly set it
-// captures nothing and lists those lists instead. It only reads: nothing here
-// calls into the app, and the payload is validated as data on receipt.
-async (root, isPage, keep, findOnly) => {
-  const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_BYTES = 8e6, MAX_SCROLL_HEIGHT = 10000;
+// captures nothing and lists those lists instead. maxImageBytes is the
+// largest image it keeps (contract.json). It only reads: nothing here calls
+// into the app, and the payload is validated as data on receipt.
+async (root, isPage, keep, findOnly, maxImageBytes) => {
+  const MAX_NODES = 20000, MAX_DEPTH = 120, MAX_IMAGES = 60, MAX_SCROLL_HEIGHT = 10000;
   // How long one image may take to download before it is left to the app.
   const IMAGE_TIMEOUT_MS = 8000;
   // A long repeated list is at least REPEAT_MIN siblings of one shape that
@@ -324,11 +325,11 @@ async (root, isPage, keep, findOnly) => {
   const load = async (src, signal) => {
     try {
       if (src.startsWith('canvas:')) return canvases.get(src).toDataURL('image/png');
-      if (src.startsWith('data:')) return src.length < MAX_BYTES ? src : null;
+      if (src.startsWith('data:')) return src.length < maxImageBytes ? src : null;
       const resp = await fetch(src, signal ? { signal } : undefined);
       if (!resp.ok) return null;
       let blob = await resp.blob();
-      if (blob.size > MAX_BYTES) return null;
+      if (blob.size > maxImageBytes) return null;
       if (!/^image\/(png|jpeg|gif)$/.test(blob.type)) {
         // The project reads PNG, JPEG and GIF: redraw anything else as PNG.
         const bitmap = await createImageBitmap(blob);

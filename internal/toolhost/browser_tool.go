@@ -8,9 +8,9 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/pagecapture"
 	"blueline/internal/session"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,9 +19,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed dom_read.js
-var domReadJS string
 
 const (
 	browserToolName    = "browser"
@@ -33,16 +30,6 @@ var browserActions = []string{"load-page", "import-to-canvas", "screenshot-to-ca
 
 var browserTargets = []string{"full-page", "query"}
 
-// BrowserPage is the pane's page. Both methods wait for the page, so they
-// are called off the UI thread.
-type BrowserPage interface {
-	PageScripts
-	Capture(ctx context.Context, scope ShotScope, rootExpr string) (PageShot, error)
-	// Load navigates to a normalised address and returns when the page has
-	// loaded, or fails with the reason it did not.
-	Load(ctx context.Context, url string) error
-}
-
 // browserRequest is the browser tool's payload. FilePath is Blueline's own:
 // it names the design whose window holds the browser.
 type browserRequest struct {
@@ -52,7 +39,7 @@ type browserRequest struct {
 	QuerySelector string `json:"querySelector"`
 	URL           string `json:"url"`
 	// MaxRepeats is how many items of each long repeated list an import
-	// keeps: nil for DefaultKeepRepeats, 0 for all of them.
+	// keeps: nil for pagecapture.DefaultKeepRepeats, 0 for all of them.
 	MaxRepeats *int `json:"maxRepeats"`
 }
 
@@ -60,7 +47,7 @@ type browserRequest struct {
 // all of them.
 func (r browserRequest) keepRepeats() int {
 	if r.MaxRepeats == nil {
-		return DefaultKeepRepeats
+		return pagecapture.DefaultKeepRepeats
 	}
 	return *r.MaxRepeats
 }
@@ -86,7 +73,7 @@ func parseBrowserRequest(payload json.RawMessage) (browserRequest, error) {
 	}
 	switch req.Action {
 	case "load-page":
-		u, err := NormalizeBrowserURL(req.URL)
+		u, err := pagecapture.NormalizeURL(req.URL)
 		if err != nil {
 			return req, fmt.Errorf("browser: url: %w", err)
 		}
@@ -112,14 +99,8 @@ func (r browserRequest) rootExpr() string {
 })(%s)`, sel)
 }
 
-// PageScriptError is a script that threw in the browser page. A BrowserPage
-// returns it from EvalContext so the browser tool can report the page's message.
-type PageScriptError struct{ Message string }
-
-func (e *PageScriptError) Error() string { return "page script: " + e.Message }
-
 func pageError(err error) error {
-	if js, ok := errors.AsType[*PageScriptError](err); ok {
+	if js, ok := errors.AsType[*pagecapture.ScriptError](err); ok {
 		return errors.New("browser: " + js.Message)
 	}
 	return fmt.Errorf("browser: %w", err)
@@ -152,7 +133,7 @@ func (c *toolCall) browserTool() (any, error) {
 type browserTarget struct {
 	session *session.Session
 	path    string
-	page    BrowserPage
+	page    pagecapture.Page
 }
 
 // openBrowserTarget finds the design's window, opening the design when it is
@@ -198,13 +179,9 @@ func (t browserTarget) load(req browserRequest) (any, error) {
 func (t browserTarget) readElement(req browserRequest) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), browserReadTimeout)
 	defer cancel()
-	raw, err := t.page.EvalContext(ctx, fmt.Sprintf("(%s)(%s)", domReadJS, req.rootExpr()))
+	text, err := pagecapture.ReadElement(ctx, t.page, req.rootExpr())
 	if err != nil {
 		return nil, pageError(err)
-	}
-	text, ok := raw.(string)
-	if !ok {
-		return nil, errors.New("browser: the page returned nothing")
 	}
 	return text, nil
 }
@@ -217,14 +194,14 @@ func (t browserTarget) screenshot(req browserRequest) (*ImageResult, error) {
 	return &ImageResult{Type: "image", MimeType: "image/png", Data: shot.PNG, Info: map[string]any{"width": shot.Width, "height": shot.Height}}, nil
 }
 
-func (t browserTarget) capture(req browserRequest) (PageShot, error) {
-	scope := ShotPage
+func (t browserTarget) capture(req browserRequest) (pagecapture.Shot, error) {
+	scope := pagecapture.ShotPage
 	if req.Target == "query" {
-		scope = ShotElement
+		scope = pagecapture.ShotElement
 	}
 	shot, err := t.page.Capture(context.Background(), scope, req.rootExpr())
 	if err != nil {
-		return PageShot{}, pageError(err)
+		return pagecapture.Shot{}, pageError(err)
 	}
 	return shot, nil
 }
@@ -258,7 +235,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 // importElement captures the target off the UI thread, then imports it as
 // layers on the UI thread, as one undo step of the agent's turn.
 func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, error) {
-	capture, err := CaptureDOM(t.page, req.rootExpr(), req.Target == "full-page", req.keepRepeats())
+	capture, err := pagecapture.CaptureDOM(t.page, req.rootExpr(), req.Target == "full-page", req.keepRepeats())
 	if err != nil {
 		return nil, pageError(err)
 	}
@@ -270,7 +247,7 @@ func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, erro
 			imported, importErr = t.session.ImportDOMCapture(capture, x, y)
 			return importErr
 		})
-		LogPerf("import %dms on the UI thread, %d layers", time.Since(start).Milliseconds(), imported.Summary.Layers)
+		pagecapture.LogPerf("import %dms on the UI thread, %d layers", time.Since(start).Milliseconds(), imported.Summary.Layers)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("browser: %w", err)
