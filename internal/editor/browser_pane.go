@@ -90,6 +90,12 @@ type agentLoad struct {
 	committed bool
 }
 
+// startLoad shows address as the page being loaded and times its load.
+func (b *browserPane) startLoad(address string) {
+	b.notice, b.failed, b.pending, b.addr = "", "", address, address
+	b.timing.begin(time.Now())
+}
+
 func (b *browserPane) settleLoad(err error) {
 	if b.load != nil {
 		b.load.done <- err
@@ -194,9 +200,7 @@ func (a *editorApp) loadBrowserAddress() {
 		b.notice = err.Error()
 		return
 	}
-	b.notice, b.failed, b.pending = "", "", u
-	b.addr = u
-	b.timing.begin(time.Now())
+	b.startLoad(u)
 	if err := b.view.Page().LoadURL(u); err != nil {
 		b.notice = err.Error()
 	}
@@ -517,8 +521,7 @@ func (p panePage) Load(ctx context.Context, address string) error {
 	update(p.app.win, func() {
 		b.settleLoad(errors.New("another load replaced this one"))
 		b.load = &agentLoad{done: done}
-		b.notice, b.failed, b.pending, b.addr = "", "", address, address
-		b.timing.begin(time.Now())
+		b.startLoad(address)
 		if err := p.LoadURL(address); err != nil {
 			b.settleLoad(err)
 		}
@@ -532,6 +535,9 @@ func (p panePage) Load(ctx context.Context, address string) error {
 				b.load = nil
 			}
 		})
-		return fmt.Errorf("timed out waiting for %s to load", address)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("timed out waiting for %s to load", address)
+		}
+		return fmt.Errorf("load %s: %w", address, ctx.Err())
 	}
 }

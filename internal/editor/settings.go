@@ -28,15 +28,31 @@ import (
 type settingsTab struct {
 	name, description string
 	icon              func() *ui.SVG
+	show              func(s *settingsPage, p chromePalette, w *editorWindow)
 }
 
 // settingsTabs are the pages of Settings, in the order the nav lists them.
 var settingsTabs = []settingsTab{
-	{"General", "These settings apply to every project.", lucide.SlidersHorizontal},
-	{"Agents", "The agent and model new conversations start with. You can still switch in the Agent panel.", lucide.Bot},
-	{"Keyboard", "Click a shortcut, then press the keys you want. Esc cancels.", lucide.Keyboard},
-	{"Integrations", "Connect Blueline to your terminal and your browser.", lucide.Plug},
-	{"Troubleshooting", "Information to include when you report a problem.", lucide.LifeBuoy},
+	{
+		"General", "These settings apply to every project.", lucide.SlidersHorizontal,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.generalPage(p, w.sh.prefs) },
+	},
+	{
+		"Agents", "The agent and model new conversations start with. You can still switch in the Agent panel.", lucide.Bot,
+		(*settingsPage).agentsPage,
+	},
+	{
+		"Keyboard", "Click a shortcut, then press the keys you want. Esc cancels.", lucide.Keyboard,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.keyboardPage(p, w.sh) },
+	},
+	{
+		"Integrations", "Connect Blueline to your terminal and your browser.", lucide.Plug,
+		(*settingsPage).integrationsPage,
+	},
+	{
+		"Troubleshooting", "Information to include when you report a problem.", lucide.LifeBuoy,
+		func(s *settingsPage, p chromePalette, w *editorWindow) { s.troubleshootingPage(p, w.sh.prefs) },
+	},
 }
 
 // settingsPage is the state of the Settings page.
@@ -148,18 +164,7 @@ func (s *settingsPage) page(p chromePalette, w *editorWindow, tab string) {
 		components.Text(tab).Style(style.FontSize(18), style.FontWeight(600))
 		components.Text(settingsTabs[i].description).Style(style.FontSize(13), style.TextColor(p.muted))
 	})
-	switch tab {
-	case "General":
-		s.generalPage(p, w.sh.prefs)
-	case "Agents":
-		s.agentsPage(p, w)
-	case "Keyboard":
-		s.keyboardPage(p, w.sh)
-	case "Integrations":
-		s.integrationsPage(p, w)
-	case "Troubleshooting":
-		s.troubleshootingPage(p, w.sh.prefs)
-	}
+	settingsTabs[i].show(s, p, w)
 }
 
 // settingsList is the rows of one section, divided by lines.
@@ -235,23 +240,16 @@ func (l *settingsList) add(r settingsRow) {
 }
 
 // toggle is the row's switch for a saved on/off preference.
-func (l *settingsList) toggle(title, desc string, on *bool, after func()) {
+func (l *settingsList) toggle(title, desc string, on *ui.Signal[bool]) {
 	l.row(title, desc, func() {
-		components.Switch(bound(func() bool { return *on }, func(v bool) {
-			*on = v
-			after()
-		}), title, components.SwitchOptions{HideLabel: true, Compact: true})
+		components.Switch(on, title, components.SwitchOptions{HideLabel: true, Compact: true})
 	})
 }
 
 // distance is the row's field for a length in px.
-func (l *settingsList) distance(title, desc string, v *float64, lo, hi, step float64, after func()) {
+func (l *settingsList) distance(title, desc string, value *ui.Signal[float64], lo, hi, step float64) {
 	p := l.p
 	l.row(title, desc, func() {
-		value := bound(func() float64 { return *v }, func(x float64) {
-			*v = x
-			after()
-		})
 		field := components.NumberInput(value, lo, hi, step, components.NumberInputOptions{HideStepper: true}).Label(title)
 		field.Style(style.Width(72), style.Height(28), style.FontSize(13))
 		field.DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -280,22 +278,21 @@ func themeControl(p chromePalette, prefs *prefs) {
 }
 
 func (s *settingsPage) generalPage(p chromePalette, prefs *prefs) {
-	save := prefs.save
 	settingsSection(p, "Appearance", func(l *settingsList) {
 		l.row("Theme", "Follow the system, or always use dark or light.", func() { themeControl(p, prefs) })
 	})
 	settingsSection(p, "Canvas", func(l *settingsList) {
-		l.distance("Nudge distance", "How far the arrow keys move a selection.", &prefs.NudgeSmall, 0.1, 100, 0.5, save)
-		l.distance("Shift-nudge distance", "How far Shift and an arrow key move a selection.", &prefs.NudgeBig, 1, 200, 1, save)
-		l.toggle("Snap to pixel", "Keep positions and sizes on whole pixels.", &prefs.SnapPixel, save)
-		l.toggle("Pixel grid", "Show the pixel grid when zoomed in closely.", &prefs.PixelGrid, save)
+		l.distance("Nudge distance", "How far the arrow keys move a selection.", pref(prefs, &prefs.NudgeSmall), 0.1, 100, 0.5)
+		l.distance("Shift-nudge distance", "How far Shift and an arrow key move a selection.", pref(prefs, &prefs.NudgeBig), 1, 200, 1)
+		l.toggle("Snap to pixel", "Keep positions and sizes on whole pixels.", pref(prefs, &prefs.SnapPixel))
+		l.toggle("Pixel grid", "Show the pixel grid when zoomed in closely.", pref(prefs, &prefs.PixelGrid))
 	})
 	settingsSection(p, "Zoom and scroll", func(l *settingsList) {
-		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", &prefs.WheelZoom, save)
-		l.toggle("Invert zoom direction", "Scroll down to zoom in.", &prefs.InvertWheel, save)
+		l.toggle("Scroll to zoom", "The scroll wheel zooms the canvas instead of panning it.", pref(prefs, &prefs.WheelZoom))
+		l.toggle("Invert zoom direction", "Scroll down to zoom in.", pref(prefs, &prefs.InvertWheel))
 	})
 	settingsSection(p, "Accessibility", func(l *settingsList) {
-		l.toggle("Reduce motion", "Turn off panel and zoom animations.", &prefs.ReduceMotion, save)
+		l.toggle("Reduce motion", "Turn off panel and zoom animations.", pref(prefs, &prefs.ReduceMotion))
 	})
 }
 
@@ -355,7 +352,7 @@ func (s *settingsPage) agentsPage(p chromePalette, w *editorWindow) {
 		})
 	})
 	settingsSection(p, "Pictures", func(l *settingsList) {
-		l.toggle("Search for pictures", "Agents can fill a picture with a freely licensed photo from Openverse. Only the picture's subject is sent.", &prefs.ImageSearch, prefs.save)
+		l.toggle("Search for pictures", "Agents can fill a picture with a freely licensed photo from Openverse. Only the picture's subject is sent.", pref(prefs, &prefs.ImageSearch))
 	})
 }
 
@@ -608,10 +605,11 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 
 func (s *settingsPage) troubleshootingPage(p chromePalette, prefs *prefs) {
 	settingsSection(p, "Logging", func(l *settingsList) {
-		l.toggle("Debug logging", "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.", &prefs.DebugLogging, func() {
-			applog.SetDebug(prefs.DebugLogging)
+		l.toggle("Debug logging", "Logs everything agents send and receive. The log grows quickly, so turn this off when you're done.", bound(func() bool { return prefs.DebugLogging }, func(on bool) {
+			prefs.DebugLogging = on
+			applog.SetDebug(on)
 			prefs.save()
-		})
+		}))
 		l.row("Log folder", "Open the folder Blueline writes its logs to.", func() {
 			// Open the folder rather than select the file: Explorer's /select
 			// switch is ignored by replacement file managers.

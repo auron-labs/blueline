@@ -335,11 +335,11 @@ func (d *dashboard) projectIndex(path string) int {
 func (d *dashboard) openProjectSettings(project projects.Project) {
 	d.settings, d.settingsPath = true, project.Path
 	d.projectName = project.Name
-	file, _ := implementation.Load(project.Path)
+	file, loadErr := implementation.Load(project.Path)
 	d.tracking, d.uiPaths = file.Enabled, strings.Join(file.UIPaths, "\n")
 	d.projectError = ""
 	prompt, err := toolhost.ProjectPrompt(project)
-	if err != nil {
+	if err := errors.Join(loadErr, err); err != nil {
 		d.projectError = err.Error()
 	}
 	d.projectPrompt = prompt
