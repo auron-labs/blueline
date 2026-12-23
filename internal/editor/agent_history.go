@@ -11,7 +11,6 @@ import (
 	"blueline/internal/atomicfile"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -86,13 +85,12 @@ func (a *editorApp) agentHistoryDir() string {
 	if scope == "" {
 		return ""
 	}
-	base, err := appdata.Dir()
+	base, err := appdata.ConversationsDir()
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "editorApp.agentHistoryDir", "editor", fmt.Errorf("agent: conversation history unavailable: %w", err))
 		return ""
 	}
-	sum := sha256.Sum256([]byte(scope))
-	return filepath.Join(base, "conversations", hex.EncodeToString(sum[:16]))
+	return filepath.Join(base, appdata.PathKey(scope))
 }
 
 // syncAgentScope loads the saved conversations of the project the panel now

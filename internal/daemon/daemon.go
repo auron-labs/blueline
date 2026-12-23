@@ -77,7 +77,11 @@ func (d *daemon) control() toolbus.Control {
 func Run() error {
 	d := newDaemon(nil)
 	d.idle = time.AfterFunc(idleTimeout, d.idleExpired)
-	sock := toolbus.AppSocketPath()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		d.idle.Stop()
+		return fmt.Errorf("daemon: %w", err)
+	}
 	claim, err := toolbus.TryClaim(sock, d.handle, d.control())
 	if errors.Is(err, toolbus.ErrHeld) {
 		d.idle.Stop()

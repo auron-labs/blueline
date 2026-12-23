@@ -55,7 +55,7 @@ func startDaemon(t *testing.T) *testDaemon {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	d := &testDaemon{sock: toolbus.AppSocketPath(), exit: make(chan error, 1)}
+	d := &testDaemon{sock: appSocket(t), exit: make(chan error, 1)}
 	go func() { d.exit <- Run() }()
 	t.Cleanup(func() {
 		if d.left() {

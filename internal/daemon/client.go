@@ -27,8 +27,12 @@ const (
 // be found again, all within one budget of a few seconds. A call that was
 // sent and got no reply is returned as an error and never sent again.
 func Call(ctx context.Context, clientID, projectRoot, name string, args json.RawMessage, mayStart bool) (json.RawMessage, error) {
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return nil, err
+	}
 	var result json.RawMessage
-	err := find(ctx, mayStart, func(ctx context.Context) error {
+	err = find(ctx, sock, mayStart, func(ctx context.Context) error {
 		// A caller that may not start a daemon may not replace one either.
 		if mayStart {
 			if err := replaceStaleDaemon(ctx); err != nil {
@@ -36,7 +40,7 @@ func Call(ctx context.Context, clientID, projectRoot, name string, args json.Raw
 			}
 		}
 		var err error
-		result, err = toolbus.Call(ctx, toolbus.AppSocketPath(), clientID, projectRoot, name, args)
+		result, err = toolbus.Call(ctx, sock, clientID, projectRoot, name, args)
 		return err
 	})
 	return result, err
@@ -45,16 +49,24 @@ func Call(ctx context.Context, clientID, projectRoot, name string, args json.Raw
 // Owner asks the owner of the shared tool socket who it is. A
 // *toolbus.DialError means nobody owns it.
 func Owner(ctx context.Context) (toolbus.Status, error) {
-	return toolbus.QueryStatus(ctx, toolbus.AppSocketPath())
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return toolbus.Status{}, err
+	}
+	return toolbus.QueryStatus(ctx, sock)
 }
 
 // EnsureStarted makes sure an owner is running, starting the daemon if not,
 // and returns it.
 func EnsureStarted(ctx context.Context) (toolbus.Status, error) {
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return toolbus.Status{}, err
+	}
 	var st toolbus.Status
-	err := find(ctx, true, func(ctx context.Context) error {
+	err = find(ctx, sock, true, func(ctx context.Context) error {
 		var err error
-		st, err = Owner(ctx)
+		st, err = toolbus.QueryStatus(ctx, sock)
 		return err
 	})
 	return st, err
@@ -93,7 +105,10 @@ func StartServing(ctx context.Context, host string, port int) (toolbus.Status, e
 // Nothing happens when the app owns the tool host. A save error from the
 // daemon is returned.
 func Stop(ctx context.Context) (toolbus.Status, error) {
-	sock := toolbus.AppSocketPath()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return toolbus.Status{}, err
+	}
 	st, err := Owner(ctx)
 	if err != nil || st.Owner != toolbus.OwnerDaemon {
 		return st, err
@@ -118,7 +133,7 @@ func Stop(ctx context.Context) (toolbus.Status, error) {
 // find runs try until it neither fails to dial nor gets a retry. A failed
 // dial starts the daemon when mayStart is set and no process holds the lock; a
 // retry means the owner is leaving, so the next daemon may be started at once.
-func find(ctx context.Context, mayStart bool, try func(context.Context) error) error {
+func find(ctx context.Context, sock string, mayStart bool, try func(context.Context) error) error {
 	deadline := time.Now().Add(findBudget)
 	var lastSpawn time.Time
 	for {
@@ -132,7 +147,7 @@ func find(ctx context.Context, mayStart bool, try func(context.Context) error) e
 			}
 			// A held lock with nothing listening is a daemon that is starting
 			// or leaving: starting another would only lose to it.
-			if time.Since(lastSpawn) >= respawnAfter && !toolbus.LockHeld(toolbus.AppSocketPath()) {
+			if time.Since(lastSpawn) >= respawnAfter && !toolbus.LockHeld(sock) {
 				if err := Spawn(); err != nil {
 					return err
 				}
@@ -182,7 +197,10 @@ func replaceStaleDaemon(ctx context.Context) error {
 	if buildChecked || ownerAsked {
 		return nil
 	}
-	sock := toolbus.AppSocketPath()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return err
+	}
 	st, err := toolbus.QueryStatus(ctx, sock)
 	if _, ok := errors.AsType[*toolbus.DialError](err); ok {
 		return err

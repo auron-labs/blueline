@@ -6,6 +6,7 @@ package session
 // when artwork arrives. Only the validated prefix and name are sent.
 
 import (
+	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/icons"
 	"context"
@@ -101,11 +102,11 @@ func iconifyCachePath(name string) (string, error) {
 	if !ok {
 		return "", errors.New("invalid Iconify icon name")
 	}
-	base, err := os.UserCacheDir()
+	base, err := appdata.CacheDir()
 	if err != nil {
-		return "", fmt.Errorf("find user cache: %w", err)
+		return "", err
 	}
-	return filepath.Join(base, "blueline", "iconify", prefix, icon+".svg"), nil
+	return filepath.Join(base, "iconify", prefix, icon+".svg"), nil
 }
 
 // loadCachedIconify reads a cached response into memory. Corrupt or unusable

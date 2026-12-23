@@ -10,10 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const inBrowser = false
@@ -81,7 +83,11 @@ var toolSocketClaim atomic.Pointer[toolbus.Claim]
 // that the claim is retried in the background, with calls still reaching the
 // daemon meanwhile, until the app owns the socket or another app does.
 func serveToolSocket(handler toolbus.Handler) {
-	sock := toolbus.AppSocketPath()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "serveToolSocket", "editor", err)
+		return
+	}
 	ctl := toolbus.Control{Owner: toolbus.OwnerApp}
 	claim := func(wait time.Duration) (done bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), wait)

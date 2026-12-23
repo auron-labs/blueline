@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"blueline/internal/appdata"
 	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
 	"context"
@@ -25,7 +26,7 @@ func spawnDaemon(args ...string) error {
 	if err != nil {
 		return fmt.Errorf("start the Blueline background process: %w", err)
 	}
-	dir, err := stateDir()
+	dir, err := appdata.RuntimeDir()
 	if err != nil {
 		return fmt.Errorf("start the Blueline background process: %w", err)
 	}

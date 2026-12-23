@@ -5,6 +5,7 @@
 package implementation
 
 import (
+	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
@@ -169,15 +170,18 @@ func LoadDesign(root, design string) (*ble.Document, error) {
 
 // FindProjectRoot is the nearest folder at or above dir that holds a
 // .blueline folder or is a registered project, which has none before its first
-// design, or "". The home folder never counts: its .blueline holds the app's
-// tool socket, not designs.
+// design, or "". The search stops at the home folder, whose .blueline is
+// appdata.RuntimeDir, not a design folder.
 func FindProjectRoot(dir string) string {
-	home, _ := os.UserHomeDir()
+	runtimeDir, err := appdata.RuntimeDir()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", err)
+	}
 	registered, err := projects.Load()
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", fmt.Errorf("find the project of %s: %w", dir, err))
 	}
-	for dir != home {
+	for projects.DesignDir(dir) != runtimeDir {
 		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
 			return dir
 		}

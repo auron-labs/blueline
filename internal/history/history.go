@@ -96,8 +96,7 @@ func (s *Store) dir(docPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve document path: %w", err)
 	}
-	sum := sha256.Sum256([]byte(abs))
-	return filepath.Join(s.root, hex.EncodeToString(sum[:16])), nil
+	return filepath.Join(s.root, appdata.PathKey(abs)), nil
 }
 
 // UndoDir returns the folder holding the undo history of the document at path,

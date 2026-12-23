@@ -161,8 +161,6 @@ func Run(notice string) error {
 			showAppWindow()
 		}
 	})
-	moveLegacyHistory()
-
 	setAppMenu()
 
 	startToolHost()

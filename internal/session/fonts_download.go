@@ -6,6 +6,7 @@ package session
 // sent. A family that cannot be fetched keeps its fallback rendering.
 
 import (
+	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"context"
@@ -261,11 +262,11 @@ func (s *Session) fontFaces() map[string][]fontFace {
 }
 
 func fontCacheDir(family string) (string, error) {
-	base, err := os.UserCacheDir()
+	base, err := appdata.CacheDir()
 	if err != nil {
-		return "", fmt.Errorf("locate user cache dir: %w", err)
+		return "", err
 	}
-	return filepath.Join(base, "blueline", "fonts", strings.ToLower(url.PathEscape(family))), nil
+	return filepath.Join(base, "fonts", strings.ToLower(url.PathEscape(family))), nil
 }
 
 // registerCachedFont registers every cached face of family and reports

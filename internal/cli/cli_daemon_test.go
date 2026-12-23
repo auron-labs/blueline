@@ -34,7 +34,7 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, projects.DesignDirName, "a.ble"), []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sock := toolbus.AppSocketPath()
+	sock := appSocket(t)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -99,7 +99,7 @@ func TestServeOnABusyPortLeavesTheDaemonAlone(t *testing.T) {
 
 	exit := make(chan error, 1)
 	go func() { exit <- daemon.Run() }()
-	sock := toolbus.AppSocketPath()
+	sock := appSocket(t)
 	deadline := time.Now().Add(5 * time.Second)
 	for !toolbus.Reachable(sock) {
 		if time.Now().After(deadline) {
@@ -138,4 +138,13 @@ func TestServeOnABusyPortLeavesTheDaemonAlone(t *testing.T) {
 	if st, err := daemon.Owner(ctx); err != nil || st.Owner != toolbus.OwnerDaemon || st.PID != os.Getpid() {
 		t.Fatalf("owner after the failed serve = %+v, %v; want the daemon still running", st, err)
 	}
+}
+
+func appSocket(t *testing.T) string {
+	t.Helper()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sock
 }

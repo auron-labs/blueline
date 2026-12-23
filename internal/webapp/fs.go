@@ -54,13 +54,13 @@ func newFileRoots(tmp string) (*fileRoots, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Blueline's folder: %w", err)
 	}
-	cache, err := os.UserCacheDir()
+	cache, err := appdata.CacheDir()
 	if err != nil {
-		return nil, fmt.Errorf("find the cache folder: %w", err)
+		return nil, err
 	}
 	return &fileRoots{fixed: []string{
 		ble.CanonicalDocumentPath(data),
-		ble.CanonicalDocumentPath(filepath.Join(cache, "blueline")),
+		ble.CanonicalDocumentPath(cache),
 		ble.CanonicalDocumentPath(tmp),
 	}}, nil
 }

@@ -122,7 +122,7 @@ func headlessHandler(root string) toolbus.Handler {
 // socket, through the claim, as the app does.
 func serveApp(t *testing.T, root string) {
 	t.Helper()
-	claim, err := toolbus.TryClaim(toolbus.AppSocketPath(), headlessHandler(root), toolbus.Control{Owner: toolbus.OwnerApp})
+	claim, err := toolbus.TryClaim(appSocket(t), headlessHandler(root), toolbus.Control{Owner: toolbus.OwnerApp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestToolCallsRelayToTheDaemonWithoutApp(t *testing.T) {
 	if !slices.Contains(toolNames(t, cs), "execute") {
 		t.Fatal("tools/list lacks execute")
 	}
-	if toolbus.Reachable(toolbus.AppSocketPath()) {
+	if toolbus.Reachable(appSocket(t)) {
 		t.Fatal("initialize and tools/list started the daemon")
 	}
 
@@ -282,7 +282,7 @@ func TestBackendChoice(t *testing.T) {
 		if got := designs(t, cs); !strings.Contains(got, "remote.ble") || strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the named socket's host: %s", got)
 		}
-		if toolbus.Reachable(toolbus.AppSocketPath()) {
+		if toolbus.Reachable(appSocket(t)) {
 			t.Fatal("a named socket started a daemon")
 		}
 	})
@@ -312,7 +312,7 @@ func TestBackendChoice(t *testing.T) {
 	})
 	t.Run("stale app socket", func(t *testing.T) {
 		isolate(t)
-		leaveStaleSocket(t, toolbus.AppSocketPath())
+		leaveStaleSocket(t, appSocket(t))
 		if got := designs(t, connect(t, localRoot)); !strings.Contains(got, "local.ble") {
 			t.Fatalf("designs from the daemon that replaced the stale socket: %s", got)
 		}
@@ -412,7 +412,7 @@ func serveStandIn(t *testing.T, check func(clientID, root string) error) {
 		}
 		return json.RawMessage(`"ok"`), nil
 	}
-	claim, err := toolbus.TryClaim(toolbus.AppSocketPath(), handler, toolbus.Control{Owner: toolbus.OwnerApp})
+	claim, err := toolbus.TryClaim(appSocket(t), handler, toolbus.Control{Owner: toolbus.OwnerApp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -645,4 +645,13 @@ func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
 			}
 		})
 	}
+}
+
+func appSocket(t *testing.T) string {
+	t.Helper()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sock
 }

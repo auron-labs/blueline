@@ -77,7 +77,7 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	buildChecked, ownerAsked = false, false
 	t.Cleanup(func() { buildChecked, ownerAsked = false, false })
-	sock := toolbus.AppSocketPath()
+	sock := appSocket(t)
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -122,4 +122,13 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	if err != nil || st.Build != toolbus.SelfStatus(toolbus.OwnerDaemon).Build {
 		t.Errorf("owner after the call: %+v, %v", st, err)
 	}
+}
+
+func appSocket(t *testing.T) string {
+	t.Helper()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sock
 }

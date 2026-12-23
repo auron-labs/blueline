@@ -4,6 +4,7 @@
 package toolbus
 
 import (
+	"blueline/internal/appdata"
 	"blueline/internal/toolhost"
 	"bufio"
 	"encoding/json"
@@ -58,9 +59,12 @@ func HostHandler(h *toolhost.Host) Handler {
 }
 
 // AppSocketPath is the running app's tool socket, ~/.blueline/socket/blueline.sock.
-func AppSocketPath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".blueline", "socket", "blueline.sock")
+func AppSocketPath() (string, error) {
+	dir, err := appdata.RuntimeDir()
+	if err != nil {
+		return "", fmt.Errorf("tool socket: %w", err)
+	}
+	return filepath.Join(dir, "socket", "blueline.sock"), nil
 }
 
 // ServeSocket listens on a private tool bus socket and answers tool_request

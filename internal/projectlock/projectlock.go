@@ -10,8 +10,6 @@ package projectlock
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -126,12 +124,11 @@ func IsHeld(err error) bool {
 // stays after release: removing it would let two sessions lock different
 // files of the same name.
 func lockPath(root string) (string, error) {
-	dir, err := appdata.Dir()
+	dir, err := appdata.LocksDir()
 	if err != nil {
 		return "", fmt.Errorf("project lock: %w", err)
 	}
-	sum := sha256.Sum256([]byte(root))
-	return filepath.Join(dir, "locks", hex.EncodeToString(sum[:12])+".lock"), nil
+	return filepath.Join(dir, appdata.PathKey(root)+".lock"), nil
 }
 
 func readHolder(path string) Holder {

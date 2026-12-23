@@ -4,7 +4,6 @@ package editor
 // offers them for browsing and restoring from the editor window.
 
 import (
-	"blueline/internal/appdata"
 	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/projects"
@@ -33,18 +32,6 @@ import (
 )
 
 func historyStore() (*history.Store, error) { return history.DefaultStore() }
-
-// moveLegacyHistory moves the history folder from where earlier releases kept
-// it, under the framework's user data folder, to the shared location.
-func moveLegacyHistory() {
-	legacy, err := mygo.App.Path(mygo.PathUserData)
-	if err == nil {
-		err = appdata.MoveHistory(filepath.Join(legacy, "History"))
-	}
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "moveLegacyHistory", "editor", fmt.Errorf("history: move to the shared folder: %w", err))
-	}
-}
 
 // recordVersion stores data as a version of the document saved at path.
 // History is best effort: failures are logged and never interrupt editing.

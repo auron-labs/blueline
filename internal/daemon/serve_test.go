@@ -42,7 +42,7 @@ func TestServerRoutesHeldProjectsAndYieldsTheRest(t *testing.T) {
 			return json.Marshal(map[string]string{"relayed": name})
 		}
 	})
-	d := &testDaemon{sock: toolbus.AppSocketPath()}
+	d := &testDaemon{sock: appSocket(t)}
 	deadline := time.Now().Add(5 * time.Second)
 	for !toolbus.Reachable(d.sock) {
 		if time.Now().After(deadline) {
@@ -142,7 +142,7 @@ func TestStopEndsAServingDaemon(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the server kept running after stop")
 	}
-	if toolbus.LockHeld(toolbus.AppSocketPath()) {
+	if toolbus.LockHeld(appSocket(t)) {
 		t.Error("the socket lock is still held")
 	}
 }
@@ -170,7 +170,7 @@ func TestServerRefusesWhileTheAppOwnsTheSocket(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	app, err := toolbus.TryClaim(toolbus.AppSocketPath(), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil }, toolbus.Control{Owner: toolbus.OwnerApp})
+	app, err := toolbus.TryClaim(appSocket(t), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil }, toolbus.Control{Owner: toolbus.OwnerApp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestServerFailsWhenTheDaemonWillNotLeave(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	stubborn, err := toolbus.TryClaim(toolbus.AppSocketPath(), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil },
+	stubborn, err := toolbus.TryClaim(appSocket(t), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil },
 		toolbus.Control{Owner: toolbus.OwnerDaemon, Release: func() error { return errors.New("busy") }})
 	if err != nil {
 		t.Fatal(err)

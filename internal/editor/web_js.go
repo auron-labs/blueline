@@ -59,8 +59,8 @@ func startToolHost() {
 		}
 		mygo.App.SetPath(mygo.PathUserData, dir)
 	}
-	if dir, err := os.UserCacheDir(); err == nil {
-		mygo.App.SetPath(mygo.PathCache, filepath.Join(dir, "blueline", "web"))
+	if dir, err := appdata.CacheDir(); err == nil {
+		mygo.App.SetPath(mygo.PathCache, filepath.Join(dir, "web"))
 	}
 	origin := js.Global().Get("location").Get("origin").String()
 	go relayToolCalls(origin, os.Getenv("BLUELINE_WEB_SESSION"))

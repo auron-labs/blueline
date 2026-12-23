@@ -62,12 +62,6 @@ func Start(name string, dev bool) (stop func()) {
 		return func() {}
 	}
 	logger = slog.New(levelHandler{logger.Handler()})
-	// Logs used to be written to ~/.blueline; nothing writes those files now.
-	if home, err := os.UserHomeDir(); err == nil {
-		old := filepath.Join(home, ".blueline", name+".log")
-		_ = os.Remove(old)
-		_ = os.Remove(old + ".1")
-	}
 	previous := slog.Default()
 	slog.SetDefault(logger)
 	var crash io.Closer

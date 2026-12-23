@@ -42,7 +42,10 @@ func (s *Server) Ready() <-chan struct{} { return s.ready }
 // ErrAppRunning when the app owns the socket, and when the process does not
 // leave within takeoverWait.
 func (s *Server) Run(ctx context.Context) error {
-	sock := toolbus.AppSocketPath()
+	sock, err := toolbus.AppSocketPath()
+	if err != nil {
+		return err
+	}
 	claimCtx, cancel := context.WithTimeout(ctx, takeoverWait)
 	claim, err := toolbus.Takeover(claimCtx, sock, s.d.handle, s.d.control())
 	cancel()
