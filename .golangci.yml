@@ -82,6 +82,8 @@ linters:
             - "**/internal/blecss/**"
             - "**/internal/textfmt/**"
             - "**/internal/filestamp/**"
+            - "**/internal/poll/**"
+            - "**/internal/httpjson/**"
           deny:
             - pkg: github.com/auron-labs/mygo
               desc: core packages must not depend on the app framework or its UI components
@@ -109,6 +111,7 @@ linters:
             - "**/internal/pagecapture/**"
             - "**/internal/agentchat/**"
             - "**/internal/toolbus/**"
+            - "**/internal/extapi/**"
             - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"
             - "**/internal/webapp/**"
@@ -125,6 +128,75 @@ linters:
               desc: the headless path must not depend on the UI theme
             - pkg: blueline/internal/editor
               desc: the headless path must not depend on the editor
+        transport:
+          files:
+            - "**/internal/toolbus/**"
+          deny:
+            - pkg: blueline/internal/extapi
+              desc: the extension API is started by the socket's owners, not by the transport
+            - pkg: blueline/internal/toolhost
+              desc: the transport carries tool calls; it does not run them
+        leaves:
+          # Small shared packages that everything may use, so they use nothing of Blueline's.
+          files:
+            - "**/internal/appdata/**"
+            - "**/internal/atomicfile/**"
+            - "**/internal/docpath/**"
+            - "**/internal/filestamp/**"
+            - "**/internal/textfmt/**"
+            - "**/internal/rgba/**"
+            - "**/internal/poll/**"
+            - "**/internal/httpjson/**"
+            - "**/internal/toolspec/**"
+            - "**/internal/webapp/wire/**"
+            - "**/internal/blecss/**"
+            - "**/internal/webfetch/**"
+            - "**/internal/cliexit/**"
+          deny:
+            - pkg: blueline/internal
+              desc: shared leaf packages must not import other Blueline packages
+        projects:
+          files:
+            - "**/internal/projects/**"
+          deny:
+            - pkg: blueline/internal/libraries
+              desc: libraries builds on projects; a project's library copies live in libraries
+        csscolor:
+          files:
+            - "!**/internal/rgba/**"
+          deny:
+            - pkg: github.com/mazznoer/csscolorparser
+              desc: parse colours with rgba
+        replaced:
+          # Packages the codebase measured and turned down, or replaced with a
+          # better fit. The reasons are the same as when they were rejected.
+          files:
+            - "**/*.go"
+          deny:
+            - pkg: math/rand$
+              desc: use math/rand/v2
+            - pkg: sort$
+              desc: use the slices package
+            - pkg: github.com/natefinch/atomic
+              desc: new files get mode 0600 whatever is asked; use atomicfile
+            - pkg: github.com/google/renameio
+              desc: not built on Windows; use atomicfile
+            - pkg: github.com/hashicorp/golang-lru
+              desc: the expirable cache runs a ticker goroutine in every process; use jellydator/ttlcache
+            - pkg: github.com/cenkalti/backoff
+              desc: wraps every failure in RetryError and changes error text; use poll.Until
+            - pkg: github.com/go-git/go-git
+              desc: disagrees with git on unborn branches and empty .git folders and cannot run in wasm; use gitrepo
+            - pkg: github.com/sabhiram/go-gitignore
+              desc: unmaintained and mis-matches nested paths
+            - pkg: github.com/microcosm-cc/bluemonday
+              desc: lowercases case-sensitive SVG names such as viewBox
+            - pkg: github.com/tailscale/hujson
+              desc: about 17x slower on document load than ble.StripJSONC
+            - pkg: github.com/gowebpki/jcs
+              desc: several times slower than ble's canonical form on duplicate detection
+            - pkg: github.com/sahilm/fuzzy
+              desc: scattered-letter matching and scoring would change search results and highlights
         toolhost:
           files:
             - "**/internal/toolhost/**"
