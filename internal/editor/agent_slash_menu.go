@@ -56,13 +56,13 @@ func (a *editorApp) skillMenuKey(k ui.TextKey) bool {
 	}
 	skills, commands := a.slashRows()
 	rows := len(skills) + len(commands)
+	if stepHighlight(k.Key, &p.skillIndex, rows) {
+		// The keys take over from a resting pointer, so the footer and ↵
+		// describe what Enter does.
+		p.skillHover, p.skillReveal = "", true
+		return true
+	}
 	switch k.Key { //nolint:exhaustive // every other key types into the query
-	// The keys take over from a resting pointer, so the footer and ↵ describe
-	// what Enter does.
-	case ui.KeyDown:
-		p.skillIndex, p.skillHover, p.skillReveal = min(p.skillIndex+1, rows-1), "", true
-	case ui.KeyUp:
-		p.skillIndex, p.skillHover, p.skillReveal = max(p.skillIndex-1, 0), "", true
 	case ui.KeyEnter:
 		if k.Mods != 0 {
 			return false

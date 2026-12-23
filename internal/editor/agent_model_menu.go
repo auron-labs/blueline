@@ -246,11 +246,11 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 			search.Style(s.Background(colors.raised), s.BorderWidth(1), s.BorderColor(colors.strong), s.Height(28), s.FontSize(14)).
 				OnKey(func(k ui.KeyEvent) bool {
 					rows, _, _ := p.modelMenuState()
+					if stepHighlight(k.Key, &p.modelCursor, len(rows)) {
+						p.modelReveal = true
+						return true
+					}
 					switch k.Key { //nolint:exhaustive // only the navigation keys are handled here
-					case ui.KeyDown:
-						p.modelCursor, p.modelReveal = min(p.modelCursor+1, len(rows)-1), true
-					case ui.KeyUp:
-						p.modelCursor, p.modelReveal = max(p.modelCursor-1, 0), true
 					case ui.KeyEnter:
 						if p.modelCursor >= 0 {
 							pick(rows[p.modelCursor], true)
