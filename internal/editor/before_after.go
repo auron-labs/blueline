@@ -174,7 +174,7 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 			}
 			layerName := ""
 			if e := s.FindPath(m.path); e != nil {
-				layerName = e.Node.Label()
+				layerName = e.Node.Name()
 			}
 			position := bound(func() float32 { return m.position }, func(v float32) { m.position = v })
 			cmp := components.ImageCompare(position,

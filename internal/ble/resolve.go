@@ -454,7 +454,7 @@ func originProps(origin *Node, prefix string) map[string]any {
 		}
 	}
 	qualifyRefs(props)
-	return RebaseImageURLs(props, origin.doc.dir, "").(map[string]any)
+	return rebaseImageURLs(props, origin.doc.dir, "").(map[string]any)
 }
 
 // mergeProps copies override props from ref onto the expanded node

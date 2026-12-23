@@ -87,7 +87,7 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 		if s.TextStyles != nil {
 			s.TextStyles = map[string]TextStyleMetadata{}
 			for name, style := range p.DesignSystem.TextStyles {
-				style.Properties = cloneStringMap(style.Properties)
+				style.Properties = maps.Clone(style.Properties)
 				s.TextStyles[name] = style
 			}
 		}
@@ -486,16 +486,17 @@ func CatalogueTextTokenMetadata(property string) TokenMetadata {
 // PreviewDocument derives a specimen document that retains origin lookup while
 // rendering only the temporary specimen node.
 func PreviewDocument(source *Document, node *Node, theme Theme) *Document {
-	d := *source
-	d.ThemeOverride = Theme(cloneStringMap(theme))
-	d.scripts = nil
 	node = node.Clone()
 	node.ID = "__catalogue_preview"
 	for source.FindLocal(node.ID) != nil {
 		node.ID += "_"
 	}
-	d.Children = append(slices.Clone(source.Children), node)
-	return &d
+	return &Document{
+		Version: source.Version, Themes: source.Themes, Imports: source.Imports, Variables: source.Variables,
+		Children: append(slices.Clone(source.Children), node), Blueline: source.Blueline,
+		dir: source.dir, libs: source.libs, libErrs: source.libErrs,
+		ThemeOverride: maps.Clone(theme), FrameThemes: source.FrameThemes,
+	}
 }
 
 // libraryUsers names the nodes that use the library imported as alias: its

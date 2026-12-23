@@ -153,7 +153,7 @@ func TestEditorChromeCanvasHistoryAndSelection(t *testing.T) {
 		t.Fatal("Redo did not restore the drawn rectangle")
 	}
 	settle(tt)
-	name := a.cv.Doc.Children[0].Label()
+	name := a.cv.Doc.Children[0].Name()
 	if err := tt.Click("Hide layer " + name); err != nil {
 		t.Fatal(err)
 	}

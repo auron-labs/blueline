@@ -129,7 +129,7 @@ func (a *editorApp) catalogueLayout() string {
 		fmt.Fprintf(&b, "t:%s:%s:%v\n", name, system.TextStyles[name].Group, system.TextStyles[name].Properties)
 	}
 	for _, node := range d.Components() {
-		fmt.Fprintf(&b, "c:%s:%s:%s\n", node.ID, node.Label(), system.Components[node.ID].Group)
+		fmt.Fprintf(&b, "c:%s:%s:%s\n", node.ID, node.Name(), system.Components[node.ID].Group)
 	}
 	if lib := d.ComponentLibrary(); lib != nil {
 		for _, token := range lib.Contract {

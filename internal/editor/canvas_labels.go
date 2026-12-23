@@ -244,13 +244,13 @@ func (cv *canvas) sectionLabel(n *ble.Node) canvasLabel {
 	box := cv.scrRect(n.SectionBox())
 	l := canvasLabel{look: lookSectionTitle, color: appPalette().muted, section: n}
 	if cv.zoom < screenNamesZoom {
-		text, w := cv.labels.fit(n.Label(), l.look, max(frameLabelMinWidth, box.W-24))
+		text, w := cv.labels.fit(n.Name(), l.look, max(frameLabelMinWidth, box.W-24))
 		l.text, l.fill = text, appPalette().canvas
 		l.at = ui.Rect{X: box.X + 10, Y: box.Y - 9, W: w + 12, H: 18}
 		l.x, l.y = l.at.X+6, l.at.Y+2
 		return l
 	}
-	text, w := cv.labels.fit(n.Label(), l.look, max(frameLabelMinWidth, box.W))
+	text, w := cv.labels.fit(n.Name(), l.look, max(frameLabelMinWidth, box.W))
 	l.text, l.at = text, ui.Rect{X: box.X, Y: box.Y - 22, W: w, H: 16}
 	l.x, l.y = l.at.X, l.at.Y
 	return l
@@ -295,9 +295,9 @@ func (cv *canvas) addComponentCounts(labels *labelSet, view ui.Rect, ink canvasI
 // layerName is what the canvas calls e: its name less its section's, marked
 // for a component.
 func (cv *canvas) layerName(e *ble.Expanded) string {
-	name := e.Node.Label()
+	name := e.Node.Name()
 	if section := cv.sectionOf(e); section != nil {
-		name = trimSectionPrefix(name, section.Label())
+		name = trimSectionPrefix(name, section.Name())
 	}
 	if e.Node.Reusable() {
 		name = "◆ " + name

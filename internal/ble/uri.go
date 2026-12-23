@@ -12,7 +12,9 @@ import (
 // ResolveURI maps a fill/script URL to a filesystem path relative to the
 // document directory. Absolute http(s) URLs are not fetched (offline
 // native app; remote fills are a missing-dependency report).
-func (d *Document) ResolveURI(uri string) (string, error) {
+func (d *Document) ResolveURI(uri string) (string, error) { return resolveURI(d.dir, uri) }
+
+func resolveURI(dir, uri string) (string, error) {
 	if uri == "" {
 		return "", errors.New("empty uri")
 	}
@@ -24,7 +26,7 @@ func (d *Document) ResolveURI(uri string) (string, error) {
 	if filepath.IsAbs(uri) {
 		return filepath.Clean(uri), nil
 	}
-	return filepath.Join(d.dir, uri), nil
+	return filepath.Join(dir, uri), nil
 }
 
 // ImageURI resolves string-token aliases in the final value's source directory.
@@ -144,9 +146,9 @@ func rebaseScript(n *Node, fromDir, toDir string) {
 	}
 }
 
-// RebaseImageURLs copies literal fill URLs between document directories.
+// rebaseImageURLs copies literal fill URLs between document directories.
 // Empty toDir produces absolute paths for derived render values.
-func RebaseImageURLs(value any, fromDir, toDir string) any {
+func rebaseImageURLs(value any, fromDir, toDir string) any {
 	return rewriteValue("", value, func(_ string, v any) any {
 		out, ok := v.(map[string]any)
 		if !ok {
@@ -157,7 +159,7 @@ func RebaseImageURLs(value any, fromDir, toDir string) any {
 		if out["type"] != "image" || uri == "" || bound {
 			return out
 		}
-		path, err := (&Document{dir: fromDir}).ResolveURI(uri)
+		path, err := resolveURI(fromDir, uri)
 		if err != nil {
 			return out
 		}

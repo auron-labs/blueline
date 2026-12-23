@@ -468,3 +468,12 @@ func TestRenameThemeModeAndAxis(t *testing.T) {
 		t.Fatalf("old name left behind: %s", data)
 	}
 }
+
+func TestParseRejectsDataAfterTheDocument(t *testing.T) {
+	if _, err := Parse(strings.NewReader(`{"version":"1","children":[]} {"version":"1"}`), ""); err == nil {
+		t.Fatal("trailing document accepted")
+	}
+	if _, err := ParseNode([]byte(`{"id":"a","type":"frame"} []`)); err == nil {
+		t.Fatal("trailing node data accepted")
+	}
+}

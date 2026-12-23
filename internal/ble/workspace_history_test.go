@@ -668,7 +668,7 @@ func TestUndoTheCurrentLibrariesRejectLeavesTheDesignUnchanged(t *testing.T) {
 	if err := ws.EditSimple("Remove instance", func(d *Document) { d.Find("use").Remove() }); err != nil {
 		t.Fatal(err)
 	}
-	ws.Doc.DropLibrary("lib")
+	ws.Doc.dropLibrary("lib")
 	committed, err := ws.Doc.Bytes()
 	if err != nil {
 		t.Fatal(err)

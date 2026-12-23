@@ -110,7 +110,7 @@ func (cv *canvas) pressSection(pt, dp P, ev ui.InputEvent) bool {
 	cv.Sel = []string{n.ID}
 	cv.reveal = n.ID
 	if title && ev.Clicks >= 2 {
-		cv.titleEdit, cv.titleBuf = n.ID, n.Label()
+		cv.titleEdit, cv.titleBuf = n.ID, n.Name()
 		return true
 	}
 	box := n.SectionBox()
@@ -197,7 +197,7 @@ func (cv *canvas) dropSectionSelection() {
 
 func (cv *canvas) renameSection(n *ble.Node, name string) {
 	name = strings.TrimSpace(name)
-	if name == "" || name == n.Label() {
+	if name == "" || name == n.Name() {
 		return
 	}
 	if err := cv.WS.EditSimple("Rename", func(*ble.Document) { n.Set("name", name) }); err != nil {
@@ -274,7 +274,7 @@ func (a *editorApp) sectionInspector(n *ble.Node) {
 			s.WS.Coalesce("prop:name:" + n.ID)
 			a.showError(s.WS.EditSimple("Set Name", func(*ble.Document) { n.Set("name", v) }))
 		})
-		ui.TextInputBase(name).Placeholder(n.Label()).Key("section-name-"+n.ID).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
+		ui.TextInputBase(name).Placeholder(n.Name()).Key("section-name-"+n.ID).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 		components.Text("Section").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 	})
 	count := "Drag screens into this section to add them."
@@ -296,7 +296,7 @@ func (a *editorApp) sectionRow(n *ble.Node) {
 	row := ui.Row().Key("layer-"+id).Style(style.MinHeight(26), style.Gap(8), style.Align(style.Center), style.Width(style.Fill), style.Padding(0, 8, 0, 4), style.Radius(6),
 		style.Dynamic(live(func() style.Attr { return rowLook(sel(), false) })))
 	rename := func() {
-		s.renaming, s.renameBuf = id, n.Label()
+		s.renaming, s.renameBuf = id, n.Name()
 		changed()
 	}
 	row.Children(func() {
@@ -319,11 +319,11 @@ func (a *editorApp) sectionRow(n *ble.Node) {
 				}
 				return p.text
 			})
-			button := components.Button("", components.ButtonGhost).Label("Select layer "+n.Label()).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
+			button := components.Button("", components.ButtonGhost).Label("Select layer "+n.Name()).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
 			button.Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 					components.Icon(lucide.SquareDashed()).Style(style.Width(14), style.Height(14), style.TextColor(iconColor))
-					ui.Text(live(n.Label)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
+					ui.Text(live(n.Name)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
 				})
 			})
 			button.OnClick(func() { s.Sel = []string{id} })
@@ -375,7 +375,7 @@ func (cv *canvas) searchSectionEntries(query string) []layerEntry {
 	query = strings.ToLower(query)
 	var out []layerEntry
 	for _, s := range slices.Backward(cv.Doc.Sections()) {
-		if strings.Contains(strings.ToLower(s.Label()), query) {
+		if strings.Contains(strings.ToLower(s.Name()), query) {
 			out = append(out, layerEntry{id: s.ID, section: s})
 		}
 	}

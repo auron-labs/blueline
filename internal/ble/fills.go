@@ -112,7 +112,7 @@ func RemoveFill(value any, i int) any {
 	if i < 0 || i >= len(list) {
 		return value
 	}
-	list = append(list[:i], list[i+1:]...)
+	list = slices.Delete(list, i, i+1)
 	if len(list) == 0 {
 		return nil
 	}
@@ -129,9 +129,7 @@ func MoveFill(value any, i, to int) any {
 		return value
 	}
 	paint := list[i]
-	list = append(list[:i], list[i+1:]...)
-	list = append(list[:to], append([]any{paint}, list[to:]...)...)
-	return list
+	return slices.Insert(slices.Delete(list, i, i+1), to, paint)
 }
 
 // ReplaceFill replaces paint i with paint.

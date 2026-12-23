@@ -439,11 +439,14 @@ func (d *Document) detachMoved(parent *Node, kids []*Node) {
 	}
 }
 
-func (d *Document) childList(parent *Node) []*Node {
+func (d *Document) childList(parent *Node) []*Node { return *d.childSlot(parent) }
+
+// childSlot is the child list of parent (nil is the document's top level).
+func (d *Document) childSlot(parent *Node) *[]*Node {
 	if parent == nil {
-		return d.Children
+		return &d.Children
 	}
-	return parent.children
+	return &parent.children
 }
 
 // setChildren makes kids the child list of parent (nil is the document), once

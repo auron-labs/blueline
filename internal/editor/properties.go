@@ -112,7 +112,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 				s.WS.Coalesce("prop:name:" + e.Path())
 				a.showError(s.editProps("Set Name", a.fresh(e), func() { s.setProp(a.fresh(e), "name", v) }))
 			})
-			ui.TextInputBase(name).Placeholder(live(func() string { return a.fresh(e).Node.Label() })).Key("layer-name-"+e.Path()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
+			ui.TextInputBase(name).Placeholder(live(func() string { return a.fresh(e).Node.Name() })).Key("layer-name-"+e.Path()).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.FontWeight(500)).Label("Name")
 			a.visibilityButton(e)
 			components.IconButton(lucide.Ellipsis(), "Layer actions", components.IconButtonCompact).Style(style.TextColor(p.muted)).PopoverMenuButton(a.layerActions)
 		})
@@ -137,7 +137,7 @@ func (a *editorApp) componentLink(ref *ble.Node) {
 	p := appPalette()
 	name := ref.RefID()
 	if origin := a.cv.Doc.Reusable(name); origin != nil {
-		name = origin.Label()
+		name = origin.Name()
 	}
 	link := components.Button("", components.ButtonGhost).Label("Go to component "+name).Style(style.Height(22), style.Padding(0), style.MinWidth(0), style.Shrink(1))
 	link.Children(func() {
@@ -177,7 +177,7 @@ func (a *editorApp) layerActions(m *ui.Menu) {
 			trail = append(trail, cur)
 		}
 		for _, parent := range slices.Backward(trail) {
-			m.Item("Select parent " + parent.Node.Label()).OnClick(act(func() {
+			m.Item("Select parent " + parent.Node.Name()).OnClick(act(func() {
 				s.Sel = []string{parent.Path()}
 				s.reveal = parent.Path()
 			}))

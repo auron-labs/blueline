@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -416,7 +417,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded bool) (st *step, changed bool, err error) {
 	w.moved = nil
 	before := w.committed()
-	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
+	dependencies := &Document{dir: w.Doc.dir, Imports: maps.Clone(w.Doc.Imports), libs: w.Doc.libs}
 	w.Doc.changes.rec = newRecording()
 	err = fn(w.Doc)
 	c := w.Doc.takeChanges()
@@ -931,7 +932,7 @@ func (w *Workspace) Detach(n *Node) error {
 		clone := e.Node.Clone()
 		clone.Each(func(c *Node) bool {
 			if c.props != nil {
-				c.SetProps(RebaseImageURLs(c.props, d.dir, d.dir).(map[string]any))
+				c.SetProps(rebaseImageURLs(c.props, d.dir, d.dir).(map[string]any))
 			}
 			return true
 		})

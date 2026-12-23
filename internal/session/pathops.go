@@ -74,7 +74,7 @@ func (c *pathContext) shape(id string) (layer, error) {
 		if e.Node.Type == "text" {
 			return layer{}, errors.New("text has no outline to combine. Use rectangles, ellipses, polygons or paths")
 		}
-		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Label())
+		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Name())
 	}
 	return layer{e: e, chain: c.d.ChainOf(c.laid, e), box: c.laid.Boxes[e]}, nil
 }
@@ -203,7 +203,7 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 	}
 	n, t := l.e.Node, c.d.ThemeAt(l.e)
 	if !hasPaint(n.Value("stroke")) {
-		return nil, fmt.Errorf("%s has no stroke to outline", n.Label())
+		return nil, fmt.Errorf("%s has no stroke to outline", n.Name())
 	}
 	width := c.d.StrokeWidth(n, t)
 	lineCap, join := strokeEnds(c.d, n, t)
@@ -225,12 +225,12 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 		ring = base.Stroke(2*width, lineCap, join, vec.Tolerance).Not(closed(base))
 	}
 	if ring.Empty() {
-		return nil, fmt.Errorf("%s has no visible stroke to outline", n.Label())
+		return nil, fmt.Errorf("%s has no visible stroke to outline", n.Name())
 	}
 	mapPoint := c.toParent(l, l.e.Parent)
 	ring = ring.TransformFunc(mapPoint)
 
-	result, err := c.pathLayer(n.Label()+" outline", ring, l.e.Parent)
+	result, err := c.pathLayer(n.Name()+" outline", ring, l.e.Parent)
 	if err != nil {
 		return nil, err
 	}

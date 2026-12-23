@@ -6,7 +6,9 @@ package ble
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strconv"
@@ -118,11 +120,23 @@ func appendCanonicalJSON(dst []byte, v any) []byte {
 			return appendJSONString(dst, fmt.Sprintf("unserializable:%T:%v", v, v))
 		}
 		var decoded any
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&decoded); err != nil {
+		if err := decodeJSON(raw, &decoded); err != nil {
 			return appendJSONString(dst, fmt.Sprint(v))
 		}
 		return appendCanonicalJSON(dst, decoded)
 	}
+}
+
+// decodeJSON decodes data, which must hold one JSON value, keeping numbers as
+// json.Number so they round-trip as written.
+func decodeJSON(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("decode JSON: %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("unexpected data after the JSON value")
+	}
+	return nil
 }

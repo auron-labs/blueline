@@ -630,7 +630,7 @@ func (cv *canvas) enterNode(e *ble.Expanded) {
 	}
 	cv.Enter = e.Path()
 	cv.Sel = []string{cv.Enter}
-	cv.Status = "Entered " + e.Node.Label() + " — Esc to exit"
+	cv.Status = "Entered " + e.Node.Name() + " — Esc to exit"
 }
 
 func (cv *canvas) exitEnter() {

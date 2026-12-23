@@ -78,7 +78,7 @@ func (d *Document) LibraryContexts() []LibraryContext {
 		for _, node := range library.Components() {
 			context.ComponentCount++
 			if len(context.Components) < maxContextComponents {
-				context.Components = append(context.Components, LibraryComponent{ID: alias + ":" + node.ID, Name: node.Label()})
+				context.Components = append(context.Components, LibraryComponent{ID: alias + ":" + node.ID, Name: node.Name()})
 			}
 		}
 		out = append(out, context)

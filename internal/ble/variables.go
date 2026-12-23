@@ -497,7 +497,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		if n.props != nil {
 			props := MapVariableRefs(n.props, renameVariable)
 			props = mapComponentRefs(props, rebaseAlias)
-			n.SetProps(RebaseImageURLs(props, sourceDir, d.dir).(map[string]any))
+			n.SetProps(rebaseImageURLs(props, sourceDir, d.dir).(map[string]any))
 			rebaseScript(n, sourceDir, d.dir)
 		}
 		return true

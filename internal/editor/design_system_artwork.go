@@ -38,7 +38,7 @@ func (a *editorApp) componentIDs() []string {
 	var ids []string
 	for _, component := range a.cv.Doc.Components() {
 		metadata := a.cv.Doc.DesignSystem().Components[component.ID]
-		if a.matches(component.Label(), component.ID, metadata.Group, metadata.Description) {
+		if a.matches(component.Name(), component.ID, metadata.Group, metadata.Description) {
 			ids = append(ids, component.ID)
 		}
 	}
@@ -211,7 +211,7 @@ func (a *editorApp) componentTile(id string) {
 			})
 			ui.Text(live(func() string {
 				if component := a.cv.Doc.Reusable(id); component != nil {
-					return component.Label()
+					return component.Name()
 				}
 				return ""
 			})).Style(s.FontSize(13), s.Padding(6, 2, 0), s.SingleLine(true))

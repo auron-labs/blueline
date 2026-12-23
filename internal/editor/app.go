@@ -303,7 +303,7 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 	var walk func(list []*ble.Expanded)
 	walk = func(list []*ble.Expanded) {
 		for i, e := range slices.Backward(list) {
-			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
+			if strings.Contains(strings.ToLower(e.Node.Name()), query) {
 				out = append(out, layerEntry{e: e, id: e.Path(), i: i, flat: true})
 			}
 			walk(e.Children)
@@ -327,7 +327,7 @@ func (a *editorApp) layerFrame() layersFrame {
 	list := s.layerRoot()
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
-			f.enter, f.enterLabel = s.Enter, e.Node.Label()
+			f.enter, f.enterLabel = s.Enter, e.Node.Name()
 		}
 	}
 	f.empty = len(list) == 0 && (s.Enter != "" || len(s.Doc.Sections()) == 0)
@@ -519,9 +519,9 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 			// Search results are a flat list: no disclosure.
 		case len(e.Children) > 0:
 			ui.DynamicOn(live(func() bool { return s.collapsed[id] }), func(collapsed bool) {
-				arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Label()
+				arrow, label := lucide.ChevronDown(), "Collapse "+e.Node.Name()
 				if collapsed {
-					arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Label()
+					arrow, label = lucide.ChevronRight(), "Expand "+e.Node.Name()
 				}
 				components.IconButton(arrow, label, components.IconButtonCompact).OnClick(func() { s.collapsed[id] = !collapsed })
 			})
@@ -543,13 +543,13 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 				}
 				return p.text
 			})
-			lbl := components.Button("", components.ButtonGhost).Label(live(func() string { return "Select layer " + e.Node.Label() })).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
+			lbl := components.Button("", components.ButtonGhost).Label(live(func() string { return "Select layer " + e.Node.Name() })).Style(style.Grow(1), style.MinWidth(0), style.Padding(0), style.Height(24))
 			lbl.Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 					components.Icon(layerIcon(e.Node)).Style(style.Width(14), style.Height(14), style.TextColor(iconColor))
-					ui.Text(live(e.Node.Label)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
+					ui.Text(live(e.Node.Name)).Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.TextColor(textColor))
 					if flat && e.Parent != nil {
-						components.Text(e.Parent.Node.Label()).Style(style.FontSize(12), style.TextColor(p.muted), style.MinWidth(0), style.SingleLine(true))
+						components.Text(e.Parent.Node.Name()).Style(style.FontSize(12), style.TextColor(p.muted), style.MinWidth(0), style.SingleLine(true))
 					}
 				})
 			})
@@ -557,15 +557,15 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 			lbl.OnPointer(func(ev ui.PointerEvent) {
 				if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
 					s.renaming = id
-					s.renameBuf = e.Node.Label()
+					s.renameBuf = e.Node.Name()
 					changed()
 				}
 			})
 		})
 		ui.DynamicOn(live(hidden), func(hidden bool) {
-			eye, label := lucide.Eye(), "Hide layer "+e.Node.Label()
+			eye, label := lucide.Eye(), "Hide layer "+e.Node.Name()
 			if hidden {
-				eye, label = lucide.EyeOff(), "Show layer "+e.Node.Label()
+				eye, label = lucide.EyeOff(), "Show layer "+e.Node.Name()
 			}
 			eb := components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
 				a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
@@ -581,7 +581,7 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 	row.ContextMenu(func(m *ui.Menu) {
 		rename := menuEntry{label: "Rename", run: func() {
 			s.renaming = id
-			s.renameBuf = e.Node.Label()
+			s.renameBuf = e.Node.Name()
 		}}
 		entries := a.layerMenuEntries(e, id, func() { s.Sel = []string{id} })
 		renderMenu(m, append([]menuEntry{rename}, entries...))

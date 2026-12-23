@@ -70,7 +70,7 @@ func (d *Document) DesignSystemContext() *DesignSystemContext {
 		context.Tokens["$"+qualify(name)] = DesignSystemToken{variable.Type, MapVariableRefs(variable.Value, qualify), metadata}
 	}
 	for name, style := range system.TextStyles {
-		style.Properties = cloneStringMap(style.Properties)
+		style.Properties = maps.Clone(style.Properties)
 		for property, value := range style.Properties {
 			style.Properties[property] = MapVariableRefs(value, qualify).(string)
 		}
@@ -91,7 +91,7 @@ func (d *Document) DesignSystemContext() *DesignSystemContext {
 			}
 			return true
 		})
-		context.Components[qualify(node.ID)] = DesignSystemComponent{node.Label(), slots, system.Components[node.ID]}
+		context.Components[qualify(node.ID)] = DesignSystemComponent{node.Name(), slots, system.Components[node.ID]}
 	}
 	return context
 }

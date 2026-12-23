@@ -45,7 +45,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		}
 		st.inLayout = e.Parent != nil && e.Parent.Node.Type == "frame" && (st.flow || e.Node.Str("layoutPosition") == "absolute")
 		if st.flow {
-			st.parent = e.Parent.Node.Label()
+			st.parent = e.Parent.Node.Name()
 		}
 		return st
 	}

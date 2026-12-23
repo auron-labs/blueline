@@ -143,7 +143,7 @@ func componentEntries(d *ble.Document) []componentEntry {
 	components := d.Components()
 	entries := make([]componentEntry, 0, len(components))
 	for _, n := range components {
-		entries = append(entries, componentEntry{ID: n.ID, Name: n.Label()})
+		entries = append(entries, componentEntry{ID: n.ID, Name: n.Name()})
 	}
 	return entries
 }

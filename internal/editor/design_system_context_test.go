@@ -33,8 +33,9 @@ func TestDesignSystemContextBindingsAndIsolation(t *testing.T) {
 	if ble.NewDocument().DesignSystemContext() != nil {
 		t.Fatal("ordinary document acquired a system")
 	}
-	d.DropLibrary("romlin")
-	if missing := d.DesignSystemContext(); missing.Alias != "romlin" || missing.Unavailable == "" {
+	detached := ble.NewDocument()
+	detached.Blueline = &ble.BluelineMetadata{SchemaVersion: 1, DesignSystemAlias: "romlin"}
+	if missing := detached.DesignSystemContext(); missing.Alias != "romlin" || missing.Unavailable == "" {
 		t.Fatal("missing attached system was hidden")
 	}
 }
