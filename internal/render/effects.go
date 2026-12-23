@@ -153,7 +153,7 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
 	}
 	reach := 3 * sigma
-	area := intersect(bounds, ble.Rect{X: float64(vis.X) - reach, Y: float64(vis.Y) - reach, W: float64(vis.W) + 2*reach, H: float64(vis.H) + 2*reach})
+	area := bounds.Intersect(ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)}.Inflate(reach))
 	if area.W <= 0 || area.H <= 0 {
 		return
 	}
@@ -230,20 +230,16 @@ func (st *drawState) computeVisualBounds(e *ble.Expanded) (ble.Rect, bool) {
 	if en, ok := st.d.EvalBool(e.Node, "enabled", t); ok && !en {
 		return ble.Rect{}, false
 	}
-	b := inflate(box, st.overflow(e, t))
+	b := box.Inflate(st.overflow(e, t))
 	for _, child := range e.Children {
 		if cb, ok := st.visualBounds(child); ok {
 			b = b.Union(cb)
 		}
 	}
 	if x := st.d.NodeTransform(e, box, st.themeAt(e)); !x.Identity() {
-		corner := func(px, py float64) ble.Point { return x.Apply(ble.Point{X: px, Y: py}) }
-		b = ble.QuadBounds([4]ble.Point{
-			corner(b.X, b.Y), corner(b.X+b.W, b.Y),
-			corner(b.X+b.W, b.Y+b.H), corner(b.X, b.Y+b.H),
-		})
+		b = x.Matrix().MapRect(b)
 	}
-	return inflate(b, 3*st.layerBlurSigma(e, t)), true
+	return b.Inflate(3 * st.layerBlurSigma(e, t)), true
 }
 
 // textReach bounds how far text can run past its box, which does not clip it.
@@ -278,14 +274,4 @@ func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
 		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t)+max(st.effectNum(m["spread"], t), 0))
 	}
 	return reach
-}
-
-func inflate(r ble.Rect, d float64) ble.Rect {
-	return ble.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
-}
-
-func intersect(a, b ble.Rect) ble.Rect {
-	x0, y0 := max(a.X, b.X), max(a.Y, b.Y)
-	x1, y1 := min(a.X+a.W, b.X+b.W), min(a.Y+a.H, b.Y+b.H)
-	return ble.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 }

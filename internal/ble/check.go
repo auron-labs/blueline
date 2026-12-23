@@ -774,12 +774,11 @@ func (l *LaidOut) OverlapFindings() []BindingFinding {
 	var findings []BindingFinding
 	for i, a := range l.Roots {
 		for _, b := range l.Roots[i+1:] {
-			ra, rb := l.Boxes[a], l.Boxes[b]
-			x, y := max(ra.X, rb.X), max(ra.Y, rb.Y)
-			w, h := min(ra.X+ra.W, rb.X+rb.W)-x, min(ra.Y+ra.H, rb.Y+rb.H)-y
-			if w <= 0 || h <= 0 {
+			shared := l.Boxes[a].Intersect(l.Boxes[b])
+			if shared.Empty() {
 				continue
 			}
+			x, y, w, h := shared.X, shared.Y, shared.W, shared.H
 			findings = append(findings, BindingFinding{NodeID: a.Node.ID, Kind: FindingOverlap, With: b.Node.ID, Problem: fmt.Sprintf(
 				"%q (%s) overlaps %q (%s) at x=%g y=%g width=%g height=%g; move one clear",
 				a.Node.Name(), a.Node.ID, b.Node.Name(), b.Node.ID, x, y, w, h)})

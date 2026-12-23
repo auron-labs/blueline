@@ -273,8 +273,7 @@ func (st *drawState) culled(e *ble.Expanded) bool {
 	}
 	// A pixel of margin keeps anti-aliased edges of touching shapes.
 	margin := 1 / st.zoom
-	v := inflate(*st.visible, margin)
-	return b.X > v.X+v.W || b.X+b.W < v.X || b.Y > v.Y+v.H || b.Y+b.H < v.Y
+	return !b.Intersects(st.visible.Inflate(margin))
 }
 
 // tooSmall reports whether a layer covers under half a pixel both ways on a
@@ -333,21 +332,9 @@ func (st *drawState) withTransform(p *ui.Painter, x ble.Transform, fn func()) {
 		fn()
 		return
 	}
-	box := st.scaleBox(x.Box)
-	p.Transform(ui.Rotation(float32(x.Rot)).Around(float32(box.X), float32(box.Y)), func() {
-		if x.FlipX || x.FlipY {
-			sx, sy := float32(1), float32(1)
-			if x.FlipX {
-				sx = -1
-			}
-			if x.FlipY {
-				sy = -1
-			}
-			p.Transform(ui.Scaling(sx, sy).Around(float32(box.X+box.W/2), float32(box.Y+box.H/2)), fn)
-		} else {
-			fn()
-		}
-	})
+	x.Box = st.scaleBox(x.Box)
+	m := x.Matrix()
+	p.Transform(ui.Matrix{A: float32(m[0]), B: float32(m[1]), C: float32(m[2]), D: float32(m[3]), X: float32(m[4]), Y: float32(m[5])}, fn)
 }
 
 func boxRect(b ble.Rect) ui.Rect {
@@ -501,7 +488,7 @@ func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius
 	mode, _ := m["mode"].(string)
 	crop := ble.ReadCrop(m["transform"])
 	alpha := opacity * float32(pt.Opacity)
-	if crop != ble.IdentityCrop || alpha < 1 {
+	if crop != ble.IdentityAffine || alpha < 1 {
 		drawCroppedImage(p, img, r, radius, mode, crop, alpha)
 		return
 	}

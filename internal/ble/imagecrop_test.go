@@ -28,7 +28,7 @@ func TestImageRectForEachMode(t *testing.T) {
 		"stretch": {0, 0, 100, 100},
 	}
 	for mode, want := range cases {
-		if got := ImageRect(mode, iw, ih, w, h, IdentityCrop); !rectNear(got, want) {
+		if got := ImageRect(mode, iw, ih, w, h, IdentityAffine); !rectNear(got, want) {
 			t.Errorf("%s: %+v, want %+v", mode, got, want)
 		}
 	}
@@ -75,18 +75,18 @@ func TestConstrainCoverAndScaleCorner(t *testing.T) {
 	if moved.X != -300 || moved.X+moved.W != 100 {
 		t.Errorf("clamp = %+v", moved)
 	}
-	scaled := ScaleImageRect(Rect{0, 0, 100, 50}, 2, Pt{200, 100})
+	scaled := ScaleImageRect(Rect{0, 0, 100, 50}, 2, Point{200, 100})
 	if !rectNear(scaled, Rect{0, 0, 200, 100}) {
 		t.Errorf("scaled = %+v", scaled)
 	}
-	if got := ScaleImageRect(Rect{10, 10, 100, 50}, 0, Pt{500, 500}); math.Abs(got.W/got.H-2) > 1e-9 || got.W < 1 {
+	if got := ScaleImageRect(Rect{10, 10, 100, 50}, 0, Point{500, 500}); math.Abs(got.W/got.H-2) > 1e-9 || got.W < 1 {
 		t.Errorf("flipping through the opposite corner = %+v", got)
 	}
 }
 
 func TestReadCropRejectsBadTransforms(t *testing.T) {
 	for _, v := range []any{nil, []any{1.0}, []any{"a", 0.0, 0.0, 1.0, 0.0, 0.0}, []any{0.0, 0.0, 0.0, 1.0, 0.0, 0.0}} {
-		if ReadCrop(v) != IdentityCrop {
+		if ReadCrop(v) != IdentityAffine {
 			t.Errorf("ReadCrop(%v) is not the identity", v)
 		}
 	}

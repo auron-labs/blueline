@@ -16,14 +16,6 @@ package ble
 
 import "math"
 
-// Pt is a point in box pixels, from the box's top-left corner.
-type Pt struct{ X, Y float64 }
-
-func (p Pt) add(q Pt) Pt          { return Pt{p.X + q.X, p.Y + q.Y} }
-func (p Pt) sub(q Pt) Pt          { return Pt{p.X - q.X, p.Y - q.Y} }
-func (p Pt) scale(f float64) Pt   { return Pt{p.X * f, p.Y * f} }
-func (p Pt) dot(q Pt) float64     { return p.X*q.X + p.Y*q.Y }
-func (p Pt) length() float64      { return math.Hypot(p.X, p.Y) }
 func round4(v float64) float64    { return math.Round(v*1e4) / 1e4 }
 func radians(deg float64) float64 { return deg * math.Pi / 180 }
 
@@ -78,14 +70,14 @@ func normDegrees(deg float64) float64 {
 }
 
 // direction is the unit vector the gradient runs along, in y-down pixels.
-func (g GradientSpec) direction() Pt {
+func (g GradientSpec) direction() Point {
 	s, c := math.Sincos(radians(g.Rotation))
-	return Pt{-s, -c}
+	return Point{-s, -c}
 }
 
-func (g GradientSpec) ellipseAxes() (ex, ey Pt) {
+func (g GradientSpec) ellipseAxes() (ex, ey Point) {
 	s, c := math.Sincos(radians(g.Rotation))
-	return Pt{c, -s}, Pt{s, c}
+	return Point{c, -s}, Point{s, c}
 }
 
 // lineExtent is the box's extent along the gradient direction: the length of
@@ -95,10 +87,10 @@ func (g GradientSpec) lineExtent(w, h float64) float64 {
 	return math.Abs(w*s) + math.Abs(h*c)
 }
 
-func (g GradientSpec) center(w, h float64) Pt { return Pt{g.CenterX * w, g.CenterY * h} }
+func (g GradientSpec) center(w, h float64) Point { return Point{g.CenterX * w, g.CenterY * h} }
 
 // LinearLine returns the gradient line's endpoints for a box of w x h.
-func (g GradientSpec) LinearLine(w, h float64) (start, end Pt) {
+func (g GradientSpec) LinearLine(w, h float64) (start, end Point) {
 	half := g.direction().scale(g.SizeH * g.lineExtent(w, h) / 2)
 	c := g.center(w, h)
 	return c.sub(half), c.add(half)
@@ -111,7 +103,7 @@ func (g GradientSpec) Radii(w, h float64) (rx, ry float64) {
 
 // EllipsePoint is the point of the gradient's ellipse at angle t, in radians
 // from its width axis.
-func (g GradientSpec) EllipsePoint(t, w, h float64) Pt {
+func (g GradientSpec) EllipsePoint(t, w, h float64) Point {
 	ex, ey := g.ellipseAxes()
 	rx, ry := g.Radii(w, h)
 	sin, cos := math.Sincos(t)
@@ -133,7 +125,7 @@ const (
 type GradientHandle struct {
 	Kind  string
 	Index int // stop index for HandleStop
-	At    Pt
+	At    Point
 }
 
 // angularHandleLength is how far the angular start handle sits from the
@@ -175,7 +167,7 @@ func GradientHandles(g GradientSpec, stops []float64, w, h float64) []GradientHa
 // DragGradientHandle moves one handle to a point and returns the placement
 // that puts it there. A stop handle is not a placement change: use
 // GradientStopAt.
-func DragGradientHandle(g GradientSpec, kind string, to Pt, w, h float64) GradientSpec {
+func DragGradientHandle(g GradientSpec, kind string, to Point, w, h float64) GradientSpec {
 	c := g.center(w, h)
 	switch kind {
 	case HandleCenter:
@@ -219,8 +211,8 @@ func DragGradientHandle(g GradientSpec, kind string, to Pt, w, h float64) Gradie
 
 // GradientStopAt is the stop position that puts a stop handle at the point
 // nearest to it on the gradient's line, limited to 0..1.
-func GradientStopAt(g GradientSpec, to Pt, w, h float64) float64 {
-	var origin, along Pt
+func GradientStopAt(g GradientSpec, to Point, w, h float64) float64 {
+	var origin, along Point
 	if g.Type == "radial" {
 		ex, _ := g.ellipseAxes()
 		rx, _ := g.Radii(w, h)
@@ -247,7 +239,7 @@ func CSSLinear(g GradientSpec, w, h float64) (angle, from, to float64) {
 		return angle, 0, 1
 	}
 	start, end := g.LinearLine(w, h)
-	mid := Pt{w / 2, h / 2}
+	mid := Point{w / 2, h / 2}
 	u := g.direction()
 	return angle, 0.5 + start.sub(mid).dot(u)/extent, 0.5 + end.sub(mid).dot(u)/extent
 }

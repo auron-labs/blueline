@@ -137,7 +137,7 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 	img.attr("src", src)
 	img.attr("alt", "")
 	target := layer
-	if crop == ble.IdentityCrop || w == 0 || h == 0 {
+	if crop == ble.IdentityAffine || w == 0 || h == 0 {
 		cover(img)
 		img.set("object-fit", orDefault(map[string]string{"contain": "contain", "stretch": "fill"}[mode], "cover"))
 		layer, target = img, img

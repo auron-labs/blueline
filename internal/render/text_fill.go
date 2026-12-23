@@ -31,12 +31,12 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // edges stay crisp at any zoom and export scale.
 func (st *drawState) paintedText(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32, span ui.Span, pl textPlacement) {
 	// Fills fill the box; glyphs can run past it, and italics past their lines.
-	area := inflate(box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}), float64(s.Resolve(span.Style).FontSize())*0.3)
+	area := box.Union(ble.Rect{X: pl.x, Y: pl.y, W: pl.w, H: pl.h}).Inflate(float64(s.Resolve(span.Style).FontSize()) * 0.3)
 	vis := p.Visible()
 	if kk := float64(st.px(1)); kk != 1 {
 		vis = ui.Rect{X: float32(float64(vis.X) / kk), Y: float32(float64(vis.Y) / kk), W: float32(float64(vis.W) / kk), H: float32(float64(vis.H) / kk)}
 	}
-	area = intersect(area, ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)})
+	area = area.Intersect(ble.Rect{X: float64(vis.X), Y: float64(vis.Y), W: float64(vis.W), H: float64(vis.H)})
 	if area.W <= 0 || area.H <= 0 {
 		return
 	}

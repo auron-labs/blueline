@@ -7,18 +7,18 @@ import (
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-3 }
 
-func nearPt(a, b Pt) bool { return near(a.X, b.X) && near(a.Y, b.Y) }
+func nearPt(a, b Point) bool { return near(a.X, b.X) && near(a.Y, b.Y) }
 
 func TestLinearHandlesFollowRotation(t *testing.T) {
 	const w, h = 200.0, 100.0
 	cases := []struct {
 		rotation   float64
-		start, end Pt
+		start, end Point
 	}{
-		{180, Pt{100, 0}, Pt{100, 100}}, // down: top to bottom
-		{0, Pt{100, 100}, Pt{100, 0}},   // up
-		{90, Pt{200, 50}, Pt{0, 50}},    // left
-		{270, Pt{0, 50}, Pt{200, 50}},   // right
+		{180, Point{100, 0}, Point{100, 100}}, // down: top to bottom
+		{0, Point{100, 100}, Point{100, 0}},   // up
+		{90, Point{200, 50}, Point{0, 50}},    // left
+		{270, Point{0, 50}, Point{200, 50}},   // right
 	}
 	for _, c := range cases {
 		g := GradientSpec{Type: "linear", CenterX: 0.5, CenterY: 0.5, SizeW: 1, SizeH: 1, Rotation: c.rotation}
@@ -59,9 +59,9 @@ func TestDraggingALinearEndKeepsTheOtherFixed(t *testing.T) {
 	const w, h = 200.0, 100.0
 	g := GradientSpec{Type: "linear", CenterX: 0.5, CenterY: 0.5, SizeW: 1, SizeH: 1, Rotation: 180}
 	start, _ := g.LinearLine(w, h)
-	moved := DragGradientHandle(g, HandleEnd, Pt{150, 80}, w, h)
+	moved := DragGradientHandle(g, HandleEnd, Point{150, 80}, w, h)
 	gotStart, gotEnd := moved.LinearLine(w, h)
-	if !nearPt(gotStart, start) || !nearPt(gotEnd, Pt{150, 80}) {
+	if !nearPt(gotStart, start) || !nearPt(gotEnd, Point{150, 80}) {
 		t.Errorf("line = %v -> %v, want %v -> (150,80)", gotStart, gotEnd, start)
 	}
 }
@@ -70,19 +70,19 @@ func TestRadialRadiiAndStops(t *testing.T) {
 	const w, h = 200.0, 100.0
 	g := GradientSpec{Type: "radial", CenterX: 0.5, CenterY: 0.5, SizeW: 1, SizeH: 1}
 	hs := GradientHandles(g, []float64{0, 0.5}, w, h)
-	if !nearPt(hs[1].At, Pt{200, 50}) || !nearPt(hs[2].At, Pt{100, 100}) {
+	if !nearPt(hs[1].At, Point{200, 50}) || !nearPt(hs[2].At, Point{100, 100}) {
 		t.Errorf("radius handles = %v %v", hs[1].At, hs[2].At)
 	}
-	if hs[4].Kind != HandleStop || !nearPt(hs[4].At, Pt{150, 50}) {
+	if hs[4].Kind != HandleStop || !nearPt(hs[4].At, Point{150, 50}) {
 		t.Errorf("second stop = %+v", hs[4])
 	}
-	if got := DragGradientHandle(g, HandleRadiusX, Pt{150, 50}, w, h); !near(got.SizeW, 0.5) || got.SizeH != 1 {
+	if got := DragGradientHandle(g, HandleRadiusX, Point{150, 50}, w, h); !near(got.SizeW, 0.5) || got.SizeH != 1 {
 		t.Errorf("size after dragging the x radius = %v x %v", got.SizeW, got.SizeH)
 	}
-	if got := GradientStopAt(g, Pt{175, 90}, w, h); !near(got, 0.75) {
+	if got := GradientStopAt(g, Point{175, 90}, w, h); !near(got, 0.75) {
 		t.Errorf("stop at = %v, want 0.75", got)
 	}
-	if got := GradientStopAt(g, Pt{900, 0}, w, h); got != 1 {
+	if got := GradientStopAt(g, Point{900, 0}, w, h); got != 1 {
 		t.Errorf("stop beyond the end = %v, want 1", got)
 	}
 }

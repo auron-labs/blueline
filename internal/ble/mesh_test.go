@@ -7,12 +7,12 @@ import (
 
 func TestMeshPatchPassesThroughItsVertices(t *testing.T) {
 	paint := newMeshGradient("#112233")
-	SetMeshPoint(paint, 4, Pt{0.6, 0.35})
+	SetMeshPoint(paint, 4, Point{0.6, 0.35})
 	m := ReadMesh(paint)
 	cell := m.Cell(0, 0)
 	for _, c := range []struct {
 		u, v float64
-		want Pt
+		want Point
 	}{{0, 0, m.Points[0].Pos}, {1, 0, m.Points[1].Pos}, {0, 1, m.Points[3].Pos}, {1, 1, m.Points[4].Pos}} {
 		if got := cell.At(c.u, c.v); math.Hypot(got.X-c.want.X, got.Y-c.want.Y) > 1e-9 {
 			t.Errorf("patch at (%v,%v) = %v, want %v", c.u, c.v, got, c.want)
@@ -43,12 +43,12 @@ func TestExplicitHandlesBendTheEdge(t *testing.T) {
 func TestMeshEditsKeepEdgesAndBindings(t *testing.T) {
 	paint := newMeshGradient(nil)
 	SetMeshColor(paint, 4, "$brand")
-	SetMeshPoint(paint, 0, Pt{0.4, 0.4}) // an edge vertex
-	if p := ReadMesh(paint).Points[0].Pos; p != (Pt{0, 0}) {
+	SetMeshPoint(paint, 0, Point{0.4, 0.4}) // an edge vertex
+	if p := ReadMesh(paint).Points[0].Pos; p != (Point{0, 0}) {
 		t.Errorf("edge vertex moved to %v", p)
 	}
-	SetMeshPoint(paint, 4, Pt{2, -1})
-	if p := ReadMesh(paint).Points[4].Pos; p != (Pt{1, 0}) {
+	SetMeshPoint(paint, 4, Point{2, -1})
+	if p := ReadMesh(paint).Points[4].Pos; p != (Point{1, 0}) {
 		t.Errorf("vertex left the box: %v", p)
 	}
 
@@ -58,7 +58,7 @@ func TestMeshEditsKeepEdgesAndBindings(t *testing.T) {
 	if m.Columns != 5 || m.Rows != 2 || len(colors) != 10 || len(m.Points) != 10 {
 		t.Fatalf("grid %dx%d, %d colours, %d points", m.Columns, m.Rows, len(colors), len(m.Points))
 	}
-	if m.Points[4].Pos != (Pt{1, 0}) || m.Points[5].Pos != (Pt{0, 1}) {
+	if m.Points[4].Pos != (Point{1, 0}) || m.Points[5].Pos != (Point{0, 1}) {
 		t.Errorf("points are not regular: %v", m.Points)
 	}
 }

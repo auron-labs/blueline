@@ -85,7 +85,7 @@ func meshKey(spec ble.MeshSpec, colors []s.Color) string {
 	for _, p := range spec.Points {
 		num(p.Pos.X)
 		num(p.Pos.Y)
-		for _, h := range []*ble.Pt{p.Left, p.Right, p.Top, p.Bottom} {
+		for _, h := range []*ble.Point{p.Left, p.Right, p.Top, p.Bottom} {
 			if h == nil {
 				b.WriteString("-,")
 				continue

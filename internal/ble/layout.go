@@ -13,11 +13,6 @@ import (
 	"strings"
 )
 
-// Rect is an axis-aligned box in document coordinates.
-type Rect struct {
-	X, Y, W, H float64
-}
-
 // Measurer measures rendered text extents so layout can size text
 // nodes without depending on a UI backend.
 type Measurer interface {
@@ -355,26 +350,13 @@ func nearestDescendant(e *Expanded, id string) *Expanded {
 // Bounds returns the union of the top-level layers' boxes, or false when
 // there are none.
 func (l *LaidOut) Bounds() (Rect, bool) {
-	var u Rect
-	first := true
+	boxes := make([]Rect, 0, len(l.Roots))
 	for _, e := range l.Roots {
-		b, ok := l.Boxes[e]
-		if !ok {
-			continue
-		}
-		if first {
-			u, first = b, false
-		} else {
-			u = u.Union(b)
+		if b, ok := l.Boxes[e]; ok {
+			boxes = append(boxes, b)
 		}
 	}
-	return u, !first
-}
-
-// Union returns the smallest rect containing both r and o.
-func (r Rect) Union(o Rect) Rect {
-	x, y := min(r.X, o.X), min(r.Y, o.Y)
-	return Rect{X: x, Y: y, W: max(r.X+r.W, o.X+o.W) - x, H: max(r.Y+r.H, o.Y+o.H) - y}
+	return UnionAll(boxes...)
 }
 
 func (ctx *layoutCtx) expand(n *Node) *Expanded {
@@ -624,15 +606,8 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded, t Theme) {
 	justify, _ := ctx.d.EvalStr(n, "justifyContent", t)
 	align, _ := ctx.d.EvalStr(n, "alignItems", t)
 	gap, _ := ctx.d.EvalNum(n, "gap", t)
-	cx, cy := box.X+pad[3], box.Y+pad[0]
-	cw, ch := box.W-pad[1]-pad[3], box.H-pad[0]-pad[2]
-	if cw < 0 {
-		cw = 0
-	}
-	if ch < 0 {
-		ch = 0
-	}
-	content := Rect{X: cx, Y: cy, W: cw, H: ch}
+	content := box.Inset(pad)
+	cw, ch := content.W, content.H
 	horizontal := layout == "horizontal"
 	noLayout := layout == "none"
 

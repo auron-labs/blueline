@@ -19,9 +19,6 @@ import (
 	"strings"
 )
 
-// Point is a position in document coordinates.
-type Point struct{ X, Y float64 }
-
 // ScaleNodes scales the subtrees of the nodes with the given ids by
 // factor about anchor (document coordinates). Nodes placed by a layout
 // keep their slot; only their size and contents scale. Instances scale

@@ -251,7 +251,7 @@ func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 	id := w.newID("gradient")
 	g := p.Gradient
 	if g.Type == "radial" {
-		centre := ble.Pt{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
+		centre := ble.Point{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
 		ex := g.EllipsePoint(0, r.W, r.H)
 		ey := g.EllipsePoint(math.Pi/2, r.W, r.H)
 		// The unit circle, mapped onto the gradient's ellipse.
@@ -285,7 +285,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rec
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
-	if crop == ble.IdentityCrop || iw == 0 || ih == 0 {
+	if crop == ble.IdentityAffine || iw == 0 || ih == 0 {
 		fit := map[string]string{"contain": "xMidYMid meet", "stretch": "none"}[mode]
 		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, orDefault(fit, "xMidYMid slice"), p.Opacity, blend)
 	}
