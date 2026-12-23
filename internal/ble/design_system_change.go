@@ -339,7 +339,6 @@ type instanceLayer struct {
 // order that changing property values does not alter.
 func (d *Document) instanceLayers(unmatched func(string) bool) []instanceLayer {
 	var layers []instanceLayer
-	ctx := &layoutCtx{d: d}
 	var walk func(e *Expanded)
 	walk = func(e *Expanded) {
 		if ref, path := e.InstanceOwner(); ref != nil {
@@ -352,7 +351,7 @@ func (d *Document) instanceLayers(unmatched func(string) bool) []instanceLayer {
 		}
 	}
 	for _, c := range d.Children {
-		if e := ctx.expand(c); e != nil {
+		if e := d.expandAuthored(c); e != nil {
 			walk(e)
 		}
 	}

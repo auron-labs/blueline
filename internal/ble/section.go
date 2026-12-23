@@ -120,10 +120,7 @@ func (d *Document) fitSections(meas Measurer, edited map[*Node]bool) {
 	if len(sections) == 0 {
 		return
 	}
-	if meas == nil {
-		meas = EstimateMeasurer{}
-	}
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), boxes: map[*Expanded]Rect{}, naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}}
+	ctx := d.newLayoutCtx(meas)
 	free := make(map[string]*Node, len(d.Children))
 	for _, n := range d.Children {
 		if n.Type != SectionType {

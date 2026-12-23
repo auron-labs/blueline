@@ -490,13 +490,13 @@ func (d *Document) systemProblems() map[string]bool {
 	for _, theme := range d.systemThemes() {
 		label := themeSummary(theme)
 		for _, name := range sortedKeys(d.Variables) {
-			if _, err := d.eval("$"+name, theme); err != nil {
+			if _, err := d.Eval("$"+name, theme); err != nil {
 				problems[fmt.Sprintf("token $%s (%s): %v", name, label, err)] = true
 			}
 		}
 		for name, style := range d.DesignSystem().TextStyles {
 			for property, ref := range style.Properties {
-				if _, err := d.eval(ref, theme); err != nil {
+				if _, err := d.Eval(ref, theme); err != nil {
 					problems[fmt.Sprintf("text style %s %s (%s): %v", name, property, label, err)] = true
 				}
 			}

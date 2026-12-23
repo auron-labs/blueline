@@ -679,7 +679,7 @@ func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)
 	var wrapF float32
-	if growth == "fixed-width" || growth == "fixed-width-height" {
+	if ble.TextWraps(growth) {
 		wrapF = float32(wrap)
 	}
 	mw, mh, _ := st.measureSpan(n, t, span, wrapF)

@@ -27,9 +27,6 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			return nil, fmt.Errorf("%q is part of component %q; simplify only works on layers outside components", root.ID, p.ID)
 		}
 	}
-	if meas == nil {
-		meas = EstimateMeasurer{}
-	}
 	keep := map[string]bool{}
 	for _, c := range d.Comments() {
 		for id := range strings.SplitSeq(c.NodeID, "/") {
@@ -201,7 +198,7 @@ func (d *Document) modeThemes() []Theme {
 // layoutAlone expands the local layer n on its own, in the theme it has in
 // the document, ready to measure or lay out.
 func (d *Document) layoutAlone(n *Node, meas Measurer) (*layoutCtx, *Expanded) {
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}, boxes: map[*Expanded]Rect{}}
+	ctx := d.newLayoutCtx(meas)
 	e := ctx.expand(n)
 	ctx.themes.themes[e] = d.NodeTheme(n)
 	return ctx, e

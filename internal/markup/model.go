@@ -735,7 +735,7 @@ func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Them
 	}
 
 	growth, _ := d.EvalStr(n, "textGrowth", t)
-	wraps := growth == "fixed-width" || growth == "fixed-width-height"
+	wraps := ble.TextWraps(growth)
 	switch {
 	case wraps:
 		el.set("white-space", "pre-wrap")

@@ -229,7 +229,7 @@ func (d *Document) bindingErrorReporter(out *[]string) func(value any, context s
 	seen := map[string]bool{}
 	return func(value any, context string, theme Theme) {
 		MapVariableRefs(value, func(name string) string {
-			if _, err := d.eval("$"+name, theme); err != nil {
+			if _, err := d.Eval("$"+name, theme); err != nil {
 				message := fmt.Sprintf("%s: $%s: %v", context, name, err)
 				if !seen[message] {
 					seen[message] = true

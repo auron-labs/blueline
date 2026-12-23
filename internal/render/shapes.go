@@ -118,7 +118,7 @@ func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.S
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
 	var wrap float32
-	if growth == "fixed-width" || growth == "fixed-width-height" {
+	if ble.TextWraps(growth) {
 		wrap = float32(box.W)
 	}
 	w, h, lines := st.measureSpan(n, t, span, wrap)

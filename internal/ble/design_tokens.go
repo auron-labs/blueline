@@ -575,7 +575,7 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 	for _, name := range sortedKeys(result.Tokens) {
 		entry := result.Tokens[name]
 		if target, alias := VarName(entry.Value); alias {
-			if _, err := d.eval("$"+name, theme); err != nil || result.Tokens[target].DTCGType != entry.DTCGType {
+			if _, err := d.Eval("$"+name, theme); err != nil || result.Tokens[target].DTCGType != entry.DTCGType {
 				result.reject(name, "$value", "Alias is cyclic or has an incompatible target type; omitted.")
 			}
 		}

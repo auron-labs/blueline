@@ -130,11 +130,7 @@ func (d *Document) freelyPositioned(e *Expanded) bool {
 	if e.Parent == nil {
 		return true
 	}
-	parent := e.Parent.Node
-	if parent.Type == "group" || parent.Type == "script" {
-		return true
-	}
-	if layout, _ := d.EvalStr(parent, "layout", d.ThemeAt(e.Parent)); layout == "none" {
+	if d.childLayout(e.Parent.Node, d.ThemeAt(e.Parent)) == "none" {
 		return true
 	}
 	return isAbsolute(e.Node, d, d.ThemeAt(e))
@@ -274,15 +270,12 @@ func scaleSize(v any, f float64) any {
 	if !ok {
 		return scaleLengths(v, f)
 	}
-	name, arg, found := strings.Cut(s, "(")
-	if !found || (name != "fit_content" && name != "fill_container") {
+	kw, ok := sizingKeyword(s)
+	if !ok || !kw.hasFB {
 		return v
 	}
-	fallback, err := strconv.ParseFloat(strings.TrimSuffix(arg, ")"), 64)
-	if err != nil {
-		return v
-	}
-	return name + "(" + strconv.FormatFloat(roundScaled(fallback*f), 'f', -1, 64) + ")"
+	name, _, _ := strings.Cut(s, "(")
+	return name + "(" + strconv.FormatFloat(roundScaled(kw.fallback*f), 'f', -1, 64) + ")"
 }
 
 func scaleEffects(v any, f float64) any {

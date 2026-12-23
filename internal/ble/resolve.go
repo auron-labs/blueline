@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -43,14 +44,11 @@ func (t Theme) label() string {
 // each axis, overridden by the app's ThemeOverride selection).
 func (d *Document) DefaultTheme() Theme {
 	t := Theme{}
-	for axis, values := range d.Themes {
-		if len(values) > 0 {
-			t[axis] = values[0]
-		}
-	}
-	for axis, v := range d.ThemeOverride {
-		if v != "" {
-			t[axis] = v
+	for _, axes := range []iter.Seq[string]{maps.Keys(d.Themes), maps.Keys(d.ThemeOverride)} {
+		for axis := range axes {
+			if mode, ok := d.defaultAxis(axis); ok {
+				t[axis] = mode
+			}
 		}
 	}
 	return t
@@ -83,22 +81,7 @@ func (d *Document) NodeTheme(n *Node) Theme {
 	for p := n; p != nil; p = p.parent {
 		chain = append(chain, p)
 	}
-	t := d.DefaultTheme()
-	for i, c := range slices.Backward(chain) {
-		if m, ok := c.get("theme"); ok {
-			if tm, ok := m.(map[string]any); ok {
-				for k, v := range tm {
-					if s, ok := v.(string); ok {
-						t[k] = s
-					}
-				}
-			}
-		}
-		if i == len(chain)-1 {
-			maps.Copy(t, d.FrameThemes[c.ID])
-		}
-	}
-	return t
+	return d.themeAlong(chain)
 }
 
 func (d *Document) defaultAxis(axis string) (string, bool) {
@@ -199,10 +182,6 @@ func VarName(v any) (string, bool) {
 // chains (detecting cycles). It returns the literal value; the
 // caller coerces to the property's expected type.
 func (d *Document) Eval(v any, t Theme) (any, error) {
-	return d.eval(v, t)
-}
-
-func (d *Document) eval(v any, t Theme) (any, error) {
 	v, _, err := d.evalOwned(v, t)
 	return v, err
 }
@@ -652,7 +631,7 @@ func (d *Document) FontUses() []FontUse {
 // LayerFontUses is what FontUses finds inside the top-level layer root,
 // including the text of its component instances. Scripts are not run.
 func (d *Document) LayerFontUses(root *Node) []FontUse {
-	e := (&layoutCtx{d: d}).expand(root)
+	e := d.expandAuthored(root)
 	if e == nil {
 		return nil
 	}
