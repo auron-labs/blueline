@@ -67,9 +67,9 @@ func openSession(in string) (*toolSession, error) {
 	if _, err := toolhost.LoadDesign(path); err != nil {
 		return nil, err
 	}
-	clientID := "cli-" + rand.Text()
+	client := &daemon.Client{ID: "cli-" + rand.Text(), MayStart: true}
 	call := func(name string, payload json.RawMessage) (json.RawMessage, error) {
-		return daemon.Call(context.Background(), clientID, root, name, payload, true)
+		return client.Call(context.Background(), root, name, payload)
 	}
 	return &toolSession{
 		path: path,
@@ -280,12 +280,11 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 // else as JSON. An image is written to a temporary file, which the line names as
 // "image" beside the image's details.
 func formatToolResult(result json.RawMessage) (string, error) {
-	var text string
-	if json.Unmarshal(result, &text) == nil {
-		return text, nil
-	}
-	var image toolhost.ImageResult
-	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
+	switch decoded := toolhost.DecodeResult(result).(type) {
+	case string:
+		return decoded, nil
+	case *toolhost.ImageResult:
+		image := decoded
 		exts, _ := mime.ExtensionsByType(image.MimeType)
 		pattern := "blueline-*"
 		if len(exts) > 0 {

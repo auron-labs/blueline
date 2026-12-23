@@ -1,10 +1,14 @@
-// Package daemon runs the tool host for users without the Blueline app: one
-// process per user that owns the shared tool socket, keeps one headless tool
-// host per project folder, and saves what agents left unsaved when it leaves.
-package daemon
+// Package server is the background process that runs the tool host for users
+// without the Blueline app: one process per user that owns the shared tool
+// socket and the browser extension's API, keeps one headless tool host per
+// project folder, and saves what agents left unsaved when it leaves.
+package server
 
 import (
+	"blueline/internal/applog"
+	"blueline/internal/daemon"
 	"blueline/internal/docpath"
+	"blueline/internal/extapi"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
@@ -13,7 +17,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -27,7 +30,7 @@ import (
 // leaves. A variable so tests can shorten it.
 var idleTimeout = 30 * time.Minute
 
-// replyWait bounds how long leaving waits for the release reply to be written.
+// replyWait bounds how long leaving waits for release replies to be written.
 const replyWait = 5 * time.Second
 
 // errNoRoot is the refusal of a request that names no project folder: only an
@@ -37,14 +40,16 @@ var errNoRoot = errors.New("Blueline is not running. Open Blueline with this pro
 // errHostBusy refuses to hand a project over while an agent's call runs on it.
 var errHostBusy = errors.New("An agent's tool call is running on this project. Try again in a moment.") //nolint:revive,staticcheck // shown as is to the person
 
-type daemon struct {
+// service is the state of the background process.
+type service struct {
 	mu      sync.Mutex // guards the fields below
 	hosts   map[string]*projectHost
 	leaving bool
-	active  int         // calls running
-	pending int         // release requests whose reply is not yet written
-	idle    *time.Timer // nil when the daemon stays until released
-	url     string      // where its web UI is served, if it serves one
+	active  int           // calls running
+	pending int           // release requests whose reply is not yet written
+	drained chan struct{} // closed once pending drops to 0, while leaving waits for it
+	idle    *time.Timer   // nil when the daemon stays until released
+	url     string        // where its web UI is served, if it serves one
 
 	// route, when set, names the handler of calls for a project another
 	// session in this process holds, or nil to run them on a headless host.
@@ -64,19 +69,20 @@ type projectHost struct {
 	active int // calls running on it
 }
 
-func newDaemon(route func(string) toolbus.Handler) *daemon {
-	return &daemon{hosts: map[string]*projectHost{}, wake: make(chan struct{}, 1), done: make(chan struct{}), route: route}
+func newService(route func(string) toolbus.Handler) *service {
+	return &service{hosts: map[string]*projectHost{}, wake: make(chan struct{}, 1), done: make(chan struct{}), route: route}
 }
 
-func (d *daemon) control() toolbus.Control {
+func (d *service) control() toolbus.Control {
 	return toolbus.Control{Owner: toolbus.OwnerDaemon, URL: d.url, Release: d.release, Replied: d.replied}
 }
 
-// Run serves the shared tool socket until the daemon is released or idle,
-// saves every design with unsaved edits, and returns. It returns nil at once,
-// touching nothing, when another process owns the socket.
-func Run() error {
-	d := newDaemon(nil)
+// Run serves the shared tool socket, and the browser extension's API on
+// apiAddr, until the daemon is released or idle, saves every design with
+// unsaved edits, and returns. It returns nil at once, touching nothing, when
+// another process owns the socket.
+func Run(apiAddr string) error {
+	d := newService(nil)
 	d.idle = time.AfterFunc(idleTimeout, d.idleExpired)
 	sock, err := toolbus.AppSocketPath()
 	if err != nil {
@@ -92,24 +98,43 @@ func Run() error {
 		d.idle.Stop()
 		return fmt.Errorf("daemon: %w", err)
 	}
-	defer redirectLog()()
+	// The log moves only once the daemon owns the socket, so a daemon that
+	// lost never rotates the owner's crash log.
+	defer applog.Start(daemon.LogName, false)()
+	api := d.startAPI(apiAddr)
 
 	<-d.wake
-	d.finish(claim, sock)
+	d.finish(claim, sock, api)
 	return nil
 }
 
-// finish leaves, answers the release requests and gives the socket up.
-func (d *daemon) finish(claim *toolbus.Claim, sock string) {
+// startAPI serves the browser extension's API on addr. The socket matters
+// more than the extension: a taken port is logged, and the daemon runs on.
+func (d *service) startAPI(addr string) *extapi.Server {
+	api, err := extapi.Start(addr, toolbus.OwnerDaemon, d.handle)
+	if err != nil {
+		slog.Warn("browser extension API did not start", "error", err)
+	}
+	return api
+}
+
+// finish leaves, answers the release requests and gives the socket and the
+// extension's API up.
+func (d *service) finish(claim *toolbus.Claim, sock string, api *extapi.Server) {
 	d.saved = d.leave(claim, sock)
 	close(d.done)
 	d.awaitReplies()
+	if api != nil {
+		if err := api.Close(); err != nil {
+			logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.finish", "daemon", err)
+		}
+	}
 	if err := claim.Close(); err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.finish", "daemon", err)
 	}
 }
 
-func (d *daemon) idleExpired() {
+func (d *service) idleExpired() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.active == 0 && !d.leaving {
@@ -117,7 +142,7 @@ func (d *daemon) idleExpired() {
 	}
 }
 
-func (d *daemon) requestLeave() {
+func (d *service) requestLeave() {
 	select {
 	case d.wake <- struct{}{}:
 	default:
@@ -126,7 +151,7 @@ func (d *daemon) requestLeave() {
 
 // release is the control handler: it makes the daemon leave and answers with
 // what failed to save once it has.
-func (d *daemon) release() error {
+func (d *service) release() error {
 	d.mu.Lock()
 	d.pending++
 	d.mu.Unlock()
@@ -135,43 +160,49 @@ func (d *daemon) release() error {
 	return d.saved
 }
 
-func (d *daemon) replied() {
+func (d *service) replied() {
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.pending--
-	d.mu.Unlock()
+	if d.pending == 0 && d.drained != nil {
+		close(d.drained)
+		d.drained = nil
+	}
 }
 
-// awaitReplies holds the lock until the release reply is on the wire: the
+// awaitReplies holds the lock until the release replies are on the wire: the
 // process exits when Run returns, which would drop an unwritten reply.
-func (d *daemon) awaitReplies() {
-	deadline := time.Now().Add(replyWait)
-	for time.Now().Before(deadline) {
-		d.mu.Lock()
-		n := d.pending
+func (d *service) awaitReplies() {
+	d.mu.Lock()
+	if d.pending == 0 {
 		d.mu.Unlock()
-		if n == 0 {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+		return
+	}
+	drained := make(chan struct{})
+	d.drained = drained
+	d.mu.Unlock()
+	select {
+	case <-drained:
+	case <-time.After(replyWait):
+		slog.Warn("daemon: leaving with a release reply unwritten", "waited", replyWait)
 	}
 }
 
 // leave marks the daemon leaving, closes the socket, waits for running calls
 // and saves every design, unless the socket path was taken by another process,
 // whose files are then newer than this daemon's copies.
-func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
+func (d *service) leave(claim *toolbus.Claim, sock string) error {
 	d.mu.Lock()
 	d.leaving = true
 	d.stopIdle()
 	d.mu.Unlock()
 
-	taken := socketTaken(claim, sock)
-	if taken {
-		claim.Listener().SetUnlinkOnClose(false)
-		slog.Warn("daemon: another process holds the socket now; leaving without saving", "socket", sock)
-	}
-	if err := claim.Listener().Close(); err != nil {
+	taken, err := claim.StopServing()
+	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "daemon.leave", "daemon", err)
+	}
+	if taken {
+		slog.Warn("daemon: another process holds the socket now; leaving without saving", "socket", sock)
 	}
 	d.calls.Wait()
 
@@ -197,7 +228,7 @@ func (d *daemon) leave(claim *toolbus.Claim, sock string) error {
 // yield saves and drops the headless host of the project at the canonical
 // root, releasing the project for another session. It refuses while a call
 // runs on it.
-func (d *daemon) yield(root string) error {
+func (d *service) yield(root string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	p := d.hosts[root]
@@ -219,26 +250,16 @@ func (d *daemon) yield(root string) error {
 	return err
 }
 
-func (d *daemon) stopIdle() {
+func (d *service) stopIdle() {
 	if d.idle != nil {
 		d.idle.Stop()
 	}
 }
 
-// socketTaken reports whether sock now holds a file other than the socket the
-// claim created.
-func socketTaken(claim *toolbus.Claim, sock string) bool {
-	cur, err := os.Stat(sock)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false
-	}
-	return err != nil || !os.SameFile(cur, claim.SocketFile())
-}
-
 // begin registers a call on the project at root, taking the project for its
 // headless host first. It answers ErrRetry once the daemon is leaving, and a
 // projectlock.HeldError while another session holds the project.
-func (d *daemon) begin(root string) (*projectHost, error) {
+func (d *service) begin(root string) (*projectHost, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.leaving {
@@ -260,7 +281,7 @@ func (d *daemon) begin(root string) (*projectHost, error) {
 	return p, nil
 }
 
-func (d *daemon) end(p *projectHost) {
+func (d *service) end(p *projectHost) {
 	d.mu.Lock()
 	d.active--
 	p.active--
@@ -271,7 +292,7 @@ func (d *daemon) end(p *projectHost) {
 	d.calls.Done()
 }
 
-func (d *daemon) handle(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
+func (d *service) handle(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
 	if projectRoot == "" {
 		return nil, errNoRoot
 	}

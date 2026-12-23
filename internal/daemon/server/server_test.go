@@ -1,7 +1,8 @@
-package daemon
+package server
 
 import (
 	"blueline/internal/fonts"
+	"blueline/internal/poll"
 	"blueline/internal/toolbus"
 	"context"
 	"encoding/json"
@@ -16,8 +17,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/gofrs/flock"
 )
 
 func TestMain(m *testing.M) {
@@ -52,11 +51,17 @@ type testDaemon struct {
 // left before the test ends.
 func startDaemon(t *testing.T) *testDaemon {
 	t.Helper()
+	return startDaemonAt(t, testAPIAddr)
+}
+
+// startDaemonAt is startDaemon serving the browser extension's API on apiAddr.
+func startDaemonAt(t *testing.T, apiAddr string) *testDaemon {
+	t.Helper()
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	d := &testDaemon{sock: appSocket(t), exit: make(chan error, 1)}
-	go func() { d.exit <- Run() }()
+	go func() { d.exit <- Run(apiAddr) }()
 	t.Cleanup(func() {
 		if d.left() {
 			return
@@ -68,14 +73,25 @@ func startDaemon(t *testing.T) *testDaemon {
 		}
 		d.waitLeft(t)
 	})
-	deadline := time.Now().Add(5 * time.Second)
-	for !toolbus.Reachable(d.sock) {
-		if time.Now().After(deadline) {
-			t.Fatal("the daemon never listened")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitListening(t, d.sock)
 	return d
+}
+
+// testAPIAddr is where daemons in tests serve the browser extension's API:
+// any free port, never the one the developer's app uses.
+const testAPIAddr = "127.0.0.1:0"
+
+// waitListening waits until an owner answers on sock.
+func waitListening(t *testing.T, sock string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if poll.Until(ctx, 10*time.Millisecond, func() bool {
+		_, err := toolbus.QueryStatus(ctx, sock)
+		return err == nil
+	}) != nil {
+		t.Fatal("nothing listened on the tool socket")
+	}
 }
 
 func (d *testDaemon) left() bool {
@@ -249,7 +265,7 @@ func TestSecondRunLeavesTheOwnerAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Run(); err != nil {
+	if err := Run(testAPIAddr); err != nil {
 		t.Fatalf("second Run: %v", err)
 	}
 	after, err := os.Stat(d.sock)
@@ -315,10 +331,10 @@ func TestLeavingSavesUnsavedEdits(t *testing.T) {
 			if _, err := os.Stat(d.sock); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("the socket file remains: %v", err)
 			}
-			if toolbus.Reachable(d.sock) {
-				t.Error("the socket still accepts connections")
+			if _, err := toolbus.QueryStatus(context.Background(), d.sock); !errors.As(err, new(*toolbus.DialError)) {
+				t.Errorf("the socket still answers: %v", err)
 			}
-			if lockHeld(d.sock) {
+			if toolbus.LockHeld(d.sock) {
 				t.Error("the lock is still held")
 			}
 			if !retried(t, idle) {
@@ -427,13 +443,35 @@ func retried(t *testing.T, conn net.Conn) bool {
 	return reply.Data.Retry
 }
 
-// lockHeld reports whether another holder has the lock beside sock.
-func lockHeld(sock string) bool {
-	lock := flock.New(strings.TrimSuffix(sock, ".sock") + ".lock")
-	held, err := lock.TryLock()
-	if err != nil || !held {
-		return true
+func TestTheExtensionAPIRunsWhileTheDaemonOwnsTheSocket(t *testing.T) {
+	free, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	_ = lock.Unlock()
-	return false
+	addr := free.Addr().String()
+	_ = free.Close()
+	d := startDaemonAt(t, addr)
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
+	if err != nil {
+		t.Fatalf("API not listening: %v", err)
+	}
+	_ = conn.Close()
+	if err := d.release(t); err != nil {
+		t.Fatal(err)
+	}
+	d.waitLeft(t)
+	if conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr); err == nil {
+		_ = conn.Close()
+		t.Fatal("API still listening after the daemon left")
+	}
+}
+
+func TestATakenExtensionPortLeavesTheDaemonRunning(t *testing.T) {
+	taken, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	d := startDaemonAt(t, taken.Addr().String())
+	d.mustCall(t, "c", newProject(t), "list_designs", map[string]any{})
 }

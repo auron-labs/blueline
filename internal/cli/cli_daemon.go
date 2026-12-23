@@ -3,6 +3,8 @@ package cli
 import (
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
+	"blueline/internal/extapi"
 	"blueline/internal/toolbus"
 	"context"
 	"errors"
@@ -64,7 +66,7 @@ func runDaemon(cmd *cobra.Command, opts *serveOptions) error {
 	if opts.serve {
 		err = serve(cmd.Context(), opts)
 	} else {
-		err = daemon.Run()
+		err = server.Run(extapi.DefaultAddr)
 	}
 	if err != nil {
 		return cliexit.Fail(name, err)

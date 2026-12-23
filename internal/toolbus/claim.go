@@ -1,17 +1,15 @@
 package toolbus
 
 import (
-	"blueline/internal/extapi"
+	"blueline/internal/poll"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -33,11 +31,12 @@ const takeoverPoll = 50 * time.Millisecond
 type Claim struct {
 	lock *flock.Flock
 	ln   *net.UnixListener
+	path string
 	file os.FileInfo
-
-	api    *extapi.Server
-	apiErr error
 }
+
+// lockPath is the lock beside the socket at sockPath.
+func lockPath(sockPath string) string { return strings.TrimSuffix(sockPath, ".sock") + ".lock" }
 
 // TryClaim takes the lock beside sockPath without waiting, removes a stale
 // socket file, and serves h on a fresh socket. It returns ErrHeld, touching
@@ -46,7 +45,7 @@ func TryClaim(sockPath string, h Handler, ctl Control) (*Claim, error) {
 	if err := os.MkdirAll(filepath.Dir(sockPath), 0o700); err != nil {
 		return nil, fmt.Errorf("tool socket: %w", err)
 	}
-	lock := flock.New(strings.TrimSuffix(sockPath, ".sock") + ".lock")
+	lock := flock.New(lockPath(sockPath))
 	held, err := lock.TryLock()
 	if err != nil {
 		return nil, fmt.Errorf("tool socket lock: %w", err)
@@ -75,74 +74,35 @@ func listenClaimed(lock *flock.Flock, sockPath string, h Handler, ctl Control) (
 		_ = ln.Close()
 		return nil, fmt.Errorf("tool socket: %w", err)
 	}
-	ctl.status = SelfStatus(ctl.Owner)
-	ctl.status.URL = ctl.URL
-	serve(ln, h, &ctl)
-	claim := &Claim{lock: lock, ln: ln, file: file}
-	// The socket matters more than the extension: a taken port is reported,
-	// and the claim stands.
-	claim.api, claim.apiErr = extapi.Start(extensionAddr(), extapi.Config{
-		Call:   extapi.Call(h),
-		Status: map[string]string{"owner": ctl.status.Owner, "build": ctl.status.Build},
-		Retry:  ErrRetry,
-	})
-	if claim.apiErr != nil {
-		slog.Warn("browser extension API did not start", "error", claim.apiErr)
-	}
-	return claim, nil
+	st := SelfStatus(ctl.Owner)
+	st.URL = ctl.URL
+	serve(ln, h, &owner{Control: ctl, status: st})
+	return &Claim{lock: lock, ln: ln, path: sockPath, file: file}, nil
 }
 
-// extensionAddrOverride replaces the extension API's address in tests.
-var extensionAddrOverride string
-
-// extensionAddr is where the browser extension's API listens. Test binaries
-// take any free port, so they never hold the real one.
-func extensionAddr() string {
-	if extensionAddrOverride != "" {
-		return extensionAddrOverride
+// StopServing stops accepting connections on the socket and reports whether
+// another process has put its own socket at the path since, which is then
+// left in place: that process's files are newer than this one's copies. The
+// lock stays held until Close.
+func (c *Claim) StopServing() (replaced bool, err error) {
+	cur, err := os.Lstat(c.path)
+	replaced = !errors.Is(err, fs.ErrNotExist) && (err != nil || !os.SameFile(cur, c.file))
+	if replaced {
+		c.ln.SetUnlinkOnClose(false)
 	}
-	if testing.Testing() {
-		return "127.0.0.1:0"
+	if err := c.ln.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		return replaced, fmt.Errorf("close tool socket: %w", err)
 	}
-	return extapi.DefaultAddr
+	return replaced, nil
 }
-
-// ExtensionAPIError is why the browser extension's API is not listening, nil
-// when it is.
-func (c *Claim) ExtensionAPIError() error { return c.apiErr }
-
-// ExtensionAPIAddr is the address the browser extension's API listens on, ""
-// when it is not listening.
-func (c *Claim) ExtensionAPIAddr() string {
-	if c.api == nil {
-		return ""
-	}
-	return c.api.Addr()
-}
-
-// Listener is the claim's listener. Its default is to unlink the socket path
-// on close; call SetUnlinkOnClose(false) when the path now holds someone
-// else's socket.
-func (c *Claim) Listener() *net.UnixListener { return c.ln }
-
-// SocketFile identifies the socket file the claim created, for os.SameFile
-// against the path later.
-func (c *Claim) SocketFile() os.FileInfo { return c.file }
 
 // Close stops serving and releases the lock.
 func (c *Claim) Close() error {
-	if c.api != nil {
-		_ = c.api.Close()
+	_, stopErr := c.StopServing()
+	if err := c.lock.Unlock(); err != nil {
+		return errors.Join(stopErr, fmt.Errorf("release tool socket lock: %w", err))
 	}
-	lnErr := c.ln.Close()
-	unlockErr := c.lock.Unlock()
-	if lnErr != nil && !errors.Is(lnErr, net.ErrClosed) {
-		return fmt.Errorf("close tool socket: %w", lnErr)
-	}
-	if unlockErr != nil {
-		return fmt.Errorf("release tool socket lock: %w", unlockErr)
-	}
-	return nil
+	return stopErr
 }
 
 // Takeover claims the socket like TryClaim, asking the current owner to
@@ -151,16 +111,17 @@ func (c *Claim) Close() error {
 // socket, and ErrHeld when ctx ends first.
 func Takeover(ctx context.Context, sockPath string, h Handler, ctl Control) (*Claim, error) {
 	asked := 0 // pid of the owner last sent a release
-	tick := time.NewTicker(takeoverPoll)
-	defer tick.Stop()
-	for {
-		claim, err := TryClaim(sockPath, h, ctl)
+	var claim *Claim
+	var err error
+	if poll.Until(ctx, takeoverPoll, func() bool {
+		claim, err = TryClaim(sockPath, h, ctl)
 		if !errors.Is(err, ErrHeld) {
-			return claim, err
+			return true
 		}
-		if st, err := QueryStatus(ctx, sockPath); err == nil {
+		if st, stErr := QueryStatus(ctx, sockPath); stErr == nil {
 			if st.Owner == OwnerApp {
-				return nil, ErrOwnedByApp
+				err = ErrOwnedByApp
+				return true
 			}
 			if st.PID != asked {
 				asked = st.PID
@@ -169,18 +130,17 @@ func Takeover(ctx context.Context, sockPath string, h Handler, ctl Control) (*Cl
 				_ = Release(ctx, sockPath)
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ErrHeld
-		case <-tick.C:
-		}
+		return false
+	}) != nil {
+		return nil, ErrHeld
 	}
+	return claim, err
 }
 
 // LockHeld reports whether a process holds the lock beside sockPath, which
 // tells a caller that asked an owner to leave whether it has.
 func LockHeld(sockPath string) bool {
-	lock := flock.New(strings.TrimSuffix(sockPath, ".sock") + ".lock")
+	lock := flock.New(lockPath(sockPath))
 	held, err := lock.TryLock()
 	if err != nil || !held {
 		return err == nil

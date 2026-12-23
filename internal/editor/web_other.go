@@ -5,6 +5,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/docpath"
+	"blueline/internal/extapi"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"context"
@@ -77,6 +78,10 @@ func appToolsHandler(clientID, root, name string, payload json.RawMessage) (json
 // process; the lock lives only as long as the claim does.
 var toolSocketClaim atomic.Pointer[toolbus.Claim]
 
+// extensionAPI is the browser extension's API, which the app serves while it
+// owns the tool socket; nil when another program holds its port.
+var extensionAPI atomic.Pointer[extapi.Server]
+
 // serveToolSocket serves every open document's session on the shared tool
 // socket, keyed by filePath. A background daemon holding it is asked to save
 // and leave first. The window waits for that at most toolSocketWait; after
@@ -95,6 +100,13 @@ func serveToolSocket(handler toolbus.Handler) {
 		c, err := toolbus.Takeover(ctx, sock, handler, ctl)
 		switch {
 		case err == nil:
+			// The socket matters more than the extension: a taken port is
+			// shown in Settings, and the claim stands.
+			if api, err := extapi.Start(extapi.DefaultAddr, toolbus.OwnerApp, handler); err != nil {
+				slog.Warn("browser extension API did not start", "error", err)
+			} else {
+				extensionAPI.Store(api)
+			}
 			toolSocketClaim.Store(c)
 			return true
 		case errors.Is(err, toolbus.ErrHeld):
@@ -121,8 +133,7 @@ func serveToolSocket(handler toolbus.Handler) {
 // extensionPortTaken reports that the app owns the tool socket but another
 // program holds the browser extension's port.
 func extensionPortTaken() bool {
-	c := toolSocketClaim.Load()
-	return c != nil && c.ExtensionAPIError() != nil
+	return toolSocketClaim.Load() != nil && extensionAPI.Load() == nil
 }
 
 const toolSocketWait = 3 * time.Second

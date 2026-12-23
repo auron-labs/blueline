@@ -36,23 +36,23 @@ Add it to `internal/toolhost/tools.go`. It is modelled on `importElement` in `br
 
 ### The HTTP API, owned with the tool socket
 
-The API is served by whoever owns the shared tool socket. Start it in `toolbus.listenClaimed` and stop it in `Claim.Close`. That one hook covers all three owners with no per-owner code:
+The API is served by whoever owns the shared tool socket. Each owner starts it with `extapi.Start` after claiming the socket and closes it before letting the claim go:
 
 | Owner | Where it claims |
 | --- | --- |
 | Desktop app | `serveToolSocket`, `internal/editor/web_other.go` |
-| Daemon | `daemon.Run`, `internal/daemon/daemon.go` |
-| `blueline-cli serve` | `Server.Run`, `internal/daemon/serve.go` |
+| Daemon | `server.Run`, `internal/daemon/server/server.go` |
+| `blueline-cli serve` | `Server.Run`, `internal/daemon/server/serve.go` |
 
 Because the API calls the claim's own `Handler`, every request takes the same path as a socket call:
 
 - The app's project lock in `appToolsHandler`.
-- The daemon's idle accounting in `d.handle`.
+- The daemon's idle accounting in `service.handle`.
 - `serve`'s routing of projects open in a browser tab.
 
 When the daemon hands over to the app, the listener moves with the socket.
 
-New package `internal/extapi`. It takes `func(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error)` rather than `toolbus.Handler`, so `toolbus` can import it without a cycle. The client ID is `browser-extension`.
+New package `internal/extapi`. It takes the owner's `toolbus.Handler`. The client ID is `browser-extension`.
 
 - **Address:** `127.0.0.1:7421`, fixed so the extension needs no discovery. 7420 is `serve`'s web UI. If the port is taken, log it with `applog`, report it in Settings (Phase 2), and keep the claim. The socket matters more than the extension.
 - **Endpoints**, all JSON:
@@ -130,7 +130,7 @@ CI: the check workflow type-checks and tests the extension. The release workflow
 
 ## Phases
 
-1. **Tool and API.** `import_page` and the `internal` tool flag, `internal/extapi`, the hook in `listenClaimed` and `Claim.Close`, and key storage.
+1. **Tool and API.** `import_page` and the `internal` tool flag, `internal/extapi`, started by each owner of the socket, and key storage.
 
    Tests (they bind port 0, not 7421):
    - Go: `extapi` rejects a missing or wrong key (401), a foreign `Origin` (403), a rebinding `Host` (403) and an oversized body (413).
