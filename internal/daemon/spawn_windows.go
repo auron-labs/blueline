@@ -12,6 +12,10 @@ const (
 	createNewProcessGroup = 0x00000200
 )
 
+// detach adds to the attributes hideconsole set, keeping the window hidden.
 func detach(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: detachedProcess | createNewProcessGroup}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= detachedProcess | createNewProcessGroup
 }

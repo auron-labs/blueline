@@ -3,7 +3,9 @@ package cli
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/toolbus"
@@ -128,7 +130,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit, err := store.Create("Kit")
+	kit, err := store.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +184,7 @@ func TestAgentCommandAttachesFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-f", binary, "-p", "x"); code != exitUsage || !strings.Contains(stderr, "binary file") {
+	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-f", binary, "-p", "x"); code != cliexit.Usage || !strings.Contains(stderr, "binary file") {
 		t.Fatalf("a binary attachment gave exit %d: %s", code, stderr)
 	}
 	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-f", notes, "--", "-p", "is", "not", "a flag"); code != 0 {
@@ -237,24 +239,24 @@ func TestAgentCommandLeavesInputUnchanged(t *testing.T) {
 func TestAgentCommandFailuresExitNonzero(t *testing.T) {
 	installFakeCodex(t, "fail")
 	_, out := newProjectDir(t)
-	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != exitFailed || !strings.Contains(stderr, "the model is unavailable") {
+	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != cliexit.Failed || !strings.Contains(stderr, "the model is unavailable") {
 		t.Fatalf("a failing agent gave exit %d: %s", code, stderr)
 	}
 	if frameNames(t, out) != nil {
 		t.Fatal("a failed run left a broken design")
 	}
-	if _, _, code := runCLI(t, "", "agent", "-o", out); code != exitUsage {
+	if _, _, code := runCLI(t, "", "agent", "-o", out); code != cliexit.Usage {
 		t.Fatalf("no prompt gave exit %d", code)
 	}
-	if _, _, code := runCLI(t, "", "agent", "-p", "design"); code != exitUsage {
+	if _, _, code := runCLI(t, "", "agent", "-p", "design"); code != cliexit.Usage {
 		t.Fatalf("no --out gave exit %d", code)
 	}
-	if _, _, code := runCLI(t, "", "agent", "-o", out, "-p", "x", "--agent", "nobody"); code != exitFailed {
+	if _, _, code := runCLI(t, "", "agent", "-o", out, "-p", "x", "--agent", "nobody"); code != cliexit.Failed {
 		t.Fatalf("an unknown agent gave exit %d", code)
 	}
 
 	t.Setenv("PATH", t.TempDir())
-	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != exitFailed || !strings.Contains(stderr, "no supported local agents") {
+	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "design"); code != cliexit.Failed || !strings.Contains(stderr, "no supported local agents") {
 		t.Fatalf("no agent installed gave exit %d: %s", code, stderr)
 	}
 }
@@ -336,7 +338,7 @@ func useInProcessDaemon(t *testing.T) {
 	var running sync.WaitGroup
 	previous := daemon.Spawn
 	daemon.Spawn = func() error {
-		running.Go(func() { _ = daemon.Run() })
+		running.Go(func() { _ = server.Run("127.0.0.1:0") })
 		return nil
 	}
 	t.Cleanup(func() {
@@ -440,7 +442,7 @@ func TestExecRunsASnippetAndSaves(t *testing.T) {
 
 	before, _ := os.ReadFile(design)
 	_, stderr, code = runCLI(t, `doc.create("frame", {name: "Second"}); doc.remove("ghost") || missing()`, "exec", design, "-")
-	if code != exitFailed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
+	if code != cliexit.Failed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
 		t.Fatalf("failed snippet: exit %d, stderr %s", code, stderr)
 	}
 	if after, _ := os.ReadFile(design); !bytes.Equal(before, after) {
@@ -461,7 +463,7 @@ func TestExecOutsideAProjectUsesAnInProcessHost(t *testing.T) {
 		t.Fatalf("saved design has frames %v", names)
 	}
 	_, stderr, code = runCLI(t, `missing()`, "exec", design, "-")
-	if code != exitFailed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
+	if code != cliexit.Failed || !strings.Contains(stderr, "missing") || strings.Contains(stderr, "editId") {
 		t.Fatalf("failed snippet: exit %d, stderr %s", code, stderr)
 	}
 }
@@ -473,7 +475,7 @@ func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]string{"filePath": design, "input": `doc.create("frame", {name: "FromMCP"})`})
-	if _, err := daemon.Call(context.Background(), "mcp-test", root, "execute", payload, true); err != nil {
+	if _, err := (&daemon.Client{ID: "mcp-test", MayStart: true}).Call(context.Background(), root, "execute", payload); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, code := runCLI(t, `doc.create("frame", {name: "FromExec"})`, "exec", design, "-")

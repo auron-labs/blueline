@@ -5,11 +5,15 @@
 package extapi
 
 import (
+	"blueline/internal/buildinfo"
+	"blueline/internal/httpjson"
 	"blueline/internal/projects"
+	"blueline/internal/toolbus"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -27,41 +31,37 @@ const (
 	maxBody = 16 << 20
 )
 
-// Call runs one tool call, as toolbus.Handler does.
-type Call func(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error)
-
-// Config is what the API serves. Retry is the error Call returns when the
-// call did not run and the client should ask again; it answers 503.
-type Config struct {
-	Call   Call
-	Status any
-	Retry  error
-}
-
 // Server is a listening API.
 type Server struct {
-	cfg   Config
+	call  toolbus.Handler
 	ln    net.Listener
 	hosts []string
 	http  *http.Server
 }
 
-// Start serves the API on addr until Close.
-func Start(addr string, cfg Config) (*Server, error) {
+// Start serves the API on addr until Close, running its tool calls on call.
+// owner is the kind of tool socket owner serving it, which /v1/status
+// reports with the build.
+func Start(addr, owner string, call toolbus.Handler) (*Server, error) {
 	ln, err := net.Listen("tcp", addr) //nolint:noctx // serves until Close
 	if err != nil {
 		return nil, fmt.Errorf("extension API: %w", err)
 	}
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	s := &Server{cfg: cfg, ln: ln, hosts: []string{"127.0.0.1:" + port, "localhost:" + port}}
+	s := &Server{call: call, ln: ln, hosts: []string{"127.0.0.1:" + port, "localhost:" + port}}
+	status := map[string]string{"owner": owner, "build": buildinfo.String()}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, cfg.Status) })
+	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, _ *http.Request) { httpjson.Write(w, http.StatusOK, status) })
 	mux.HandleFunc("GET /v1/projects", s.listProjects)
 	mux.HandleFunc("GET /v1/designs", s.listDesigns)
 	mux.HandleFunc("POST /v1/designs", s.createDesign)
 	mux.HandleFunc("POST /v1/import", s.importPage)
 	s.http = &http.Server{Handler: s.guard(mux), ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = s.http.Serve(ln) }()
+	go func() {
+		if err := s.http.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			slog.Warn("browser extension API stopped", "error", err)
+		}
+	}()
 	return s, nil
 }
 
@@ -85,12 +85,7 @@ func originAllowed(origin string) bool {
 	if origin == "" {
 		return true
 	}
-	for _, scheme := range extensionOrigins {
-		if strings.HasPrefix(origin, scheme) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(extensionOrigins, func(scheme string) bool { return strings.HasPrefix(origin, scheme) })
 }
 
 // guard applies the access rules to every request, preflights included.
@@ -98,11 +93,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		switch {
-		case !hostAllowed(r.Host, s.hosts):
-			writeError(w, http.StatusForbidden, "host not allowed")
+		case !slices.Contains(s.hosts, r.Host):
+			httpjson.Error(w, http.StatusForbidden, "host not allowed")
 			return
 		case !originAllowed(origin):
-			writeError(w, http.StatusForbidden, "origin not allowed")
+			httpjson.Error(w, http.StatusForbidden, "origin not allowed")
 			return
 		}
 		if origin != "" {
@@ -117,16 +112,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			return
 		}
 		if !authorized(r) {
-			writeError(w, http.StatusUnauthorized, "missing or wrong pairing key")
+			httpjson.Error(w, http.StatusUnauthorized, "missing or wrong pairing key")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hostAllowed(host string, allowed []string) bool {
-	return slices.Contains(allowed, host)
 }
 
 // authorized compares the bearer token with the stored key in constant time.
@@ -140,20 +130,20 @@ func authorized(r *http.Request) bool {
 func (s *Server) listProjects(w http.ResponseWriter, _ *http.Request) {
 	registered, err := projects.Load()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	list := make([]map[string]string, 0, len(registered))
 	for _, p := range registered {
 		list = append(list, map[string]string{"name": p.Name, "path": p.Path})
 	}
-	writeJSON(w, http.StatusOK, list)
+	httpjson.Write(w, http.StatusOK, list)
 }
 
 func (s *Server) listDesigns(w http.ResponseWriter, r *http.Request) {
 	root := r.URL.Query().Get("project")
 	if root == "" {
-		writeError(w, http.StatusBadRequest, "project required")
+		httpjson.Error(w, http.StatusBadRequest, "project required")
 		return
 	}
 	s.respond(w, root, "list_designs", nil)
@@ -164,11 +154,10 @@ func (s *Server) createDesign(w http.ResponseWriter, r *http.Request) {
 		Project string `json:"project"`
 		Name    string `json:"name"`
 	}
-	if !readBody(w, r, &body) {
+	if !httpjson.Decode(w, r, &body, maxBody) {
 		return
 	}
-	payload, _ := json.Marshal(map[string]string{"name": body.Name})
-	s.respond(w, body.Project, "create_design", payload)
+	s.respond(w, body.Project, "create_design", toolArgs(map[string]string{"name": body.Name}))
 }
 
 // importPage imports the capture, saves the design, then opens it so the app
@@ -180,65 +169,51 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 		URL      string `json:"url"`
 		Capture  string `json:"capture"`
 	}
-	if !readBody(w, r, &body) {
+	if !httpjson.Decode(w, r, &body, maxBody) {
 		return
 	}
-	payload, _ := json.Marshal(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture})
-	result, err := s.cfg.Call(ClientID, body.Project, "import_page", payload)
+	result, err := s.call(ClientID, body.Project, "import_page", toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
 	if err != nil {
-		s.fail(w, err)
+		fail(w, err)
 		return
 	}
-	filePath, _ := json.Marshal(map[string]string{"filePath": body.FilePath})
+	filePath := toolArgs(map[string]string{"filePath": body.FilePath})
 	for _, tool := range []string{"save", "open_design"} {
-		if _, err := s.cfg.Call(ClientID, body.Project, tool, filePath); err != nil {
-			s.fail(w, err)
+		if _, err := s.call(ClientID, body.Project, tool, filePath); err != nil {
+			fail(w, err)
 			return
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(result)
+	writeResult(w, result)
 }
 
 func (s *Server) respond(w http.ResponseWriter, root, tool string, payload json.RawMessage) {
-	result, err := s.cfg.Call(ClientID, root, tool, payload)
+	result, err := s.call(ClientID, root, tool, payload)
 	if err != nil {
-		s.fail(w, err)
+		fail(w, err)
 		return
 	}
+	writeResult(w, result)
+}
+
+// toolArgs is a tool's string arguments as JSON, which cannot fail to encode.
+func toolArgs(args map[string]string) json.RawMessage {
+	raw, _ := json.Marshal(args)
+	return raw
+}
+
+// writeResult answers with a tool's result, which is JSON already.
+func writeResult(w http.ResponseWriter, result json.RawMessage) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(result)
 }
 
-func (s *Server) fail(w http.ResponseWriter, err error) {
-	if s.cfg.Retry != nil && errors.Is(err, s.cfg.Retry) {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+// fail answers a failed tool call: 503 when the tool host was changing owner,
+// which the extension retries.
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, toolbus.ErrRetry) {
+		httpjson.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	writeError(w, http.StatusBadRequest, err.Error())
-}
-
-// readBody decodes the JSON request body into v, answering the client itself
-// when it cannot.
-func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
-	err := json.NewDecoder(r.Body).Decode(v)
-	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-		writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
-		return false
-	}
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
-		return false
-	}
-	return true
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	httpjson.Error(w, http.StatusBadRequest, err.Error())
 }

@@ -141,19 +141,27 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/atomicfile` | Atomic file replacement, for every file Blueline writes that a crash must not leave half-written. |
 | `internal/jsrun` | The sandbox scripts and the execute tool run JavaScript and TypeScript in: time and memory limits, console, seeded `Math.random`, a module loader confined to one folder, and error positions in the script. |
 | `internal/docpath` | Blueline's file kinds (`.ble` designs and `.lib.ble` design systems), the `.blueline` design folder and the canonical spelling of a document's path. |
-| `internal/history` | Saved document versions, stored outside the documents. |
-| `internal/benchdoc` | Large deterministic documents for benchmarks. |
-| `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |
-| `internal/projects` | Project registration, discovery, selection persistence and design imports. |
+| `internal/gitrepo` | The git checkout holding a folder (its worktree, the main worktree and the branch), read from git's own files, and running `git` with a time limit. |
+| `internal/history` | Saved document versions and the on-disk undo history, stored outside the documents and moved together when a document is renamed. |
+| `internal/testsupport/benchdoc` | Large deterministic documents for benchmarks; imported only by tests. |
+| `internal/libraries` | The per-user store of component libraries, the copies a project keeps of them (adding, removing and updating them) and the bundled starter libraries and looks. |
+| `internal/projects` | Project registration and selection, which project a design or folder belongs to, design discovery, the `.blueline` folder's layout and folders, the files designs name and keeping them right when files move and design imports. |
+| `internal/penimport` | Converting pen.dev documents to native ones for import: format version, repeated ids, legacy keys and icon names. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client, and the lock that gives one process the shared socket. |
-| `internal/daemon` | The background process that runs tool calls when the app is not running, one headless tool host per project folder, and the client that finds the owner of the shared socket and starts the daemon. |
+| `internal/daemon` | The client that finds the owner of the shared socket, starts the background process when nothing owns it and sends it tool calls. |
+| `internal/daemon/server` | The background process that runs tool calls when the app is not running, one headless tool host per project folder. |
+| `internal/extapi` | The local HTTP API the browser extension calls, started by whichever process owns the shared socket. |
+| `internal/httpjson` | JSON request and response bodies for Blueline's local HTTP servers. |
+| `internal/poll` | Waiting for a condition nothing signals, such as another process listening on a socket. |
 | `internal/projectlock` | The per-project lock that keeps a project open in one place at a time: the app, a browser tab, the background process or `blueline-cli agent`. |
 | `internal/webapp` | `blueline-cli serve`'s web server: the editor built for browsers, the filesystem calls it makes on this machine, the projects its tabs hold and the tool calls relayed to them. |
 | `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which relays each tool call to the running app or to the daemon. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
 | `internal/cli` | The headless commands run by `blueline-cli`. |
+| `internal/cliexit` | How `blueline-cli`'s commands end: exit statuses, failures reported on stderr and to error reporting, and the interrupt that stops a long-running command. |
+| `internal/evalharness` | `blueline-cli eval`: runs design briefs through an agent, measures the results and prepares blind reviews. |
 | `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `blueline-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
@@ -162,6 +170,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, library, history, app data, file, script sandbox, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `jsrun`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, pen.dev import, library, history, app data, file, git, script sandbox, implementation and project lock packages (`ble`, `projects`, `penimport`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `gitrepo`, `jsrun`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
-- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.
+- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cliexit`, `evalharness`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

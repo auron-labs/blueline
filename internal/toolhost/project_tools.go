@@ -136,7 +136,7 @@ func (c *toolCall) createDesign() (any, error) {
 	name := strings.TrimSpace(p.Name)
 	var path string
 	if p.DesignSystem == "" {
-		path, err = projects.CreateNamedDesign(project, name)
+		path, err = projects.CreateDesignIn(project, "", name)
 	} else {
 		path, err = createDesignUsingSystem(project, name, p.DesignSystem)
 	}
@@ -166,8 +166,8 @@ func (c *toolCall) createDesignSystem() (any, error) {
 	if p.From != "" {
 		var ok bool
 		if look, ok = looks.Lookup(p.From); !ok {
-			names := make([]string, len(looks.All))
-			for i, l := range looks.All {
+			names := make([]string, len(looks.All()))
+			for i, l := range looks.All() {
 				names[i] = l.Name
 			}
 			return nil, fmt.Errorf("create_design_system: there is no starter look named %q; the looks are %s", p.From, strings.Join(names, ", "))

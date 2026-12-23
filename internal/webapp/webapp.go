@@ -7,6 +7,7 @@ package webapp
 import (
 	"blueline/internal/agent"
 	"blueline/internal/docpath"
+	"blueline/internal/httpjson"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -19,7 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
+	"html/template"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -47,6 +48,14 @@ const (
 )
 
 var errSessionClosed = errors.New("the Blueline browser tab that had this project open was closed")
+
+// errSessionEnded answers a request for a session that has ended. 410 tells
+// the tab to reload: what it holds may now be another session's.
+const errSessionEnded = "this Blueline session has ended; reload the page"
+
+// maxBody bounds a JSON request body; a tool result with an image is the
+// largest.
+const maxBody = 64 << 20
 
 // Yielder hands a project over from the tool host that has it.
 type Yielder interface {
@@ -212,10 +221,9 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-func (s *Server) page(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = fmt.Fprintf(w, `<!doctype html>
+// pageTemplate is the page that loads the editor. client.js gets the
+// numbering of the filesystem flags fs.go reads.
+var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -223,10 +231,10 @@ func (s *Server) page(w http.ResponseWriter, _ *http.Request) {
     <title>Blueline</title>
     <style>
       :root { color-scheme: light dark; }
-      html, body { margin: 0; height: 100%%; overflow: hidden; }
+      html, body { margin: 0; height: 100%; overflow: hidden; }
       body { display: flex; align-items: center; justify-content: center; color: #8e8e93;
         font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-      #blueline-lost { position: fixed; top: 12px; left: 50%%; transform: translateX(-50%%); z-index: 2147483647;
+      #blueline-lost { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
         padding: 10px 14px; border-radius: 8px; background: #b91c1c; color: #fff; font-weight: 500; }
     </style>
   </head>
@@ -235,13 +243,24 @@ func (s *Server) page(w http.ResponseWriter, _ *http.Request) {
     <script src="client.js"></script>
     <script src="wasm_exec.js"></script>
     <script>
-      blueline.start(%q).catch((e) => {
+      blueline.start({{.Wasm}}, {{.FS}}).catch((e) => {
         document.getElementById("blueline-loading").textContent = "Blueline did not load: " + e.message
       })
     </script>
   </body>
 </html>
-`, html.EscapeString("blueline.wasm?v="+s.app.version))
+`))
+
+func (s *Server) page(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	data := struct {
+		Wasm string
+		FS   map[string]int
+	}{"blueline.wasm?v=" + s.app.version, fsConstants}
+	if err := pageTemplate.Execute(w, data); err != nil {
+		logging.ReportUnexpected(r.Context(), slog.Default(), "Server.page", "webapp", err)
+	}
 }
 
 func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
@@ -254,7 +273,7 @@ func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	env := maps.Clone(s.env)
 	env["BLUELINE_WEB_SESSION"] = sess.id
-	writeJSON(w, map[string]any{"id": sess.id, "env": env}) //nolint:contextcheck // writeJSON only writes the response
+	httpjson.Write(w, http.StatusOK, map[string]any{"id": sess.id, "env": env})
 }
 
 // closeSession ends a tab's session as the tab goes away. The tab sends it as
@@ -285,9 +304,8 @@ func (s *Server) closeLocked(sess *session) {
 	close(sess.closed)
 }
 
-// withSession runs h for the session the request names. A session that has
-// ended answers 410, which tells the tab to reload: what it holds may now be
-// another session's.
+// withSession runs h for the session the request names, answering
+// errSessionEnded when it has ended.
 func (s *Server) withSession(h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -297,7 +315,7 @@ func (s *Server) withSession(h func(http.ResponseWriter, *http.Request, *session
 		}
 		s.mu.Unlock()
 		if sess == nil {
-			http.Error(w, "this Blueline session has ended; reload the page", http.StatusGone)
+			httpjson.Error(w, http.StatusGone, errSessionEnded)
 			return
 		}
 		h(w, r, sess)
@@ -325,22 +343,27 @@ func (s *Server) lock(w http.ResponseWriter, r *http.Request, sess *session) {
 		Root string `json:"root"`
 	}
 	if err := args(r, &in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeResult(w, map[string]any{"error": errText(s.take(sess, in.Root))}, nil)
+	result := map[string]any{"error": ""}
+	if err := s.take(sess, in.Root); err != nil {
+		result["error"] = err.Error()
+	}
+	writeResult(w, result, nil)
 }
 
 // take gives sess the project at root, after the tool host saves and lets go
-// of it.
+// of it. The save can take a while, so other requests go on meanwhile.
 func (s *Server) take(sess *session, root string) error {
 	root = docpath.Canonical(root)
 	if !s.files.isProject(root) {
 		return fmt.Errorf("%s is not one of your Blueline projects", root)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess.locks[root] != nil {
+	held := sess.locks[root] != nil
+	s.mu.Unlock()
+	if held {
 		return nil
 	}
 	if err := s.tools.Yield(root); err != nil {
@@ -349,6 +372,16 @@ func (s *Server) take(sess *session, root string) error {
 	l, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindWeb, Where: s.where})
 	if err != nil {
 		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-sess.closed:
+		if err := l.Release(); err != nil {
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Server.take", "webapp", err)
+		}
+		return errSessionClosed
+	default:
 	}
 	sess.locks[root] = l
 	s.held[root] = sess
@@ -360,7 +393,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, sess *session) {
 		Root string `json:"root"`
 	}
 	if err := args(r, &in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	root := docpath.Canonical(in.Root)
@@ -421,11 +454,11 @@ func (s *Server) nextCall(w http.ResponseWriter, r *http.Request, sess *session)
 		s.mu.Lock()
 		sess.sent[c.ID] = c
 		s.mu.Unlock()
-		writeJSON(w, c) //nolint:contextcheck // writeJSON only writes the response
+		httpjson.Write(w, http.StatusOK, c)
 	case <-timer.C:
 		w.WriteHeader(http.StatusNoContent)
 	case <-sess.closed:
-		http.Error(w, "this Blueline session has ended; reload the page", http.StatusGone)
+		httpjson.Error(w, http.StatusGone, errSessionEnded)
 	case <-r.Context().Done():
 	}
 }
@@ -435,12 +468,11 @@ func (s *Server) callResult(w http.ResponseWriter, r *http.Request, sess *sessio
 		ID int64 `json:"id"`
 	}
 	if err := args(r, &in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	var res callResult
-	if err := json.NewDecoder(r.Body).Decode(&res); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if !httpjson.Decode(w, r, &res, maxBody) {
 		return
 	}
 	s.mu.Lock()
@@ -451,20 +483,6 @@ func (s *Server) callResult(w http.ResponseWriter, r *http.Request, sess *sessio
 		c.reply <- res
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func errText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "writeJSON", "webapp", err)
-	}
 }
 
 // writeResult answers a synchronous request from client.js: the result's

@@ -4,6 +4,7 @@ package editor
 // what it reads from the folders of the projects shown.
 
 import (
+	"blueline/internal/gitrepo"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"context"
@@ -44,9 +45,9 @@ func readHomeProject(p projects.Project, store libraries.Store, storeReady bool)
 	if read.missing, read.bare = projectAvailability(p.Path); read.missing {
 		return read
 	}
-	read.branch, read.branchErr = projects.Branch(p.Path)
+	read.branch, read.branchErr = gitrepo.Branch(p.Path)
 	if storeReady {
-		read.updates = projects.LibrariesWithUpdates(p, store)
+		read.updates = libraries.CountUpdates(p, store)
 	}
 	return read
 }

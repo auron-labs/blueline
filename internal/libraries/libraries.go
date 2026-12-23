@@ -8,17 +8,18 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gosimple/slug"
 )
 
 // validID reports whether id is a library id in the form newly created
@@ -52,11 +53,9 @@ type Library struct {
 	Err                   error
 }
 
-// Create adds an empty library with a starter contract in a new folder.
-func (s Store) Create(name string) (Library, error) { return s.CreateWith(name, nil) }
-
-// CreateWith is Create after configure has edited the new document, so the
-// library is first saved, and sealed at revision 1, with those edits in it.
+// CreateWith adds a library with a starter contract in a new folder, after
+// configure, when given, has edited the new document, so the library is
+// first saved, and sealed at revision 1, with those edits in it.
 func (s Store) CreateWith(name string, configure func(*ble.Document) error) (Library, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -73,7 +72,7 @@ func (s Store) CreateWith(name string, configure func(*ble.Document) error) (Lib
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Library{}, fmt.Errorf("create library folder: %w", err)
 	}
-	path := filepath.Join(dir, slug(name)+docpath.LibraryExt)
+	path := filepath.Join(dir, cmp.Or(slug.Make(name), "library")+docpath.LibraryExt)
 	if err := Save(path, doc); err != nil {
 		_ = os.RemoveAll(dir)
 		return Library{}, err
@@ -133,14 +132,9 @@ func (s Store) Read(id string) (Library, *ble.Document, error) {
 	if err != nil {
 		return Library{}, nil, err
 	}
-	f, err := os.Open(path) //nolint:gosec // G304: path comes from the store's own documentPath glob
+	doc, err := parseFile(path)
 	if err != nil {
-		return Library{}, nil, fmt.Errorf("open %s: %w", filepath.Base(path), err)
-	}
-	defer func() { _ = f.Close() }()
-	doc, err := ble.Parse(f, dir)
-	if err != nil {
-		return Library{}, nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		return Library{}, nil, err
 	}
 	meta := doc.ComponentLibrary()
 	if meta == nil || meta.ID != id {
@@ -172,8 +166,10 @@ func (s Store) Export(id, dest string) error {
 	if _, _, err := s.Read(id); err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dest); err == nil {
+	if err := os.Mkdir(dest, 0o700); errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists", dest)
+	} else if err != nil {
+		return fmt.Errorf("create %s: %w", dest, err)
 	}
 	return CopyTree(s.dir(id), dest)
 }
@@ -185,14 +181,9 @@ func (s Store) Import(src string) (Library, error) {
 	if err != nil {
 		return Library{}, err
 	}
-	f, err := os.Open(path) //nolint:gosec // G304: path comes from the imported folder's own documentPath glob
+	doc, err := parseFile(path)
 	if err != nil {
-		return Library{}, fmt.Errorf("open %s: %w", filepath.Base(path), err)
-	}
-	doc, err := ble.Parse(f, src)
-	_ = f.Close()
-	if err != nil {
-		return Library{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		return Library{}, err
 	}
 	meta := doc.ComponentLibrary()
 	if meta == nil || !validID(meta.ID) {
@@ -219,7 +210,8 @@ func describe(doc *ble.Document, dir, path string) Library {
 	return Library{ID: m.ID, Name: m.Name, Description: m.Description, Revision: m.Revision, ContentHash: m.ContentHash, Contract: len(m.Contract), Dir: dir, Path: path}
 }
 
-// documentPath is the first design system file in dir by name.
+// documentPath is the library document in dir, a library's folder: the first
+// design system file by name.
 func documentPath(dir string) (string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -233,14 +225,19 @@ func documentPath(dir string) (string, error) {
 	return "", fmt.Errorf("no %s file in %s", docpath.LibraryExt, dir)
 }
 
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
-func slug(name string) string {
-	s := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
-	if s == "" {
-		return "library"
+// parseFile reads the document at path, resolving what it names from its
+// folder.
+func parseFile(path string) (*ble.Document, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: path is a document the caller found in a library or project folder
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", filepath.Base(path), err)
 	}
-	return s
+	defer func() { _ = f.Close() }()
+	doc, err := ble.Parse(f, filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return doc, nil
 }
 
 // CopyTree copies regular files and directories; links are refused so a

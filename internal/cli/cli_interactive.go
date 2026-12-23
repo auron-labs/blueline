@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
@@ -66,9 +67,9 @@ func openSession(in string) (*toolSession, error) {
 	if _, err := toolhost.LoadDesign(path); err != nil {
 		return nil, err
 	}
-	clientID := "cli-" + rand.Text()
+	client := &daemon.Client{ID: "cli-" + rand.Text(), MayStart: true}
 	call := func(name string, payload json.RawMessage) (json.RawMessage, error) {
-		return daemon.Call(context.Background(), clientID, root, name, payload, true)
+		return client.Call(context.Background(), root, name, payload)
 	}
 	return &toolSession{
 		path: path,
@@ -142,12 +143,15 @@ unsaved changes are discarded when the shell exits.`,
 		RunE: func(*cobra.Command, []string) error {
 			session, err := openSession(in)
 			if err != nil {
-				return exit(fail(exitFailed, "%v", err))
+				return cliexit.Fail("interactive", err)
 			}
 			fmt.Fprintf(os.Stderr, "opened %s; type help for commands\n", session.path)
-			interactiveLoop(session, os.Stdin, os.Stdout, os.Stderr)
+			err = interactiveLoop(session, os.Stdin, os.Stdout, os.Stderr)
 			if session.host != nil && session.host.Dirty() {
 				fmt.Fprintln(os.Stderr, "unsaved changes were discarded; call save to keep changes")
+			}
+			if err != nil {
+				return cliexit.Fail("interactive", err)
 			}
 			return nil
 		},
@@ -167,18 +171,17 @@ through the Blueline app when it is running, so the edit shows in the editor and
 can be undone there. Use - to read the script from stdin.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return exit(runExec(args[0], args[1]))
+			if err := runExec(args[0], args[1]); err != nil {
+				return cliexit.Fail("exec", err)
+			}
+			return nil
 		},
 	}
 }
 
 // runExec runs one execute snippet against the design, saved when it changes
 // the design.
-func runExec(design, script string) int {
-	failed := func(err error) int {
-		fmt.Fprintln(os.Stderr, "exec:", err)
-		return exitFailed
-	}
+func runExec(design, script string) error {
 	var snippet []byte
 	var err error
 	if script == "-" {
@@ -187,33 +190,35 @@ func runExec(design, script string) int {
 		snippet, err = os.ReadFile(script) //nolint:gosec // G304: reads the script path the user passed
 	}
 	if err != nil {
-		return failed(err)
+		return err //nolint:wrapcheck // the error names the script it could not read
 	}
 	session, err := openSession(design)
 	if err != nil {
-		return failed(err)
+		return err
 	}
 	payload, err := json.Marshal(map[string]string{"filePath": session.path, "input": string(snippet)})
 	if err != nil {
-		return failed(err)
+		return fmt.Errorf("encode the call: %w", err)
 	}
 	result, err := session.call("execute", payload)
 	if err != nil {
 		// The editId retry the error offers lives only as long as this process.
-		return failed(fmt.Errorf("%s\nnothing was saved", toolhost.WithoutRetryHint(err.Error())))
+		return fmt.Errorf("%s\nnothing was saved", toolhost.WithoutRetryHint(err.Error()))
 	}
 	if err := session.save(); err != nil {
-		return failed(err)
+		return err
 	}
 	text, err := formatToolResult(result)
 	if err != nil {
-		return failed(err)
+		return err
 	}
 	fmt.Println(text)
-	return 0
+	return nil
 }
 
-func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) {
+// interactiveLoop runs the tool calls read from in until it ends or says exit.
+// It fails only when in cannot be read.
+func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) error {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
@@ -224,7 +229,7 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 		case "":
 			continue
 		case "exit", "quit":
-			return
+			return nil
 		case "help":
 			fmt.Fprintln(out, interactiveHelp)
 			continue
@@ -265,18 +270,21 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 		}
 		fmt.Fprintln(out, text)
 	}
+	if err := sc.Err(); err != nil {
+		return fmt.Errorf("read tool calls: %w", err)
+	}
+	return nil
 }
 
 // formatToolResult renders a JSON result as one line: text as it is, anything
 // else as JSON. An image is written to a temporary file, which the line names as
 // "image" beside the image's details.
 func formatToolResult(result json.RawMessage) (string, error) {
-	var text string
-	if json.Unmarshal(result, &text) == nil {
-		return text, nil
-	}
-	var image toolhost.ImageResult
-	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
+	switch decoded := toolhost.DecodeResult(result).(type) {
+	case string:
+		return decoded, nil
+	case *toolhost.ImageResult:
+		image := decoded
 		exts, _ := mime.ExtensionsByType(image.MimeType)
 		pattern := "blueline-*"
 		if len(exts) > 0 {

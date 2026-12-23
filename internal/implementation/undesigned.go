@@ -4,7 +4,8 @@ package implementation
 // what a project has set aside as not meant to be tracked.
 
 import (
-	"blueline/internal/projects"
+	"blueline/internal/gitrepo"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -78,8 +79,12 @@ func Undesigned(root string, f File) ([]string, error) {
 // uiFiles lists the files under paths: the ones git tracks or would not
 // ignore, or every file when the project is not a git repository.
 func uiFiles(root string, paths []string) ([]string, error) {
-	if projects.GitRoot(root) != "" {
-		out, err := git(root, nil, append([]string{"ls-files", "--cached", "--others", "--exclude-standard", "-z", "--"}, paths...)...)
+	_, inGit, err := gitrepo.Find(root)
+	if err != nil {
+		return nil, fmt.Errorf("list interface code: %w", err)
+	}
+	if inGit {
+		out, err := gitrepo.Run(context.Background(), root, nil, append([]string{"ls-files", "--cached", "--others", "--exclude-standard", "-z", "--"}, paths...)...)
 		if err != nil {
 			return nil, fmt.Errorf("list interface code: %w", err)
 		}

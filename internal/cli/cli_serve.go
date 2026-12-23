@@ -1,7 +1,9 @@
 package cli
 
 import (
-	"blueline/internal/daemon"
+	"blueline/internal/cliexit"
+	"blueline/internal/daemon/server"
+	"blueline/internal/extapi"
 	"blueline/internal/toolbus"
 	"blueline/internal/webapp"
 	"context"
@@ -11,10 +13,8 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"runtime"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -51,8 +51,6 @@ func (o *serveOptions) check(cmd *cobra.Command) error {
 	return nil
 }
 
-func (o *serveOptions) addr() string { return net.JoinHostPort(o.host, strconv.Itoa(o.port)) }
-
 // newServeCmd is `daemon run --serve` under its own name.
 func newServeCmd() *cobra.Command {
 	opts := serveOptions{serve: true}
@@ -82,16 +80,17 @@ projects, so keep the default host unless you trust the network.`,
 // listen opens the web UI's address, so a bad address fails before the tool
 // socket is taken from a running daemon.
 func listen(ctx context.Context, opts *serveOptions) (net.Listener, error) {
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", opts.addr())
+	addr := net.JoinHostPort(opts.host, strconv.Itoa(opts.port))
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", opts.addr(), err)
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	return ln, nil
 }
 
 // serve runs the daemon with the web UI until it is stopped or released.
 func serve(ctx context.Context, opts *serveOptions) error {
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := cliexit.InterruptContext(ctx)
 	defer stop()
 	ln, err := listen(ctx, opts)
 	if err != nil {
@@ -105,7 +104,7 @@ func serve(ctx context.Context, opts *serveOptions) error {
 	defer func() { _ = os.RemoveAll(tmp) }()
 
 	var web *webapp.Server
-	tools := daemon.NewServer(func(root string) toolbus.Handler { return web.Route(root) }, where)
+	tools := server.New(func(root string) toolbus.Handler { return web.Route(root) }, where, extapi.DefaultAddr)
 	web, err = webapp.New(where, tmp, tools) //nolint:contextcheck // the server outlives any one request
 	if err != nil {
 		return err

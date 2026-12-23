@@ -1,9 +1,9 @@
-package projects
+package libraries
 
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
-	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,10 +12,10 @@ import (
 
 type updateFixture struct {
 	t          *testing.T
-	project    Project
-	store      libraries.Store
-	global     libraries.Library
-	vendored   VendoredLibrary
+	project    projects.Project
+	store      Store
+	global     Library
+	vendored   Vendored
 	systemPath string
 }
 
@@ -31,14 +31,14 @@ func newUpdateFixture(t *testing.T) *updateFixture {
 		d.AddChild(d.FindLocal("button"), ble.NewNode("label", "text", map[string]any{"content": "Button"}))
 	})
 	var err error
-	if f.vendored, err = AddLibrary(p, store, global.ID); err != nil {
+	if f.vendored, err = AddToProject(p, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
 	system := ble.NewDesignSystem("Acme")
 	system.Variables = map[string]*ble.Variable{"brand": {Type: "color", Value: "#1F6FEB"}, "ink": {Type: "number", Value: 4}}
-	f.systemPath = filepath.Join(DesignDir(p.Path), "Acme.lib.ble")
+	f.systemPath = filepath.Join(projects.DesignDir(p.Path), "Acme.lib.ble")
 	f.write(f.systemPath, system)
-	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Home.ble"), []byte(mockupJSON), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(projects.DesignDir(p.Path), "Home.ble"), []byte(mockupJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -63,7 +63,7 @@ func (f *updateFixture) editGlobal(fn func(*ble.Document)) {
 		f.t.Fatal(err)
 	}
 	fn(doc)
-	if err := libraries.Save(f.global.Path, doc); err != nil {
+	if err := Save(f.global.Path, doc); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -86,10 +86,10 @@ func (f *updateFixture) bind(targets map[string]ble.BindingTarget) {
 	f.write(f.vendored.Path, ws.Doc)
 }
 
-func (f *updateFixture) status() LibraryStatus {
+func (f *updateFixture) status() Status {
 	f.t.Helper()
 	lib := readVendored(f.vendored.Dir)
-	s, err := CheckLibrary(lib, f.store)
+	s, err := Check(lib, f.store)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestLibraryUpdateDiffAndApplyKeepsBindings(t *testing.T) {
 	if !s.UpdateAvailable || s.LocallyModified || s.SourceMissing {
 		t.Fatalf("status %+v", s)
 	}
-	plan, err := PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
+	plan, err := PlanUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestLibraryUpdateDiffAndApplyKeepsBindings(t *testing.T) {
 		t.Fatalf("nothing should break: %+v %+v", plan.Breaking, plan.BindingLosses)
 	}
 
-	res, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, false)
+	res, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestLibraryUpdateDiffAndApplyKeepsBindings(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.vendored.Dir, "logo.png")); err != nil {
 		t.Fatalf("assets: %v", err)
 	}
-	if entries, _ := os.ReadDir(vendoredDir(f.project.Path)); len(entries) != 1 {
+	if entries, _ := os.ReadDir(projects.VendoredDir(f.project.Path)); len(entries) != 1 {
 		t.Fatalf("staging folders left behind: %v", entries)
 	}
 }
@@ -172,7 +172,7 @@ func num(s string) any {
 func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 	f := newUpdateFixture(t)
 	f.editGlobal(func(d *ble.Document) { d.FindLocal("label").ID = "title" })
-	plan, err := PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
+	plan, err := PlanUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 		d.Children = nil
 		d.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "name": "Card"}))
 	})
-	plan, err = PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
+	plan, err = PlanUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestLibraryUpdateFlagsBreakingUsagesBeforeApplying(t *testing.T) {
 		t.Fatalf("a removed component in use must be flagged: %+v", plan.Breaking)
 	}
 	// the mockup is untouched until the update is applied
-	if data, _ := os.ReadFile(filepath.Join(DesignDir(f.project.Path), "Home.ble")); string(data) != mockupJSON {
+	if data, _ := os.ReadFile(filepath.Join(projects.DesignDir(f.project.Path), "Home.ble")); string(data) != mockupJSON {
 		t.Fatal("planning changed a mockup")
 	}
 }
@@ -212,14 +212,14 @@ func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	plan, err := PlanLibraryUpdate(f.project, f.store, f.vendored.Slug)
+	plan, err := PlanUpdate(f.project, f.store, f.vendored.Slug)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(plan.Diff.TokensRetyped) != 1 || len(plan.Diff.TokensRemoved) != 1 || len(plan.BindingLosses) != 2 {
 		t.Fatalf("plan %+v", plan)
 	}
-	res, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, false)
+	res, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestLibraryUpdateReportsDroppedBindings(t *testing.T) {
 
 	// With every binding to the design system gone, the import goes too.
 	f.editGlobal(func(d *ble.Document) { d.Variables["radius"].Value = num("1") })
-	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, false); err != nil {
+	if _, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, false); err != nil {
 		t.Fatal(err)
 	}
 	if doc := f.vendoredDoc(); len(doc.Imports) != 0 || doc.ComponentLibrary().BindingImport != nil {
@@ -258,19 +258,19 @@ func TestLibraryUpdateNeedsConfirmationToOverwriteLocalChanges(t *testing.T) {
 		t.Fatalf("status %+v", s)
 	}
 	var modified *LocallyModifiedError
-	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, false); !errors.As(err, &modified) {
+	if _, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, false); !errors.As(err, &modified) {
 		t.Fatalf("local changes were overwritten without confirmation: %v", err)
 	}
 	if f.vendoredDoc().FindLocal("local") == nil {
 		t.Fatal("a refused update changed the copy")
 	}
-	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, true); err != nil {
+	if _, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, true); err != nil {
 		t.Fatal(err)
 	}
 	if after := f.vendoredDoc(); after.FindLocal("local") != nil || !f.status().UpToDate() {
 		t.Fatal("the confirmed update did not replace the copy")
 	}
-	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, true); err == nil {
+	if _, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, true); err == nil {
 		t.Fatal("applying to an up to date copy should say so")
 	}
 }
@@ -283,10 +283,10 @@ func TestLibraryStatusSourceMissing(t *testing.T) {
 	if s := f.status(); !s.SourceMissing || s.UpToDate() || s.UpdateAvailable {
 		t.Fatalf("status %+v", s)
 	}
-	if _, err := ApplyLibraryUpdate(f.project, f.store, f.vendored.Slug, true); err == nil {
+	if _, err := ApplyUpdate(f.project, f.store, f.vendored.Slug, true); err == nil {
 		t.Fatal("update without a source")
 	}
-	if n := LibrariesWithUpdates(f.project, f.store); n != 0 {
+	if n := CountUpdates(f.project, f.store); n != 0 {
 		t.Fatalf("updates = %d", n)
 	}
 }

@@ -14,3 +14,11 @@ func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd 
 	hide(cmd)
 	return cmd
 }
+
+// Command is exec.Command with the console window hidden, for a child that
+// must run after every context it could take has ended.
+func Command(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...) //nolint:gosec,noctx // G204: callers choose the program; noctx: Command is for when no context is live
+	hide(cmd)
+	return cmd
+}

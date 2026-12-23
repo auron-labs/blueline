@@ -19,8 +19,6 @@ type Starter struct {
 	Summary string
 	// FileName is the library document's file name; it fixes the vendored slug.
 	FileName string
-	tokens   []contractToken
-	parts    func() []obj
 	document []byte
 }
 
@@ -38,8 +36,6 @@ var Shadcn = Starter{
 	Description: "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog on shadcn/ui's colour, radius and font contract, with light and dark defaults.",
 	Summary:     "Button, Input, Card, Badge, Checkbox, Switch, Tabs and Dialog, themed by any design system.",
 	FileName:    "starter-ui.lib.ble",
-	tokens:      shadcnContract,
-	parts:       shadcnParts,
 	document:    shadcnDocument,
 }
 
@@ -51,8 +47,6 @@ var UIArc = Starter{
 	Description: "Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast on UIArc's colour, radius and font tokens, with light and dark defaults.",
 	Summary:     "Button, Input, Card, Badge, Checkbox, Switch, Tabs, Dialog and Toast, themed by any design system.",
 	FileName:    "uiarc.lib.ble",
-	tokens:      uiarcContract,
-	parts:       uiarcParts,
 	document:    uiarcDocument,
 }
 

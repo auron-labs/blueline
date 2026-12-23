@@ -7,6 +7,7 @@ package mcpserver
 import (
 	"blueline/internal/daemon"
 	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -90,6 +91,7 @@ type relay struct {
 	// headless is true when the app did not own the host at startup, so the
 	// browser tool is not offered.
 	headless bool
+	owner    *daemon.Client // reaches the tool host's owner; a turn's never starts the daemon
 
 	mu   sync.Mutex
 	root string // the project folder; "" until known
@@ -109,13 +111,14 @@ func newRelay(projectDir string) (*relay, error) {
 	}
 	r := &relay{sock: os.Getenv(toolhost.ToolSocketEnv), agentTurn: os.Getenv(toolhost.AgentTurnEnv) != "", dir: dir, root: dir}
 	if !explicit {
-		r.root = implementation.DiscoverRoot(dir)
+		r.root = projects.RootOfDir(dir)
 	}
 	if r.agentTurn {
 		// The in-app agent names its own project, which is "" outside one.
 		r.root = os.Getenv(toolhost.ProjectRootEnv)
 	}
 	r.headless = r.sock == "" && !appOwnsHost()
+	r.owner = &daemon.Client{ID: clientID(), MayStart: !r.agentTurn}
 	return r, nil
 }
 
@@ -132,13 +135,13 @@ func (r *relay) call(ctx context.Context, name string, args json.RawMessage, res
 	case r.agentTurn:
 		// A turn's token means nothing outside the app, so there is no root
 		// to send and no daemon to start.
-		return daemon.Call(ctx, clientID(), "", name, args, false)
+		return r.owner.Call(ctx, "", name, args)
 	}
 	root, err := r.projectRoot(ctx, responses)
 	if err != nil {
 		return nil, err
 	}
-	return daemon.Call(ctx, clientID(), root, name, args, true)
+	return r.owner.Call(ctx, root, name, args)
 }
 
 // projectRoot is the folder to send with a call. When the project is not known
@@ -258,17 +261,15 @@ func toolResult(ctx context.Context, call backend, req *mcp.CallToolRequest, nam
 // toolhost.ImageResult) become image content with their details as text, text
 // results (read_skill) plain text, and everything else its JSON.
 func resultContent(result json.RawMessage) []mcp.Content {
-	var image toolhost.ImageResult
-	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
-		content := []mcp.Content{&mcp.ImageContent{Data: image.Data, MIMEType: image.MimeType}}
-		if info, err := json.Marshal(image.Info); err == nil && len(image.Info) > 0 {
+	switch r := toolhost.DecodeResult(result).(type) {
+	case string:
+		return []mcp.Content{&mcp.TextContent{Text: r}}
+	case *toolhost.ImageResult:
+		content := []mcp.Content{&mcp.ImageContent{Data: r.Data, MIMEType: r.MimeType}}
+		if info, err := json.Marshal(r.Info); err == nil && len(r.Info) > 0 {
 			content = append(content, &mcp.TextContent{Text: string(info)})
 		}
 		return content
-	}
-	var text string
-	if json.Unmarshal(result, &text) == nil {
-		return []mcp.Content{&mcp.TextContent{Text: text}}
 	}
 	return []mcp.Content{&mcp.TextContent{Text: string(result)}}
 }

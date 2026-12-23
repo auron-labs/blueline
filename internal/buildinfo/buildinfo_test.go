@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFormat(t *testing.T) {
+func TestRevision(t *testing.T) {
 	set := func(kv ...string) []debug.BuildSetting {
 		var out []debug.BuildSetting
 		for i := 0; i < len(kv); i += 2 {
@@ -18,12 +18,12 @@ func TestFormat(t *testing.T) {
 		settings []debug.BuildSetting
 		want     string
 	}{
-		{"no vcs", nil, Version},
-		{"clean", set("vcs.revision", "0123456789abcdef", "vcs.modified", "false"), Version + " (0123456789ab)"},
-		{"dirty", set("vcs.revision", "abc", "vcs.modified", "true"), Version + " (abc-dirty)"},
+		{"no vcs", nil, ""},
+		{"clean", set("vcs.revision", "0123456789abcdef", "vcs.modified", "false"), "0123456789ab"},
+		{"dirty", set("vcs.revision", "abc", "vcs.modified", "true"), "abc-dirty"},
 	}
 	for _, c := range cases {
-		if got := format(c.settings); got != c.want {
+		if got := revision(c.settings); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

@@ -1,4 +1,4 @@
-package projects
+package gitrepo
 
 import (
 	"os"
@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestGitRoot(t *testing.T) {
+func TestFind(t *testing.T) {
 	base := t.TempDir()
 	write := func(path, content string) {
 		t.Helper()
@@ -30,15 +30,22 @@ func TestGitRoot(t *testing.T) {
 	write(filepath.Join(main, ".git", "modules", "lib", "HEAD"), "")
 	write(filepath.Join(submodule, ".git"), "gitdir: ../../.git/modules/lib\n")
 
-	for name, c := range map[string]struct{ dir, want string }{
-		"repository subfolder": {filepath.Join(main, "src", "ui"), main},
-		"repository root":      {main, main},
-		"linked worktree":      {filepath.Join(linked, "src"), main},
-		"submodule":            {submodule, submodule},
-		"outside git":          {base, ""},
+	inEmptyGitDir := filepath.Join(main, "scratch", "project")
+	if err := os.MkdirAll(filepath.Join(main, "scratch", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, c := range map[string]struct{ dir, workTree, main string }{
+		"repository subfolder": {filepath.Join(main, "src", "ui"), main, main},
+		"repository root":      {main, main, main},
+		"linked worktree":      {filepath.Join(linked, "src"), linked, main},
+		"submodule":            {submodule, submodule, submodule},
+		"empty .git folder":    {inEmptyGitDir, main, main},
+		"outside git":          {base, "", ""},
 	} {
-		if got := GitRoot(c.dir); got != c.want {
-			t.Errorf("%s: GitRoot(%s) = %q, want %q", name, c.dir, got, c.want)
+		repo, ok, err := Find(c.dir)
+		if err != nil || ok != (c.workTree != "") || repo.WorkTree != c.workTree || repo.Main != c.main {
+			t.Errorf("%s: Find(%s) = %+v, %v, %v; want work tree %q and main %q", name, c.dir, repo, ok, err, c.workTree, c.main)
 		}
 	}
 }

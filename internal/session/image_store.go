@@ -7,6 +7,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/history"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,7 +22,7 @@ import (
 
 const imageStoreDir = "assets"
 
-var storedImageName = regexp.MustCompile(`^[0-9a-f]{64}\.(png|jpg|gif|webp|bmp)$`)
+var storedImageName = regexp.MustCompile("^" + history.StoredImagePattern + "$")
 
 // StoreImage stores an encoded bitmap in the store beside the document and
 // returns the URL to reference it by and its size.

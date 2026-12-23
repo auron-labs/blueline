@@ -6,6 +6,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,6 +20,20 @@ type ImageResult struct {
 	MimeType string         `json:"mimeType"`
 	Data     []byte         `json:"data"` // base64 in JSON
 	Info     map[string]any `json:"info,omitempty"`
+}
+
+// DecodeResult reads back a tool result that crossed the tool socket as JSON:
+// a string, an *ImageResult, or the JSON itself for anything else.
+func DecodeResult(raw json.RawMessage) any {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var image ImageResult
+	if json.Unmarshal(raw, &image) == nil && image.Type == "image" {
+		return &image
+	}
+	return raw
 }
 
 func (c *toolCall) screenshot() (any, error) {

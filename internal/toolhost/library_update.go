@@ -10,14 +10,14 @@ import (
 )
 
 // ApplyLibraryUpdate replaces the project's vendored library slug with the
-// current global revision (see projects.ApplyLibraryUpdate). An open session
+// current global revision (see libraries.ApplyUpdate). An open session
 // of the copy takes the new document and starts a fresh history, since its
 // undo steps describe the replaced one; unsaved edits to it count as local
 // modifications. Open designs that depend on the library are reloaded.
-func (h *Host) ApplyLibraryUpdate(p projects.Project, store libraries.Store, slug string, overwriteLocal bool) (projects.LibraryUpdateResult, error) {
-	vendored, err := projects.DiscoverLibraries(p)
+func (h *Host) ApplyLibraryUpdate(p projects.Project, store libraries.Store, slug string, overwriteLocal bool) (libraries.UpdateResult, error) {
+	vendored, err := libraries.DiscoverVendored(p)
 	if err != nil {
-		return projects.LibraryUpdateResult{}, err
+		return libraries.UpdateResult{}, err
 	}
 	var path string
 	for _, lib := range vendored {
@@ -26,13 +26,13 @@ func (h *Host) ApplyLibraryUpdate(p projects.Project, store libraries.Store, slu
 		}
 	}
 	if path == "" {
-		return projects.LibraryUpdateResult{}, fmt.Errorf("no vendored library %q in this project", slug)
+		return libraries.UpdateResult{}, fmt.Errorf("no vendored library %q in this project", slug)
 	}
 	s := h.Session(path)
 	if s != nil && s.WS.Dirty && !overwriteLocal {
-		return projects.LibraryUpdateResult{}, &projects.LocallyModifiedError{Library: slug}
+		return libraries.UpdateResult{}, &libraries.LocallyModifiedError{Library: slug}
 	}
-	result, err := projects.ApplyLibraryUpdate(p, store, slug, overwriteLocal)
+	result, err := libraries.ApplyUpdate(p, store, slug, overwriteLocal)
 	if err != nil {
 		return result, err
 	}

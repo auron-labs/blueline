@@ -2,15 +2,15 @@ package cli
 
 import (
 	"blueline/internal/atomicfile"
+	"blueline/internal/cliexit"
+	"blueline/internal/gitrepo"
 	"blueline/internal/mcpserver"
-	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +30,7 @@ client's user is asked for the folder.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := mcpserver.Serve(project); err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			return nil
 		},
@@ -48,18 +48,23 @@ the current directory outside a repository, unless --project is given.`,
 			if dir == "" {
 				cwd, err := os.Getwd()
 				if err != nil {
-					return failed("mcp install", err)
+					return cliexit.Fail("mcp install", err)
 				}
+				// .mcp.json configures the MCP client for the repository,
+				// which need not hold a Blueline project.
 				dir = cwd
-				if root := projects.GitRoot(cwd); root != "" {
-					dir = root
+				repo, inGit, err := gitrepo.Find(cwd)
+				if err != nil {
+					return cliexit.Fail("mcp install", err)
+				}
+				if inGit {
+					dir = repo.Main
 				}
 			}
 			path := filepath.Join(dir, ".mcp.json")
 			added, err := installMCPServer(path)
 			if err != nil {
-				errorreport.Capture(err, "newMCPCmd", "cli")
-				return failed("mcp install", err)
+				return cliexit.Fail("mcp install", err)
 			}
 			if added {
 				fmt.Printf("added %q to %s\n", mcpServerName, path)

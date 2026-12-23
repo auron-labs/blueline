@@ -1,7 +1,7 @@
-package projects
+package libraries
 
 import (
-	"blueline/internal/libraries"
+	"blueline/internal/projects"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-func vendorFixture(t *testing.T) (Project, libraries.Store, libraries.Library) {
+func vendorFixture(t *testing.T) (projects.Project, Store, Library) {
 	t.Helper()
-	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
-	lib, err := store.Create("Kit")
+	store := Store{Root: filepath.Join(t.TempDir(), "libraries")}
+	lib, err := store.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,15 +20,15 @@ func vendorFixture(t *testing.T) (Project, libraries.Store, libraries.Library) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	if err := os.MkdirAll(DesignDir(root), 0o700); err != nil {
+	if err := os.MkdirAll(projects.DesignDir(root), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return Project{Name: "P", Path: root}, store, lib
+	return projects.Project{Name: "P", Path: root}, store, lib
 }
 
 func TestAddLibraryVendorsCopyWithSource(t *testing.T) {
 	p, store, global := vendorFixture(t)
-	got, err := AddLibrary(p, store, global.ID)
+	got, err := AddToProject(p, store, global.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,23 +54,23 @@ func TestAddLibraryVendorsCopyWithSource(t *testing.T) {
 	if sealed, _ := doc.SealComponentLibrary(); sealed {
 		t.Fatal("a vendored copy must not be sealed as the global library")
 	}
-	if _, err := AddLibrary(p, store, global.ID); err == nil || !strings.Contains(err.Error(), "already in this project") {
+	if _, err := AddToProject(p, store, global.ID); err == nil || !strings.Contains(err.Error(), "already in this project") {
 		t.Fatalf("duplicate add: %v", err)
 	}
-	designs, err := DiscoverDesigns(p)
+	designs, err := projects.DiscoverDesigns(p)
 	if err != nil || len(designs) != 0 {
 		t.Fatalf("vendored library listed as design: %v %v", designs, err)
 	}
 	// a different library whose file name collides gets a free folder
-	other, err := store.Create("Kit")
+	other, err := store.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := AddLibrary(p, store, other.ID)
+	second, err := AddToProject(p, store, other.ID)
 	if err != nil || second.Slug != "kit-2" || filepath.Base(second.Path) != "kit-2.lib.ble" {
 		t.Fatalf("collision: %+v %v", second, err)
 	}
-	libs, err := DiscoverLibraries(p)
+	libs, err := DiscoverVendored(p)
 	if err != nil || len(libs) != 2 {
 		t.Fatalf("discover: %v %v", libs, err)
 	}
@@ -78,43 +78,43 @@ func TestAddLibraryVendorsCopyWithSource(t *testing.T) {
 	if err := store.Delete(global.ID); err != nil {
 		t.Fatal(err)
 	}
-	if libs, _ := DiscoverLibraries(p); len(libs) != 2 || libs[0].Err != nil {
+	if libs, _ := DiscoverVendored(p); len(libs) != 2 || libs[0].Err != nil {
 		t.Fatalf("project copy affected by global delete: %+v", libs)
 	}
 }
 
 func TestRemoveLibraryRefusesWhileImported(t *testing.T) {
 	p, store, global := vendorFixture(t)
-	if _, err := AddLibrary(p, store, global.ID); err != nil {
+	if _, err := AddToProject(p, store, global.ID); err != nil {
 		t.Fatal(err)
 	}
 	design := `{"version":"1","imports":{"kit":"libraries/kit/kit.lib.ble"},"children":[]}`
 	for _, name := range []string{"Home.ble", "Settings.ble"} {
-		if err := os.WriteFile(filepath.Join(DesignDir(p.Path), name), []byte(design), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(projects.DesignDir(p.Path), name), []byte(design), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(DesignDir(p.Path), "Other.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(projects.DesignDir(p.Path), "Other.ble"), []byte(`{"version":"1","children":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var inUse *LibraryInUseError
-	err := RemoveLibrary(p, "kit")
+	var inUse *InUseError
+	err := RemoveFromProject(p, "kit")
 	if !errors.As(err, &inUse) || strings.Join(inUse.Designs, ",") != "Home,Settings" || !strings.Contains(err.Error(), "Home, Settings") {
 		t.Fatalf("remove while imported: %v", err)
 	}
-	if libs, _ := DiscoverLibraries(p); len(libs) != 1 {
+	if libs, _ := DiscoverVendored(p); len(libs) != 1 {
 		t.Fatal("refused remove still deleted the library")
 	}
 	for _, name := range []string{"Home.ble", "Settings.ble"} {
-		_ = os.Remove(filepath.Join(DesignDir(p.Path), name))
+		_ = os.Remove(filepath.Join(projects.DesignDir(p.Path), name))
 	}
-	if err := RemoveLibrary(p, "kit"); err != nil {
+	if err := RemoveFromProject(p, "kit"); err != nil {
 		t.Fatal(err)
 	}
-	if libs, _ := DiscoverLibraries(p); len(libs) != 0 {
+	if libs, _ := DiscoverVendored(p); len(libs) != 0 {
 		t.Fatalf("not removed: %+v", libs)
 	}
-	if err := RemoveLibrary(p, "../x"); err == nil {
+	if err := RemoveFromProject(p, "../x"); err == nil {
 		t.Fatal("path escape accepted")
 	}
 }

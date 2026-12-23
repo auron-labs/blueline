@@ -5,6 +5,7 @@ package docpath
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,15 @@ func Title(name string) string {
 
 func hasSuffixFold(s, suffix string) bool {
 	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
+}
+
+// Numbered is the i-th of name, name sep 2, name sep 3 and so on: the names
+// tried in turn for a file or id that is free.
+func Numbered(name, sep string, i int) string {
+	if i < 2 {
+		return name
+	}
+	return name + sep + strconv.Itoa(i)
 }
 
 // EnclosingDesignDir is dir, or the nearest folder above it, that is a

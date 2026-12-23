@@ -15,11 +15,11 @@ import (
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite the starter documents from Build")
+var update = flag.Bool("update", false, "rewrite the starter documents from build")
 
 func built(t *testing.T, s Starter) []byte {
 	t.Helper()
-	doc, err := s.Build()
+	doc, err := build(s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func built(t *testing.T, s Starter) []byte {
 	return data
 }
 
-// The committed documents are Build's output. Regenerate them with
+// The committed documents are build's output. Regenerate them with
 // go test ./internal/libraries/seed -run TestEmbeddedStartersAreCurrent -update.
 func TestEmbeddedStartersAreCurrent(t *testing.T) {
 	for _, s := range Starters {
@@ -114,7 +114,7 @@ func componentsUseOnlyContractTokens(t *testing.T, starter Starter, required []s
 	for _, tok := range d.ComponentLibrary().Contract {
 		contract[tok.Name] = tok.Type
 	}
-	if len(contract) != len(starter.tokens) || len(d.Components()) == 0 {
+	if len(contract) != len(generators[starter.Key].tokens) || len(d.Components()) == 0 {
 		t.Fatalf("contract %d tokens, %d components", len(contract), len(d.Components()))
 	}
 	for _, name := range required {

@@ -93,19 +93,15 @@ func TestClaimClearsStaleSocket(t *testing.T) {
 	stale.(*net.UnixListener).SetUnlinkOnClose(false)
 	_ = stale.Close()
 
-	c := claimAs(t, sock, Control{Owner: OwnerDaemon})
+	claimAs(t, sock, Control{Owner: OwnerDaemon})
 	if _, err := Call(context.Background(), sock, "c", "", "list", nil); err != nil {
 		t.Fatal(err)
-	}
-	info, err := os.Lstat(sock)
-	if err != nil || !os.SameFile(info, c.SocketFile()) {
-		t.Fatalf("path should hold the claim's socket: %v", err)
 	}
 }
 
 func TestHeldLockIsNeverUnlinked(t *testing.T) {
 	sock := shortSocket(t)
-	owner := claimAs(t, sock, Control{Owner: OwnerDaemon})
+	claimAs(t, sock, Control{Owner: OwnerDaemon})
 	before, err := os.Lstat(sock)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +110,7 @@ func TestHeldLockIsNeverUnlinked(t *testing.T) {
 		t.Fatalf("want ErrHeld, got %v", err)
 	}
 	after, err := os.Lstat(sock)
-	if err != nil || !os.SameFile(before, after) || !os.SameFile(after, owner.SocketFile()) {
+	if err != nil || !os.SameFile(before, after) {
 		t.Fatalf("socket was touched: %v", err)
 	}
 	if _, err := Call(context.Background(), sock, "c", "", "list", nil); err != nil {
@@ -210,39 +206,59 @@ func TestControlToSilentPeerFailsAtDeadline(t *testing.T) {
 	}
 }
 
-func TestClaimServesTheExtensionAPIUntilClose(t *testing.T) {
-	c, err := TryClaim(shortSocket(t), echo, Control{Owner: OwnerApp})
+// A process that put its own socket at the path keeps it when the claim
+// closes, though the claim's listener would unlink the path.
+func TestCloseLeavesASocketThatReplacedTheClaims(t *testing.T) {
+	sock := shortSocket(t)
+	c, err := TryClaim(sock, echo, Control{Owner: OwnerDaemon})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ExtensionAPIError() != nil {
-		t.Fatal(c.ExtensionAPIError())
+	if err := os.Remove(sock); err != nil {
+		t.Fatal(err)
 	}
-	addr := c.ExtensionAPIAddr()
-	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
+	other, err := (&net.ListenConfig{}).Listen(context.Background(), "unix", sock)
 	if err != nil {
-		t.Fatalf("API not listening: %v", err)
+		t.Fatal(err)
 	}
-	_ = conn.Close()
+	other.(*net.UnixListener).SetUnlinkOnClose(false)
+	t.Cleanup(func() { _ = other.Close() })
+	before, err := os.Lstat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if replaced, err := c.StopServing(); err != nil || !replaced {
+		t.Fatalf("StopServing = %v, %v; want the socket reported replaced", replaced, err)
+	}
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr); err == nil {
-		_ = conn.Close()
-		t.Fatal("API still listening after Close")
+	if after, err := os.Lstat(sock); err != nil || !os.SameFile(before, after) {
+		t.Fatalf("the other socket is gone: %v", err)
 	}
 }
 
-func TestClaimStandsWhenTheExtensionPortIsTaken(t *testing.T) {
-	taken, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+// A frame that cannot be read is answered, so its client does not wait.
+func TestUndecodableRequestIsAnswered(t *testing.T) {
+	sock := shortSocket(t)
+	claimAs(t, sock, Control{Owner: OwnerApp})
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = taken.Close() }()
-	extensionAddrOverride = taken.Addr().String()
-	defer func() { extensionAddrOverride = "" }()
-	c := claimAs(t, shortSocket(t), Control{Owner: OwnerApp})
-	if c.ExtensionAPIError() == nil {
-		t.Fatal("expected the bind error")
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write([]byte(`{"type":"tool_request","data":{"request_id":"seven"}}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	var reply frame[toolResponse]
+	if err := json.NewDecoder(conn).Decode(&reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply.Type != "tool_response" || reply.Data.Error == "" {
+		t.Fatalf("reply = %+v, want an error", reply)
 	}
 }

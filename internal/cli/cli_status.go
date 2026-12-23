@@ -5,7 +5,9 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +27,7 @@ func projectRoot(flag string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("current directory: %w", err)
 	}
-	if root := implementation.DiscoverRoot(filepath.Clean(cwd)); root != "" {
+	if root := projects.RootOfDir(filepath.Clean(cwd)); root != "" {
 		return root, nil
 	}
 	return cwd, nil
@@ -50,28 +52,28 @@ link and code with no design do not fail it.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := projectRoot(project)
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			report, err := implementation.Report(root, "", func(design string) (*ble.Document, error) {
 				return implementation.LoadDesign(root, design)
 			})
 			if errors.Is(err, implementation.ErrNotEnabled) {
-				return failed(cmd.Name(), fmt.Errorf("%w; turn on \"Track implementation\" in the project's settings", err))
+				return cliexit.Fail(cmd.Name(), fmt.Errorf("%w; turn on \"Track implementation\" in the project's settings", err))
 			}
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			if asJSON {
 				out, err := json.MarshalIndent(report, "", "  ")
 				if err != nil {
-					return failed(cmd.Name(), err)
+					return cliexit.Fail(cmd.Name(), err)
 				}
 				fmt.Println(string(out))
 			} else {
 				printStatus(report)
 			}
 			if check && report.Totals.NotInSync() > 0 {
-				return exitError(exitFailed)
+				return cliexit.StatusError(cliexit.Failed)
 			}
 			return nil
 		},
@@ -80,12 +82,6 @@ link and code with no design do not fail it.`,
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the report as JSON")
 	cmd.Flags().BoolVar(&check, "check", false, "exit with status 1 when any link is not in sync")
 	return cmd
-}
-
-var statusWords = map[implementation.Status]string{
-	implementation.DesignAhead:   "design changed",
-	implementation.Unverified:    "code changed",
-	implementation.DesignMissing: "design gone",
 }
 
 func printStatus(r implementation.ProjectReport) {
@@ -109,7 +105,7 @@ func printStatus(r implementation.ProjectReport) {
 				if names[label] > 1 && l.Name != "" {
 					label += " [" + l.Node + "]"
 				}
-				line := fmt.Sprintf("  %s: %s", label, statusWords[l.Status])
+				line := fmt.Sprintf("  %s: %s", label, l.Status.Label())
 				if summary := l.Summary(); summary != "" {
 					line += " (" + summary + ")"
 				}

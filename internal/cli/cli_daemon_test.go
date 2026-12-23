@@ -2,7 +2,9 @@ package cli
 
 import (
 	"blueline/internal/daemon"
+	"blueline/internal/daemon/server"
 	"blueline/internal/docpath"
+	"blueline/internal/poll"
 	"blueline/internal/toolbus"
 	"context"
 	"fmt"
@@ -56,7 +58,8 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			out, err := daemon.Call(ctx, fmt.Sprintf("client-%d", i), root, "list_designs", nil, true)
+			client := &daemon.Client{ID: fmt.Sprintf("client-%d", i), MayStart: true}
+			out, err := client.Call(ctx, root, "list_designs", nil)
 			errs[i], replies[i] = err, string(out)
 		})
 	}
@@ -98,14 +101,11 @@ func TestServeOnABusyPortLeavesTheDaemonAlone(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	exit := make(chan error, 1)
-	go func() { exit <- daemon.Run() }()
-	sock := appSocket(t)
-	deadline := time.Now().Add(5 * time.Second)
-	for !toolbus.Reachable(sock) {
-		if time.Now().After(deadline) {
-			t.Fatal("the daemon never listened")
-		}
-		time.Sleep(10 * time.Millisecond)
+	go func() { exit <- server.Run("127.0.0.1:0") }()
+	listening, stopWaiting := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stopWaiting()
+	if poll.Until(listening, 10*time.Millisecond, func() bool { _, err := daemon.Owner(listening); return err == nil }) != nil {
+		t.Fatal("the daemon never listened")
 	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
