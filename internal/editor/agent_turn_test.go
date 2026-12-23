@@ -101,7 +101,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	h := newTestHost(nil)
 	sh.tools = h
 
-	fakeNotifications(t, false)
+	fakeNotifications(sh, false)
 	w := testWindow(&editorWindow{sh: sh})
 	w.shown = func() documentHandle { return nil }
 	space := w.openSpace(project.Path, "P")
@@ -271,8 +271,8 @@ func TestFinishRecordsHowATurnEnded(t *testing.T) {
 		{"stopped", context.Canceled, agentchat.Stopped, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sent := fakeNotifications(t, true)
 			a := &editorApp{cv: newCanvas(ble.NewDocument())}
+			sent := fakeNotifications(a.cv.sh, true)
 			h := newTestHost(nil)
 			a.cv.sh.tools = h
 			token, _, _ := h.StartTurn(context.Background(), toolhost.TurnStart{Design: "/tmp/x.ble", Request: "tidy"})

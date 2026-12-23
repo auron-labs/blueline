@@ -20,6 +20,7 @@ type shell struct {
 	window *editorWindow
 	// shortcutsWin is the keyboard shortcut reference, nil until it opens.
 	shortcutsWin *mygo.Window
+	desktop      desktop
 	// folded holds the titles of the inspector sections that are folded;
 	// every design's inspector shares it. Main thread only.
 	folded map[string]bool
@@ -35,11 +36,16 @@ type shell struct {
 	notice string
 }
 
-// newShell is an app with the default preferences, kept in memory.
-func newShell() *shell { return newShellWith(loadPrefs("")) }
+// newShell is an app with the default preferences, kept in memory, that does
+// not run: there is no Dock to badge.
+func newShell() *shell {
+	sh := newShellWith(loadPrefs(""))
+	sh.desktop.setBadge = func(int) {}
+	return sh
+}
 
 func newShellWith(prefs *prefs) *shell {
-	sh := &shell{prefs: prefs, folded: map[string]bool{"Selection colours": true}}
+	sh := &shell{prefs: prefs, desktop: systemDesktop(), folded: map[string]bool{"Selection colours": true}}
 	sh.tools = toolhost.NewHost(sh)
 	return sh
 }

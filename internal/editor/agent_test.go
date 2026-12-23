@@ -58,11 +58,8 @@ func TestAgentRepliesRenderMarkdown(t *testing.T) {
 
 func TestAgentCopyMessageMarkdown(t *testing.T) {
 	var copied string
-	write := writeMessageText
-	writeMessageText = func(s string) { copied = s }
-	t.Cleanup(func() { writeMessageText = write })
-
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a.cv.sh.desktop.writeText = func(s string) { copied = s }
 	a.nav.designs = testDesigns("Home.ble")
 	const reply = "Updated **Home.ble**"
 	sent := time.Date(time.Now().Year(), time.March, 4, 15, 6, 0, 0, time.Local)

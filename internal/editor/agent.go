@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
@@ -220,17 +219,12 @@ var (
 	}}
 )
 
-// writeMessageText puts a message on the clipboard; tests replace it. Not
-// c.WriteClipboard: on X11 that does not replace data written through
-// mygo.Clipboard (Copy as PNG / HTML).
-var writeMessageText = mygo.Clipboard.WriteText
-
 // copiedFor is how long a message's copy button shows a check after a copy.
 const copiedFor = 1500 * time.Millisecond
 
 // agentMessageFooter is a message's copy button and when it was sent, with the
 // tokens and cost of a reply, and the button on the side the message is aligned to.
-func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
+func agentMessageFooter(colors agentPalette, message *agentchat.Message, copyText func(string)) {
 	when := func() {
 		if text := replyFooterText(message, dateAndClock(message.At, time.Now())); text != "" {
 			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
@@ -239,23 +233,23 @@ func agentMessageFooter(colors agentPalette, message *agentchat.Message) {
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		if message.Role == agentchat.RolePerson {
 			when()
-			agentCopyButton(colors, message)
+			agentCopyButton(colors, message, copyText)
 		} else {
-			agentCopyButton(colors, message)
+			agentCopyButton(colors, message, copyText)
 			when()
 		}
 	})
 }
 
 // agentCopyButton copies a message's Markdown, showing a check for a moment.
-func agentCopyButton(colors agentPalette, message *agentchat.Message) {
+func agentCopyButton(colors agentPalette, message *agentchat.Message, copyText func(string)) {
 	c := ui.Current()
 	icon, label := lucide.Copy(), "Copy message"
 	if time.Since(message.Copied) < copiedFor {
 		icon, label = lucide.Check(), "Copied"
 	}
 	components.IconButton(icon, label, components.IconButtonPlain).Key("copy").Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(colors.muted)).Tooltip(label).OnClick(func() {
-		writeMessageText(message.Text)
+		copyText(message.Text)
 		message.Copied = time.Now()
 		c.After(copiedFor, changed)
 	})
@@ -351,7 +345,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Mes
 						components.Text(message.Text).Style(style.FontSize(13), style.TextColor(colors.text))
 					}
 				})
-				agentMessageFooter(colors, message)
+				agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
 			})
 			return
 		}
@@ -366,7 +360,7 @@ func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Mes
 		}
 		agentOutcome(message, colors)
 		if message.Text != "" {
-			agentMessageFooter(colors, message)
+			agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
 		}
 		if len(message.Changed) > 0 {
 			a.agentChanged(message.Changed, colors)

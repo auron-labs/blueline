@@ -20,7 +20,6 @@ func TestMain(m *testing.M) {
 	}
 	// StartTurn needs a blueline-cli path; no test launches it.
 	_ = os.Setenv("BLUELINE_CLI", "/opt/blueline-cli")
-	setBadge = func(int) {} // there is no Dock without a running app
 	code := m.Run()
 	_ = os.RemoveAll(home)
 	os.Exit(code)

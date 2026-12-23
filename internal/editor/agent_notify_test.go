@@ -6,14 +6,12 @@ import (
 )
 
 func TestClickingANotificationShowsItsProjectsAgent(t *testing.T) {
-	sent := fakeNotifications(t, true)
 	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	sent := fakeNotifications(w.sh, true)
 	a, b := w.spaces[0], w.spaces[1]
 	raised := 0
 	w.sh.window = w
-	savedRaise := raiseWindow
-	raiseWindow = func(*editorWindow) { raised++ }
-	t.Cleanup(func() { raiseWindow = savedRaise })
+	w.sh.desktop.raise = func(*editorWindow) { raised++ }
 
 	b.agent.running = true
 	b.editors[0].finishAgent(context.Background(), b.agent.conversation(), "", "Done", nil)

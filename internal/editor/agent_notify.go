@@ -22,24 +22,40 @@ const (
 	designNotification  = "agent-design:"
 )
 
-// Seams for tests. appInBackground reports whether no Blueline window has
-// focus; sendNotification shows a notification without blocking the caller;
-// setBadge shows a count on the app icon; raiseWindow brings the app window to
-// the front.
-var (
-	raiseWindow      = func(w *editorWindow) { w.win.Show(); w.win.Focus() }
-	setBadge         = mygo.App.SetBadgeCount
-	appInBackground  = func() bool { return mygo.FocusedWindow() == nil }
-	sendNotification = func(id, title, body string) {
-		go func() {
-			if !mygo.NotificationsSupported() {
-				return
-			}
-			// Denied or failed notifications are not worth interrupting anyone for.
-			_ = mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}).Show()
-		}()
+// desktop is what the app asks of the operating system to get the person's
+// attention, and the clipboard messages are copied to. Tests replace it.
+type desktop struct {
+	// inBackground reports whether no Blueline window has focus.
+	inBackground func() bool
+	// notify shows a notification without blocking the caller.
+	notify func(id, title, body string)
+	// setBadge shows a count on the app icon.
+	setBadge func(int)
+	// raise brings the app window to the front.
+	raise func(*editorWindow)
+	// writeText puts text on the clipboard. Not c.WriteClipboard: on X11 that
+	// does not replace data written through mygo.Clipboard (Copy as PNG /
+	// HTML).
+	writeText func(string)
+}
+
+func systemDesktop() desktop {
+	return desktop{
+		inBackground: func() bool { return mygo.FocusedWindow() == nil },
+		notify: func(id, title, body string) {
+			go func() {
+				if !mygo.NotificationsSupported() {
+					return
+				}
+				// Denied or failed notifications are not worth interrupting anyone for.
+				_ = mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}).Show()
+			}()
+		},
+		setBadge:  mygo.App.SetBadgeCount,
+		raise:     func(w *editorWindow) { w.win.Show(); w.win.Focus() },
+		writeText: mygo.Clipboard.WriteText,
 	}
-)
+}
 
 // clearAgentBadge removes the badge once the user is back in the app.
 func (sh *shell) clearAgentBadge() {
@@ -47,7 +63,7 @@ func (sh *shell) clearAgentBadge() {
 		return
 	}
 	sh.unseenAlerts = 0
-	setBadge(0)
+	sh.desktop.setBadge(0)
 }
 
 // markUnseenReply flags the project for the sidebar when the person is not
@@ -57,7 +73,7 @@ func (s *workspace) markUnseenReply() {
 	if s == nil {
 		return
 	}
-	if s.window.active() != s || s.window.home || appInBackground() {
+	if s.window.active() != s || s.window.home || s.window.sh.desktop.inBackground() {
 		s.unseenReply = true
 	}
 }
@@ -88,14 +104,15 @@ func (a *editorApp) notificationID() string {
 
 // notifyAgent runs on the UI thread.
 func (a *editorApp) notifyAgent(title, body string) {
-	if !appInBackground() {
+	sh := a.cv.sh
+	if !sh.desktop.inBackground() {
 		return
 	}
-	a.cv.sh.unseenAlerts++
-	setBadge(a.cv.sh.unseenAlerts)
+	sh.unseenAlerts++
+	sh.desktop.setBadge(sh.unseenAlerts)
 	const maxBody = 160
 	body = textfmt.Truncate(strings.Join(strings.Fields(body), " "), maxBody-1)
-	sendNotification(a.notificationID(), title, body)
+	sh.desktop.notify(a.notificationID(), title, body)
 }
 
 // openNotification runs on the UI thread when a notification is clicked: it
@@ -104,7 +121,7 @@ func (a *editorApp) notifyAgent(title, body string) {
 // longer be opened leaves the window as it was.
 func (sh *shell) openNotification(id string) {
 	w := sh.openWindow()
-	raiseWindow(w)
+	sh.desktop.raise(w)
 	for _, s := range w.spaces {
 		// A project stays in the sidebar without open designs.
 		if s.key != "" && id == projectNotification+s.key {

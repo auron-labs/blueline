@@ -211,8 +211,8 @@ func TestClosingAProjectFromItsRowMenu(t *testing.T) {
 }
 
 func TestReplyInAnotherProjectIsFlaggedUntilItIsShown(t *testing.T) {
-	fakeNotifications(t, false)
 	w := sidebarWindow(map[string][]string{"a": {"a1.ble"}, "b": {"b1.ble"}}, "a", "b")
+	fakeNotifications(w.sh, false)
 	a, b := w.spaces[0], w.spaces[1]
 	if w.active() != a {
 		t.Fatal("project a is not shown")
@@ -235,7 +235,7 @@ func TestReplyInAnotherProjectIsFlaggedUntilItIsShown(t *testing.T) {
 		t.Fatal("showing the project kept its flag")
 	}
 
-	appInBackground = func() bool { return true }
+	w.sh.desktop.inBackground = func() bool { return true }
 	finish(b)
 	if !b.unseenReply {
 		t.Fatal("a reply while the app was in the background was not flagged")
