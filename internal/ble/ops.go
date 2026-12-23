@@ -82,9 +82,7 @@ type changes struct {
 
 // markLayerOf records n's top-level layer and returns it.
 func (c *changes) markLayerOf(n *Node) *Node {
-	for n.parent != nil {
-		n = n.parent
-	}
+	n = n.layer()
 	if c.layers == nil {
 		c.layers = map[*Node]bool{}
 	}
@@ -940,18 +938,11 @@ func (w *Workspace) Detach(n *Node) error {
 		// Detached nodes must not keep reusable markers or slot flags
 		// that would re-link them to the source, and every descendant
 		// needs a fresh id (clone ids collide with the origin's).
-		used := map[string]bool{}
-		d.EachNode(func(x *Node) bool { used[x.ID] = true; return true })
-		i := 1
+		newID := d.IDAllocator()
 		clone.Each(func(c *Node) bool {
 			if c != clone {
 				c.Set("reusable", nil)
-				for used[fmt.Sprintf("%s-%d", c.Type, i)] {
-					i++
-				}
-				c.ID = fmt.Sprintf("%s-%d", c.Type, i)
-				used[c.ID] = true
-				i++
+				c.ID = newID(c.Type)
 			}
 			return true
 		})

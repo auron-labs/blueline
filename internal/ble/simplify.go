@@ -38,10 +38,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			keep[id] = true
 		}
 	}
-	layer := root
-	for layer.parent != nil {
-		layer = layer.parent
-	}
+	layer := root.layer()
 	saved, frames := d.ThemeOverride, d.FrameThemes
 	// A frame pinned to one mode would go unchecked in the others.
 	d.FrameThemes = nil

@@ -28,16 +28,6 @@ const (
 // export: both flatten the design on white.
 var canvasColor = rgba.Color{R: 255, G: 255, B: 255, A: 255}
 
-// generatedID matches the ids the editor and doc.create assign: a node type,
-// a dash and a counter.
-var generatedID = func() *regexp.Regexp {
-	types := make([]string, 0, len(NodeTypes))
-	for t := range NodeTypes {
-		types = append(types, t)
-	}
-	return regexp.MustCompile(`^(` + strings.Join(types, "|") + `)-\d+$`)
-}()
-
 // CheckQuality reports generated ids inside reusable components and
 // low-contrast text, judged in the document's current mode.
 func (d *Document) CheckQuality() []BindingFinding {

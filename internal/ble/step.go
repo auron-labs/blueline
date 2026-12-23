@@ -189,10 +189,7 @@ func (r *recording) step(d *Document, label string, before, after *docText, trac
 
 // attached reports whether n is in d's layer tree.
 func (d *Document) attached(n *Node) bool {
-	for n.parent != nil {
-		n = n.parent
-	}
-	return slices.Contains(d.Children, n)
+	return slices.Contains(d.Children, n.layer())
 }
 
 // beforeLines returns the line of each touched node that exists in the text

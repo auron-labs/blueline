@@ -33,8 +33,8 @@ const (
 	PenDevVersion = "2.22"
 )
 
-// NodeTypes is the set of node type names a .ble document accepts.
-var NodeTypes = map[string]bool{
+// nodeTypes is the set of node type names a .ble document accepts.
+var nodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
 	"icon": true, "script": true, "browser": true, "ref": true,
@@ -1455,10 +1455,7 @@ func (n *Node) siblings() []*Node {
 	if n == nil {
 		return nil
 	}
-	if n.parent == nil {
-		return n.doc.Children
-	}
-	return n.parent.children
+	return n.doc.childList(n.parent)
 }
 
 // Index returns n's position among its siblings, or -1 when it has none.
@@ -1469,45 +1466,6 @@ func (n *Node) Index() int {
 		}
 	}
 	return -1
-}
-
-// NewID returns a fresh "<prefix>-<n>" id that is unused in the document.
-func (d *Document) NewID(prefix string) string {
-	if prefix == "" {
-		prefix = "node"
-	}
-	used := map[string]bool{}
-	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
-	for i := 1; ; i++ {
-		id := fmt.Sprintf("%s-%d", prefix, i)
-		if !used[id] {
-			return id
-		}
-	}
-}
-
-// IDAllocator returns a generator of ids that are unused in the document and
-// never repeat, so a batch of nodes can be built before any is added.
-// NewID alone repeats an id until its node is in the tree.
-func (d *Document) IDAllocator() func(prefix string) string {
-	used := map[string]bool{}
-	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
-	// next resumes each prefix where its last search stopped; probing from 1
-	// on every call makes building N nodes quadratic.
-	next := map[string]int{}
-	return func(prefix string) string {
-		if prefix == "" {
-			prefix = "node"
-		}
-		for i := max(next[prefix], 1); ; i++ {
-			id := prefix + "-" + strconv.Itoa(i)
-			if !used[id] {
-				used[id] = true
-				next[prefix] = i + 1
-				return id
-			}
-		}
-	}
 }
 
 func sortedKeys[V any](m map[string]V) []string {

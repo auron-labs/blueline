@@ -183,7 +183,7 @@ func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geo
 		}
 		ids[n.ID] = n
 		li.nodes, li.ids, li.types = append(li.nodes, n), append(li.ids, n.ID), append(li.types, n.Type)
-		if !NodeTypes[n.Type] {
+		if !nodeTypes[n.Type] {
 			verr = fmt.Errorf("node %q has unknown type %q", n.ID, n.Type)
 			return false
 		}

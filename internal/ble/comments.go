@@ -102,14 +102,7 @@ func (w *Workspace) AddComment(author, text, nodeID string, point *CommentPoint)
 		if d.Blueline == nil {
 			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
 		}
-		used := map[string]bool{}
-		for _, c := range d.Blueline.Comments {
-			used[c.ID] = true
-		}
-		id := ""
-		for i := len(used) + 1; id == "" || used[id]; i++ {
-			id = fmt.Sprintf("c%d", i)
-		}
+		id := newUniqueNames(usedCommentIDs(d.Blueline.Comments)).take("c", len(d.Blueline.Comments)+1, commentID)
 		added = Comment{
 			ID: id, Text: strings.TrimSpace(text), Author: author,
 			Created: time.Now().UTC().Format(time.RFC3339), NodeID: nodeID, Point: point,
