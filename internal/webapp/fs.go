@@ -68,14 +68,20 @@ func newFileRoots(tmp string) (*fileRoots, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &fileRoots{fixed: []string{
-		docpath.Canonical(data),
-		docpath.Canonical(cache),
-		docpath.Canonical(tmp),
-	}}, nil
+	// Calls go through an os.Root opened on their root, so the roots must
+	// exist even before the editor first writes to them.
+	r := &fileRoots{}
+	for _, dir := range []string{data, cache, tmp} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("make %s: %w", dir, err)
+		}
+		r.fixed = append(r.fixed, docpath.Canonical(dir))
+	}
+	return r, nil
 }
 
-// projectRoots are the canonical folders of the registered projects.
+// projectRoots are the canonical folders of the registered projects. The
+// slice is never changed once returned.
 func (r *fileRoots) projectRoots() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -87,45 +93,44 @@ func (r *fileRoots) projectRoots() []string {
 		// Keep the last list: the file may be mid-write.
 		return r.projects
 	}
-	r.projects = r.projects[:0]
-	for _, p := range registered {
-		r.projects = append(r.projects, docpath.Canonical(p.Path))
+	roots := make([]string, len(registered))
+	for i, p := range registered {
+		roots[i] = docpath.Canonical(p.Path)
 	}
-	r.loaded = time.Now()
-	return r.projects
+	r.projects, r.loaded = roots, time.Now()
+	return roots
 }
 
 func (r *fileRoots) isProject(root string) bool {
 	return slices.Contains(r.projectRoots(), root)
 }
 
+// locate finds the root that holds resolved, a path with its links resolved,
+// and resolved's path inside it.
+func (r *fileRoots) locate(resolved string) (root, rel string, ok bool) {
+	for _, root := range slices.Concat(r.fixed, r.projectRoots()) {
+		if rel, err := filepath.Rel(root, resolved); err == nil && filepath.IsLocal(rel) {
+			return root, rel, true
+		}
+	}
+	return "", "", false
+}
+
 // allows reports whether path, with its links resolved, is in one of the
 // roots.
 func (r *fileRoots) allows(path string) bool {
-	resolved := docpath.Canonical(path)
-	for _, root := range append(r.fixed, r.projectRoots()...) {
-		if within(root, resolved) {
-			return true
-		}
-	}
-	return false
+	_, _, ok := r.locate(docpath.Canonical(path))
+	return ok
 }
 
 // leadsTo reports whether path is a folder on the way to one of the roots,
 // which may be inspected though not read: Go looks at each folder of a path to
 // resolve its links, and at a missing folder's parents to create it.
 func (r *fileRoots) leadsTo(path string) bool {
-	for _, root := range append(r.fixed, r.projectRoots()...) {
-		if within(path, root) {
-			return true
-		}
-	}
-	return false
-}
-
-func within(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && filepath.IsLocal(rel)
+	return slices.ContainsFunc(slices.Concat(r.fixed, r.projectRoots()), func(root string) bool {
+		rel, err := filepath.Rel(path, root)
+		return err == nil && filepath.IsLocal(rel)
+	})
 }
 
 // fsArgs are the arguments of a filesystem call from client.js.
@@ -159,17 +164,38 @@ func (s *Server) fs(w http.ResponseWriter, r *http.Request, _ *session) {
 
 var errOutside = fs.ErrPermission
 
+// followsLinks are the calls that act on what a path's last link leads to;
+// the rest act on the link itself.
+var followsLinks = map[string]bool{
+	"open": true, "write": true, "stat": true, "readdir": true, "chmod": true, "truncate": true, "utimes": true,
+}
+
+// place is where a call's path is: in which root, and where inside it.
+type place struct{ root, rel string }
+
+// placeOf finds where path is. The roots are checked on resolved paths, which
+// may be out of date by the time the call runs, so every call then goes
+// through an os.Root that keeps it inside the root it was checked against.
+func (s *Server) placeOf(path string, follow bool) (place, bool) {
+	resolved := filepath.Join(docpath.Canonical(filepath.Dir(path)), filepath.Base(path))
+	if follow {
+		resolved = docpath.Canonical(path)
+	}
+	root, rel, ok := s.files.locate(resolved)
+	return place{root, rel}, ok
+}
+
 //nolint:wrapcheck // the error's errno goes back to the browser as is
 func (s *Server) fsCall(op string, a fsArgs, body io.Reader) (any, []byte, error) {
 	path := filepath.Clean(a.Path)
 	if !filepath.IsAbs(path) {
 		return nil, nil, syscall.EINVAL
 	}
-	inspect := op == "stat" || op == "lstat" || op == "readlink"
-	if !s.files.allows(path) && (!inspect || !s.files.leadsTo(path)) {
-		return nil, nil, errOutside
-	}
-	if a.To != "" && !s.files.allows(filepath.Clean(a.To)) {
+	at, ok := s.placeOf(path, followsLinks[op])
+	if !ok {
+		if (op == "stat" || op == "lstat" || op == "readlink") && s.files.leadsTo(path) {
+			return inspect(op, path)
+		}
 		return nil, nil, errOutside
 	}
 	// A hard link to a file outside the roots would expose it. A symbolic
@@ -183,65 +209,123 @@ func (s *Server) fsCall(op string, a fsArgs, body io.Reader) (any, []byte, error
 			return nil, nil, errOutside
 		}
 	}
+	root, err := os.OpenRoot(at.root)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = root.Close() }()
+	name := at.rel
 	switch op {
 	case "open":
-		return openFile(path, a.Flags, os.FileMode(a.Mode&0o777))
+		return openFile(root, name, a.Flags, os.FileMode(a.Mode&0o777))
 	case "write":
-		info, err := writeFile(path, os.FileMode(a.Mode&0o777), body)
+		info, err := writeFile(root, name, os.FileMode(a.Mode&0o777), body)
 		if err != nil {
 			return nil, nil, err
 		}
 		return map[string]any{"stat": statOf(info)}, nil, nil
 	case "stat", "lstat":
-		stat := os.Stat
+		stat := root.Stat
 		if op == "lstat" {
-			stat = os.Lstat
+			stat = root.Lstat
 		}
-		info, err := stat(path)
+		info, err := stat(name)
 		if err != nil {
 			return nil, nil, err
 		}
 		return map[string]any{"stat": statOf(info)}, nil, nil
 	case "readdir":
-		entries, err := os.ReadDir(path)
-		if err != nil {
-			return nil, nil, err
-		}
-		names := make([]string, len(entries))
-		for i, e := range entries {
-			names[i] = e.Name()
-		}
-		return map[string]any{"names": names}, nil, nil
+		names, err := readdir(root, name)
+		return map[string]any{"names": names}, nil, err
 	case "readlink":
+		target, err := root.Readlink(name)
+		return map[string]any{"target": target}, nil, err
+	case "rename", "link":
+		// Both paths must be in one root, as both must be on one volume.
+		other := filepath.Clean(a.To)
+		if op == "link" {
+			other = filepath.Clean(a.Target)
+		}
+		to, ok := s.placeOf(other, false)
+		if !ok {
+			return nil, nil, errOutside
+		}
+		if to.root != at.root {
+			return nil, nil, syscall.EXDEV
+		}
+		if op == "link" {
+			return map[string]any{}, nil, root.Link(to.rel, name)
+		}
+		return map[string]any{}, nil, root.Rename(name, to.rel)
+	}
+	return map[string]any{}, nil, change(root, op, name, a)
+}
+
+// inspect looks at a folder on the way to a root, which no root holds.
+//
+//nolint:wrapcheck // the error's errno goes back to the browser as is
+func inspect(op, path string) (any, []byte, error) {
+	if op == "readlink" {
 		target, err := os.Readlink(path)
 		return map[string]any{"target": target}, nil, err
 	}
-	return map[string]any{}, nil, change(op, path, a)
+	stat := os.Stat
+	if op == "lstat" {
+		stat = os.Lstat
+	}
+	info, err := stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return map[string]any{"stat": statOf(info)}, nil, nil
+}
+
+func readdir(root *os.Root, name string) ([]string, error) {
+	dir, err := root.Open(name)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error's errno goes back to the browser as is
+	}
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	slices.Sort(names)
+	return names, err //nolint:wrapcheck // the error's errno goes back to the browser as is
 }
 
 // change runs a call that only changes the filesystem.
 //
 //nolint:wrapcheck // the error's errno goes back to the browser as is
-func change(op, path string, a fsArgs) error {
+func change(root *os.Root, op, name string, a fsArgs) error {
 	switch op {
 	case "mkdir":
-		return os.Mkdir(path, os.FileMode(a.Mode&0o777))
-	case "rmdir":
-		return syscall.Rmdir(path)
-	case "unlink":
-		return syscall.Unlink(path)
-	case "rename":
-		return os.Rename(path, filepath.Clean(a.To))
+		return root.Mkdir(name, os.FileMode(a.Mode&0o777))
+	case "rmdir", "unlink":
+		info, err := root.Lstat(name)
+		if err != nil {
+			return err
+		}
+		if op == "rmdir" && !info.IsDir() {
+			return syscall.ENOTDIR
+		}
+		if op == "unlink" && info.IsDir() {
+			return syscall.EISDIR
+		}
+		return root.Remove(name)
 	case "symlink":
-		return os.Symlink(a.Target, path)
-	case "link":
-		return os.Link(filepath.Clean(a.Target), path)
+		return root.Symlink(a.Target, name)
 	case "chmod":
-		return os.Chmod(path, os.FileMode(a.Mode&0o7777))
+		return root.Chmod(name, os.FileMode(a.Mode&0o7777))
 	case "truncate":
-		return os.Truncate(path, a.Size)
+		f, err := root.OpenFile(name, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		err = f.Truncate(a.Size)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return err
 	case "utimes":
-		return os.Chtimes(path, seconds(a.Atime), seconds(a.Mtime))
+		return root.Chtimes(name, seconds(a.Atime), seconds(a.Mtime))
 	}
 	return syscall.ENOSYS
 }
@@ -255,10 +339,10 @@ func seconds(s float64) time.Time {
 // whole through writeFile.
 //
 //nolint:wrapcheck // the error's errno goes back to the browser as is
-func openFile(path string, flags int, mode os.FileMode) (any, []byte, error) {
+func openFile(root *os.Root, name string, flags int, mode os.FileMode) (any, []byte, error) {
 	if flags&jsCREAT != 0 && flags&jsEXCL != 0 {
-		if m := mygoSibling.FindStringSubmatch(filepath.Base(path)); m != nil {
-			if _, err := os.Stat(filepath.Join(filepath.Dir(path), m[1])); err == nil {
+		if m := mygoSibling.FindStringSubmatch(filepath.Base(name)); m != nil {
+			if _, err := root.Stat(filepath.Join(filepath.Dir(name), m[1])); err == nil {
 				return nil, nil, fs.ErrPermission
 			}
 		}
@@ -268,7 +352,7 @@ func openFile(path string, flags int, mode os.FileMode) (any, []byte, error) {
 		if flags&jsEXCL != 0 {
 			create |= os.O_EXCL
 		}
-		f, err := os.OpenFile(path, create, mode) //nolint:gosec // a path in the roots browsers may write
+		f, err := root.OpenFile(name, create, mode)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -276,7 +360,7 @@ func openFile(path string, flags int, mode os.FileMode) (any, []byte, error) {
 			return nil, nil, err
 		}
 	}
-	info, err := os.Stat(path)
+	info, err := root.Stat(name)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -293,21 +377,19 @@ func openFile(path string, flags int, mode os.FileMode) (any, []byte, error) {
 	case flags&jsTRUNC != 0 && writable:
 		return result, nil, nil
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // a path in the roots browsers may read
+	data, err := root.ReadFile(name)
 	if err != nil {
 		return nil, nil, err
 	}
 	return result, data, nil
 }
 
-// writeFile replaces the file at path, through its links, with the request's
-// body, keeping the file's permissions; a new file gets mode.
+// writeFile replaces the file at name, which placeOf has followed through its
+// links, with the request's body, keeping the file's permissions; a new file
+// gets mode.
 //
 //nolint:wrapcheck // the error's errno goes back to the browser as is
-func writeFile(path string, mode os.FileMode, body io.Reader) (os.FileInfo, error) {
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
+func writeFile(root *os.Root, name string, mode os.FileMode, body io.Reader) (os.FileInfo, error) {
 	if mode == 0 {
 		mode = 0o644
 	}
@@ -315,10 +397,10 @@ func writeFile(path string, mode os.FileMode, body io.Reader) (os.FileInfo, erro
 	if err != nil {
 		return nil, fmt.Errorf("read the contents: %w", err)
 	}
-	if err := atomicfile.WriteFile(path, data, mode); err != nil {
+	if err := atomicfile.WriteFileIn(root, name, data, mode); err != nil {
 		return nil, err
 	}
-	return os.Stat(path)
+	return root.Stat(name)
 }
 
 // statOf describes a file as Node.js does, which Go's js/wasm port reads.
