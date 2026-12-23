@@ -316,27 +316,6 @@ func (n *Node) ReID(newID func(prefix string) string) {
 	}
 }
 
-// CloneValue deep-copies a property value's maps and slices; scalars are
-// returned unchanged.
-func CloneValue(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		m := map[string]any{}
-		for k, x := range t {
-			m[k] = CloneValue(x)
-		}
-		return m
-	case []any:
-		s := make([]any, len(t))
-		for i, x := range t {
-			s[i] = CloneValue(x)
-		}
-		return s
-	default:
-		return v
-	}
-}
-
 // Each calls fn on the node and its descendants in document order, stopping
 // a subtree when fn returns false.
 func (n *Node) Each(fn func(*Node) bool) {

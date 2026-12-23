@@ -235,7 +235,7 @@ func scaledProps(nodeType string, props map[string]any, f float64) map[string]an
 }
 
 func setIfChanged(out map[string]any, key string, old, scaled any) {
-	if fmt.Sprint(old) != fmt.Sprint(scaled) {
+	if !sameValue(old, scaled) {
 		out[key] = scaled
 	}
 }

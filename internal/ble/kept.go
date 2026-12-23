@@ -4,7 +4,6 @@ package ble
 // value, which the design check then leaves alone.
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 )
@@ -16,7 +15,7 @@ func (d *Document) keptValue(id, property string, value any) bool {
 		return false
 	}
 	kept, ok := d.Blueline.KeptValues[id][property]
-	return ok && bytes.Equal(canonicalJSON(kept), canonicalJSON(value))
+	return ok && sameValue(kept, value)
 }
 
 // KeepValues keeps the literals the findings report as they are, as one undo

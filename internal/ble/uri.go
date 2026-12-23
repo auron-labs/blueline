@@ -147,11 +147,10 @@ func rebaseScript(n *Node, fromDir, toDir string) {
 // RebaseImageURLs copies literal fill URLs between document directories.
 // Empty toDir produces absolute paths for derived render values.
 func RebaseImageURLs(value any, fromDir, toDir string) any {
-	switch value := value.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(value))
-		for key, item := range value {
-			out[key] = RebaseImageURLs(item, fromDir, toDir)
+	return rewriteValue("", value, func(_ string, v any) any {
+		out, ok := v.(map[string]any)
+		if !ok {
+			return v
 		}
 		uri, _ := out["url"].(string)
 		_, bound := VarName(uri)
@@ -175,13 +174,5 @@ func RebaseImageURLs(value any, fromDir, toDir string) any {
 		}
 		out["url"] = filepath.ToSlash(path)
 		return out
-	case []any:
-		out := make([]any, len(value))
-		for i, item := range value {
-			out[i] = RebaseImageURLs(item, fromDir, toDir)
-		}
-		return out
-	default:
-		return value
-	}
+	})
 }

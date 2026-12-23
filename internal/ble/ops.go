@@ -365,24 +365,11 @@ func withUsers(layers, edited []*Node, changed [][]byte) []*Node {
 // refersTo reports whether a descendants override puts in an instance of one
 // of ids.
 func refersTo(value any, ids map[string]bool) bool {
-	switch value := value.(type) {
-	case map[string]any:
-		if ref, ok := value["ref"].(string); ok && ids[ref] {
-			return true
-		}
-		for _, item := range value {
-			if refersTo(item, ids) {
-				return true
-			}
-		}
-	case []any:
-		for _, item := range value {
-			if refersTo(item, ids) {
-				return true
-			}
-		}
-	}
-	return false
+	return anyValue(value, func(v any) bool {
+		m, _ := v.(map[string]any)
+		ref, ok := m["ref"].(string)
+		return ok && ids[ref]
+	})
 }
 
 // nodeIDs adds to ids the id of every node in a layer's text.

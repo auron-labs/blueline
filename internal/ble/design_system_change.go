@@ -4,13 +4,10 @@ package ble
 // keeping the look of every value the new system has no token for.
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 )
@@ -161,11 +158,7 @@ func (d *Document) leaveSystem(from, to string, system *Document, meas Measurer,
 			change.Moved++
 		}
 	})
-	scripts, err := d.bakeScripts(from, to, system, unmatched, themes, meas)
-	if err != nil {
-		return err
-	}
-	change.Scripts = scripts
+	change.Scripts = d.bakeScripts(from, to, system, unmatched, themes, meas)
 	looks := d.instanceLayers(unmatched)
 	missing := d.plainLayerValues(unmatched) + d.plainVariables(unmatched, themes)
 	change.Plain = max(0, change.Bound-change.Moved-missing)
@@ -270,7 +263,7 @@ func (d *Document) plainVariables(unmatched func(string) bool, themes []Theme) (
 		differs := false
 		for _, selection := range themes {
 			plain, _ := at(selection)
-			differs = differs || !reflect.DeepEqual(plain, fallback)
+			differs = differs || !sameValue(plain, fallback)
 			theme := map[string]any{}
 			for axis, mode := range selection {
 				theme[axis] = mode
@@ -370,7 +363,7 @@ func (d *Document) restoreInstanceLooks(was []instanceLayer, unmatched func(stri
 		for i, layer := range was {
 			for _, property := range sortedKeys(layer.e.Node.props) {
 				value := layer.props[property]
-				if property == "theme" || property == "ref" || property == "descendants" || reflect.DeepEqual(now[i].props[property], value) {
+				if property == "theme" || property == "ref" || property == "descendants" || sameValue(now[i].props[property], value) {
 					continue
 				}
 				if pass == 3 {
@@ -425,7 +418,7 @@ func (d *Document) overrideExpanded(layer instanceLayer, property string, value 
 // bakeScripts turns into ordinary layers the script layers that would not look
 // the same once the design leaves the system from: their output uses a value
 // unmatched accepts, or the script fails or, detaching, draws something else.
-func (d *Document) bakeScripts(from, to string, system *Document, unmatched func(string) bool, themes []Theme, meas Measurer) (int, error) {
+func (d *Document) bakeScripts(from, to string, system *Document, unmatched func(string) bool, themes []Theme, meas Measurer) int {
 	if meas == nil {
 		meas = EstimateMeasurer{}
 	}
@@ -437,7 +430,7 @@ func (d *Document) bakeScripts(from, to string, system *Document, unmatched func
 		return true
 	})
 	if len(scripts) == 0 {
-		return 0, nil
+		return 0
 	}
 	// after is the design as it will be, for the scripts to run against.
 	after := d.Clone()
@@ -475,15 +468,7 @@ func (d *Document) bakeScripts(from, to string, system *Document, unmatched func
 		}
 		same := next.Err == nil
 		if same && system == nil {
-			was, err := json.Marshal(run.Children)
-			if err != nil {
-				return baked, fmt.Errorf("compare %s: %w", n.ID, err)
-			}
-			now, err := json.Marshal(next.Children)
-			if err != nil {
-				return baked, fmt.Errorf("compare %s: %w", n.ID, err)
-			}
-			same = bytes.Equal(was, now)
+			same = sameValue(run.Children, next.Children)
 		}
 		if same && !uses {
 			continue
@@ -492,7 +477,7 @@ func (d *Document) bakeScripts(from, to string, system *Document, unmatched func
 		d.convertScript(n, run.Children).ID = n.ID
 		baked++
 	}
-	return baked, nil
+	return baked
 }
 
 // componentUses counts the instances of components imported as alias.

@@ -5,7 +5,6 @@ package ble
 // reporting, and cross-document clipboard support.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -474,9 +473,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			if rewrite[name] != "" || d.Variables[name] == nil {
 				continue
 			}
-			incoming, _ := json.Marshal(&Variable{Type: vars[name].Type, Value: MapVariableRefs(vars[name].Value, renameVariable)})
-			existing, _ := json.Marshal(d.Variables[name])
-			if string(incoming) == string(existing) {
+			if vars[name].Type == d.Variables[name].Type && sameValue(MapVariableRefs(vars[name].Value, renameVariable), d.Variables[name].Value) {
 				continue
 			}
 			fresh := name + "-copy"

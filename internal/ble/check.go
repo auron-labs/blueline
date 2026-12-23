@@ -7,7 +7,6 @@ package ble
 
 import (
 	"blueline/internal/rgba"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -518,8 +517,7 @@ func comparableProps(n *Node, root bool) string {
 			delete(props, key)
 		}
 	}
-	raw, _ := json.Marshal(props)
-	return string(raw)
+	return string(canonicalJSON(props))
 }
 
 // BindToken binds one checked property of a node to a token as a single undo
