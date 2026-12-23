@@ -246,7 +246,7 @@ func bleRect(r ui.Rect) ble.Rect {
 }
 
 func (v *viewport) zoomAt(pt ble.Point, factor float64) {
-	z := math.Max(0.05, math.Min(64, v.zoom*factor))
+	z := clampZoom(v.zoom * factor)
 	v.panX = pt.X - (pt.X-v.panX)*z/v.zoom
 	v.panY = pt.Y - (pt.Y-v.panY)*z/v.zoom
 	v.zoom = z
@@ -256,18 +256,19 @@ func (v *viewport) zoomCentre(factor float64) {
 	v.zoomAt(ble.Point{X: v.viewW / 2, Y: v.viewH / 2}, factor)
 }
 
+func clampZoom(z float64) float64 { return min(64, max(0.05, z)) }
+
 // fitRect zooms and pans to centre u in a view of the given size, or in
 // 800x600 when the size is not yet known.
 func (v *viewport) fitRect(u ble.Rect, viewW, viewH float64) {
-	pad := float64(60)
+	const pad = 60
 	if viewW <= 0 || viewH <= 0 {
 		viewW, viewH = 800, 600
 	}
-	z := min((viewW-pad*2)/u.W, (viewH-pad*2)/u.H)
-	z = math.Max(0.05, math.Min(64, z))
-	v.zoom = z
-	v.panX = pad + (viewW-pad*2-u.W*z)/2 - u.X*z
-	v.panY = pad + (viewH-pad*2-u.H*z)/2 - u.Y*z
+	view := ble.Rect{X: pad, Y: pad, W: viewW - pad*2, H: viewH - pad*2}
+	v.zoom = clampZoom(view.ScaleToFit(u))
+	origin := view.CentredOrigin(u, v.zoom)
+	v.panX, v.panY = origin.X, origin.Y
 }
 
 func evPt(ev ui.InputEvent) ble.Point { return ble.Point{X: float64(ev.X), Y: float64(ev.Y)} }

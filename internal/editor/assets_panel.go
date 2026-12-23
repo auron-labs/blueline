@@ -898,7 +898,7 @@ func (a *editorApp) systemApplyAssets(alias string, library *ble.Document, m *as
 		a.assetSection("tokens:sizes", lucide.Ruler(), "Spacing and radius", count(sizes), false, searching, nil, func() {
 			ui.For(list(sizes), identity, func(name string) {
 				icon := lucide.MoveHorizontal
-				if strings.Contains(strings.ToLower(name), "radius") {
+				if isRadiusToken(name) {
 					icon = lucide.SquareRoundCorner
 				}
 				plainRow(name, icon())
