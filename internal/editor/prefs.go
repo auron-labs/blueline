@@ -103,20 +103,21 @@ func (b boundPref[T]) definition() appsettings.Definition { return b.key }
 // load reads the pref into its field. An invalid stored value leaves the
 // field at its default, and the file as it is until the pref is changed.
 func (b boundPref[T]) load(ctx context.Context, values, defaults *appsettings.Values, p *prefs) error {
-	v, err := appsettings.Get(ctx, values, b.key)
-	if err != nil {
-		err = fmt.Errorf("load pref: %w", err)
+	v, loadErr := appsettings.Get(ctx, values, b.key)
+	if loadErr != nil {
+		loadErr = fmt.Errorf("load pref: %w", loadErr)
+		var err error
 		if v, err = appsettings.Get(ctx, defaults, b.key); err != nil {
 			return fmt.Errorf("default pref: %w", err)
 		}
 	}
 	*b.field(p) = v
-	raw, encodeErr := json.Marshal(v)
-	if encodeErr != nil {
-		return fmt.Errorf("encode pref %q: %w", b.key.Name(), encodeErr)
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode pref %q: %w", b.key.Name(), err)
 	}
 	p.saved[b.key.Name()] = raw
-	return err
+	return loadErr
 }
 
 func (b boundPref[T]) save(ctx context.Context, values *appsettings.Values, p *prefs) error {
