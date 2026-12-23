@@ -1,5 +1,10 @@
 //go:build !js
 
+// web_other.go and web_js.go each define what differs between the desktop app
+// and the editor in a browser tab: inBrowser, lockProject, startToolHost,
+// toolSocket and its takenExtensionPort, detectAgents, agentOptions, runAgent
+// and closeAgentSession.
+
 package editor
 
 import (
@@ -50,7 +55,7 @@ func runAgent(ctx context.Context, p agent.Provider, req agent.Request) (string,
 func closeAgentSession(conversation string) { agent.CloseSession(conversation) }
 
 // startToolHost serves agents' tool calls on the shared tool socket.
-func startToolHost(sh *shell) { serveToolSocket(sh.toolsHandler) }
+func startToolHost(sh *shell) { sh.socket.serve(sh.toolsHandler) }
 
 // toolsHandler runs a call in the app unless it names a project another
 // session holds. A free project is not taken: an agent reading a project
@@ -68,23 +73,25 @@ func (sh *shell) toolsHandler(clientID, root, name string, payload json.RawMessa
 	return sh.tools.Serve(clientID, root, name, payload)
 }
 
-// toolSocketClaim keeps the app's claim on the tool socket for the life of the
-// process; the lock lives only as long as the claim does.
-var toolSocketClaim atomic.Pointer[toolbus.Claim]
+// toolSocket is the app's place on the shared tool socket.
+type toolSocket struct {
+	// claim keeps the app's claim on the socket for the life of the process;
+	// the lock lives only as long as the claim does.
+	claim atomic.Pointer[toolbus.Claim]
+	// api is the browser extension's API, which the app serves while it owns
+	// the socket; nil when another program holds its port.
+	api atomic.Pointer[extapi.Server]
+}
 
-// extensionAPI is the browser extension's API, which the app serves while it
-// owns the tool socket; nil when another program holds its port.
-var extensionAPI atomic.Pointer[extapi.Server]
-
-// serveToolSocket serves every open document's session on the shared tool
+// serve serves every open document's session on the shared tool
 // socket, keyed by filePath. A background daemon holding it is asked to save
 // and leave first. The window waits for that at most toolSocketWait; after
 // that the claim is retried in the background, with calls still reaching the
 // daemon meanwhile, until the app owns the socket or another app does.
-func serveToolSocket(handler toolbus.Handler) {
+func (t *toolSocket) serve(handler toolbus.Handler) {
 	sock, err := toolbus.AppSocketPath()
 	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "serveToolSocket", "editor", err)
+		logging.ReportUnexpected(context.Background(), slog.Default(), "toolSocket.serve", "editor", err)
 		return
 	}
 	ctl := toolbus.Control{Owner: toolbus.OwnerApp}
@@ -99,23 +106,23 @@ func serveToolSocket(handler toolbus.Handler) {
 			if api, err := extapi.Start(extapi.DefaultAddr, toolbus.OwnerApp, handler); err != nil {
 				slog.Warn("browser extension API did not start", "error", err)
 			} else {
-				extensionAPI.Store(api)
+				t.api.Store(api)
 			}
-			toolSocketClaim.Store(c)
+			t.claim.Store(c)
 			return true
 		case errors.Is(err, toolbus.ErrHeld):
 			return false
 		case errors.Is(err, toolbus.ErrOwnedByApp):
 			return true
 		}
-		errorreport.Capture(err, "serveToolSocket", "editor")
+		errorreport.Capture(err, "toolSocket.serve", "editor")
 		return true
 	}
 	if claim(toolSocketWait) {
 		return
 	}
 	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("serveToolSocket", "editor")
+		defer errorreport.RecoverAndRepanicWithTags("toolSocket.serve", "editor")
 		for {
 			if claim(toolSocketWait) {
 				return
@@ -126,8 +133,8 @@ func serveToolSocket(handler toolbus.Handler) {
 
 // takenExtensionPort is the browser extension's port when the app owns the
 // tool socket but another program holds that port, and "" otherwise.
-func takenExtensionPort() string {
-	if toolSocketClaim.Load() == nil || extensionAPI.Load() != nil {
+func (t *toolSocket) takenExtensionPort() string {
+	if t.claim.Load() == nil || t.api.Load() != nil {
 		return ""
 	}
 	_, port, _ := net.SplitHostPort(extapi.DefaultAddr)

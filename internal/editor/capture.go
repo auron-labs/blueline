@@ -1,6 +1,9 @@
 package editor
 
 // capture.go: "Capture Window…" imports a screenshot of another app's window.
+// Each platform's file (capture_darwin.go, capture_windows.go and
+// capture_other.go) defines captureSupported, captureGlobal, captureKey and
+// runScreenCapture.
 
 import (
 	"bytes"

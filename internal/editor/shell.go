@@ -30,7 +30,8 @@ type shell struct {
 	// designs are the designs open in canvases, for mygo to save.
 	designs designTexts
 	// holds are the projects the window holds.
-	holds projectHolds
+	holds  projectHolds
+	socket toolSocket
 	// notice is a problem found before the window opened that the person
 	// should know about, shown on Home and in each design's status message.
 	notice string

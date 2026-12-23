@@ -301,5 +301,8 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 	}
 }
 
+// toolSocket is nothing in a browser: the server relays the tab's tool calls.
+type toolSocket struct{}
+
 // takenExtensionPort is "" in a browser: the page has no extension API to bind.
-func takenExtensionPort() string { return "" }
+func (*toolSocket) takenExtensionPort() string { return "" }

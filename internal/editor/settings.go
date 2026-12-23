@@ -591,7 +591,7 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 		})
 	})
 	settingsSection(p, "Browser extension", func(l *settingsList) {
-		if port := takenExtensionPort(); port != "" {
+		if port := w.sh.socket.takenExtensionPort(); port != "" {
 			l.add(settingsRow{title: "The extension can't connect", desc: "Another program is using port " + port + ". Close it, then restart Blueline.", ink: p.warning})
 		}
 		l.row("Pairing key", "Paste this key into the extension to connect it to Blueline.", func() {
