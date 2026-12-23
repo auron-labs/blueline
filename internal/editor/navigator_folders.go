@@ -97,11 +97,12 @@ func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 			open = append(open, doc)
 		}
 	}
-	err := renameProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder, name, open)
+	renamed, err := renameProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder, name, open)
+	if renamed != "" {
+		renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, renamed))
+	}
 	if err != nil {
 		reportError(err)
-	} else {
-		renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, path.Join(projects.ParentFolder(folder), strings.TrimSpace(name))))
 	}
 	s.rescanNow()
 }

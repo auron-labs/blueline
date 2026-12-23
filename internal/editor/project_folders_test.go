@@ -68,7 +68,7 @@ func TestRenameProjectFolderMovesOpenDesignsAndHistory(t *testing.T) {
 	p, design := folderProject(t)
 	recordVersion(design, []byte("earlier"), history.Autosaved)
 	doc := &movingDocument{path: design, edited: true}
-	if err := renameProjectFolder(p, "mobile", "phone", []*movingDocument{doc}); err != nil {
+	if _, err := renameProjectFolder(p, "mobile", "phone", []*movingDocument{doc}); err != nil {
 		t.Fatal(err)
 	}
 	renamed := filepath.Join(projects.DesignDir(p.Path), "phone", "Home.ble")
@@ -157,7 +157,7 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 	write("sales/assets/old.png", []byte("png"))
 	sibling := write("sales/Home.ble", []byte(`{"version":"1","children":[]}`))
 	recordVersion(sibling, bytes.ReplaceAll(earlier, []byte("../assets/"), []byte("assets/")), history.Autosaved)
-	if err := renameProjectFolder[*movingDocument](p, "sales", "shop", nil); err != nil {
+	if _, err := renameProjectFolder[*movingDocument](p, "sales", "shop", nil); err != nil {
 		t.Fatal(err)
 	}
 	renamed := filepath.Join(root, "shop", "Home.ble")

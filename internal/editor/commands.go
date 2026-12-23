@@ -8,29 +8,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// shortcut is a key chord. mods are the Cmd, Shift and Alt modifiers that must
-// be held; any of those three not in mods or ignore must be absent. Modifiers
-// in ignore may be either way. Other modifiers never matter.
-type shortcut struct {
-	key    ui.Key
-	mods   ui.Modifiers
-	ignore ui.Modifiers
-}
-
-const anyMods = ui.Shift | ui.Alt
-
-func (sc shortcut) matches(ev ui.InputEvent) bool {
-	if ev.Key != sc.key {
-		return false
-	}
-	for _, m := range [...]ui.Modifiers{ui.Cmd, ui.Shift, ui.Alt} {
-		if sc.ignore&m == 0 && (ev.Mods&m != 0) != (sc.mods&m != 0) {
-			return false
-		}
-	}
-	return true
-}
-
 // command is one user action reachable from the menu, the keyboard or both.
 // label names it in the menu and Settings; keys are its default shortcuts,
 // which Settings can replace, and the first is the menu accelerator.
@@ -60,15 +37,6 @@ func (c *command) do(cv *canvas) bool {
 	}
 	return false
 }
-
-func plain(key ui.Key) shortcut       { return shortcut{key: key} }
-func cmdKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Cmd} }
-func shiftKey(key ui.Key) shortcut    { return shortcut{key: key, mods: ui.Shift} }
-func altKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Alt} }
-func cmdShiftKey(key ui.Key) shortcut { return shortcut{key: key, mods: ui.Cmd | ui.Shift} }
-
-func cmdAltKey(key ui.Key) shortcut                 { return shortcut{key: key, mods: ui.Cmd | ui.Alt} }
-func ignoring(sc shortcut, m ui.Modifiers) shortcut { sc.ignore = m; return sc }
 
 // commands lists every shortcut-bound or menu command. No two commands with
 // a run action may claim the same key press.
