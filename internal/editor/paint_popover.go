@@ -101,14 +101,18 @@ func (a *editorApp) fillChoices(e *ble.Expanded, i int) {
 
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(appPalette().border))
 		fieldRow(func() {
+			labels := make([]string, len(ble.BlendModes))
+			for k, mode := range ble.BlendModes {
+				labels[k] = blendLabels[mode]
+			}
 			blend := bound(func() string {
-				return blendLabels[max(0, slices.Index(ble.BlendModes, ble.PaintBlendMode(paint())))]
+				return blendLabels[ble.PaintBlendMode(paint())]
 			}, func(label string) {
-				edit("Set blend mode", ble.SetPaintBlendMode(value(), i, ble.BlendModes[slices.Index(blendLabels, label)]))
+				edit("Set blend mode", ble.SetPaintBlendMode(value(), i, ble.BlendModes[slices.Index(labels, label)]))
 			})
 			inspectorCell("fill-blend-"+key, cellHeight).Style(style.Width(0), style.Grow(1), style.Padding(0, 6, 0, 8)).Children(func() {
 				cellLabel("Blend")
-				cellChoice(blend, blendLabels, "Blend mode").Style(style.Grow(1), style.MinWidth(0))
+				cellChoice(blend, labels, "Blend mode").Style(style.Grow(1), style.MinWidth(0))
 			})
 			editable := func() bool { _, ok := ble.PaintOpacity(paint()); return ok }
 			ui.Show(live(editable), func() {

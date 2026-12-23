@@ -130,19 +130,30 @@ func (a *editorApp) canvasContextMenu() {
 		}
 		for _, en := range a.canvasMenuEntries(e) {
 			if en.divider {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
+				canvasMenuDivider()
 				continue
 			}
-			item := parts.Item().Label(en.label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
-			if en.disabled {
-				item.Disabled(true).Style(style.TextColor(p.muted))
-			} else {
-				item.OnClick(act(en.run))
-			}
-			item.Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
+			canvasMenuItem(parts, en.label, !en.disabled, en.run).Children(func() { components.Text(en.label).Style(style.FontSize(13)) })
 		}
 		a.designMenuGroup(parts, e)
 	}, ui.Placement{})
+}
+
+// canvasMenuItem is an item of the canvas's context menu, which runs run
+// when enabled.
+func canvasMenuItem(parts *ui.MenuParts, label string, enabled bool, run func()) ui.Element {
+	p := appPalette()
+	item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
+	if !enabled {
+		item.Disabled(true).Style(style.TextColor(p.muted))
+	} else {
+		item.OnClick(act(run))
+	}
+	return item
+}
+
+func canvasMenuDivider() {
+	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(appPalette().border))
 }
 
 // designMenuGroup offers design passes for the selection the menu opened on.
@@ -150,22 +161,13 @@ func (a *editorApp) designMenuGroup(parts *ui.MenuParts, e *ble.Expanded) {
 	p := appPalette()
 	blocked := a.designCommandsBlocked()
 	item := func(label, request string) ui.Element {
-		item := parts.Item().Label(label).Style(style.Padding(6, 10), style.Radius(4), style.Focused(style.Background(p.raised)))
-		if blocked {
-			item.Disabled(true).Style(style.TextColor(p.muted))
-		} else {
-			item.OnClick(act(func() { a.runDesignCommand(request) }))
-		}
-		return item
+		return canvasMenuItem(parts, label, !blocked, func() { a.runDesignCommand(request) })
 	}
-	divider := func() {
-		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Margin(4, 0), style.Background(p.border))
-	}
-	divider()
+	canvasMenuDivider()
 	components.Text("Design").Style(style.Padding(4, 10, 2), style.FontSize(12), style.TextColor(p.muted))
 	if name, ok := directionTile(e); ok {
 		item("Use this direction", "Use this direction: "+name).Children(func() { components.Text("Use this direction").Style(style.FontSize(13)) })
-		divider()
+		canvasMenuDivider()
 	}
 	for _, verb := range canvasCommands {
 		c := commandFor(verb)

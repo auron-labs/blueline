@@ -402,3 +402,11 @@ func TestRemovingAFillBelowTheFocusKeepsTheFocusedFill(t *testing.T) {
 		t.Errorf("focus index %d, want 1 (still the blue fill)", s.fillFocus.index)
 	}
 }
+
+func TestEveryBlendModeHasALabel(t *testing.T) {
+	for _, mode := range ble.BlendModes {
+		if blendLabels[mode] == "" {
+			t.Errorf("blend mode %q has no label", mode)
+		}
+	}
+}

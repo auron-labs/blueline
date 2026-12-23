@@ -66,13 +66,13 @@ func paintLabel(paint any) string {
 	return t
 }
 
-// blendLabels name ble.BlendModes for people, in the same order.
-var blendLabels = []string{
-	"Normal", "Darken", "Multiply", "Linear burn", "Color burn",
-	"Lighten", "Screen", "Linear dodge", "Color dodge",
-	"Overlay", "Soft light", "Hard light",
-	"Difference", "Exclusion",
-	"Hue", "Saturation", "Color", "Luminosity",
+// blendLabels name ble.BlendModes for people.
+var blendLabels = map[string]string{
+	"normal": "Normal", "darken": "Darken", "multiply": "Multiply", "linearBurn": "Linear burn", "colorBurn": "Color burn",
+	"light": "Lighten", "screen": "Screen", "linearDodge": "Linear dodge", "colorDodge": "Color dodge",
+	"overlay": "Overlay", "softLight": "Soft light", "hardLight": "Hard light",
+	"difference": "Difference", "exclusion": "Exclusion",
+	"hue": "Hue", "saturation": "Saturation", "color": "Color", "luminosity": "Luminosity",
 }
 
 // fillStructure is what the Fill section is built around: the chosen fill and
