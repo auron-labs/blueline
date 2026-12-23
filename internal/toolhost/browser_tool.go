@@ -151,16 +151,7 @@ func (c *toolCall) openBrowserTarget(req browserRequest) (browserTarget, error) 
 	if err != nil {
 		return browserTarget{}, fmt.Errorf("browser: could not open the browser: %w", err)
 	}
-	return browserTarget{session: s, path: c.pathOfSession(s), page: page}, nil
-}
-
-func (h *Host) pathOfSession(s *session.Session) string {
-	for path, open := range h.sessions {
-		if open == s {
-			return path
-		}
-	}
-	return ""
+	return browserTarget{session: s, path: c.pathOf(s), page: page}, nil
 }
 
 func (t browserTarget) load(req browserRequest) (any, error) {
@@ -253,12 +244,18 @@ func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, erro
 	if err != nil {
 		return nil, fmt.Errorf("browser: %w", err)
 	}
+	return importResult(t.path, imported), nil
+}
+
+// importResult is what the browser import tools report about a capture added
+// to the design at path.
+func importResult(path string, imported session.DOMImport) map[string]any {
 	return map[string]any{
-		"ok": true, "filePath": t.path, "nodeId": imported.RootID, "name": imported.Name,
+		"ok": true, "filePath": path, "nodeId": imported.RootID, "name": imported.Name,
 		"layers": imported.Summary.Layers, "boundValues": imported.Summary.Bound, "missingImages": imported.Summary.MissingImages,
 		"repeatedItemsLeftOut": imported.Summary.Trimmed,
 		"message":              imported.Summary.String(),
-	}, nil
+	}
 }
 
 // editBrowserDesign runs an edit that adds content beside the design's
@@ -302,7 +299,7 @@ func (c *toolCall) importPage() (any, error) {
 		if s, err = c.pickOrOpen(c.turn, p.FilePath); err != nil {
 			return
 		}
-		path = c.pathOfSession(s)
+		path = c.pathOf(s)
 		_, err = c.edit(path, s, func() (any, error) {
 			// One undo step for the layers and the address; the key is unique
 			// so a second import is a step of its own.
@@ -324,10 +321,5 @@ func (c *toolCall) importPage() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("import_page: %w", err)
 	}
-	return map[string]any{
-		"ok": true, "filePath": path, "nodeId": imported.RootID, "name": imported.Name,
-		"layers": imported.Summary.Layers, "boundValues": imported.Summary.Bound, "missingImages": imported.Summary.MissingImages,
-		"repeatedItemsLeftOut": imported.Summary.Trimmed,
-		"message":              imported.Summary.String(),
-	}, nil
+	return importResult(path, imported), nil
 }

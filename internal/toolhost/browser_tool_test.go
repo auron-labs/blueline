@@ -285,7 +285,7 @@ func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 
 func TestBrowserToolImportsWithinAnAgentTurn(t *testing.T) {
 	h, s, _ := browserToolHost(t)
-	path := h.pathOfSession(s)
+	path := h.pathOf(s)
 	project := projects.Project{Name: "P", Path: filepath.Dir(filepath.Dir(path))}
 	versions := recordVersions(h)
 	token, err := h.beginTurnAs("", &project, "")

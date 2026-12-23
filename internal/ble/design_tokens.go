@@ -14,7 +14,10 @@ import (
 
 // TokenDiagnostic is one parse problem in a token document, located by JSON
 // path.
-type TokenDiagnostic struct{ Path, Message string }
+type TokenDiagnostic struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
 
 // InterchangeToken is one DTCG token parsed from an interchange document,
 // before conversion to native types.
