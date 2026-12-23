@@ -261,8 +261,12 @@ func (c *bindingChecker) matchingTokens(n *Node, property string, spec checkedPr
 
 // surface is whether property fills a surface: an on-colour token never does.
 func surface(n *Node, property string) bool {
-	return property == "fill" && n.Type != "text" && n.Type != "icon"
+	return property == "fill" && !colorsGlyphs(n)
 }
+
+// colorsGlyphs reports whether the node's fill colours its glyphs rather than
+// a surface behind them.
+func colorsGlyphs(n *Node) bool { return n.Type == "text" || n.Type == "icon" }
 
 // candidates are the tokens a property may bind: text-style tokens for type,
 // ordinary tokens of the right type for everything else. Value alone is not

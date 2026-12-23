@@ -163,7 +163,7 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 		t.add(Finding{NodeID: id, Property: "fill", Kind: FindingEmptyPicture, Value: direction, Problem: "Picture slot to fill: " + direction})
 	}
 	next := surface
-	if (len(fills) > 0 || len(strokes) > 0) && n.Type != "text" && n.Type != "icon" {
+	if (len(fills) > 0 || len(strokes) > 0) && !colorsGlyphs(n) {
 		next = e
 	}
 	for _, child := range e.Children {

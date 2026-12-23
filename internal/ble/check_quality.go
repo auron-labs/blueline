@@ -48,7 +48,7 @@ func (d *Document) checkQuality(n *Node, backdrop *rgba.Color, inComponent bool,
 		}
 	}
 	next := backdrop
-	if _, filled := n.get("fill"); filled && n.Type != "text" && n.Type != "icon" {
+	if _, filled := n.get("fill"); filled && !colorsGlyphs(n) {
 		next = nil
 		if c, ok := d.opaqueFill(n); ok {
 			next = &c
