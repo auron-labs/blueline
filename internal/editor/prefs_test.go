@@ -46,3 +46,24 @@ func TestPrefsSaveKeepsOtherWritersChanges(t *testing.T) {
 		t.Fatalf("prefs.json = %s", raw)
 	}
 }
+
+func TestInvalidPrefsLoadAsTheirDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	stored := []byte(`{"nudgeSmall":0,"appearance":"purple","imageSearch":"yes"}`)
+	if err := os.WriteFile(path, stored, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := loadPrefs(path)
+	if p.NudgeSmall != 1 || p.Appearance != "system" || !p.ImageSearch {
+		t.Fatalf("loaded nudgeSmall %v, appearance %q, imageSearch %v; want the defaults", p.NudgeSmall, p.Appearance, p.ImageSearch)
+	}
+
+	p.save()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != string(stored) {
+		t.Fatalf("saving unchanged prefs rewrote prefs.json: %s", raw)
+	}
+}

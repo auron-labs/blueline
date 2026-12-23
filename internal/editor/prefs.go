@@ -85,7 +85,7 @@ var prefFields = []prefField{
 // prefField is one row of prefFields.
 type prefField interface {
 	definition() appsettings.Definition
-	load(ctx context.Context, values *appsettings.Values, p *prefs) error
+	load(ctx context.Context, values, defaults *appsettings.Values, p *prefs) error
 	save(ctx context.Context, values *appsettings.Values, p *prefs) error
 }
 
@@ -100,18 +100,23 @@ func bindPref[T any](key appsettings.Key[T], field func(*prefs) *T) prefField {
 
 func (b boundPref[T]) definition() appsettings.Definition { return b.key }
 
-func (b boundPref[T]) load(ctx context.Context, values *appsettings.Values, p *prefs) error {
+// load reads the pref into its field. An invalid stored value leaves the
+// field at its default, and the file as it is until the pref is changed.
+func (b boundPref[T]) load(ctx context.Context, values, defaults *appsettings.Values, p *prefs) error {
 	v, err := appsettings.Get(ctx, values, b.key)
 	if err != nil {
-		return fmt.Errorf("load pref: %w", err)
+		err = fmt.Errorf("load pref: %w", err)
+		if v, err = appsettings.Get(ctx, defaults, b.key); err != nil {
+			return fmt.Errorf("default pref: %w", err)
+		}
 	}
 	*b.field(p) = v
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Errorf("encode pref %q: %w", b.key.Name(), err)
+	raw, encodeErr := json.Marshal(v)
+	if encodeErr != nil {
+		return fmt.Errorf("encode pref %q: %w", b.key.Name(), encodeErr)
 	}
 	p.saved[b.key.Name()] = raw
-	return nil
+	return err
 }
 
 func (b boundPref[T]) save(ctx context.Context, values *appsettings.Values, p *prefs) error {
@@ -161,15 +166,19 @@ func prefsPath() (string, error) {
 // reported.
 func loadPrefs(file string) *prefs {
 	p := &prefs{file: file, saved: map[string]json.RawMessage{}}
+	defaults, err := defineFields(noStore{})
+	if err != nil {
+		panic(err) // prefFields defines each pref once
+	}
 	values, err := p.values()
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "loadPrefs", "editor", err)
-		values, _ = defineFields(noStore{})
+		values = defaults
 	}
 	ctx := context.Background()
 	errs := make([]error, 0, len(prefFields))
 	for _, f := range prefFields {
-		errs = append(errs, f.load(ctx, values, p))
+		errs = append(errs, f.load(ctx, values, defaults, p))
 	}
 	if err := errors.Join(errs...); err != nil {
 		logging.ReportUnexpected(ctx, slog.Default(), "loadPrefs", "editor", fmt.Errorf("read prefs.json: %w", err))
