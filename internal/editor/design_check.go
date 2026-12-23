@@ -70,16 +70,6 @@ func connectable(findings []ble.Finding) int {
 	return n
 }
 
-// findingIsError says whether a finding is a break the design cannot be used
-// with, as opposed to something to tidy.
-func findingIsError(f ble.Finding) bool {
-	switch f.Kind {
-	case ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingDetachedInstance, ble.FindingUnknownIcon, ble.FindingScriptError:
-		return true
-	}
-	return false
-}
-
 // findingCounts is how many findings are errors and how many are warnings;
 // suggestions are neither.
 func findingCounts(findings []ble.Finding) (errors, warnings int) {
@@ -87,7 +77,7 @@ func findingCounts(findings []ble.Finding) (errors, warnings int) {
 		if f.Advisory {
 			continue
 		}
-		if findingIsError(f) {
+		if f.BreaksDesign() {
 			errors++
 		} else {
 			warnings++
@@ -376,7 +366,7 @@ func (a *editorApp) issueGroups(view issueView) {
 	}
 	errorsAbove := false
 	for i, g := range groups {
-		isError := len(g.findings) > 0 && findingIsError(g.findings[0])
+		isError := len(g.findings) > 0 && g.findings[0].BreaksDesign()
 		// A line ends the summary or heading, and another the errors.
 		ruled := i == 0 || !view.narrowed && errorsAbove && !isError
 		errorsAbove = isError
@@ -416,7 +406,7 @@ func (a *editorApp) withBoundRows(groups []findingGroup) []findingGroup {
 		return groups
 	}
 	category := issueCategories[slices.IndexFunc(issueCategories, func(c issueCategory) bool { return c.title == notUsingTokens })]
-	at := slices.IndexFunc(groups, func(g findingGroup) bool { return !findingIsError(g.findings[0]) })
+	at := slices.IndexFunc(groups, func(g findingGroup) bool { return !g.findings[0].BreaksDesign() })
 	if at < 0 {
 		at = len(groups)
 	}
@@ -763,8 +753,7 @@ func (a *editorApp) issueText(f ble.Finding) string {
 	case ble.FindingDetachedInstance:
 		return "Copy of " + a.layerName(f.Component) + " that is no longer linked to it."
 	case ble.FindingOverflow:
-		edges, _ := f.Value.(string)
-		return overflowText(edges, a.layerName(f.NodeID))
+		return overflowText(f.Past, a.layerName(f.NodeID))
 	case ble.FindingOverlap:
 		return "Overlaps " + a.layerName(f.With) + ". Move one clear."
 	case ble.FindingBrokenLink:
@@ -940,7 +929,7 @@ func checkAfterShown(a *editorApp) *ui.FrameLoop {
 func (a *editorApp) checkDesign() checkedDesign {
 	loop := a.checked.loop
 	a.checked = checkedDesign{
-		cv: a.cv, gen: a.cv.LayoutGen(), ran: true, errors: a.cv.ErrorCount(findingIsError), loop: loop,
+		cv: a.cv, gen: a.cv.LayoutGen(), ran: true, errors: a.cv.ErrorCount(ble.Finding.BreaksDesign), loop: loop,
 		unbound: connectable(a.cv.CheckFindings()),
 	}
 	if b := a.cv.Doc.Blueline; b != nil && b.DesignSystemAlias != "" {

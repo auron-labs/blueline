@@ -143,14 +143,11 @@ func (g literalGroup) shownToken() string {
 	return tokenName(strings.TrimPrefix(g.token, "$"))
 }
 
-// overflowText says how far the content of a frame runs past it, from the
-// edges an overflow finding reports, such as "right by 7, bottom by 5".
-func overflowText(edges, frame string) string {
-	var past []string
-	for part := range strings.SplitSeq(edges, ", ") {
-		if edge, by, found := strings.Cut(part, " by "); found {
-			past = append(past, by+" px past the "+edge+" edge")
-		}
+// overflowText says how far the content of a frame runs past it.
+func overflowText(edges []ble.EdgeOverflow, frame string) string {
+	past := make([]string, len(edges))
+	for i, e := range edges {
+		past[i] = fmt.Sprintf("%g px past the %s edge", e.By, e.Edge)
 	}
 	return "Runs " + strings.Join(past, " and ") + " of " + frame + ". Let " + frame + " fit its content, or shrink or wrap the content."
 }

@@ -623,9 +623,12 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []Finding {
 			return
 		}
 		var edges []string
+		var passed []EdgeOverflow
 		for i, name := range []string{"left", "top", "right", "bottom"} {
 			if by[i] > overflowTolerance {
-				edges = append(edges, fmt.Sprintf("%s by %g", name, math.Round(by[i])))
+				edge := EdgeOverflow{Edge: name, By: math.Round(by[i])}
+				passed = append(passed, edge)
+				edges = append(edges, fmt.Sprintf("%s by %g", edge.Edge, edge.By))
 			}
 		}
 		id := address(e)
@@ -636,7 +639,7 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []Finding {
 			owner = owner.Parent
 		}
 		past := strings.Join(edges, ", ")
-		findings = append(findings, Finding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Spilling: spilling, Problem: fmt.Sprintf(
+		findings = append(findings, Finding{NodeID: owner.Node.ID, Kind: FindingOverflow, Value: past, Past: passed, Spilling: spilling, Problem: fmt.Sprintf(
 			"content of %q (%s) extends past it on the %s (%s); let it fit its content (\"fit_content\"), make it larger, or shrink or wrap the content",
 			e.Name(), id, past, strings.Join(textfmt.Elide(spilling, 3, "%d more"), ", "))})
 	}
