@@ -259,7 +259,11 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 		if spec, _ := toolspec.Lookup(name); spec.TakesFilePath && fields["filePath"] == nil {
 			fields["filePath"], _ = json.Marshal(session.path)
 		}
-		raw, _ := json.Marshal(fields)
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			fmt.Fprintf(errOut, "%s: %v\n", name, err)
+			continue
+		}
 		result, err := session.call(name, raw)
 		if err != nil {
 			fmt.Fprintf(errOut, "%s: %v\n", name, err)
