@@ -17,7 +17,8 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// UIColor converts a document color to a painter color.
+// UIColor converts a document color, its alpha 0 to 255, to a painter color,
+// its alpha 0 to 1.
 func UIColor(c rgba.Color) mygostyle.Color {
 	return mygostyle.RGBA(c.R, c.G, c.B, float32(c.A)/255)
 }
