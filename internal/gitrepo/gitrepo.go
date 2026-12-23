@@ -102,13 +102,13 @@ func (r Repo) HeadPath() string { return filepath.Join(r.gitDir, "HEAD") }
 // worktree answers with its own branch.
 func Branch(dir string) (string, error) {
 	repo, ok, err := Find(dir)
-	if err != nil || !ok {
-		return "", err
+	if !ok {
+		return "", noBranchWhenUnreadable(err)
 	}
 	head := repo.HeadPath()
 	data, err := os.ReadFile(head) //nolint:gosec // G304: reads git's own HEAD file
 	if err != nil {
-		return "", fmt.Errorf("git branch: %w", err)
+		return "", noBranchWhenUnreadable(fmt.Errorf("git branch: %w", err))
 	}
 	name := strings.TrimSpace(string(data))
 	if ref, ok := strings.CutPrefix(name, "ref:"); ok {
@@ -121,6 +121,16 @@ func Branch(dir string) (string, error) {
 }
 
 const shortHashLen = 7
+
+// noBranchWhenUnreadable drops a permission error: a repository this process
+// may not read has no branch to show, as one outside the folders a browser
+// tab is given.
+func noBranchWhenUnreadable(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return nil
+	}
+	return err
+}
 
 // runTimeout bounds a git command, so a git that hangs, such as on another
 // process's lock, cannot hold up its caller for good.
