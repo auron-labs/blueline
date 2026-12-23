@@ -59,7 +59,7 @@ func TestStartersInstallSideBySide(t *testing.T) {
 
 func TestCreateWithSealsOnceAtRevisionOne(t *testing.T) {
 	store := Store{Root: filepath.Join(t.TempDir(), "libraries")}
-	lib, err := store.Create("Plain")
+	lib, err := store.CreateWith("Plain", nil)
 	if err != nil || lib.Revision != 1 {
 		t.Fatalf("created %+v, %v", lib, err)
 	}

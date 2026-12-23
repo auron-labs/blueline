@@ -217,8 +217,8 @@ func (d *systemDocumentDialog) lookTile(name string, busy func() bool) {
 }
 
 func lookNames() []string {
-	names := make([]string, len(looks.All))
-	for i, l := range looks.All {
+	names := make([]string, len(looks.All()))
+	for i, l := range looks.All() {
 		names[i] = l.Name
 	}
 	return names

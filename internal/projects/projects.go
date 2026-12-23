@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -218,6 +219,10 @@ func projectLocation(path string) (string, error) {
 	}
 	return p, nil
 }
+
+// Root is the project's folder, absolute and with symlinks resolved. It fails
+// when the folder is gone.
+func (p Project) Root() (string, error) { return projectLocation(p.Path) }
 
 // Register adds the project folder at path under name, or returns its index
 // when the folder is already registered. It makes no .blueline folder: that
@@ -488,7 +493,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	if err != nil {
 		return "", err
 	}
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -528,7 +533,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 // WriteProjectDesign writes data as a new .ble file in the project's design
 // folder, adding a number to name when the name is taken.
 func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -542,30 +547,24 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 // writeNewDesign writes data as a new .ble file in dir, adding a number to
 // name when the name is taken.
 func writeNewDesign(dir, name string, data []byte) (string, error) {
+	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(dir, numberedDesignFile(name, i))
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: path is a fresh name inside the project's design folder
-		if errors.Is(err, os.ErrExist) {
+		path := filepath.Join(dir, Numbered(title, " ", i)+ext)
+		err := CreateFile(path, data, 0o600)
+		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
-			return "", fmt.Errorf("create %s: %w", path, err)
-		}
-		_, err = f.Write(data)
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			_ = os.Remove(path)
-			return "", fmt.Errorf("write %s: %w", path, err)
+			return "", err
 		}
 		return path, nil
 	}
 }
 
-// numberedDesignFile is the file name of the i-th design called name.
-func numberedDesignFile(name string, i int) string {
-	ext := docpath.DocumentExt
+// designFileParts splits the file name a design is asked to be saved as into
+// its title and its extension, a design system's or a design's.
+func designFileParts(name string) (title, ext string) {
+	ext = docpath.DocumentExt
 	name = filepath.Base(name)
 	if docpath.IsLibrary(name) {
 		ext = docpath.LibraryExt
@@ -576,16 +575,38 @@ func numberedDesignFile(name string, i int) string {
 	if name == "" || name == "." {
 		name = "Untitled"
 	}
-	if i > 1 {
-		name = fmt.Sprintf("%s %d", name, i)
+	return name, ext
+}
+
+// Numbered is the i-th of name, name sep 2, name sep 3 and so on: the names
+// tried in turn for one that is free.
+func Numbered(name, sep string, i int) string {
+	if i < 2 {
+		return name
 	}
-	return name + ext
+	return name + sep + strconv.Itoa(i)
+}
+
+// CreateFile writes data to a new file at path. It fails with an error
+// matching fs.ErrExist when path is taken, and leaves no file behind when the
+// write fails.
+func CreateFile(path string, data []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm) //nolint:gosec // G304: callers pass a new file's path
+	if err != nil {
+		return fmt.Errorf("create %s: %w", path, err)
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
 
 // NextDesignSystemPath is where CreateProjectDesignSystem would write a system
 // called title.
 func NextDesignSystemPath(p Project, title string) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}
@@ -593,8 +614,9 @@ func NextDesignSystemPath(p Project, title string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(DesignDir(root), numberedDesignFile(name, i))
+		path := filepath.Join(DesignDir(root), Numbered(title, " ", i)+ext)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 			return path, nil
 		} else if err != nil {
@@ -663,7 +685,7 @@ func convertPenDevIcons(value any) {
 // directory. References are rewritten, so collisions and ../ paths cannot
 // overwrite project files.
 func ImportDesign(p Project, source string) (string, error) {
-	root, err := projectLocation(p.Path)
+	root, err := p.Root()
 	if err != nil {
 		return "", err
 	}

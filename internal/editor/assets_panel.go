@@ -5,7 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/projects"
+	"blueline/internal/libraries"
 	"blueline/internal/render"
 	"fmt"
 	"maps"
@@ -675,16 +675,16 @@ func libraryHeading(alias string, lib *ble.Document) string {
 // vendoredLibraryUses offers the project's library copies that the open
 // design does not import yet.
 func (a *editorApp) vendoredLibraryUses() {
-	ui.For(live(func() []projects.VendoredLibrary {
+	ui.For(live(func() []libraries.Vendored {
 		project := a.activeProject()
 		if project == nil {
 			return nil
 		}
 		a.projectLibs.refresh(*project, false)
-		return slices.DeleteFunc(slices.Clone(a.projectLibs.items), func(lib projects.VendoredLibrary) bool {
+		return slices.DeleteFunc(slices.Clone(a.projectLibs.items), func(lib libraries.Vendored) bool {
 			return lib.Err != nil || a.cv.Doc.ImportsPath(lib.Path)
 		})
-	}), func(lib projects.VendoredLibrary) string { return lib.Slug }, func(lib projects.VendoredLibrary) {
+	}), func(lib libraries.Vendored) string { return lib.Slug }, func(lib libraries.Vendored) {
 		components.Button("Use "+lib.Name, components.ButtonGhost).Style(mygostyle.Height(28), mygostyle.Padding(0, 8), mygostyle.Radius(6), mygostyle.TextColor(appPalette().muted)).Tooltip("Add " + lib.Name + " components to this design").OnClick(func() {
 			if _, err := a.cv.WS.UseLibrary(lib.Path); err != nil {
 				a.systemError = err.Error()

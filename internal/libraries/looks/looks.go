@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strings"
+	"sync"
 )
 
 //go:embed *.lib.ble thumbs/*.png
@@ -39,8 +40,9 @@ var kinds = map[string]string{
 	"Kanton": "Information", "Pebble": "Everyday", "Switchboard": "Operations",
 }
 
-// All is every bundled look, in file name order.
-var All = load()
+// All is every bundled look, in file name order. They are read on first use,
+// not when a binary that may never show them starts.
+var All = sync.OnceValue(load)
 
 func load() []Look {
 	names, err := fs.Glob(files, "*.lib.ble")
@@ -77,7 +79,7 @@ func mustParse(name string, data []byte) *ble.Document {
 
 // Lookup finds a look by name, ignoring case.
 func Lookup(name string) (Look, bool) {
-	for _, l := range All {
+	for _, l := range All() {
 		if strings.EqualFold(l.Name, name) {
 			return l, true
 		}

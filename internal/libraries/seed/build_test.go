@@ -1,8 +1,8 @@
 package seed
 
-// build.go generates the starter library documents. Each committed
-// *.lib.ble is Starter.Build's output (see seed_test.go, which fails when
-// they differ and rewrites the files with -update).
+// build_test.go generates the starter library documents. Each committed
+// *.lib.ble is build's output (see seed_test.go, which fails when they differ
+// and rewrites the files with -update).
 
 import (
 	"blueline/internal/ble"
@@ -302,9 +302,21 @@ func shadcnParts() []obj {
 	return all
 }
 
-// Build is the starter library: sealed at revision 1 with its content hash.
-func (s Starter) Build() (*ble.Document, error) {
-	parts := s.parts()
+// generator is what a starter's document is built from.
+type generator struct {
+	tokens []contractToken
+	parts  func() []obj
+}
+
+var generators = map[string]generator{
+	Shadcn.Key: {shadcnContract, shadcnParts},
+	UIArc.Key:  {uiarcContract, uiarcParts},
+}
+
+// build is the starter library: sealed at revision 1 with its content hash.
+func build(s Starter) (*ble.Document, error) {
+	g := generators[s.Key]
+	parts := g.parts()
 	kids := make([]any, 0, len(parts))
 	for _, c := range parts {
 		kids = append(kids, c)
@@ -317,10 +329,10 @@ func (s Starter) Build() (*ble.Document, error) {
 			"designSystem":  obj{"title": s.Name},
 			"componentLibrary": obj{
 				"id": s.ID, "name": s.Name, "description": s.Description,
-				"contract": contract(s.tokens),
+				"contract": contract(g.tokens),
 			},
 		},
-		"variables": variables(s.tokens),
+		"variables": variables(g.tokens),
 		"children":  kids,
 	})
 	if err != nil {

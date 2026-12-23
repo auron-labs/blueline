@@ -47,7 +47,7 @@ func readHomeProject(p projects.Project, store libraries.Store, storeReady bool)
 	}
 	read.branch, read.branchErr = gitrepo.Branch(p.Path)
 	if storeReady {
-		read.updates = projects.LibrariesWithUpdates(p, store)
+		read.updates = libraries.CountUpdates(p, store)
 	}
 	return read
 }

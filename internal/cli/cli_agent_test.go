@@ -128,7 +128,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit, err := store.Create("Kit")
+	kit, err := store.CreateWith("Kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

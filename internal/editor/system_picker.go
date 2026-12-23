@@ -314,7 +314,7 @@ func (a *editorApp) systemPickerChoices(query, linked string) {
 		return
 	}
 	headed := false
-	for _, look := range looks.All {
+	for _, look := range looks.All() {
 		if !matchesQuery(look.Name, strings.TrimSpace(query)) {
 			continue
 		}
