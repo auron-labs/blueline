@@ -145,7 +145,7 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 	}
 	doc := readMockup(t, vendored.Path)
 	doc.AddChild(nil, ble.NewNode("extra", "frame", map[string]any{"reusable": true, "width": 10, "height": 10}))
-	snapshot := sealedSnapshot(doc)
+	snapshot := new(designTexts).sealedSnapshot(doc)
 	meta := snapshot.ComponentLibrary()
 	hash, _ := snapshot.ComponentLibraryHash()
 	if meta.Revision != global.Revision || meta.ContentHash != global.ContentHash || hash == meta.Source.ContentHash {

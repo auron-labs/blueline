@@ -41,12 +41,12 @@ func (a *editorApp) exportSection() {
 				}
 				components.IconButton(icon, label, components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(func() {
 					a.exportOpen = !open
-					collapsedSections["Export"] = false
+					a.cv.sh.folded["Export"] = false
 				})
 			})
 		},
 	}
-	sectionWith("Export", o, func() {
+	a.sectionWith("Export", o, func() {
 		format := bound(func() string { return a.exportFormat }, func(v string) { a.exportFormat = v })
 		scale := bound(func() string { return a.exportScale }, func(v string) { a.exportScale = v })
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {

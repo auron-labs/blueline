@@ -90,14 +90,14 @@ func (a *editorApp) linkSection(e *ble.Expanded) {
 						continue
 					}
 					m.Item(c.name).OnClick(act(func() {
-						collapsedSections["Link"] = false
+						a.cv.sh.folded["Link"] = false
 						a.showError(s.setLink(a.fresh(e), c.link))
 					}))
 				}
 			})
 		})
 	}
-	sectionWith("Link", sectionOptions{empty: unlinked, action: add}, func() {
+	a.sectionWith("Link", sectionOptions{empty: unlinked, action: add}, func() {
 		ui.Select(chosen, live(names)).Key("link-to").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cellHeight), style.Background(palette.raised), style.BorderWidth(1), style.BorderColor(palette.raised)).Label("Link to")
 	})
 }

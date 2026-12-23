@@ -137,7 +137,7 @@ func (a *editorApp) overridesSection(e *ble.Expanded) {
 			return
 		}
 		p := palette
-		sectionWith("Overrides", sectionOptions{summary: strconv.Itoa(len(overrides)), list: true, quiet: true}, func() {
+		a.sectionWith("Overrides", sectionOptions{summary: strconv.Itoa(len(overrides)), list: true, quiet: true}, func() {
 			paths := make([]string, len(overrides))
 			for i, o := range overrides {
 				paths[i] = o.path

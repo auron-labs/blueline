@@ -122,7 +122,7 @@ func (a *editorApp) fillListSection(e *ble.Expanded) {
 		empty:  func() bool { return len(ble.FillList(a.fresh(e).Node.Value("fill"))) == 0 },
 		action: func() { a.addFillButton(e) },
 	}
-	sectionWith("Fill", o, func() {
+	a.sectionWith("Fill", o, func() {
 		open := a.paintOpen(e, "fill")
 		structure := func() fillStructure { return a.fillStructure(e) }
 		list := ui.Column().Key("fills-"+e.Path()).Style(style.Width(style.Fill), style.Gap(8))
@@ -252,7 +252,7 @@ func (a *editorApp) colorPaintSection(e *ble.Expanded, property, title string, b
 			components.IconButton(lucide.Plus(), "Add "+name, components.IconButtonCompact).Style(style.TextColor(palette.tertiary)).OnClick(add)
 		})
 	}}
-	sectionWith(title, o, func() {
+	a.sectionWith(title, o, func() {
 		open := a.paintOpen(e, property)
 		cell := ui.Column().Key(property + "-paint-" + e.Path()).Style(style.Width(style.Fill))
 		cell.Children(func() {

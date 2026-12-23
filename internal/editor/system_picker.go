@@ -57,7 +57,7 @@ func (a *editorApp) useDesignSystem(choice systemChoice) {
 		// Show where it is confirmed.
 		a.inspectorTab, a.inspectorSettings, a.cv.showInspector = "Properties", false, true
 		a.cv.Sel = nil
-		collapsedSections["Design system"] = false
+		a.cv.sh.folded["Design system"] = false
 	}
 }
 

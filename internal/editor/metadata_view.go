@@ -39,11 +39,11 @@ func (a *editorApp) metadataSection() {
 				// A fresh key field takes the focus when it is created.
 				a.metadataAdding = true
 				a.metadataFocus++
-				collapsedSections["Metadata"] = false
+				a.cv.sh.folded["Metadata"] = false
 			})
 		},
 	}
-	sectionWith("Metadata", o, func() {
+	a.sectionWith("Metadata", o, func() {
 		// Keyed on the entries, which change when a field commits, so a field
 		// keeps the focus while it is typed in.
 		ui.DynamicOn(live(func() string {

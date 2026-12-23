@@ -124,7 +124,7 @@ func (a *editorApp) projectDesigns(systems bool) {
 			}
 		}
 		linked, _ := a.linkedSystem()
-		sectionWith(title, sectionOptions{summary: strconv.Itoa(len(designs)), list: true}, func() {
+		a.sectionWith(title, sectionOptions{summary: strconv.Itoa(len(designs)), list: true}, func() {
 			switch {
 			case a.nav.err != nil:
 				components.Text(a.nav.err.Error()).Style(s.FontSize(12), s.TextColor(p.muted))

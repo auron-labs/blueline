@@ -199,21 +199,21 @@ func (a *editorApp) kindSections(e *ble.Expanded) {
 	s := a.cv
 	switch e.Node.Type {
 	case "icon":
-		propertySection("Icon", func() { a.iconPicker(e) })
+		a.propertySection("Icon", func() { a.iconPicker(e) })
 	case "text", "note":
-		propertySection("Typography", func() { a.typographyFields(e) })
+		a.propertySection("Typography", func() { a.typographyFields(e) })
 	case "polygon":
-		propertySection("Geometry", func() {
+		a.propertySection("Geometry", func() {
 			fieldRow(func() { a.numField(e, "polygonCount", "Sides", 3, 24) })
 		})
 	case "path":
-		propertySection("Geometry", func() {
+		a.propertySection("Geometry", func() {
 			components.Button("Edit points", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() { s.enterPathEdit(e) })
 		})
 	case "browser":
-		propertySection("Browser", func() { a.browserFields(e) })
+		a.propertySection("Browser", func() { a.browserFields(e) })
 	case "script":
-		propertySection("Script", func() { a.scriptFields(e) })
+		a.propertySection("Script", func() { a.scriptFields(e) })
 	}
 }
 
@@ -291,7 +291,7 @@ func (a *editorApp) scriptFields(e *ble.Expanded) {
 // is, the modes its frame shows and whether it clips what it holds.
 func (a *editorApp) appearanceSection(e *ble.Expanded) {
 	s := a.cv
-	sectionWith("Appearance", sectionOptions{quiet: true, summary: percentSummary(e.Node)}, func() {
+	a.sectionWith("Appearance", sectionOptions{quiet: true, summary: percentSummary(e.Node)}, func() {
 		fieldRow(func() {
 			a.inspectorField(e, "opacity", "Opacity", "percent", 0, 100)
 			a.numField(e, "cornerRadius", "Radius", 0, 500)
@@ -307,7 +307,7 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 
 // effectsSection is the layer's effects.
 func (a *editorApp) effectsSection(e *ble.Expanded) {
-	sectionWith("Effects", sectionOptions{
+	a.sectionWith("Effects", sectionOptions{
 		empty:  func() bool { return len(ble.EffectList(a.fresh(e).Node.Value("effect"))) == 0 },
 		action: func() { a.addEffectButton(e) },
 	}, func() { a.effectSection(e) })
@@ -343,13 +343,13 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 				// A fresh key field takes the focus when it is created.
 				a.layerMetaAdding = id
 				a.layerMetaFocus++
-				collapsedSections["Metadata"] = false
+				a.cv.sh.folded["Metadata"] = false
 			})
 		},
 	}
 	p := palette
 	metaKeys := func() string { return strings.Join(slices.Sorted(maps.Keys(s.Doc.LayerMetadata(id))), "\x00") }
-	sectionWith("Metadata", o, func() {
+	a.sectionWith("Metadata", o, func() {
 		ui.DynamicOn(live(metaKeys), func(keys string) {
 			if keys == "" {
 				return

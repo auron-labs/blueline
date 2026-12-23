@@ -87,7 +87,7 @@ func (a *editorApp) designSystemSection() {
 					})
 			}
 		}
-		sectionWith("Design system", o, func() {
+		a.sectionWith("Design system", o, func() {
 			a.designSystemField(st.linked, st.title, st.saved, st.pending)
 			if !st.saved {
 				components.Text("Save the design before linking a system.").Style(style.FontSize(12), style.TextColor(p.muted), style.Width(style.Fill))
@@ -292,7 +292,7 @@ func (a *editorApp) designLibrariesSection() {
 				PopoverMenuButton(a.addLibraryMenu)
 		},
 	}
-	sectionWith("Component libraries", o, func() {
+	a.sectionWith("Component libraries", o, func() {
 		ui.DynamicOn(live(func() string { return fmt.Sprint(a.usedLibraries()) }), func(string) {
 			for _, lib := range a.usedLibraries() {
 				ui.Row().Key("design-library-"+lib.alias).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -321,7 +321,7 @@ func (a *editorApp) addLibraryMenu(m *ui.Menu) {
 			m.Item(lib.Name).OnClick(act(func() {
 				_, err := a.cv.WS.UseLibrary(lib.Path)
 				a.libraryError = libraryFailure{library: lib.Name, err: err}
-				collapsedSections["Component libraries"] = false
+				a.cv.sh.folded["Component libraries"] = false
 			}))
 		}
 	}

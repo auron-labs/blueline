@@ -239,7 +239,7 @@ func (a *editorApp) selectionColorsSection(sel []*ble.Expanded) {
 			}
 			return colorGroup{}, false
 		}
-		sectionWith("Selection colours", sectionOptions{summary: strconv.Itoa(len(groups())), list: true}, func() {
+		a.sectionWith("Selection colours", sectionOptions{summary: strconv.Itoa(len(groups())), list: true}, func() {
 			ui.ScrollView().Key("selection-colors").Style(style.Width(style.Fill), style.MaxHeight(240), style.Gap(8)).Children(func() {
 				for _, g := range groups() {
 					id := g.uses[0].id

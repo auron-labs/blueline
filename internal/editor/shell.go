@@ -20,9 +20,14 @@ type shell struct {
 	window *editorWindow
 	// shortcutsWin is the keyboard shortcut reference, nil until it opens.
 	shortcutsWin *mygo.Window
+	// folded holds the titles of the inspector sections that are folded;
+	// every design's inspector shares it. Main thread only.
+	folded map[string]bool
 	// unseenAlerts counts the agent alerts raised since the app was last
 	// active. Main thread only.
 	unseenAlerts int
+	// designs are the designs open in canvases, for mygo to save.
+	designs designTexts
 	// holds are the projects the window holds.
 	holds projectHolds
 	// notice is a problem found before the window opened that the person
@@ -34,7 +39,7 @@ type shell struct {
 func newShell() *shell { return newShellWith(loadPrefs("")) }
 
 func newShellWith(prefs *prefs) *shell {
-	sh := &shell{prefs: prefs}
+	sh := &shell{prefs: prefs, folded: map[string]bool{"Selection colours": true}}
 	sh.tools = toolhost.NewHost(sh)
 	return sh
 }

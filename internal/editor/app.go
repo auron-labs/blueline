@@ -1674,9 +1674,9 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.systemSavedPath = docpath.Canonical(p)
 		s.systemSavedBytes, _ = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
 	}
-	trackCommittedText(s.WS)
-	trackUndoHistory(s.WS, doc)
-	doc.OnClosed(func() { openWorkspaces.Delete(s.WS.Doc) })
+	sh.designs.trackCommittedText(s.WS)
+	sh.trackUndoHistory(s.WS, doc)
+	doc.OnClosed(func() { sh.designs.forget(s.WS.Doc) })
 	s.Save = doc.Save
 	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
 	s.AfterReload = s.loadMissingFonts
@@ -1689,12 +1689,12 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	})
 	doc.OnReload(func() {
 		previous := s.Doc
-		openWorkspaces.Delete(s.Doc)
+		sh.designs.forget(s.Doc)
 		s.Doc = doc.Content()
 		s.Doc.KeepViewThemes(previous)
 		s.WS.Doc = s.Doc
 		s.WS.ClearHistory()
-		trackCommittedText(s.WS)
+		sh.designs.trackCommittedText(s.WS)
 		if p := doc.Path(); p != "" {
 			s.Doc.SetDir(filepath.Dir(p))
 		}

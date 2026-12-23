@@ -45,11 +45,11 @@ func recordVersion(path string, data []byte, reason history.Reason) {
 	}
 }
 
-func recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Reason) {
+func (sh *shell) recordDocumentVersion(doc *mygo.Document[*ble.Document], reason history.Reason) {
 	if doc.Path() == "" {
 		return
 	}
-	data, err := designBytes(doc.Content())
+	data, err := sh.designs.designBytes(doc.Content())
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "recordDocumentVersion", "editor", fmt.Errorf("history: serialize %s: %w", doc.Path(), err))
 		return
@@ -90,7 +90,7 @@ func (sh *shell) trackVersions(doc *mygo.Document[*ble.Document]) (stop func()) 
 			// again; the file has been rewritten already.
 			recordFileVersion(st.Path, history.Autosaved)
 		} else {
-			recordDocumentVersion(doc, history.Autosaved)
+			sh.recordDocumentVersion(doc, history.Autosaved)
 		}
 		sh.pruneImages(doc.Content().Dir())
 	})

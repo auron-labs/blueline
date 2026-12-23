@@ -15,7 +15,7 @@ import (
 
 // layoutSection is the layer's place and size, then its children's layout.
 func (a *editorApp) layoutSection(e *ble.Expanded) {
-	propertySection("Layout", func() {
+	a.propertySection("Layout", func() {
 		a.positionFields(e)
 		if e.Node.Type == "frame" || e.Node.Type == "group" {
 			a.autoLayoutFields(e)

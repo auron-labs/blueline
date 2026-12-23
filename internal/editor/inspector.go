@@ -19,14 +19,10 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// collapsedSections holds the titles of the inspector sections that are
-// folded; every window's inspector shares it. UI thread only.
-var collapsedSections = map[string]bool{"Selection colours": true}
-
 // propertySection is a section of the selection's properties: foldable, with a
 // chevron only while folded.
-func propertySection(title string, body func()) {
-	sectionWith(title, sectionOptions{quiet: true}, body)
+func (a *editorApp) propertySection(title string, body func()) {
+	a.sectionWith(title, sectionOptions{quiet: true}, body)
 }
 
 // sectionOptions shape a section's header.
@@ -38,10 +34,10 @@ type sectionOptions struct {
 	action  func()      // buttons at the right, in place of the chevron
 }
 
-func sectionWith(title string, o sectionOptions, body func()) {
+func (a *editorApp) sectionWith(title string, o sectionOptions, body func()) {
 	p := palette
-	open := live(func() bool { return !collapsedSections[title] })
-	shown := live(func() bool { return !collapsedSections[title] && (o.empty == nil || !o.empty()) })
+	open := live(func() bool { return !a.cv.sh.folded[title] })
+	shown := live(func() bool { return !a.cv.sh.folded[title] && (o.empty == nil || !o.empty()) })
 	ui.Column().Key("section-"+title).Style(style.Width(style.Fill), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Gap(8), style.Align(style.Center)).Children(func() {
 			head := components.Button("", components.ButtonGhost).Label(title).Tooltip(title).Style(style.Grow(1), style.MinWidth(0), style.Height(40), style.Padding(0), style.Radius(6))
@@ -73,7 +69,7 @@ func sectionWith(title string, o sectionOptions, body func()) {
 					}
 				})
 			})
-			head.OnClick(func() { collapsedSections[title] = open() })
+			head.OnClick(func() { a.cv.sh.folded[title] = open() })
 			if o.action != nil {
 				o.action()
 			}
@@ -278,7 +274,7 @@ func (a *editorApp) alignmentSection() {
 // a shape.
 func (a *editorApp) combineSection(sel []*ble.Expanded) {
 	if !slices.ContainsFunc(sel, func(e *ble.Expanded) bool { return !session.PathEditable(e) }) {
-		propertySection("Combine shapes", func() {
+		a.propertySection("Combine shapes", func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 				for _, op := range []string{"union", "subtract", "intersect", "exclude"} {
 					components.Button(session.BooleanLabels[op], components.ButtonSecondary).Style(style.Grow(1), style.MinWidth(0), style.Padding(0, 4)).OnClick(func() { a.cv.CombineSelection(op) })
@@ -318,7 +314,7 @@ func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 		solid = solid && hasFillList(e) && len(fills) <= 1 && (len(fills) == 0 || ble.PaintType(fills[0]) == ble.PaintColorType)
 	}
 	a.multiHeader(len(sel))
-	propertySection("Layout", func() {
+	a.propertySection("Layout", func() {
 		a.alignmentSection()
 		if free {
 			fieldRow(func() {
@@ -333,7 +329,7 @@ func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 		fieldRow(func() { a.multiField(sel, "rotation", "Rotate", "number", -360, 360) })
 	})
 	a.combineSection(sel)
-	propertySection("Appearance", func() {
+	a.propertySection("Appearance", func() {
 		fieldRow(func() {
 			a.multiField(sel, "opacity", "Opacity", "percent", 0, 100)
 			a.multiField(sel, "cornerRadius", "Radius", "number", 0, 1e6)
@@ -341,9 +337,9 @@ func (a *editorApp) multiInspector(sel []*ble.Expanded) {
 		a.frameThemeSection(sel)
 	})
 	if solid {
-		propertySection("Fill", func() { fieldRow(func() { a.multiField(sel, "fill", "Color", "color", 0, 0) }) })
+		a.propertySection("Fill", func() { fieldRow(func() { a.multiField(sel, "fill", "Color", "color", 0, 0) }) })
 	}
-	propertySection("Stroke", func() {
+	a.propertySection("Stroke", func() {
 		fieldRow(func() { a.multiField(sel, "stroke", "Color", "color", 0, 0) })
 		fieldRow(func() { a.multiField(sel, "strokeWidth", "Width", "number", 0, 200) })
 	})

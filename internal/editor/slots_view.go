@@ -17,7 +17,7 @@ func (a *editorApp) slotSection(e *ble.Expanded) {
 	rebuilt(func() {
 		e := a.fresh(e)
 		if a.cv.hasSlotControls(e) {
-			propertySection("Slot", func() { a.slotBlock(e) })
+			a.propertySection("Slot", func() { a.slotBlock(e) })
 		}
 	})
 }

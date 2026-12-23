@@ -23,9 +23,8 @@ func lifecycleDesign() *ble.Document {
 // design changed during a write; it must not read the document's nodes then.
 func TestEqualDoesNotReadLiveDocumentWhileEditing(t *testing.T) {
 	s := newCanvas(lifecycleDesign())
-	trackCommittedText(s.WS)
-	t.Cleanup(func() { openWorkspaces.Delete(s.WS.Doc) })
-	saved := sealedSnapshot(s.Doc)
+	s.sh.designs.trackCommittedText(s.WS)
+	saved := s.sh.designs.sealedSnapshot(s.Doc)
 
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -35,7 +34,7 @@ func TestEqualDoesNotReadLiveDocumentWhileEditing(t *testing.T) {
 			case <-stop:
 				return
 			default:
-				documentsEqual(s.Doc, saved)
+				s.sh.designs.documentsEqual(s.Doc, saved)
 			}
 		}
 	})
@@ -54,10 +53,9 @@ func TestEqualDoesNotReadLiveDocumentWhileEditing(t *testing.T) {
 
 func TestSnapshotAndEqualFollowCommittedText(t *testing.T) {
 	s := newCanvas(lifecycleDesign())
-	trackCommittedText(s.WS)
-	t.Cleanup(func() { openWorkspaces.Delete(s.WS.Doc) })
+	s.sh.designs.trackCommittedText(s.WS)
 
-	saved := sealedSnapshot(s.Doc)
+	saved := s.sh.designs.sealedSnapshot(s.Doc)
 	want, err := s.Doc.Bytes()
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +64,7 @@ func TestSnapshotAndEqualFollowCommittedText(t *testing.T) {
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("frozen text differs from the design's: %v", err)
 	}
-	if !documentsEqual(s.Doc, saved) {
+	if !s.sh.designs.documentsEqual(s.Doc, saved) {
 		t.Fatal("unedited design is not equal to its snapshot")
 	}
 
@@ -74,11 +72,11 @@ func TestSnapshotAndEqualFollowCommittedText(t *testing.T) {
 	if err := s.WS.EditSimple("edit", func(*ble.Document) { node.Set("fontSize", 99) }); err != nil {
 		t.Fatal(err)
 	}
-	if documentsEqual(s.Doc, saved) {
+	if s.sh.designs.documentsEqual(s.Doc, saved) {
 		t.Fatal("edited design is equal to the earlier snapshot")
 	}
 	s.WS.Undo()
-	if !documentsEqual(s.Doc, saved) {
+	if !s.sh.designs.documentsEqual(s.Doc, saved) {
 		t.Fatal("undoing back to the snapshot is not equal to it")
 	}
 }
