@@ -436,3 +436,21 @@ func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
 		t.Fatalf("the group did not open: %v", tt.Texts())
 	}
 }
+
+func TestStepFingerprintSeesACallMovedOrReclassified(t *testing.T) {
+	sum := func(call agent.Call) uint64 {
+		f := newFingerprint()
+		f.steps([]agentchat.Step{{Call: &call}})
+		return f.Sum64()
+	}
+	base := agent.Call{ID: "1", Name: "x"}
+	for name, changed := range map[string]agent.Call{
+		"kind":     {ID: "1", Name: "x", Kind: agent.KindEdit},
+		"parent":   {ID: "1", Name: "x", Parent: "t"},
+		"subagent": {ID: "1", Name: "x", Subagent: true},
+	} {
+		if sum(changed) == sum(base) {
+			t.Errorf("a change of %s leaves the fingerprint as it was", name)
+		}
+	}
+}

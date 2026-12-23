@@ -116,7 +116,7 @@ func linkDesigns(text string, designs []projects.Design, plain bool) (string, bo
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(text[i:])
-		if n := matchDesign(text, i, names, folder); n > 0 && !plain || n > 0 {
+		if n := matchDesign(text, i, names, folder); n > 0 {
 			name := strings.TrimPrefix(text[i:i+n], folder)
 			out.WriteString("[" + escapeMarkdown(text[i:i+n]) + "](" + designLinkScheme + url.PathEscape(name) + ")")
 			found = true

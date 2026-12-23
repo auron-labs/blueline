@@ -633,6 +633,15 @@ func (f *fingerprint) steps(steps []agentchat.Step) {
 			f.str(call.ID)
 			f.str(string(call.Status))
 			f.num(len(call.Name), len(call.Description), len(call.Detail), len(call.Error), len(call.Input), len(call.Output), len(call.Diff), call.Added, call.Removed)
+			// Merge can reclassify a call or place it under a sub-agent without
+			// changing any length above.
+			f.str(string(call.Kind))
+			f.str(call.Server)
+			f.str(call.Parent)
+			f.flag(call.Subagent)
+			f.flag(call.Background)
+			f.flag(call.Writes)
+			f.num(len(call.Prompt))
 			if call.ExitCode != nil {
 				f.num(*call.ExitCode)
 			}
