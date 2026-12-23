@@ -16,7 +16,7 @@ func TestNoteWithoutHeightFitsItsText(t *testing.T) {
 	}
 	laid := doc.Layout(Measurer{})
 	box := func(id string) ble.Rect { return laid.Boxes[laid.ByPath(id)] }
-	if h := box("short").H; h <= 2*notePadding {
+	if h := box("short").H; h <= 2*NotePadding {
 		t.Errorf("short note height = %v, want room for its line inside the padding", h)
 	}
 	if box("long").H <= box("short").H {

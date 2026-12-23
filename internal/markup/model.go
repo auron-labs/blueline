@@ -82,9 +82,10 @@ func (c htmlColor) withOpacity(k float64) htmlColor {
 	if c.Token != "" {
 		return htmlColor{Text: fmt.Sprintf("color-mix(in srgb,%s %s%%,transparent)", c.Text, fmtNum(k*100))}
 	}
-	lit := render.WithAlpha(c.Literal, float32(k))
-	return htmlColor{Text: svgColor(lit), Literal: lit}
+	return literal(render.WithAlpha(c.Literal, float32(k)))
 }
+
+func literal(c mygostyle.Color) htmlColor { return htmlColor{Text: icons.CSSColor(c), Literal: c} }
 
 func fmtNum(f float64) string {
 	f = ble.RoundTo(f, 3)
@@ -283,7 +284,7 @@ func (b *htmlBuilder) color(raw any, t ble.Theme) (htmlColor, bool) {
 	if !ok {
 		return htmlColor{}, false
 	}
-	return htmlColor{Text: svgColor(c), Literal: c}, true
+	return literal(c), true
 }
 
 func (b *htmlBuilder) paints(raw any, t ble.Theme) []ble.Paint {
@@ -332,8 +333,7 @@ func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
 			return c
 		}
 	}
-	def := mygostyle.RGB(32, 36, 48)
-	return htmlColor{Text: svgColor(def), Literal: def}
+	return literal(render.Ink)
 }
 
 func (b *htmlBuilder) place(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme, p parentCtx, layout string) {
@@ -489,7 +489,7 @@ func (b *htmlBuilder) box(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme
 	case "note":
 		b.note(el, e, t)
 	case "browser":
-		el.set("background-color", "#F0F2F8")
+		el.set("background-color", icons.CSSColor(render.BrowserCard))
 	default:
 		b.fills(el, e, r, t)
 	}
@@ -564,15 +564,15 @@ func (b *htmlBuilder) stroke(el *htmlElem, n *ble.Node, t ble.Theme) [4]float64 
 }
 
 func (b *htmlBuilder) note(el *htmlElem, e *ble.Expanded, t ble.Theme) {
-	c, ok := b.color(cmp.Or(e.Node.Value("color"), "#FEE484"), t)
+	c, ok := b.color(e.Node.Value("color"), t)
 	if !ok {
-		c, _ = b.color("#FEE484", t)
+		c = literal(render.NotePaper)
 	}
 	el.setToken("background-color", c.val())
-	el.set("border-radius", "4px")
-	el.set("padding", "8px")
-	el.set("font-size", "13px")
-	el.set("color", "#3C320A")
+	el.set("border-radius", fmtPx(render.NoteRadius))
+	el.set("padding", fmtPx(render.NotePadding))
+	el.set("font-size", fmtPx(render.NoteFontSize))
+	el.set("color", icons.CSSColor(render.NoteInk))
 	el.set("white-space", "pre-wrap")
 	content, _ := b.doc.EvalStr(e.Node, "content", t)
 	el.Text = xmlEscape(content)
@@ -625,10 +625,8 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 		if !ok {
 			continue
 		}
-		if v, err := b.doc.Eval(m["enabled"], t); err == nil {
-			if on, isBool := v.(bool); isBool && !on {
-				continue
-			}
+		if !render.EffectEnabled(b.doc, m, t) {
+			continue
 		}
 		switch kind := ble.EffectKind(m); kind {
 		case ble.EffectDropShadow, ble.EffectInnerShadow:
@@ -756,8 +754,7 @@ func (b *htmlBuilder) fontWeight(n *ble.Node, t ble.Theme) cssVal {
 
 func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, _ ble.Rect, t ble.Theme) {
 	d, n := b.doc, e.Node
-	name, _ := d.EvalStr(n, "icon", t)
-	library, _ := d.EvalStr(n, "library", t)
+	library, name := render.IconName(d, n, t)
 	el.setToken("color", b.ink(n, t).val())
 	ref, problem := icons.Resolve(library, name)
 	var drawing icons.Drawing

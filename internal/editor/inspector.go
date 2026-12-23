@@ -443,7 +443,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 		if _, _, isBound := value(); isBound {
 			return "bound"
 		}
-		if _, ok := render.ParseColor(display()); kind == "color" && ok && !drafting {
+		if _, err := style.ParseHex(display()); kind == "color" && err == nil && !drafting {
 			return "well"
 		}
 		return "text"
@@ -456,7 +456,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 			case "bound":
 				components.Text("Bound to tokens").Style(style.Grow(1), style.SingleLine(true), style.TextAlign(style.End), style.TextColor(appPalette().muted))
 			case "well":
-				col := bound(func() style.Color { c, _ := render.ParseColor(display()); return c }, func(c style.Color) { commit(colorHex(c)) })
+				col := bound(func() style.Color { c, _ := style.ParseHex(display()); return c }, func(c style.Color) { commit(colorHex(c)) })
 				ui.ColorWell(col).Key("well").Label(label+" colour").Style(style.Width(18), style.Height(18), style.Padding(0), style.Overflow(style.Clip), style.AlignSelf(style.Center))
 			default:
 				text := ui.NewSignal(display())
@@ -475,7 +475,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 					drafting = true
 					typed := strings.TrimSpace(text.Get())
 					if kind == "color" {
-						if col, ok := render.ParseColor(typed); ok {
+						if col, err := style.ParseHex(typed); err == nil {
 							commit(colorHex(col))
 						}
 						return

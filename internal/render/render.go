@@ -17,16 +17,6 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// ParseColor converts a hex colour to ui.Color. Every colour of every node
-// passes through it on each paint.
-func ParseColor(s string) (mygostyle.Color, bool) {
-	c, ok := rgba.ParseHex(s)
-	if !ok {
-		return mygostyle.Color{}, false
-	}
-	return UIColor(c), true
-}
-
 // UIColor converts a document color to a painter color.
 func UIColor(c rgba.Color) mygostyle.Color {
 	return mygostyle.RGBA(c.R, c.G, c.B, float32(c.A)/255)
@@ -475,13 +465,13 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 func (st *drawState) imageFill(p *ui.Painter, _ *ble.Expanded, r ui.Rect, radius float32, pt *ble.Paint, t ble.Theme, opacity float32) {
 	m := pt.Object()
 	if st.images == nil {
-		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
+		p.Fill(r, MissingImage, radius)
 		return
 	}
 	url, _ := st.d.ImageURI(m["url"], t)
 	img := st.images.Get(st.d, url)
 	if img == nil {
-		p.Fill(r, mygostyle.RGBA(160, 160, 170, 0.2353), radius)
+		p.Fill(r, MissingImage, radius)
 		p.StrokeDashed(r, mygostyle.RGBA(160, 160, 170, 0.7843), radius, st.px(1))
 		return
 	}
@@ -628,12 +618,13 @@ func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur fl
 	})
 }
 
-// WithAlpha scales a color's alpha by k, clamped at fully opaque.
+// WithAlpha scales a color's alpha by k, clamped to between clear and the
+// color's own alpha.
 func WithAlpha(c mygostyle.Color, k float32) mygostyle.Color {
 	if k >= 1 {
 		return c
 	}
-	c.A = uint8(float32(c.A) * k)
+	c.A = uint8(float32(c.A) * max(k, 0))
 	return c
 }
 
@@ -671,10 +662,10 @@ func (m Measurer) MeasureText(n *ble.Node, d *ble.Document, t ble.Theme, content
 		// A note's size includes its padding; wrap is the width of the card.
 		var wrapF float32
 		if growth == "fixed-width" {
-			wrapF = float32(max(wrap-2*notePadding, 1))
+			wrapF = float32(max(wrap-2*NotePadding, 1))
 		}
 		mw, mh := MeasureSpan(noteSpan(content, mygostyle.Color{}), wrapF)
-		return float64(mw) + 2*notePadding, float64(mh) + 2*notePadding
+		return float64(mw) + 2*NotePadding, float64(mh) + 2*NotePadding
 	}
 	st := &drawState{d: d}
 	span := st.textSpan(n, t, content)

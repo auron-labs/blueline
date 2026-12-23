@@ -6,6 +6,7 @@ package markup
 import (
 	"blueline/internal/ble"
 	"blueline/internal/blecss"
+	"blueline/internal/icons"
 	"blueline/internal/render"
 	"bytes"
 	"fmt"
@@ -17,10 +18,6 @@ import (
 
 	"github.com/auron-labs/mygo/style"
 )
-
-// missingImageFill is the placeholder the renderer paints for an image that
-// cannot be read.
-const missingImageFill = "#A0A0AA3C"
 
 // cssBlendModes maps a blend mode to its CSS name. Linear burn has none.
 var cssBlendModes = map[string]string{
@@ -129,7 +126,7 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 	src, w, h, err := b.imageSource(paint["url"], t)
 	if err != nil {
 		b.assets.warn(fmt.Sprintf("image fill: %v", err))
-		layer.set("background-color", missingImageFill)
+		layer.set("background-color", icons.CSSColor(render.MissingImage))
 		return layer
 	}
 	mode, _ := paint["mode"].(string)

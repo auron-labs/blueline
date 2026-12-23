@@ -230,9 +230,7 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 	walk = func(e *ble.Expanded) {
 		if e.Node.Type == "icon" {
 			theme := s.Doc.ThemeAt(e)
-			library, _ := s.Doc.EvalStr(e.Node, "library", theme)
-			name, _ := s.Doc.EvalStr(e.Node, "icon", theme)
-			if ref, problem := icons.Resolve(library, name); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
+			if ref, problem := icons.Resolve(render.IconName(s.Doc, e.Node, theme)); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
 				m.iconify = append(m.iconify, ref.Name())
 			}
 		}

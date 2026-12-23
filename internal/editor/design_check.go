@@ -5,7 +5,6 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/render"
 	"maps"
 	"slices"
 	"strconv"
@@ -682,7 +681,7 @@ func (a *editorApp) valueGlyph(row literalGroup) {
 }
 
 func colorSquare(value string) {
-	colour, _ := render.ParseColor(value)
+	colour, _ := style.ParseHex(value)
 	ui.Box().Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Radius(4), style.BorderWidth(1), style.BorderColor(appPalette().strong), style.Background(colour))
 }
 

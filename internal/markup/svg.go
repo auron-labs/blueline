@@ -11,7 +11,6 @@ import (
 	"blueline/internal/blecss"
 	"blueline/internal/icons"
 	"blueline/internal/render"
-	"blueline/internal/rgba"
 	"fmt"
 	"math"
 	"slices"
@@ -92,7 +91,7 @@ func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
 	strokes := ble.ResolvePaints(nil, d, n.Value("stroke"), t)
 	stroke := ""
 	if c, ok := topColor(strokes); ok {
-		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, svgColor(c), d.StrokeWidth(n, t))
+		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, icons.CSSColor(c), d.StrokeWidth(n, t))
 	}
 	opacity := 1.0
 	if o, ok := d.EvalNum(n, "opacity", t); ok && o < 1 {
@@ -209,7 +208,7 @@ func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t 
 		if !p.HasColor {
 			return svgLayer{}, false
 		}
-		fill := fmt.Sprintf(` fill="%s"`, svgColor(render.UIColor(p.Color)))
+		fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Color)))
 		if p.Opacity < 1 {
 			fill += fmt.Sprintf(` fill-opacity="%g"`, p.Opacity)
 		}
@@ -219,7 +218,7 @@ func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t 
 			return svgLayer{}, false
 		}
 		if p.Gradient.Type == "angular" {
-			fill := fmt.Sprintf(` fill="%s"`, svgColor(render.UIColor(p.Stops[0].Color)))
+			fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Stops[0].Color)))
 			return shapeLayer(shape, fill, blend), true
 		}
 		return shapeLayer(shape, fmt.Sprintf(` fill="url(#%s)"`, w.gradient(p, r)), blend), true
@@ -273,7 +272,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rec
 	paint := p.Object()
 	src, iw, ih, err := w.html.imageSource(paint["url"], t)
 	if err != nil {
-		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, svgColor(style.RGBA(160, 160, 170, 0.2353))), blend)
+		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.MissingImage)), blend)
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
@@ -304,25 +303,25 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	// Unfilled text draws in the editor's default ink, as the renderer does.
-	ink := style.RGB(32, 36, 48)
+	ink := render.Ink
 	if n.Type == "note" {
-		ink = style.RGB(60, 50, 10)
+		ink = render.NoteInk
 	}
 	if c, ok := topColor(fills); ok {
 		ink = c
 	}
-	fill := svgColor(ink)
+	fill := icons.CSSColor(ink)
 	content, _ := d.EvalStr(n, "content", t)
 	fs, _ := d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
 		fs = ble.DefaultFontSize
 	}
 	if n.Type == "note" {
-		background := "#FEE484"
-		if c, ok := render.EvalColor(d, n.Value("color"), t); ok {
-			background = svgColor(c)
+		background, ok := render.EvalColor(d, n.Value("color"), t)
+		if !ok {
+			background = render.NotePaper
 		}
-		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="4" fill="%s"/>`, r.X, r.Y, r.W, r.H, background)
+		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="%d" fill="%s"/>`, r.X, r.Y, r.W, r.H, render.NoteRadius, icons.CSSColor(background))
 	}
 	fmt.Fprintf(&w.body, `<text x="%g" y="%g" font-size="%g" fill="%s"%s>%s</text>`,
 		r.X, r.Y+fs*0.85, fs, fill, opacityAttr(opacity), xmlEscape(content))
@@ -332,11 +331,10 @@ func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 // that cannot be found.
 func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
-	name, _ := d.EvalStr(n, "icon", t)
-	library, _ := d.EvalStr(n, "library", t)
+	library, name := render.IconName(d, n, t)
 	ink, ok := topColor(fills)
 	if !ok {
-		ink = style.RGB(32, 36, 48)
+		ink = render.Ink
 	}
 	var drawing icons.Drawing
 	found := false
@@ -345,15 +343,15 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	}
 	if !found {
 		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="4 3"%s/>`,
-			r.X, r.Y, r.W, r.H, svgColor(ink), opacityAttr(opacity))
+			r.X, r.Y, r.W, r.H, icons.CSSColor(ink), opacityAttr(opacity))
 		return
 	}
 	look := ""
 	if drawing.UsesCurrentColor {
-		look = fmt.Sprintf(`color="%s"`, svgColor(ink))
+		look = fmt.Sprintf(`color="%s"`, icons.CSSColor(ink))
 	}
 	if !drawing.PreserveColors {
-		look = strings.TrimSpace(fmt.Sprintf(`fill="%s"`, svgColor(ink)) + " " + look)
+		look = strings.TrimSpace(fmt.Sprintf(`fill="%s"`, icons.CSSColor(ink)) + " " + look)
 	}
 	fmt.Fprintf(&w.body, `<svg x="%g" y="%g" width="%g" height="%g" viewBox="%s" %s%s>%s</svg>`,
 		r.X, r.Y, r.W, r.H, drawing.ViewBox, look, opacityAttr(opacity), w.html.iconInner(drawing))
@@ -364,13 +362,6 @@ func opacityAttr(opacity float64) string {
 		return ""
 	}
 	return fmt.Sprintf(` opacity="%g"`, opacity)
-}
-
-func svgColor(c style.Color) string {
-	if c.A < 255 {
-		return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
-	}
-	return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
 }
 
 func xmlEscape(s string) string {

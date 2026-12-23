@@ -16,9 +16,10 @@ import (
 	"github.com/auron-labs/mygo/ui/shader"
 )
 
-// effectEnabled reports whether the effect applies; an unresolvable flag counts as enabled.
-func (st *drawState) effectEnabled(m map[string]any, t ble.Theme) bool {
-	v, err := st.d.Eval(m["enabled"], t)
+// EffectEnabled reports whether the effect m applies; a flag that does not
+// resolve to a boolean counts as enabled.
+func EffectEnabled(d *ble.Document, m map[string]any, t ble.Theme) bool {
+	v, err := d.Eval(m["enabled"], t)
 	b, ok := v.(bool)
 	return err != nil || !ok || b
 }
@@ -38,7 +39,7 @@ func (st *drawState) effectNum(v any, t ble.Theme) float64 {
 func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
 	var out []map[string]any
 	for _, eff := range ble.EffectList(n.Value("effect")) {
-		if m, ok := eff.(map[string]any); ok && st.effectEnabled(m, t) {
+		if m, ok := eff.(map[string]any); ok && EffectEnabled(st.d, m, t) {
 			out = append(out, m)
 		}
 	}
@@ -256,10 +257,7 @@ func (st *drawState) textReach(n *ble.Node, t ble.Theme) float64 {
 }
 
 func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
-	reach, _ := st.d.EvalNum(e.Node, "strokeWidth", t)
-	if _, perSide := e.Node.Value("strokeWidth").(map[string]any); perSide {
-		reach = st.d.StrokeWidth(e.Node, t)
-	}
+	reach := st.d.StrokeWidth(e.Node, t)
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
 	}

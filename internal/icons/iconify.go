@@ -188,7 +188,7 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	}
 	inner := artwork.drawing.Inner
 	if usesCurrent {
-		inner = recolorXMLCurrentColor(inner, iconifySVGColor(current))
+		inner = recolorXMLCurrentColor(inner, CSSColor(current))
 	}
 	if opacity < 1 {
 		inner = fmt.Sprintf(`<g opacity="%g">%s</g>`, float64(key.opacity)/1000, inner)
@@ -202,7 +202,9 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 	return cached.(*ui.SVG)
 }
 
-func iconifySVGColor(c style.Color) string {
+// CSSColor writes c as #RRGGBB, or rgba() when it is not opaque, which CSS
+// and every SVG viewer read.
+func CSSColor(c style.Color) string {
 	if c.A == 255 {
 		return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
 	}

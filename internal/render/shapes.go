@@ -9,7 +9,6 @@ import (
 	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"blueline/internal/textfmt"
-	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -31,7 +30,7 @@ func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span 
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)
 	underline, _ := st.d.EvalBool(n, "underline", t)
 	strike, _ := st.d.EvalBool(n, "strikethrough", t)
-	c := mygostyle.RGB(32, 36, 48)
+	c := Ink
 	if list := enabledFills(n); len(list) == 1 {
 		if solid, ok := EvalColor(st.d, list[0], t); ok {
 			c = solid
@@ -250,29 +249,22 @@ func (st *drawState) greekText(p *ui.Painter, s *nodeStyle, box ble.Rect, opacit
 	return true
 }
 
-// Notes set their text at a fixed size in a card with this padding.
-const (
-	notePadding  = 8
-	noteFontSize = 13
-)
-
 func noteSpan(content string, ink mygostyle.Color) ui.Span {
-	return ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(noteFontSize), mygostyle.TextColor(ink))}
+	return ui.Span{Text: content, Style: mygostyle.Of(mygostyle.FontSize(NoteFontSize), mygostyle.TextColor(ink))}
 }
 
 func (st *drawState) note(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	c, ok := EvalColor(st.d, cmp.Or(n.Value("color"), "#FEE484"), t)
+	c, ok := EvalColor(st.d, n.Value("color"), t)
 	if !ok {
-		c = mygostyle.RGB(254, 228, 132)
+		c = NotePaper
 	}
 	r := boxRect(box)
-	p.Fill(r, WithAlpha(c, opacity), st.px(4))
+	p.Fill(r, WithAlpha(c, opacity), st.px(NoteRadius))
 	content, _ := st.d.EvalStr(n, "content", t)
-	ink := mygostyle.RGB(60, 50, 10)
-	span := noteSpan(content, WithAlpha(ink, opacity))
-	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(noteFontSize)))
-	pad := st.px(notePadding)
+	span := noteSpan(content, WithAlpha(NoteInk, opacity))
+	span.Style = mygostyle.Of(span.Style, mygostyle.FontSize(st.px(NoteFontSize)))
+	pad := st.px(NotePadding)
 	RichText(p, r.X+pad, r.Y+pad, r.W-2*pad, span)
 }
 
@@ -504,16 +496,23 @@ func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
 	return sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
 }
 
+// IconName is the icon set and name an icon layer shows in theme t, for
+// icons.Resolve and icons.Lookup.
+func IconName(d *ble.Document, n *ble.Node, t ble.Theme) (library, icon string) {
+	library, _ = d.EvalStr(n, "library", t)
+	icon, _ = d.EvalStr(n, "icon", t)
+	return library, icon
+}
+
 // icon draws the loaded icon, else a dashed box with a question mark
 // that check_design and the inspector explain.
 func (st *drawState) icon(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
 	n := e.Node
-	name, _ := st.d.EvalStr(n, "icon", t)
-	library, _ := st.d.EvalStr(n, "library", t)
+	library, name := IconName(st.d, n, t)
 	r := boxRect(box)
 	c, ok := EvalColor(st.d, defaultFill(n), t)
 	if !ok {
-		c = mygostyle.RGB(32, 36, 48)
+		c = Ink
 	}
 	if ref, problem := icons.Resolve(library, name); problem == "" {
 		if svg := ref.SVG(); svg != nil {
@@ -565,7 +564,7 @@ func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, 
 
 func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, _ float32) {
 	r := boxRect(box)
-	p.Fill(r, mygostyle.RGBA(240, 242, 248, 1.0000), st.px(8))
+	p.Fill(r, BrowserCard, st.px(8))
 	url, _ := st.d.EvalStr(e.Node, "url", t)
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
 	p.Fill(bar, mygostyle.RGBA(226, 230, 240, 1.0000), st.px(8))
