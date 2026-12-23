@@ -353,7 +353,7 @@ type Document struct {
 	hasSource bool
 
 	// changes is what tracked operations touched since the workspace last
-	// took it; see Workspace.edit.
+	// took it; see Workspace.apply.
 	changes changes
 
 	// prepared is the text PrepareText serialized, which the first workspace
