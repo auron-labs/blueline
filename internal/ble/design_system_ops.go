@@ -5,6 +5,7 @@ package ble
 // as data. Components are artwork and are edited like any other nodes.
 
 import (
+	"blueline/internal/textfmt"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,10 +111,7 @@ func (d *Document) ApplySystemOps(ops []SystemOp) error {
 		}
 		if len(introduced) > 0 {
 			slices.Sort(introduced)
-			if len(introduced) > 3 {
-				introduced = append(introduced[:3], fmt.Sprintf("and %d more", len(introduced)-3))
-			}
-			return fmt.Errorf("operations[%d] (%s): leaves the design system with unresolved values: %s", i, op.Op, strings.Join(introduced, "; "))
+			return fmt.Errorf("operations[%d] (%s): leaves the design system with unresolved values: %s", i, op.Op, strings.Join(textfmt.Elide(introduced, 3, "and %d more"), "; "))
 		}
 	}
 	return nil

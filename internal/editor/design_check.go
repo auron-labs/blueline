@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -210,7 +211,7 @@ func (a *editorApp) designSummary(view issueView) {
 	errs, warns := findingCounts(view.findings)
 	system := a.systemName()
 	if errs+warns == 0 {
-		checked := "Checked " + countNoun(s.Doc.ScreenCount(), "screen")
+		checked := "Checked " + textfmt.Count(s.Doc.ScreenCount(), "screen", "screens")
 		if system != "" {
 			checked += " against " + system
 		}
@@ -226,7 +227,7 @@ func (a *editorApp) designSummary(view issueView) {
 		}{{errs, "error", lucide.CircleAlert(), p.danger}, {warns, "warning", lucide.TriangleAlert(), p.warning}} {
 			ui.Row().Key("count-"+count.noun).Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				components.Icon(count.icon).Style(style.Width(14), style.Height(14), style.TextColor(count.colour))
-				components.Text(countNoun(count.n, count.noun)).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
+				components.Text(textfmt.Count(count.n, count.noun, count.noun+"s")).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
 			})
 		}
 	})
@@ -237,8 +238,8 @@ func (a *editorApp) designSummary(view issueView) {
 	if system == "" {
 		system = "the design system"
 	}
-	text := groupedCount(n) + " of them are values that already have a token in " + system + ". Binding them keeps these screens in step when the system changes."
-	button := "Bind " + countNoun(n, "value") + " to tokens"
+	text := textfmt.Thousands(n) + " of them are values that already have a token in " + system + ". Binding them keeps these screens in step when the system changes."
+	button := "Bind " + textfmt.Count(n, "value", "values") + " to tokens"
 	if n == 1 {
 		text = "1 of them is a value that already has a token in " + system + ". Binding it keeps these screens in step when the system changes."
 		button = "Bind 1 value to its token"
@@ -280,7 +281,7 @@ func (a *editorApp) selectionHeading(view issueView) {
 			muted(strings.Join(trail, " › "))
 		})
 	default:
-		components.Text(countNoun(len(view.selected), "layer")).Style(style.FontSize(13), style.FontWeight(500))
+		components.Text(textfmt.Count(len(view.selected), "layer", "layers")).Style(style.FontSize(13), style.FontWeight(500))
 	}
 	if errs, warns := findingCounts(view.findings); errs+warns == 0 {
 		nothingToFix("Nothing selected needs changing.")
@@ -485,7 +486,7 @@ func (a *editorApp) issueGroup(view issueView, head groupHead, body func()) {
 					components.Icon(chevron).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
 					components.Icon(head.icon).Style(style.Width(14), style.Height(14), style.TextColor(head.tint))
 					components.Text(head.title).Style(style.FontSize(13), style.FontWeight(500), style.MinWidth(0), style.SingleLine(true))
-					components.Text(groupedCount(head.count)).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+					components.Text(textfmt.Thousands(head.count)).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 					ui.Spacer().Style(style.Grow(1))
 				})
 			})
@@ -539,7 +540,7 @@ func (a *editorApp) valueRow(row literalGroup, done bool) {
 	s := a.cv
 	p := appPalette()
 	listed := !done && a.issues.listed[row.key]
-	detail := countNoun(len(row.layers), row.noun) + " · " + row.label
+	detail := textfmt.Count(len(row.layers), row.noun, row.noun+"s") + " · " + row.label
 	label := row.shownValue() + " to " + row.shownToken() + ", " + detail
 	ui.Column().Key("token-"+row.key).Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
 		line := ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(4, 0, 4, 8), style.Radius(6))
@@ -635,8 +636,8 @@ func (a *editorApp) valueLayers(row literalGroup) {
 	}
 	if more := len(row.layers) - layersListed; more > 0 {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 0, 28)).Children(func() {
-			components.Text(groupedCount(more)+" more").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
-			linkButton("Select all "+groupedCount(len(row.layers)), func() { a.selectIssueLayers(false, a.drawnLayers(row.layers)...) })
+			components.Text(textfmt.Thousands(more)+" more").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+			linkButton("Select all "+textfmt.Thousands(len(row.layers)), func() { a.selectIssueLayers(false, a.drawnLayers(row.layers)...) })
 		})
 	}
 }
@@ -695,7 +696,7 @@ func (a *editorApp) bindSelectionButton(findings []ble.Finding) {
 	for _, f := range findings {
 		fixes[f.NodeID] = true
 	}
-	components.Button("Bind all "+groupedCount(connectable(findings)), components.ButtonOutline).Key("check-bind-selection").Style(style.NoShrink(true), style.Height(28), style.Padding(0, 12)).OnClick(func() {
+	components.Button("Bind all "+textfmt.Thousands(connectable(findings)), components.ButtonOutline).Key("check-bind-selection").Style(style.NoShrink(true), style.Height(28), style.Padding(0, 12)).OnClick(func() {
 		_, err := a.cv.WS.ConnectTokens(slices.Collect(maps.Keys(fixes))...)
 		a.showError(err)
 	})
@@ -794,7 +795,7 @@ func (a *editorApp) issueRow(view issueView, f ble.Finding, i int) {
 		title = a.layerName(layers[0])
 	}
 	if len(layers) > 1 {
-		title += " and " + groupedCount(len(layers)-1) + " more"
+		title += " and " + textfmt.Thousands(len(layers)-1) + " more"
 	}
 	ui.Row().Key("check-"+f.NodeID+"-"+f.Property+"-"+f.Kind+"-"+strconv.Itoa(i)).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start), style.Padding(4, 0, 4, 8)).Children(func() {
 		rowGlyph(a.layerGlyph(layers[0]))
@@ -866,7 +867,7 @@ func (a *editorApp) repeatRow(c ble.ComponentCandidate) {
 	for i, o := range c.Occurrences {
 		ids[i] = o.NodeID
 	}
-	title := a.layerName(ids[0]) + " repeats " + countNoun(c.Count, "time")
+	title := a.layerName(ids[0]) + " repeats " + textfmt.Count(c.Count, "time", "times")
 	ui.Row().Key("repeat-"+ids[0]).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start), style.Padding(4, 0, 4, 8)).Children(func() {
 		rowGlyph(lucide.Component())
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {

@@ -345,7 +345,7 @@ func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, 
 	if active {
 		value = cv.drag.space.shown
 	}
-	label := formatDistance(value)
+	label := formatNumber(value)
 	w := float32(len(label))*6.5 + 10
 	pill := ui.Rect{X: h.grip.X + h.grip.W/2 - w/2, Y: h.grip.Y - 20, W: w, H: 16}
 	if h.vertical && h.side == 0 {

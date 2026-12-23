@@ -8,6 +8,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/libraries/looks"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"os"
@@ -91,7 +92,7 @@ func (a *editorApp) applyDesignSystem(choice systemChoice) {
 	case previous != "":
 		a.cv.Status = "Switched to " + name
 	case change.Attached > 0:
-		a.cv.Status = fmt.Sprintf("Attached %s and bound %s", name, countNoun(change.Attached, "value"))
+		a.cv.Status = fmt.Sprintf("Attached %s and bound %s", name, textfmt.Count(change.Attached, "value", "values"))
 	default:
 		a.cv.Status = "Attached " + name
 	}
@@ -127,7 +128,7 @@ func (a *editorApp) detachDesignSystem() {
 	a.cv.LibraryError = ""
 	a.cv.Status = "Detached " + name
 	if change.Scripts > 0 {
-		a.cv.Status += ". " + countNoun(change.Scripts, "script layer") + " became ordinary layers"
+		a.cv.Status += ". " + textfmt.Count(change.Scripts, "script layer", "script layers") + " became ordinary layers"
 	}
 }
 
@@ -170,30 +171,23 @@ func (a *editorApp) planDesignSystem(choice systemChoice) (systemPlan, error) {
 // lines are what the confirmation says will happen, leaving the system current.
 func (p systemPlan) lines(current string) []string {
 	c := p.change
-	// verb agrees with a count of n.
-	verb := func(n int, one, many string) string {
-		if n == 1 {
-			return one
-		}
-		return many
-	}
 	lines := []string{fmt.Sprintf("%s of %s %s a %s token by name and %s to it.",
-		groupedCount(c.Moved), countNoun(c.Bound, "bound value"), verb(c.Moved, "matches", "match"), p.name, verb(c.Moved, "moves", "move"))}
+		textfmt.Thousands(c.Moved), textfmt.Count(c.Bound, "bound value", "bound values"), textfmt.Plural(c.Moved, "matches", "match"), p.name, textfmt.Plural(c.Moved, "moves", "move"))}
 	if c.Plain > 0 {
-		lines = append(lines, groupedCount(c.Plain)+verb(c.Plain,
+		lines = append(lines, textfmt.Thousands(c.Plain)+textfmt.Plural(c.Plain,
 			" has no match. It keeps its current look as a plain value.",
 			" have no match. They keep their current look as plain values."))
 	}
 	if missing := c.Bound - c.Moved - c.Plain; missing > 0 {
-		lines = append(lines, groupedCount(missing)+verb(missing,
+		lines = append(lines, textfmt.Thousands(missing)+textfmt.Plural(missing,
 			" uses a token that is already missing and stays as it is.",
 			" use tokens that are already missing and stay as they are."))
 	}
 	if c.Linked > 0 {
-		lines = append(lines, countNoun(c.Linked, "component instance")+verb(c.Linked, " has no match and stays", " have no match and stay")+" linked to "+current+".")
+		lines = append(lines, textfmt.Count(c.Linked, "component instance", "component instances")+textfmt.Plural(c.Linked, " has no match and stays", " have no match and stay")+" linked to "+current+".")
 	}
 	if c.Scripts > 0 {
-		lines = append(lines, countNoun(c.Scripts, "script layer")+verb(c.Scripts, " becomes an ordinary layer to keep its look.", " become ordinary layers to keep their look."))
+		lines = append(lines, textfmt.Count(c.Scripts, "script layer", "script layers")+textfmt.Plural(c.Scripts, " becomes an ordinary layer to keep its look.", " become ordinary layers to keep their look."))
 	}
 	if p.copyTo != "" {
 		return append(lines, fmt.Sprintf("%s is copied to .blueline/%s. %s stays in the project.", p.name, p.copyTo, current))
@@ -298,7 +292,7 @@ func (a *editorApp) systemPickerChoices(query, linked string) {
 		for _, system := range systems {
 			current := docpath.Canonical(system.path) == linked
 			row := pickerRow(system.name, lucide.Palette, p.text, func() { a.useDesignSystem(systemChoice{path: system.path}) }, func() {
-				components.Text(countNoun(system.uses, "design")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+				components.Text(textfmt.Count(system.uses, "design", "designs")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 				if current {
 					components.Icon(lucide.Check()).Style(style.Width(14), style.Height(14), style.TextColor(p.accent))
 				}

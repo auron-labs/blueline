@@ -6,12 +6,11 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/auron-labs/mygo"
@@ -125,7 +124,7 @@ func (a *editorApp) literalValue(f valueField) {
 	ui.Show(live(func() bool { _, ok := f.color(); return ok }), func() {
 		ui.Text(live(func() string {
 			col, _ := f.color()
-			return strconv.Itoa(int(math.Round(float64(col.A)/255*100))) + "%"
+			return textfmt.Percent(float64(col.A) / 255)
 		})).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
 	})
 	a.linkButton(f)

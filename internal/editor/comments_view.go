@@ -6,6 +6,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"fmt"
 	"math"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
+	"github.com/dustin/go-humanize"
 )
 
 const pinRadius = 10
@@ -291,4 +293,19 @@ func (a *editorApp) showError(err error) {
 	if err != nil {
 		a.cv.Status = err.Error()
 	}
+}
+
+// replyAges word how long ago a comment or reply was made: "5m ago".
+var replyAges = []humanize.RelTimeMagnitude{
+	{D: time.Minute, Format: "just now"},
+	{D: time.Hour, Format: "%dm ago", DivBy: time.Minute},
+	{D: humanize.Day, Format: "%dh ago", DivBy: time.Hour},
+	{D: humanize.Week, Format: "%dd ago", DivBy: humanize.Day},
+}
+
+func relativeTime(t, now time.Time) string {
+	if ago, ok := textfmt.Ago(t, now, replyAges); ok {
+		return ago
+	}
+	return t.Format("Jan 2, 2006")
 }

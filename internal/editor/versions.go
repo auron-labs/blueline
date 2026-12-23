@@ -9,6 +9,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"bytes"
 	"cmp"
 	"context"
@@ -433,7 +434,7 @@ func (a *editorApp) versionDetail(b *versionBrowser) {
 				case b.loading:
 					detail += " · loading preview"
 				case b.preview != nil:
-					detail += " · " + countNoun(b.screens, "screen")
+					detail += " · " + textfmt.Count(b.screens, "screen", "screens")
 				}
 				return detail
 			})).Style(style.FontSize(12), style.TextColor(p.muted))
@@ -453,14 +454,12 @@ func (a *editorApp) versionDetail(b *versionBrowser) {
 // versionDay names the day of t as the version list groups it.
 func versionDay(t, now time.Time) string {
 	switch {
-	case sameDay(t, now):
+	case textfmt.SameDay(t, now):
 		return "Today"
-	case sameDay(t, now.AddDate(0, 0, -1)):
+	case textfmt.SameDay(t, now.AddDate(0, 0, -1)):
 		return "Yesterday"
-	case t.Local().Year() == now.Local().Year():
-		return t.Local().Format("Jan 2")
 	}
-	return t.Local().Format("Jan 2, 2006")
+	return textfmt.Date(t, now)
 }
 
 func formatVersionTime(t, now time.Time) string {

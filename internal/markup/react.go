@@ -8,6 +8,7 @@ import (
 	"blueline/internal/blecss"
 	"blueline/internal/docpath"
 	"blueline/internal/icons"
+	"blueline/internal/textfmt"
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
@@ -141,7 +142,7 @@ func componentName(layer string, used map[string]bool) string {
 	for _, word := range strings.FieldsFunc(layer, func(r rune) bool {
 		return r > unicode.MaxASCII || !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}) {
-		name.WriteString(strings.ToUpper(word[:1]) + word[1:])
+		name.WriteString(textfmt.Capitalise(word))
 	}
 	base := name.String()
 	switch {
@@ -189,7 +190,7 @@ func camelCase(s string) string {
 	var b strings.Builder
 	for i, word := range strings.Split(s, "-") {
 		if i > 0 && word != "" {
-			word = strings.ToUpper(word[:1]) + word[1:]
+			word = textfmt.Capitalise(word)
 		}
 		b.WriteString(word)
 	}

@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/pagecapture"
+	"blueline/internal/textfmt"
 	"fmt"
 	"math"
 	"net/url"
@@ -87,7 +88,7 @@ func (v browserView) String() string {
 	return fmt.Sprintf("%.0f × %.0f at %s", v.width, v.height, browserZoomLabel(v.zoom))
 }
 
-func browserZoomLabel(z float64) string { return fmt.Sprintf("%.0f%%", z*100) }
+func browserZoomLabel(z float64) string { return textfmt.Percent(z) }
 
 // browserPageCaption names the page shown: its host, then how long it took
 // to load when that was timed.

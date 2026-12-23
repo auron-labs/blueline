@@ -208,7 +208,7 @@ func TestACallWaitingForPermissionShowsAsTheQuestion(t *testing.T) {
 	p.a.agent.turn.Apply(agent.Event{Call: &agent.Call{ID: "c1", Name: "Bash", Kind: agent.KindCommand, Detail: "go test", Status: agent.ToolRunning}}, time.Now())
 	answered := p.ask(context.Background(), agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test", CallID: "c1"})
 	p.pump(t)
-	if items := agentFeed(p.a.agent.turn.Steps, true, false); len(items) != 0 {
+	if items := agentchat.Feed(p.a.agent.turn.Steps, true, false); len(items) != 0 {
 		t.Fatalf("the call shows as running before it was allowed: %+v", items)
 	}
 	if err := p.tt.Click("Allow: Run a command"); err != nil {

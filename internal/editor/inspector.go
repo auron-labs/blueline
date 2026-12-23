@@ -7,6 +7,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"fmt"
 	"math"
 	"slices"
@@ -383,7 +384,7 @@ func (s *canvas) multiText(e *ble.Expanded, property, kind string) string {
 	if kind == "percent" {
 		n *= 100
 	}
-	return strconv.FormatFloat(math.Round(n*100)/100, 'f', -1, 64)
+	return formatNumber(n)
 }
 
 // multiValue is the first layer's text, whether every layer shows the same
@@ -517,5 +518,5 @@ func percentSummary(n *ble.Node) string {
 	if !ok {
 		return ""
 	}
-	return strconv.FormatFloat(math.Round(opacity*100), 'f', -1, 64) + "%"
+	return textfmt.Percent(opacity)
 }

@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
+	"blueline/internal/textfmt"
 	"fmt"
 	"time"
 
@@ -138,7 +139,7 @@ func (p *agentPanel) turnProgress() turnProgress {
 }
 
 // needsYou is "1 needs you" or "2 need you".
-func needsYou(n int) string { return count(n, "needs you", "need you") }
+func needsYou(n int) string { return textfmt.Count(n, "needs you", "need you") }
 
 // agentWorked heads a finished turn: how long the agent worked and when it
 // finished, opening the steps it took.

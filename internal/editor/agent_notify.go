@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"fmt"
 	"os"
 	"slices"
@@ -97,10 +98,7 @@ func (a *editorApp) notifyAgent(title, body string) {
 	unseenAgentAlerts++
 	setBadge(unseenAgentAlerts)
 	const maxBody = 160
-	body = strings.Join(strings.Fields(body), " ")
-	if r := []rune(body); len(r) > maxBody {
-		body = string(r[:maxBody-1]) + "…"
-	}
+	body = textfmt.Truncate(strings.Join(strings.Fields(body), " "), maxBody-1)
 	sendNotification(a.notificationID(), title, body)
 }
 

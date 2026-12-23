@@ -6,12 +6,12 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
+	"blueline/internal/textfmt"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -594,7 +594,7 @@ func (a *editorApp) componentFamilyRows(family componentFamily, searching func()
 			}).
 			Children(func() {
 				ui.Show(live(func() bool { return !open() }), func() {
-					assetCaption(variantCount(len(family.variants)))
+					assetCaption(textfmt.Count(len(family.variants), "variant", "variants"))
 				})
 				assetChevron(open)
 			})
@@ -604,13 +604,6 @@ func (a *editorApp) componentFamilyRows(family componentFamily, searching func()
 			a.componentRow(variant, family.name+" / "+variant.name, variantIndent, false, nil)
 		}
 	})
-}
-
-func variantCount(n int) string {
-	if n == 1 {
-		return "1 variant"
-	}
-	return strconv.Itoa(n) + " variants"
 }
 
 // componentRow places the component on a click, or where it is dragged to.
@@ -757,11 +750,7 @@ func colourGroup(name string) (group, label string) {
 		parts = parts[1:]
 	}
 	label = parts[len(parts)-1]
-	head := []rune(strings.Join(parts[:len(parts)-1], " "))
-	if len(head) > 0 {
-		head[0] = unicode.ToUpper(head[0])
-	}
-	return string(head), label
+	return textfmt.Capitalise(strings.Join(parts[:len(parts)-1], " ")), label
 }
 
 // assetTokens is the Tokens view: the system's tokens and the design's own
@@ -1043,7 +1032,7 @@ func (a *editorApp) variables() {
 				})
 				components.MenuButton(add, func(m *components.Menu) {
 					for _, kind := range ble.VariableTypes {
-						m.Item(strings.ToUpper(kind[:1]) + kind[1:]).OnClick(act(func() {
+						m.Item(textfmt.Capitalise(kind)).OnClick(act(func() {
 							_ = s.WS.EditSimple("Add variable", func(d *ble.Document) {
 								d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
 							})

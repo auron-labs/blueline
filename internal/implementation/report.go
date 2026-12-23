@@ -7,6 +7,7 @@ package implementation
 import (
 	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"fmt"
 	"path"
 	"slices"
@@ -218,15 +219,15 @@ func (l LinkReport) Summary() string {
 	switch l.Status {
 	case Unverified:
 		if d := l.TokenDrift; d != nil && len(d.Differs) > 0 {
-			return fmt.Sprintf("%d %s differ from the code", d.differing(), plural(d.differing(), "token", "tokens"))
+			return fmt.Sprintf("%d %s differ from the code", d.differing(), textfmt.Plural(d.differing(), "token", "tokens"))
 		}
 		return strings.Join(CodeSummary(Check{Status: l.Status, Code: l.Code}, detail), ", ")
 	case DesignAhead:
 		if d := detail.Design; d != nil {
 			if l.Node == TokensNode {
-				return fmt.Sprintf("%d token %s changed", d.Total, plural(d.Total, "value", "values"))
+				return fmt.Sprintf("%d token %s changed", d.Total, textfmt.Plural(d.Total, "value", "values"))
 			}
-			return fmt.Sprintf("%d %s changed", d.Total, plural(d.Total, "layer", "layers"))
+			return fmt.Sprintf("%d %s changed", d.Total, textfmt.Plural(d.Total, "layer", "layers"))
 		}
 	case InSync, DesignMissing:
 	}
@@ -240,11 +241,4 @@ func (d TokenDrift) differing() int {
 		tokens[x.Token] = true
 	}
 	return len(tokens)
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

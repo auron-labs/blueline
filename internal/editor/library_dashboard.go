@@ -7,6 +7,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
+	"blueline/internal/textfmt"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -168,7 +169,7 @@ func (d *dashboard) libraryCard(lib libraries.Library) {
 			ui.Spacer().Style(s.Grow(1))
 			ui.Row().Style(s.Gap(12)).Children(func() {
 				components.Text(fmt.Sprintf("Revision %d", lib.Revision)).Style(s.FontSize(12), s.TextColor(p.tertiary))
-				components.Text(fmt.Sprintf("%d tokens", lib.Contract)).Style(s.FontSize(12), s.TextColor(p.tertiary))
+				components.Text(textfmt.Count(lib.Contract, "token", "tokens")).Style(s.FontSize(12), s.TextColor(p.tertiary))
 			})
 		})
 	})

@@ -7,6 +7,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"slices"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -100,7 +101,7 @@ func (a *editorApp) outlinesNotice() {
 			ui.Row().Style(style.MinWidth(0), style.Padding(8, 8, 8, 12), style.Gap(12), style.Align(style.Center), style.Background(p.text), style.Radius(8),
 				style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Color: style.RGBA(0, 0, 0, .4)})).Children(func() {
 				ui.Text(live(func() string {
-					return "Outlined " + count(len(a.cv.outlinedScreens()), "screen", "screens") + " the agent changed"
+					return "Outlined " + textfmt.Count(len(a.cv.outlinedScreens()), "screen", "screens") + " the agent changed"
 				})).Style(style.FontSize(13), style.TextColor(p.bg), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 				components.Button("Clear", components.ButtonGhost).
 					Style(style.Height(24), style.Padding(0, 8), style.Radius(6), style.FontSize(13), style.FontWeight(500), style.TextColor(p.bg), style.NoShrink(true), style.Hover(style.Background(p.bg.Alpha(.12)))).

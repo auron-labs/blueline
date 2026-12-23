@@ -10,6 +10,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -19,7 +20,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
-	"unicode/utf8"
 )
 
 // BackupTimeLayout is the timestamp in a backup's name.
@@ -175,11 +175,7 @@ func commentEnd(src []byte, i int) int {
 }
 
 func shorten(s []byte) string {
-	text := string(s)
-	if utf8.RuneCountInString(text) <= contextRunes {
-		return text
-	}
-	return string([]rune(text)[:contextRunes]) + "..."
+	return textfmt.Truncate(string(s), contextRunes)
 }
 
 // load parses src as the design at path, the way `validate` loads a file:

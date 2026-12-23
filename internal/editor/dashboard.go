@@ -8,9 +8,9 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +23,7 @@ import (
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
+	"github.com/dustin/go-humanize"
 )
 
 type dashboard struct {
@@ -287,30 +288,26 @@ func (w *editorWindow) importDesign(project projects.Project) {
 	}()
 }
 
+// openedAgos word how long ago a project was opened.
+var openedAgos = []humanize.RelTimeMagnitude{
+	{D: time.Minute, Format: "just now"},
+	{D: 2 * time.Minute, Format: "1 minute ago"},
+	{D: time.Hour, Format: "%d minutes ago", DivBy: time.Minute},
+	{D: 2 * time.Hour, Format: "1 hour ago"},
+	{D: humanize.Day, Format: "%d hours ago", DivBy: time.Hour},
+	{D: 2 * humanize.Day, Format: "1 day ago"},
+	{D: humanize.Week, Format: "%d days ago", DivBy: humanize.Day},
+	{D: 2 * humanize.Week, Format: "1 week ago"},
+	{D: 35 * humanize.Day, Format: "%d weeks ago", DivBy: humanize.Week},
+}
+
 // openedAgo says how long before now t was: minutes, hours, days or weeks,
 // then the date.
 func openedAgo(t, now time.Time) string {
-	elapsed := now.Sub(t)
-	switch {
-	case elapsed < time.Minute:
-		return "just now"
-	case elapsed < time.Hour:
-		return agoLabel(int(elapsed.Minutes()), "minute")
-	case elapsed < 24*time.Hour:
-		return agoLabel(int(elapsed.Hours()), "hour")
-	case elapsed < 7*24*time.Hour:
-		return agoLabel(int(elapsed.Hours()/24), "day")
-	case elapsed < 35*24*time.Hour:
-		return agoLabel(int(elapsed.Hours()/(7*24)), "week")
+	if ago, ok := textfmt.Ago(t, now, openedAgos); ok {
+		return ago
 	}
 	return "on " + t.Format("Jan 2, 2006")
-}
-
-func agoLabel(n int, unit string) string {
-	if n != 1 {
-		unit += "s"
-	}
-	return fmt.Sprintf("%d %s ago", n, unit)
 }
 
 func displayProjectPath(path string) string {

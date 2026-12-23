@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"fmt"
 	"maps"
 	"slices"
@@ -55,7 +56,7 @@ func instanceOverrides(d *ble.Document, ref *ble.Node) []instanceOverride {
 // overrideSummary says in a few words what one layer's override changes.
 func overrideSummary(spec map[string]any) string {
 	if children, ok := spec["children"].([]any); ok {
-		return fmt.Sprintf("%d %s in the slot", len(children), plural(len(children), "layer", "layers"))
+		return fmt.Sprintf("%d %s in the slot", len(children), textfmt.Plural(len(children), "layer", "layers"))
 	}
 	if _, ok := spec["type"]; ok {
 		return "Replaced"

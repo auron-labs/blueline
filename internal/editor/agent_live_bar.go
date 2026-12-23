@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/textfmt"
 	"math"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ func (p *agentPanel) liveStatus() liveStatus {
 		}
 		asked := perm.Request.Title
 		if action := requestedAction(perm.Request); action != "" {
-			asked = capitalise(action)
+			asked = textfmt.Capitalise(action)
 		}
 		return liveStatus{blocked: true, action: "Waiting for you", detail: asked}
 	}
@@ -75,14 +76,14 @@ func (p *agentPanel) currentAction() string {
 // subagentTally is "2 sub-agents running, 1 needs you", or empty when none is
 // running or waiting.
 func subagentTally(running, waiting int) string {
-	agents := func(n int) string { return count(n, "sub-agent", "sub-agents") }
+	agents := func(n int) string { return textfmt.Count(n, "sub-agent", "sub-agents") }
 	switch {
 	case running > 0 && waiting > 0:
 		return agents(running) + " running, " + needsYou(waiting)
 	case running > 0:
 		return agents(running) + " running"
 	case waiting > 0:
-		return agents(waiting) + " " + plural(waiting, "needs you", "need you")
+		return agents(waiting) + " " + textfmt.Plural(waiting, "needs you", "need you")
 	}
 	return ""
 }

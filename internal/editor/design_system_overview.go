@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"strconv"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -55,12 +56,7 @@ func (a *editorApp) overviewCounts() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 					navIcon(card.icon(), 14)
 					ui.Text(live(func() string { return strconv.Itoa(card.count()) })).Style(s.FontSize(13), s.FontWeight(500))
-					ui.Text(live(func() string {
-						if card.count() == 1 {
-							return card.one
-						}
-						return card.many
-					})).Style(s.FontSize(13), s.TextColor(p.muted), s.Grow(1), s.SingleLine(true))
+					ui.Text(live(func() string { return textfmt.Plural(card.count(), card.one, card.many) })).Style(s.FontSize(13), s.TextColor(p.muted), s.Grow(1), s.SingleLine(true))
 					navIcon(lucide.ArrowRight(), 14)
 				})
 			})

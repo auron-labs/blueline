@@ -7,6 +7,7 @@ import (
 	"blueline/internal/gitrepo"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"context"
 	"fmt"
 	"log/slog"
@@ -160,10 +161,7 @@ func (w *editorWindow) projectsSection() {
 
 // matchSummary says how many of the projects a search found.
 func matchSummary(found, total int) string {
-	if found == 1 {
-		return fmt.Sprintf("1 of %d projects matches", total)
-	}
-	return fmt.Sprintf("%d of %d projects match", found, total)
+	return fmt.Sprintf("%d of %d projects %s", found, total, textfmt.Plural(found, "matches", "match"))
 }
 
 // homeCount is the number beside a section's heading on Home.
@@ -334,7 +332,7 @@ func homeStatusCell(status homeStatus) {
 	case homeOpen:
 		line(lucide.FolderOpen(), "Open", style.Palette.AccentHover, style.Palette.AccentHover)
 	case homeUpdates:
-		line(lucide.CircleArrowDown(), updateCountLabel(status.updates), p.muted, p.muted)
+		line(lucide.CircleArrowDown(), textfmt.Count(status.updates, "library update", "library updates"), p.muted, p.muted)
 	case homeMissing:
 		line(lucide.FolderX(), "Folder not found", p.warning, p.warning)
 	case homeBare:
@@ -381,10 +379,8 @@ func lastOpened(t, now time.Time) string {
 		return "Yesterday"
 	case days < 6:
 		return fmt.Sprintf("%d days ago", days)
-	case t.Year() == now.Year():
-		return t.Format("Jan 2")
 	}
-	return t.Format("Jan 2, 2006")
+	return textfmt.Date(t, now)
 }
 
 // homeProjectMenu is a project row's menu.

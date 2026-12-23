@@ -6,11 +6,11 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/textfmt"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -58,7 +58,7 @@ func (a *editorApp) designHeader() {
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 0, 24)).Children(func() {
 				components.Text(h.kind).Style(style.FontSize(12), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
-				components.Text(countNoun(h.screens, "screen")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+				components.Text(textfmt.Count(h.screens, "screen", "screens")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 			})
 		})
 	})
@@ -191,7 +191,7 @@ func (a *editorApp) systemContents() {
 			}
 		}
 		components.Text(strings.Join([]string{
-			countNoun(tokens, "token"), countNoun(len(context.TextStyles), "text style"), countNoun(len(context.Components), "component"),
+			textfmt.Count(tokens, "token", "tokens"), textfmt.Count(len(context.TextStyles), "text style", "text styles"), textfmt.Count(len(context.Components), "component", "components"),
 		}, " · ")).Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(style.Fill))
 	})
 }
@@ -205,11 +205,11 @@ func (a *editorApp) boundValues() {
 		bound, unbound := c.bound, c.unbound
 		ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 			components.Icon(lucide.Link()).Style(style.Width(12), style.Height(12), style.TextColor(p.muted))
-			components.Text(countNoun(bound, "value")+" bound").Style(style.FontSize(12), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
+			components.Text(textfmt.Count(bound, "value", "values")+" bound").Style(style.FontSize(12), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
 			if unbound == 0 {
 				return
 			}
-			label := groupedCount(unbound) + " to bind"
+			label := textfmt.Thousands(unbound) + " to bind"
 			link := components.Button("", components.ButtonGhost).Label(label).Style(style.Height(20), style.Padding(0, 4), style.Radius(4))
 			link.Children(func() {
 				components.Text(label).Style(style.FontSize(12), style.TextColor(p.accent), style.SingleLine(true))
@@ -349,21 +349,4 @@ func (a *editorApp) designNotices() {
 			}
 		}
 	})
-}
-
-// countNoun is "1 screen" or "38 screens".
-func countNoun(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return groupedCount(n) + " " + noun
-}
-
-// groupedCount writes a count with its thousands set apart: 11,428.
-func groupedCount(n int) string {
-	digits := strconv.Itoa(n)
-	for i := len(digits) - 3; i > 0; i -= 3 {
-		digits = digits[:i] + "," + digits[i:]
-	}
-	return digits
 }

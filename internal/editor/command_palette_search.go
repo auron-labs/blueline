@@ -5,14 +5,16 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"cmp"
-	"fmt"
 	"math"
 	"path"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dustin/go-humanize"
 )
 
 type paletteScope uint8
@@ -235,22 +237,20 @@ func splitMatch(text, query string) (before, match, after string) {
 	return string(runes[:start]), string(runes[start:end]), string(runes[end:])
 }
 
+// editedAgos word how long ago a file was written, within the day.
+var editedAgos = []humanize.RelTimeMagnitude{
+	{D: time.Minute, Format: "just now"},
+	{D: time.Hour, Format: "%d min ago", DivBy: time.Minute},
+	{D: humanize.Day, Format: "%dh ago", DivBy: time.Hour},
+}
+
 // editedAgo says how long before now a file was written.
 func editedAgo(t, now time.Time) string {
-	elapsed := now.Sub(t)
-	year, month, day := t.Date()
-	yesterdayYear, yesterdayMonth, yesterdayDay := now.AddDate(0, 0, -1).Date()
-	switch {
-	case elapsed < time.Minute:
-		return "just now"
-	case elapsed < time.Hour:
-		return fmt.Sprintf("%d min ago", int(elapsed.Minutes()))
-	case elapsed < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(elapsed.Hours()))
-	case year == yesterdayYear && month == yesterdayMonth && day == yesterdayDay:
-		return "yesterday"
-	case year == now.Year():
-		return t.Format("Jan 2")
+	if ago, ok := textfmt.Ago(t, now, editedAgos); ok {
+		return ago
 	}
-	return t.Format("Jan 2, 2006")
+	if textfmt.SameDay(t, now.AddDate(0, 0, -1)) {
+		return "yesterday"
+	}
+	return textfmt.Date(t, now)
 }

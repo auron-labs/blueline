@@ -5,7 +5,7 @@ package editor
 // results, and the panels beside them.
 
 import (
-	"fmt"
+	"blueline/internal/textfmt"
 	"math"
 	"slices"
 	"strconv"
@@ -238,11 +238,7 @@ func (a *editorApp) catalogueResults() {
 		})
 		return
 	}
-	count := fmt.Sprintf("%d matches", total)
-	if total == 1 {
-		count = "1 match"
-	}
-	components.Text(count).Style(s.Width(s.Fill), s.TextAlign(s.End), s.FontSize(12), s.TextColor(p.muted))
+	components.Text(textfmt.Count(total, "match", "matches")).Style(s.Width(s.Fill), s.TextAlign(s.End), s.FontSize(12), s.TextColor(p.muted))
 	for i, section := range names {
 		if len(found[i]) == 0 {
 			continue

@@ -4,6 +4,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"fmt"
 	"strings"
 
@@ -113,7 +114,7 @@ func (a *editorApp) missingFontsNoticeRow() {
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(10, 12), style.Radius(10), style.BorderWidth(1), style.BorderColor(style.Palette.Warning), style.Align(style.Start)).Children(func() {
 		components.Icon(lucide.TriangleAlert()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.Warning))
-		components.Text(fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), designCount(affected))).Style(style.FontSize(12), style.Grow(1), style.MinWidth(0))
+		components.Text(fmt.Sprintf("Missing fonts: %s. Used by %s; fallbacks are shown instead.", strings.Join(families, ", "), textfmt.Count(affected, "design", "designs"))).Style(style.FontSize(12), style.Grow(1), style.MinWidth(0))
 		components.IconButton(lucide.X(), "Dismiss missing fonts notice", components.IconButtonCompact).OnClick(func() { a.fontsDismissed = true })
 	})
 }

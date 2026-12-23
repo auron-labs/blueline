@@ -218,10 +218,3 @@ func breakingLines(breaking []libraries.DesignBreakage) {
 		}
 	}
 }
-
-func updateCountLabel(n int) string {
-	if n == 1 {
-		return "1 library update"
-	}
-	return fmt.Sprintf("%d library updates", n)
-}

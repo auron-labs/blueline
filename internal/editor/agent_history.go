@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agentchat"
+	"blueline/internal/textfmt"
 	"context"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
+	"github.com/dustin/go-humanize"
 )
 
 // agentHistoryDir is where the current project's (or standalone design's)
@@ -97,21 +99,6 @@ func (a *editorApp) removeConversation(id string) {
 	}
 }
 
-func relativeTime(t, now time.Time) string {
-	d := now.Sub(t)
-	switch {
-	case d < time.Minute:
-		return "just now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm ago", int(d/time.Minute))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(d/time.Hour))
-	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
-	}
-	return t.Format("Jan 2, 2006")
-}
-
 // conversationMenu is the row at the top of the panel: the current
 // conversation, opening the earlier ones, and New.
 func (a *editorApp) conversationMenu(colors agentPalette) {
@@ -161,7 +148,7 @@ func (a *editorApp) conversationList(colors agentPalette) {
 				ordered := slices.Clone(p.conversations)
 				slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.Updated.Compare(x.Updated) })
 				now := time.Now()
-				today := func(t time.Time) bool { return sameDay(t, now) }
+				today := func(t time.Time) bool { return textfmt.SameDay(t, now) }
 				for _, group := range []struct {
 					title string
 					match func(*agentConversation) bool
@@ -188,12 +175,6 @@ func (a *editorApp) conversationList(colors agentPalette) {
 			})
 		})
 	})
-}
-
-func sameDay(a, b time.Time) bool {
-	ay, am, ad := a.Local().Date()
-	by, bm, bd := b.Local().Date()
-	return ay == by && am == bm && ad == bd
 }
 
 func (a *editorApp) conversationRow(colors agentPalette, conversation *agentConversation, current bool, now time.Time) {
@@ -232,23 +213,22 @@ func (a *editorApp) conversationRow(colors agentPalette, conversation *agentConv
 	})
 }
 
-// conversationAge is how long ago a conversation was last active, compactly:
-// "now", "12m", "3h", "2d", then the date.
+// conversationAges word how long ago a conversation was last active,
+// compactly: "now", "12m", "3h", "2d".
+var conversationAges = []humanize.RelTimeMagnitude{
+	{D: time.Minute, Format: "now"},
+	{D: time.Hour, Format: "%dm", DivBy: time.Minute},
+	{D: humanize.Day, Format: "%dh", DivBy: time.Hour},
+	{D: humanize.Week, Format: "%dd", DivBy: humanize.Day},
+}
+
+// conversationAge is how long ago a conversation was last active, then the
+// date.
 func conversationAge(t, now time.Time) string {
-	d := now.Sub(t)
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d/time.Minute))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d/time.Hour))
-	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
-	case t.Year() == now.Year():
-		return t.Local().Format("Jan 2")
+	if ago, ok := textfmt.Ago(t, now, conversationAges); ok {
+		return ago
 	}
-	return t.Local().Format("Jan 2, 2006")
+	return textfmt.Date(t, now)
 }
 
 // agentIconButton is a 28pt icon button of the agent panel's header.

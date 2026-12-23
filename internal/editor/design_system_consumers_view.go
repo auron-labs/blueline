@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"fmt"
 	"strings"
@@ -33,7 +34,7 @@ type promptChoice struct {
 }
 
 func renameOutcome(changed int, failed []toolhost.ConsumerFailure) *consumerPrompt {
-	prompt := &consumerPrompt{message: "Renamed in " + designCount(changed) + "."}
+	prompt := &consumerPrompt{message: "Renamed in " + textfmt.Count(changed, "design", "designs") + "."}
 	for _, failure := range failed {
 		prompt.failed = true
 		prompt.message += fmt.Sprintf(" %s could not be changed: %s", designName(failure.FilePath), failure.Error)
@@ -42,13 +43,6 @@ func renameOutcome(changed int, failed []toolhost.ConsumerFailure) *consumerProm
 }
 
 func designName(path string) string { return docpath.Title(projects.ShortPath(path)) }
-
-func designCount(n int) string {
-	if n == 1 {
-		return "1 design"
-	}
-	return fmt.Sprintf("%d designs", n)
-}
 
 func useSummary(uses []toolhost.TokenUse) string {
 	parts := make([]string, len(uses))
@@ -91,7 +85,7 @@ func (a *editorApp) requestTokenRename(from, to string) error {
 		detail: "Used in " + useSummary(uses) + ".",
 		note:   "Other designs keep working through the old name.",
 		choices: []promptChoice{
-			{"Rename in " + designCount(len(uses)) + " too", func() { _ = a.renameToken(from, to, true) }},
+			{"Rename in " + textfmt.Count(len(uses), "design", "designs") + " too", func() { _ = a.renameToken(from, to, true) }},
 			{"Only in this system", func() { _ = a.renameToken(from, to, false) }},
 		},
 	}

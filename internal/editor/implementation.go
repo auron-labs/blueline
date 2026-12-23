@@ -8,6 +8,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"os"
@@ -147,7 +148,7 @@ func implementationStatusText(check implementation.Check, detail implementation.
 	case implementation.DesignAhead:
 		text := "Design changed since it was implemented"
 		if d := detail.Design; d != nil {
-			text += fmt.Sprintf(": %d %s changed", d.Total, plural(d.Total, "layer", "layers"))
+			text += fmt.Sprintf(": %d %s changed", d.Total, textfmt.Plural(d.Total, "layer", "layers"))
 		}
 		return text
 	case implementation.Unverified:
@@ -155,13 +156,6 @@ func implementationStatusText(check implementation.Check, detail implementation.
 	case implementation.DesignMissing:
 	}
 	return "Design no longer exists"
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
 
 // refreshImplementation brings the statuses of the open design up to date and
@@ -236,7 +230,7 @@ func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStandi
 	}
 	check := st.checks[node.ID]
 	if label := check.Status.Label(); label != "" {
-		out.label = capitalise(label)
+		out.label = textfmt.Capitalise(label)
 	}
 	if check.Status == implementation.InSync {
 		return out

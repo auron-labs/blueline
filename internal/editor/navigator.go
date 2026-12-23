@@ -4,6 +4,7 @@ package editor
 // window's projects and their designs, and Settings.
 
 import (
+	"blueline/internal/textfmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -236,10 +237,7 @@ func matchCount(rows []navRow) string {
 			n++
 		}
 	}
-	if n == 1 {
-		return "1 design"
-	}
-	return strconv.Itoa(n) + " designs"
+	return textfmt.Count(n, "design", "designs")
 }
 
 // navigatorTree is the projects and their designs. Only the rows in view are

@@ -5,7 +5,7 @@ package editor
 
 import (
 	"blueline/internal/session"
-	"fmt"
+	"blueline/internal/textfmt"
 	"slices"
 	"strings"
 
@@ -187,7 +187,7 @@ func (a *editorApp) zoomControl() {
 				m.Item("Keyboard shortcuts").OnClick(act(openShortcuts))
 			}).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", s.zoom*100) })).Style(style.FontSize(13))
+				ui.Text(live(func() string { return textfmt.Percent(s.zoom) })).Style(style.FontSize(13))
 				components.Icon(lucide.ChevronDown()).Style(style.Width(12), style.Height(12), style.TextColor(p.tertiary))
 			})
 		})

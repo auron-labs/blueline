@@ -13,6 +13,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/rgba"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"cmp"
 	"context"
@@ -696,8 +697,6 @@ func (s evalSummary) pairsDiffering() string {
 	return fmt.Sprintf("%d of %d", n, len(s.Pairs))
 }
 
-func percent(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
-
 // counted renders a tally as "a 3, b 1", largest first.
 func counted(m map[string]int) string {
 	keys := slices.SortedFunc(maps.Keys(m), func(a, b string) int { return cmp.Or(m[b]-m[a], strings.Compare(a, b)) })
@@ -719,8 +718,8 @@ func (s evalSummary) markdown() string {
 	fmt.Fprintf(&b, "| Page-colour bands | %d |\n", len(s.PageBands))
 	fmt.Fprintf(&b, "| Accent hue buckets | %d |\n", len(s.AccentHues))
 	fmt.Fprintf(&b, "| Font families | %d |\n", len(s.FontFamilies))
-	fmt.Fprintf(&b, "| Warm near-white page | %s |\n", percent(s.WarmNearWhite))
-	fmt.Fprintf(&b, "| Using Inter | %s |\n", percent(s.Inter))
+	fmt.Fprintf(&b, "| Warm near-white page | %s |\n", textfmt.Percent(s.WarmNearWhite))
+	fmt.Fprintf(&b, "| Using Inter | %s |\n", textfmt.Percent(s.Inter))
 	fmt.Fprintf(&b, "| Spread | %.2f |\n", s.Spread)
 	fmt.Fprintf(&b, "| Repeated briefs that differ | %s |\n", s.pairsDiffering())
 	fmt.Fprintf(&b, "| Advisory findings | %d |\n\n", s.Advisory)
@@ -777,8 +776,8 @@ func printComparison(a, b evalSummary) {
 	row("page-colour bands", len(a.PageBands), len(b.PageBands))
 	row("accent hue buckets", len(a.AccentHues), len(b.AccentHues))
 	row("font families", len(a.FontFamilies), len(b.FontFamilies))
-	row("warm near-white page", percent(a.WarmNearWhite), percent(b.WarmNearWhite))
-	row("using Inter", percent(a.Inter), percent(b.Inter))
+	row("warm near-white page", textfmt.Percent(a.WarmNearWhite), textfmt.Percent(b.WarmNearWhite))
+	row("using Inter", textfmt.Percent(a.Inter), textfmt.Percent(b.Inter))
 	row("spread", fmt.Sprintf("%.2f", a.Spread), fmt.Sprintf("%.2f", b.Spread))
 	row("repeated briefs that differ", a.pairsDiffering(), b.pairsDiffering())
 	row("advisory findings", a.Advisory, b.Advisory)
