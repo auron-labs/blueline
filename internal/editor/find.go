@@ -223,12 +223,10 @@ func (cv *canvas) stepMatch(by int) {
 func (cv *canvas) matchedLayers() []string {
 	var paths []string
 	for _, m := range cv.findMatches() {
-		// A layer's matches follow one another.
-		if path := m.layer.Path(); len(paths) == 0 || paths[len(paths)-1] != path {
-			paths = append(paths, path)
-		}
+		paths = append(paths, m.layer.Path())
 	}
-	return paths
+	// A layer's matches follow one another.
+	return slices.Compact(paths)
 }
 
 // selectMatches selects every layer that has a match.

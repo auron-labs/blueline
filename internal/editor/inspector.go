@@ -9,7 +9,6 @@ import (
 	"blueline/internal/session"
 	"blueline/internal/textfmt"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -485,7 +484,7 @@ func (a *editorApp) multiField(sel []*ble.Expanded, property, label, kind string
 					if err != nil {
 						return
 					}
-					n = math.Min(math.Max(n, lo), hi)
+					n = min(max(n, lo), hi)
 					if kind == "percent" {
 						n /= 100
 					}

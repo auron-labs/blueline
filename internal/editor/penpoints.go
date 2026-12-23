@@ -9,6 +9,7 @@ import (
 	"blueline/internal/render"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // penPoint is an editable anchor. C1/C2 are absolute doc-space control
@@ -359,7 +360,7 @@ func segDist(p, a, b ble.Point) (t, d float64) {
 		return 0, p.Dist(a)
 	}
 	t = ((p.X-a.X)*dx + (p.Y-a.Y)*dy) / l2
-	tc := math.Max(0, math.Min(1, t))
+	tc := min(1, max(0, t))
 	return t, p.Dist(ble.Point{X: a.X + dx*tc, Y: a.Y + dy*tc})
 }
 
@@ -388,10 +389,9 @@ func (cv *canvas) insertPoint(seg int, t float64) {
 		b2 := cv.pathEdit.pts[(seg+1)%len(cv.pathEdit.pts)]
 		b2.C1 = &q2
 		cv.pathEdit.pts[(seg+1)%len(cv.pathEdit.pts)] = b2
-		cv.pathEdit.pts = append(cv.pathEdit.pts[:seg+1], append([]penPoint{nb}, cv.pathEdit.pts[seg+1:]...)...)
-	} else {
-		cv.pathEdit.pts = append(cv.pathEdit.pts[:seg+1], append([]penPoint{np}, cv.pathEdit.pts[seg+1:]...)...)
+		np = nb
 	}
+	cv.pathEdit.pts = slices.Insert(cv.pathEdit.pts, seg+1, np)
 	cv.writeBackPoints("Insert point")
 }
 
@@ -402,7 +402,7 @@ func (cv *canvas) deletePoint() {
 	if i < 0 || i >= len(cv.pathEdit.pts) || len(cv.pathEdit.pts) <= 2 {
 		return
 	}
-	cv.pathEdit.pts = append(cv.pathEdit.pts[:i], cv.pathEdit.pts[i+1:]...)
+	cv.pathEdit.pts = slices.Delete(cv.pathEdit.pts, i, i+1)
 	cv.pathEdit.sel = -1
 	cv.writeBackPoints("Delete point")
 }
@@ -484,7 +484,7 @@ func (cv *canvas) splitAtPoint() {
 	if cv.pathEdit.closed {
 		// open the loop: order points so i is first and last; the first
 		// endpoint loses its incoming handle, the duplicated last keeps it
-		rot := append(append([]penPoint{}, cv.pathEdit.pts[i:]...), cv.pathEdit.pts[:i]...)
+		rot := slices.Concat(cv.pathEdit.pts[i:], cv.pathEdit.pts[:i])
 		c1 := rot[0].C1
 		rot[0].C1 = nil
 		rot = append(rot, penPoint{P: rot[0].P, C1: c1})
@@ -497,7 +497,7 @@ func (cv *canvas) splitAtPoint() {
 	if i == 0 || i == len(cv.pathEdit.pts)-1 {
 		return // splitting at an endpoint is a no-op
 	}
-	tail := append([]penPoint{}, cv.pathEdit.pts[i:]...)
+	tail := slices.Clone(cv.pathEdit.pts[i:])
 	cv.pathEdit.pts = cv.pathEdit.pts[:i+1]
 	cv.pathEdit.sel = -1
 	e := cv.editNode()

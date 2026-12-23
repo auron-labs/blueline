@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"math"
 	"slices"
-	"sort"
 )
 
 // snapTargets are the edges a move snaps to, kept for the length of the
@@ -100,7 +99,7 @@ func (t *snapTargets) snap(laid *ble.LaidOut, mx, my [3]float64, cx, cy *snapAxi
 			for fi, m := range ms {
 				// A wide window, so that rounding cannot hide an edge the exact
 				// test below takes.
-				lo := sort.Search(len(edges), func(i int) bool { return edges[i].at >= m-2*s.tol })
+				lo, _ := slices.BinarySearchFunc(edges, m-2*s.tol, func(e snapEdge, at float64) int { return cmp.Compare(e.at, at) })
 				for _, e := range edges[lo:] {
 					if e.at > m+2*s.tol {
 						break

@@ -10,6 +10,7 @@ import (
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"blueline/internal/textfmt"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -396,7 +397,13 @@ func (s *canvas) distributeSelection(horizontal bool) {
 	if !ok || len(movable) < 3 {
 		return
 	}
-	s.sortSelAxis(movable, horizontal)
+	boxes := s.layout().Boxes
+	slices.SortStableFunc(movable, func(a, b *ble.Expanded) int {
+		if horizontal {
+			return cmp.Compare(boxes[a].X, boxes[b].X)
+		}
+		return cmp.Compare(boxes[a].Y, boxes[b].Y)
+	})
 	lo := func(b ble.Rect) float64 {
 		if horizontal {
 			return b.X
@@ -428,22 +435,6 @@ func (s *canvas) distributeSelection(horizontal bool) {
 			pos += size(b) + gap
 		}
 	}))
-}
-
-func (s *canvas) sortSelAxis(list []*ble.Expanded, horizontal bool) {
-	for i := 1; i < len(list); i++ {
-		for j := i; j > 0; j-- {
-			ba, bb := s.layout().Boxes[list[j-1]], s.layout().Boxes[list[j]]
-			less := bb.Y < ba.Y
-			if horizontal {
-				less = bb.X < ba.X
-			}
-			if !less {
-				break
-			}
-			list[j-1], list[j] = list[j], list[j-1]
-		}
-	}
 }
 
 func (s *canvas) flip(horizontal bool) {

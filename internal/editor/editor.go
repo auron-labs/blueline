@@ -619,11 +619,9 @@ func (cv *canvas) clickSelect(e *ble.Expanded, additive bool) {
 	cv.reveal = id
 	if additive {
 		cv.dropSectionSelection()
-		for i, x := range cv.Sel {
-			if x == id {
-				cv.Sel = append(cv.Sel[:i], cv.Sel[i+1:]...)
-				return
-			}
+		if i := slices.Index(cv.Sel, id); i >= 0 {
+			cv.Sel = slices.Delete(cv.Sel, i, i+1)
+			return
 		}
 		cv.Sel = append(cv.Sel, id)
 		return
