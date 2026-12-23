@@ -8,7 +8,6 @@ import (
 	"blueline/internal/docpath"
 	"errors"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,17 +23,17 @@ func (d *Document) AddVariable(vtype string, value any) *Variable {
 		d.Variables = map[string]*Variable{}
 	}
 	v := &Variable{Type: vtype, Value: value}
-	d.Variables[d.freeVariableName(vtype, vtype+"-", 1)] = v
+	d.Variables[d.freeVariableName(vtype, "-")] = v
 	return v
 }
 
-// freeVariableName is uniqueNames.takeSuffixed over the document's variables.
-func (d *Document) freeVariableName(first, prefix string, start int) string {
+// freeVariableName is uniqueNames.takeNumbered over the document's variables.
+func (d *Document) freeVariableName(name, sep string) string {
 	used := make(map[string]bool, len(d.Variables))
 	for name := range d.Variables {
 		used[name] = true
 	}
-	return newUniqueNames(used).takeSuffixed(first, prefix, start)
+	return newUniqueNames(used).takeNumbered(name, sep)
 }
 
 // DeleteVariable removes a variable; bound properties fall back to
@@ -58,15 +57,19 @@ func (d *Document) DuplicateVariable(name string) {
 		return
 	}
 	cp := &Variable{Type: v.Type, Value: CloneValue(v.Value)}
-	d.Variables[d.freeVariableName(name+"-copy", name+"-copy", 1)] = cp
+	d.Variables[d.freeVariableName(name+"-copy", "")] = cp
 }
+
+// validTokenName reports whether name can name a token: bindings write it as
+// "$name" and qualify it as "alias:name".
+func validTokenName(name string) bool { return name != "" && !strings.ContainsAny(name, "$:") }
 
 // RenameVariable updates owned bindings; systems retain their old public name.
 func (d *Document) RenameVariable(old, target string) error {
 	if old == target {
 		return nil
 	}
-	if strings.TrimSpace(target) == "" || strings.ContainsAny(target, "$:") {
+	if !validTokenName(strings.TrimSpace(target)) {
 		return fmt.Errorf("invalid variable name %q", target)
 	}
 	v := d.Variables[old]
@@ -105,14 +108,15 @@ func (d *Document) RenameVariable(old, target string) error {
 		meta := system.Tokens[old]
 		meta.RenamedTo = ""
 		system.Tokens[target] = meta
+		note := fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
 		aliasMetadata := meta
 		aliasMetadata.RenamedTo = target
-		aliasMetadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
+		aliasMetadata.Description = note
 		system.Tokens[old] = aliasMetadata
 		for name, metadata := range system.Tokens {
 			if metadata.RenamedTo == old {
 				metadata.RenamedTo = target
-				metadata.Description = fmt.Sprintf("Renamed to %s. Retained for existing designs; use the new name.", target)
+				metadata.Description = note
 				system.Tokens[name] = metadata
 			}
 		}
@@ -359,7 +363,7 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		eachThemeSelection(value, func(selection map[string]any) {
 			for axis := range selection {
 				if modes := d.Themes[axis]; len(modes) > 0 {
-					themes[axis] = append([]string(nil), modes...)
+					themes[axis] = slices.Clone(modes)
 				}
 			}
 		})
@@ -500,7 +504,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			if vars[name].Type == d.Variables[name].Type && sameValue(MapVariableRefs(vars[name].Value, renameVariable), d.Variables[name].Value) {
 				continue
 			}
-			rewrite[name], changed = fresh.takeSuffixed(name+"-copy", name+"-copy", 1), true
+			rewrite[name], changed = fresh.takeNumbered(name+"-copy", ""), true
 			notes = append(notes, fmt.Sprintf("variable $%s kept both: incoming is $%s", name, rewrite[name]))
 		}
 	}
@@ -553,7 +557,7 @@ func (d *Document) addThemeValue(axis, value string) {
 
 // SetVariableThemeValue edits an exact selection without broadening an existing fallback.
 func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) error {
-	if number, ok := Number(value); ok && (math.IsNaN(number) || math.IsInf(number, 0)) {
+	if number, ok := Number(value); ok && !finite(number) {
 		return fmt.Errorf("variable $%s needs a finite number", name)
 	}
 	v := d.Variables[name]

@@ -13,7 +13,6 @@ package ble
 import (
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +25,7 @@ import (
 // untouched. A node whose ancestor is also listed is scaled with that
 // ancestor. meas sizes text for the layout that positions the nodes.
 func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point, meas Measurer) error {
-	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
+	if factor <= 0 || !finite(factor) {
 		return fmt.Errorf("scale factor %v must be positive", factor)
 	}
 	var nodes []*Node

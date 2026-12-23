@@ -235,7 +235,7 @@ func (d *Document) freeImportAlias(base string) string {
 	for alias, path := range d.Imports {
 		used[alias] = path != ""
 	}
-	return newUniqueNames(used).takeSuffixed(base, base+"-", 2)
+	return newUniqueNames(used).takeNumbered(base, "-")
 }
 
 // relativeImport is path relative to the document's folder. Both sides are
@@ -441,7 +441,7 @@ var CatalogueTextFields = []CatalogueTextField{
 // document's design system.
 func (d *Document) AddCatalogueTextStyle(name string) error {
 	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, "$:") {
+	if !validTokenName(name) {
 		return errors.New("text style name must not contain $ or : characters")
 	}
 	system := d.DesignSystem()

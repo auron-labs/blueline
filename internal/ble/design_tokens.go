@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 )
@@ -112,6 +111,12 @@ func readTokenJSON(dec *json.Decoder, path string, depth int) (any, error) {
 	return nil, fmt.Errorf("%s: unexpected closing delimiter", path)
 }
 
+// dtcgNameSegment reports whether one dot-separated part of a token name can
+// be a DTCG group or token name, as import reads it and export writes it.
+func dtcgNameSegment(segment string) bool {
+	return segment != "" && !strings.ContainsAny(segment, ".{}:") && (!strings.HasPrefix(segment, "$") || segment == "$root")
+}
+
 // ParseDesignTokens parses a DTCG token JSON document into a TokenImport,
 // collecting per-entry diagnostics instead of failing on the first problem.
 func ParseDesignTokens(data []byte) (*TokenImport, error) {
@@ -203,7 +208,7 @@ func ParseDesignTokens(data []byte) (*TokenImport, error) {
 				continue
 			}
 			childPath := tokenPath(path, key)
-			if key == "" || strings.ContainsAny(key, ".{}:") || strings.HasPrefix(key, "$") && key != "$root" {
+			if !dtcgNameSegment(key) {
 				result.Diagnostics = append(result.Diagnostics, TokenDiagnostic{childPath, "This name cannot be represented as a native dotted token path; this entry was skipped."})
 				result.Skipped += countInterchangeTokens(object[key])
 				continue
@@ -347,7 +352,7 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 		channels := [4]uint8{3: 255}
 		for i, component := range components {
 			number, valid := Number(component)
-			if !valid || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number > 1 {
+			if !valid || !finite(number) || number < 0 || number > 1 {
 				return at(fmt.Sprintf("components/%d", i), "sRGB component must be a number in [0,1]; none is unsupported")
 			}
 			// Native color channels are 8-bit: maximum normalized error is 1/510.
@@ -355,7 +360,7 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 		}
 		if alpha, present := object["alpha"]; present {
 			number, valid := Number(alpha)
-			if !valid || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number > 1 {
+			if !valid || !finite(number) || number < 0 || number > 1 {
 				return at("alpha", "Alpha must be a number in [0,1]")
 			}
 			channels[3] = rgba.Channel(number)
@@ -379,7 +384,7 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 		fallthrough
 	case "number", "fontWeight":
 		number, ok := Number(value)
-		if !ok || math.IsNaN(number) || math.IsInf(number, 0) {
+		if !ok || !finite(number) {
 			if typ == "dimension" {
 				return at("value", "Expected a finite numeric dimension value")
 			}
@@ -534,7 +539,7 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 		validName := true
 		segments := strings.Split(name, ".")
 		for i, segment := range segments {
-			if segment == "" || strings.ContainsAny(segment, "{}:") || strings.HasPrefix(segment, "$") && segment != "$root" || segment == "$root" && i != len(segments)-1 {
+			if !dtcgNameSegment(segment) || segment == "$root" && i != len(segments)-1 {
 				validName = false
 			}
 		}
@@ -603,7 +608,10 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 		object[segments[len(segments)-1]] = token
 	}
 	data, err := json.MarshalIndent(root, "", "  ")
-	return append(data, '\n'), result, err
+	if err != nil {
+		return nil, result, fmt.Errorf("encode tokens: %w", err)
+	}
+	return append(data, '\n'), result, nil
 }
 
 // ExportTokenValue converts a native token value to its DTCG representation.

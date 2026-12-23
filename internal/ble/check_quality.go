@@ -6,9 +6,10 @@ package ble
 
 import (
 	"blueline/internal/rgba"
+	"cmp"
 	"fmt"
-	"regexp"
-	"strings"
+
+	"github.com/gosimple/slug"
 )
 
 // Contrast ratios (WCAG 2.x). Text at least 24px, or 18.66px and bold, is
@@ -58,8 +59,6 @@ func (d *Document) checkQuality(n *Node, backdrop *rgba.Color, inComponent bool,
 	}
 }
 
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
 // suggestID builds a readable id from the node's name, else its type, led by
 // the id of the component it belongs to when that one is readable.
 func suggestID(n *Node) string {
@@ -67,19 +66,16 @@ func suggestID(n *Node) string {
 	if base == "" {
 		base = n.Type
 	}
-	slug := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(base), "-"), "-")
-	if slug == "" {
-		slug = n.Type
-	}
+	id := cmp.Or(slug.Make(base), n.Type)
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		if p.Reusable() {
 			if !generatedID.MatchString(p.ID) {
-				slug = p.ID + "-" + slug
+				id = p.ID + "-" + id
 			}
 			break
 		}
 	}
-	return `"` + slug + `"`
+	return `"` + id + `"`
 }
 
 func (d *Document) contrastFinding(n *Node, backdrop rgba.Color) (Finding, bool) {

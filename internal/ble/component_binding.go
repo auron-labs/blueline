@@ -9,8 +9,6 @@ package ble
 
 import (
 	"blueline/internal/docpath"
-	"blueline/internal/rgba"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -43,25 +41,29 @@ type BindingTarget struct {
 // ParseLiteral reads text as a literal of the variable type vtype.
 func ParseLiteral(vtype, text string) (any, error) {
 	text = strings.TrimSpace(text)
+	var raw any = text
 	switch vtype {
-	case "color":
-		if color, ok := rgba.NormalizeHex(text); ok {
-			return color, nil
-		}
-		return nil, fmt.Errorf("%q is not a hex colour like #2563EB", text)
 	case "number":
-		if _, err := strconv.ParseFloat(text, 64); err != nil {
-			return nil, fmt.Errorf("%q is not a number", text)
+		// Only JSON's number syntax: strconv also reads "NaN" or ".5", which
+		// a document cannot be saved with.
+		if decodeJSON([]byte(text), &raw) != nil {
+			raw = nil
 		}
-		return json.Number(text), nil
 	case "boolean":
 		b, err := strconv.ParseBool(text)
 		if err != nil {
 			return nil, fmt.Errorf("%q is not true or false", text)
 		}
-		return b, nil
-	case "string":
-		return text, nil
+		raw = b
+	}
+	if value, ok := tokenValue(vtype, raw); ok {
+		return value, nil
+	}
+	switch vtype {
+	case "color":
+		return nil, fmt.Errorf("%q is not a hex colour like #2563EB", text)
+	case "number":
+		return nil, fmt.Errorf("%q is not a number", text)
 	}
 	return nil, fmt.Errorf("unknown token type %q", vtype)
 }
@@ -115,22 +117,22 @@ func OpenBindingSystem(path string) (*Document, error) {
 	return system, nil
 }
 
+// checkBindingTarget reports why contract cannot be bound to target, without
+// naming the contract token.
 func checkBindingTarget(contract ContractToken, target BindingTarget, system *Document) error {
 	if target.Token == "" {
-		if _, err := ParseLiteral(contract.Type, fmt.Sprint(target.Literal)); err != nil {
-			return fmt.Errorf("$%s: %w", contract.Name, err)
-		}
-		return nil
+		_, err := ParseLiteral(contract.Type, fmt.Sprint(target.Literal))
+		return err
 	}
 	if system == nil {
-		return fmt.Errorf("$%s: choose a design system to bind to", contract.Name)
+		return errors.New("choose a design system to bind to")
 	}
 	v := system.Variables[target.Token]
 	if v == nil {
-		return fmt.Errorf("$%s: the design system has no token %s", contract.Name, target.Token)
+		return fmt.Errorf("the design system has no token %s", target.Token)
 	}
 	if v.Type != contract.Type {
-		return fmt.Errorf("$%s is a %s but %s is a %s", contract.Name, contract.Type, target.Token, v.Type)
+		return fmt.Errorf("it is a %s but %s is a %s", contract.Type, target.Token, v.Type)
 	}
 	return nil
 }
@@ -175,7 +177,7 @@ func (d *Document) bindContract(systemPath string, system *Document, targets map
 			return fmt.Errorf("no contract token %s", name)
 		}
 		if err := checkBindingTarget(lib.Contract[i], targets[name], system); err != nil {
-			return err
+			return fmt.Errorf("$%s: %w", name, err)
 		}
 	}
 	needsImport := slices.ContainsFunc(sortedKeys(targets), func(name string) bool { return targets[name].Token != "" })
@@ -200,7 +202,11 @@ func (d *Document) bindContract(systemPath string, system *Document, targets map
 		if target.Token != "" {
 			b.Value = "$" + lib.bindingAlias() + ":" + target.Token
 		} else {
-			b.Value, _ = ParseLiteral(v.Type, fmt.Sprint(target.Literal))
+			literal, err := ParseLiteral(v.Type, fmt.Sprint(target.Literal))
+			if err != nil {
+				return fmt.Errorf("$%s: %w", name, err)
+			}
+			b.Value = literal
 		}
 		v.Value = CloneValue(b.Value)
 		lib.Bindings[name] = b
