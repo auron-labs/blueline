@@ -139,10 +139,26 @@ type cssTokens struct {
 
 var (
 	cssVarRef    = regexp.MustCompile(`^var\(\s*--([A-Za-z0-9_-]+)\s*(?:,\s*(.+?))?\s*\)$`)
-	cssDimension = regexp.MustCompile(`^(-?[\d.]+)(px|rem)$`)
-	cssNumber    = regexp.MustCompile(`^-?[\d.]+$`)
+	cssDimension = regexp.MustCompile(`^(-?(?:\d+\.?\d*|\.\d+))(px|rem)$`)
+	cssNumber    = regexp.MustCompile(`^-?(?:\d+\.?\d*|\.\d+)$`)
 	cssName      = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 )
+
+// cssPixels reads a px or rem length as pixels, a rem being 16px.
+func cssPixels(raw string) (float64, bool) {
+	m := cssDimension.FindStringSubmatch(raw)
+	if m == nil {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return 0, false
+	}
+	if m[2] == "rem" {
+		v *= 16
+	}
+	return v, true
+}
 
 func (t *cssTokens) diag(name, message string) {
 	*t.diags = append(*t.diags, TokenDiagnostic{Path: "--" + name, Message: message})
@@ -225,11 +241,7 @@ func cssLiteralToken(name, raw string) InterchangeToken {
 	entry := InterchangeToken{Name: name, Path: "--" + name}
 	if color, ok := rgba.ParseCSS(raw); ok {
 		entry.Value, entry.NativeType, entry.DTCGType, entry.Group = color.Hex(), "color", "color", "Colors"
-	} else if m := cssDimension.FindStringSubmatch(raw); m != nil {
-		v, _ := strconv.ParseFloat(m[1], 64)
-		if m[2] == "rem" {
-			v *= 16
-		}
+	} else if v, ok := cssPixels(raw); ok {
 		entry.Value, entry.NativeType, entry.DTCGType, entry.Group = v, "number", "dimension", "Sizes"
 	} else if v, err := strconv.ParseFloat(raw, 64); err == nil && cssNumber.MatchString(raw) {
 		entry.Value, entry.NativeType, entry.DTCGType, entry.Group = v, "number", "number", "Numbers"

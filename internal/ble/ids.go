@@ -4,6 +4,7 @@ package ble
 // the document.
 
 import (
+	"blueline/internal/docpath"
 	"maps"
 	"regexp"
 	"slices"
@@ -34,6 +35,12 @@ func (u *uniqueNames) take(series string, start int, name func(int) string) stri
 			return id
 		}
 	}
+}
+
+// takeNumbered returns the first free docpath.Numbered(name, sep, i): name,
+// then name+sep+"2", name+sep+"3" ...
+func (u *uniqueNames) takeNumbered(name, sep string) string {
+	return u.take(name, 1, func(i int) string { return docpath.Numbered(name, sep, i) })
 }
 
 // nodeID is the id given to the n-th layer of a type: "<type>-<n>".

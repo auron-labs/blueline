@@ -912,10 +912,7 @@ type EstimateMeasurer struct{}
 
 // MeasureText estimates text extents; see EstimateMeasurer.
 func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
-	fs, _ := d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = DefaultFontSize
-	}
+	fs := d.FontSize(n, t)
 	pad := 0.0
 	if n.Type == "note" {
 		// Notes set 13px text inside 8px of padding.

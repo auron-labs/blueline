@@ -101,7 +101,7 @@ export default defineScript({
 	if err == nil || !strings.Contains(err.Error(), `unknown token "color.inc"; similar: color.ink`) {
 		t.Fatalf("error = %v", err)
 	}
-	if !strings.Contains(err.Error(), "scripts/main.ts:5") {
+	if !strings.Contains(err.Error(), "scripts/main.ts:5:52: unknown token") {
 		t.Errorf("error does not name the script line: %v", err)
 	}
 }
@@ -249,5 +249,16 @@ export default { generate() { return { children: rows }; } };`)
 	d.AddChild(nil, n)
 	if run := d.RunScript(n, EstimateMeasurer{}); run.Err != nil || len(run.Children) != 1 {
 		t.Fatalf("run: %d children, %v", len(run.Children), run.Err)
+	}
+}
+
+func TestScriptTypesDeclareTheModuleFunctions(t *testing.T) {
+	if strings.Contains(ScriptTypes, scriptFunctionsMarker) {
+		t.Fatal("blueline.d.ts still holds the marker the declarations replace")
+	}
+	for _, f := range scriptFunctions {
+		if !strings.Contains(ScriptTypes, "export function "+f.name+"(") {
+			t.Errorf("blueline.d.ts does not declare %s", f.name)
+		}
 	}
 }

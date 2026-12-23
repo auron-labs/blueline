@@ -189,7 +189,7 @@ func (d *Document) planBindingReplay(vendored *Document) (*bindingReplay, error)
 			plan.losses = append(plan.losses, BindingLoss{name, "the new revision has no variable for it"})
 		default:
 			if err := checkBindingTarget(lib.Contract[i], targets[name], plan.system); err != nil {
-				plan.losses = append(plan.losses, BindingLoss{name, strings.TrimPrefix(err.Error(), "$"+name+": ")})
+				plan.losses = append(plan.losses, BindingLoss{name, err.Error()})
 				continue
 			}
 			plan.targets[name] = targets[name]

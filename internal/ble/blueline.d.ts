@@ -60,20 +60,7 @@ declare module "blueline" {
   /** Marks a module's default export as a script. It returns its argument. */
   export function defineScript<I extends InputDefinitions = {}>(script: Script<I>): Script<I>;
 
-  /** `"$alias:name"` for a token of the attached design system, else `"$name"` for a variable of the design. */
-  export function token(name: TokenName): string;
-  /** The text style's properties, token references to spread into a text node. */
-  export function textStyle(name: TextStyleName): TextStyleProps;
-  /** The reference of a reusable component, for a `ref` node. */
-  export function component(id: ComponentName): string;
-  /** A checked icon name in an Iconify icon set (Lucide by default). */
-  export function icon(name: string, library?: IconLibrary): string;
-  /** Sizes text as the layout would. */
-  export function measureText(
-    content: string,
-    style: { textStyle: TextStyleName } | TextFont,
-    maxWidth?: number,
-  ): { width: number; height: number; lineCount: number };
+  // scriptFunctions
 
   export type Size = number | "fit_content" | "fill_container";
   /** A token reference ("$alias:name"), a variable ("$name") or #RRGGBB(AA). */

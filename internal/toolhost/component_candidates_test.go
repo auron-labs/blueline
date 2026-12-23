@@ -62,9 +62,9 @@ func checkDesignResult(t *testing.T, h *Host, path string, nodeIDs ...string) ma
 	return got.(map[string]any)
 }
 
-func componentCandidates(result map[string]any) []ble.BindingFinding {
-	var out []ble.BindingFinding
-	for _, finding := range result["findings"].([]ble.BindingFinding) {
+func componentCandidates(result map[string]any) []ble.Finding {
+	var out []ble.Finding
+	for _, finding := range result["findings"].([]ble.Finding) {
 		if finding.Kind == ble.FindingComponentCandidate {
 			out = append(out, finding)
 		}

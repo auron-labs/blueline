@@ -56,9 +56,9 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out struct {
-		FilePath string               `json:"filePath"`
-		Message  string               `json:"message"`
-		Findings []ble.BindingFinding `json:"findings"`
+		FilePath string        `json:"filePath"`
+		Message  string        `json:"message"`
+		Findings []ble.Finding `json:"findings"`
 	}
 	raw, _ := json.Marshal(res)
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -67,7 +67,7 @@ func TestCheckDesignToolReportsFindings(t *testing.T) {
 	if out.FilePath != path || out.Message != "" {
 		t.Errorf("result = %+v", out)
 	}
-	kinds := map[string]ble.BindingFinding{}
+	kinds := map[string]ble.Finding{}
 	for _, f := range out.Findings {
 		kinds[f.NodeID+"/"+f.Kind] = f
 	}

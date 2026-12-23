@@ -4,12 +4,14 @@ package ble
 // the one rule for when two of them are equal.
 
 import (
+	"blueline/internal/rgba"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 )
@@ -139,4 +141,29 @@ func decodeJSON(data []byte, v any) error {
 		return errors.New("unexpected data after the JSON value")
 	}
 	return nil
+}
+
+func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
+
+// tokenValue is raw as a token of type typ stores it, or false when raw is not
+// one: colours become normalised hex and numbers must be finite.
+func tokenValue(typ string, raw any) (any, bool) {
+	switch typ {
+	case "number":
+		number, ok := Number(raw)
+		return raw, ok && finite(number)
+	case "boolean":
+		_, ok := raw.(bool)
+		return raw, ok
+	case "string":
+		_, ok := raw.(string)
+		return raw, ok
+	case "color":
+		if text, ok := raw.(string); ok {
+			if color, ok := rgba.NormalizeHex(text); ok {
+				return color, true
+			}
+		}
+	}
+	return nil, false
 }

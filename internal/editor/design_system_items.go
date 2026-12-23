@@ -150,30 +150,10 @@ func (a *editorApp) linkable(kind, self string) []string {
 	return slices.DeleteFunc(tokenReferences(a.cv.Doc, kind), func(ref string) bool { return ref == "$"+self })
 }
 
-// themeSelections is every combination of one mode on each axis.
-func themeSelections(themes map[string][]string) []ble.Theme {
-	selections := []ble.Theme{{}}
-	for _, axis := range slices.Sorted(maps.Keys(themes)) {
-		if len(themes[axis]) == 0 {
-			continue
-		}
-		var next []ble.Theme
-		for _, selection := range selections {
-			for _, mode := range themes[axis] {
-				theme := maps.Clone(selection)
-				theme[axis] = mode
-				next = append(next, theme)
-			}
-		}
-		selections = next
-	}
-	return selections
-}
-
 // tokenVaries is whether the token's value differs between modes.
 func (a *editorApp) tokenVaries(name string) bool {
 	d := a.cv.Doc
-	selections := themeSelections(d.Themes)
+	selections := ble.ThemeSelections(ble.Theme{}, d.Themes)
 	first, _ := d.VariableValue(name, selections[0])
 	return slices.ContainsFunc(selections[1:], func(theme ble.Theme) bool {
 		value, _ := d.VariableValue(name, theme)

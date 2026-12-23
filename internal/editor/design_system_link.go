@@ -21,10 +21,10 @@ func (a *editorApp) linkedSystem() (path, title string) {
 		return "", ""
 	}
 	doc := a.cv.Doc
-	if doc.Blueline == nil || doc.Blueline.DesignSystemAlias == "" {
+	alias := doc.DesignSystemAlias()
+	if alias == "" {
 		return "", ""
 	}
-	alias := doc.Blueline.DesignSystemAlias
 	title = alias
 	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 		title = lib.DesignSystem().Title

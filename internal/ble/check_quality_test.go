@@ -16,7 +16,7 @@ func TestCheckQualityContrast(t *testing.T) {
 	gradient := addNode(d, nil, "frame", map[string]any{"fill": map[string]any{"type": "gradient"}})
 	onGradient := addNode(d, gradient, "text", map[string]any{"content": "f", "fill": "#ffffff"})
 
-	got := d.CheckQuality()
+	got := checkQuality(d)
 	for id, want := range map[string]bool{
 		canvasText.ID: true, onDark.ID: false, muted.ID: true, large.ID: false, small.ID: true, onGradient.ID: false,
 	} {
@@ -30,7 +30,7 @@ func TestCheckQualityResolvesTokensInTheNodeMode(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
 	frame := addNode(d, nil, "frame", map[string]any{"fill": "$romlin:color.ink"})
 	text := addNode(d, frame, "text", map[string]any{"content": "x", "fill": "$romlin:color.ink"})
-	if got := findingsFor(d.CheckQuality(), text.ID); len(got) != 1 || got[0].Kind != FindingLowContrast {
+	if got := findingsFor(checkQuality(d), text.ID); len(got) != 1 || got[0].Kind != FindingLowContrast {
 		t.Fatalf("same token on itself should be unreadable, got %+v", got)
 	}
 }
@@ -41,7 +41,7 @@ func TestCheckQualityGeneratedIDsOnlyInComponents(t *testing.T) {
 	comp := addNode(d, nil, "frame", map[string]any{"reusable": true, "name": "Button"})
 	label := addNode(d, comp, "text", map[string]any{"name": "Label", "content": "x", "fill": "#000000"})
 	comp.ID = "button"
-	got := d.CheckQuality()
+	got := checkQuality(d)
 	if len(findingsFor(got, layer.ID)) != 0 || len(findingsFor(got, comp.ID)) != 0 {
 		t.Fatalf("unexpected findings %+v", got)
 	}
@@ -49,4 +49,13 @@ func TestCheckQualityGeneratedIDsOnlyInComponents(t *testing.T) {
 	if len(f) != 1 || f[0].Kind != FindingGeneratedID || !strings.Contains(f[0].Problem, `"button-label"`) {
 		t.Fatalf("got %+v", f)
 	}
+}
+
+// checkQuality is what LayerQuality reports in every top-level layer.
+func checkQuality(d *Document) []Finding {
+	findings := make([]Finding, 0, len(d.Children))
+	for _, root := range d.Children {
+		findings = append(findings, d.LayerQuality(root)...)
+	}
+	return findings
 }

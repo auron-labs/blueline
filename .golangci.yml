@@ -72,6 +72,7 @@ linters:
             - "**/internal/designfile/**"
             - "**/internal/webapp/wire/**"
             - "**/internal/gitrepo/**"
+            - "**/internal/jsrun/**"
             - "**/internal/implementation/**"
             - "**/internal/penimport/**"
             - "**/internal/projectlock/**"
