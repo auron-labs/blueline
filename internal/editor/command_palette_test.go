@@ -2,7 +2,9 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/poll"
 	"blueline/internal/projects"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,13 +128,13 @@ func TestEditedAgo(t *testing.T) {
 // thread.
 func waitFrames(t *testing.T, tt *ui.Tester, done func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !done() {
-		if time.Now().After(deadline) {
-			t.Fatalf("still waiting: %v", tt.Texts())
-		}
-		time.Sleep(2 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := poll.Until(ctx, 2*time.Millisecond, func() bool {
 		tt.Frame()
+		return done()
+	}); err != nil {
+		t.Fatalf("still waiting: %v", tt.Texts())
 	}
 }
 
