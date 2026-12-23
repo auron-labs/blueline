@@ -29,8 +29,8 @@ type Env interface {
 	// CloseDesign closes a design without keeping its unsaved edits.
 	CloseDesign(path string)
 	// OpenBrowser shows a design's browser pane and returns its page, or
-	// ErrNoBrowser when the design has no editor window. Where the tool host's
-	// state lives.
+	// ErrNoBrowser when the design has no editor window. It is called where the
+	// tool host's state lives.
 	OpenBrowser(s *session.Session) (pagecapture.Page, error)
 	// ActiveProject is the project for clients that are not Agent panel turns.
 	ActiveProject() *projects.Project

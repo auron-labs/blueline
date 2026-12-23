@@ -218,7 +218,6 @@ func (t *tasteWalk) cardSized(e *Expanded) bool {
 	return box.H > nestedCardMinHeight && box.W >= parent.W*nestedCardMinWidth
 }
 
-// isCard reports whether e is a filled or stroked rounded frame.
 func isCard(d *Document, e *Expanded) bool {
 	n, theme := e.Node, d.ThemeAt(e)
 	if n.Type != "frame" {

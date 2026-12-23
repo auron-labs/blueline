@@ -35,7 +35,6 @@ type Claim struct {
 	file os.FileInfo
 }
 
-// lockPath is the lock beside the socket at sockPath.
 func lockPath(sockPath string) string { return strings.TrimSuffix(sockPath, ".sock") + ".lock" }
 
 // TryClaim takes the lock beside sockPath without waiting, removes a stale

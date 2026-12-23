@@ -174,7 +174,6 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 	return cmd
 }
 
-// runExport writes the design as opts says and returns the written path.
 func runExport(s *session.Session, path string, opts exportOptions) (string, error) {
 	if opts.scale <= 0 {
 		return "", fmt.Errorf("invalid scale %v", opts.scale)

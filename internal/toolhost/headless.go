@@ -114,7 +114,8 @@ func (h *Host) headless() bool {
 // window to ask the user in.
 func RefuseToAsk(agent.Permission) (agent.Decision, error) { return agent.Deny, errNoWindowToAsk }
 
-// DenyPermission is the answer to a request nobody is there to approve.
+// DenyPermission denies every request without failing the call, after
+// passing it to report, for a run with nobody there to approve it.
 func DenyPermission(report func(agent.Permission)) func(agent.Permission) (agent.Decision, error) {
 	return func(p agent.Permission) (agent.Decision, error) {
 		report(p)

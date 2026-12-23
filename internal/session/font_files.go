@@ -56,7 +56,7 @@ func (s *Session) loadFontsOf(d *ble.Document) (added bool) {
 }
 
 func (s *Session) registerFontFile(src string) (string, error) {
-	data, err := os.ReadFile(src) //nolint:gosec // G304: src is the font file the user asked to add
+	data, err := os.ReadFile(src) //nolint:gosec // G304: src is a font the user chose or one kept in the document's folder
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", src, err)
 	}

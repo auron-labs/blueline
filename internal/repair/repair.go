@@ -33,10 +33,10 @@ const contextRunes = 60
 // they write.
 const lockWait = 5 * time.Second
 
-// Status is the outcome for one file.
+// Status is what Plan found in, or Apply did to, one file.
 type Status string
 
-// The Status values report what Repair did with one file.
+// The status values are printed by the repair command as they read.
 const (
 	StatusValid      Status = "valid"      // already loads; left alone
 	StatusRepairable Status = "repairable" // a fix loads and validates; not written yet

@@ -14,7 +14,8 @@ import (
 	"strings"
 )
 
-// LinkReport is one link, checked.
+// LinkReport is one link with its status and code files and, when it is not
+// in sync, what changed. Error is set instead when it could not be checked.
 type LinkReport struct {
 	Node      string      `json:"nodeId"`
 	Name      string      `json:"nodeName,omitempty"`

@@ -679,10 +679,10 @@ func (w *Workspace) push(st *step) {
 	}
 }
 
-// UndoDepth returns how many undo steps the workspace holds.
+// UndoDepth is the number of steps Undo can take back.
 func (w *Workspace) UndoDepth() int { return len(w.undo) }
 
-// RedoDepth returns how many redo steps the workspace holds.
+// RedoDepth is the number of undone steps Redo can apply again.
 func (w *Workspace) RedoDepth() int { return len(w.redo) }
 
 // HistoryLabels returns the labels of the undo and redo steps, oldest first.
@@ -745,11 +745,13 @@ func (w *Workspace) UndoBefore(back int) (label string, doc *Document, err error
 	return w.undo[i].label, doc, nil
 }
 
-// Undo reverts the latest step. An invalidated step stays in history and
-// reports its error through OnHistoryError without changing the document.
+// Undo reverts the latest step and reports whether it did. It does nothing
+// during a gesture. A step that no longer applies stays in history and reports
+// its error through OnHistoryError without changing the document.
 func (w *Workspace) Undo() bool { return w.travel(&w.undo, &w.redo, "undo") }
 
-// Redo reapplies the latest undone step.
+// Redo reapplies the latest undone step, with the same result and failures as
+// Undo.
 func (w *Workspace) Redo() bool { return w.travel(&w.redo, &w.undo, "redo") }
 
 // travel applies the latest of from as an edit and files what that edit

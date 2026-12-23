@@ -131,7 +131,6 @@ func (l *Loader) module(path string) (*moejs.Module, error) {
 	return mod, nil
 }
 
-// resolve is the moejs resolver of the graph.
 func (l *Loader) resolve(referrer moejs.Referrer, spec string) (*moejs.Module, error) {
 	if builtin, ok := l.builtins[spec]; ok {
 		return builtin()

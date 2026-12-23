@@ -1,7 +1,6 @@
 // Package cli implements blueline-cli, the headless command line that drives
-// the same document engine as the editor without opening windows. Commands:
-// validate, info, export, render, import, merge, mcp, daemon, serve, agent, eval, exec,
-// interactive.
+// the same document engine as the editor without opening windows. newRootCmd
+// registers its commands.
 package cli
 
 import (

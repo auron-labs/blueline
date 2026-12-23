@@ -42,7 +42,7 @@ func NewQuestion(request agent.Permission, allowed Allowance, at time.Time) *Que
 // shows or has already allowed.
 func (q *Question) Decide(decision agent.Decision) { q.reply <- decision }
 
-// Reply delivers the answer.
+// Reply receives the one answer, from Answer or Decide.
 func (q *Question) Reply() <-chan agent.Decision { return q.reply }
 
 // Ask queues the question. The call it is about has not run yet, so the

@@ -70,7 +70,6 @@
     return request("api/fs/" + name, args, body);
   }
 
-  // simple runs a call whose result is only success or an error code.
   function simple(name, args, cb) {
     const { result } = op(name, args);
     cb(result.error ? fsError(result.error) : null);

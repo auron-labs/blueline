@@ -12,14 +12,15 @@ import (
 // Turn is the running turn's activity: what the agent has said and done so
 // far, its usage, and the permission questions it waits on.
 type Turn struct {
-	Started  time.Time // when the turn started
+	Started  time.Time
 	Activity time.Time // when the provider last reported activity
 	Steps    []Step
 	Usage    agent.Usage
 	Pending  []*Question // questions the turn waits on, in the order asked
 }
 
-// NewTurn starts a turn at the given time.
+// NewTurn is a turn started at the given time, which counts as its latest
+// activity until the provider reports any.
 func NewTurn(at time.Time) Turn { return Turn{Started: at, Activity: at} }
 
 // Apply adds provider activity reported at the given time to the turn: text

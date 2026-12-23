@@ -30,7 +30,7 @@ type Attachment struct {
 	Pasted bool
 }
 
-// Name is the attachment's file name.
+// Name labels the attachment in the panel and in the prompt.
 func (a Attachment) Name() string { return filepath.Base(a.Path) }
 
 // inspectAttachment reads the file and decides what it is. Text is any file

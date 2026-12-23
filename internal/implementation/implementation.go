@@ -117,7 +117,7 @@ func SetEnabled(root string, on bool) error {
 	return f.save(root)
 }
 
-// Find returns the link of a node in a design.
+// Find is the link of node in design, or false when the node has none.
 func (f File) Find(design, node string) (Link, bool) {
 	for _, l := range f.Links {
 		if l.Design == design && l.Node == node {
@@ -127,7 +127,7 @@ func (f File) Find(design, node string) (Link, bool) {
 	return Link{}, false
 }
 
-// ForDesign returns the links of a design.
+// ForDesign lists the links of design in the order the file holds them.
 func (f File) ForDesign(design string) []Link {
 	var links []Link
 	for _, l := range f.Links {
@@ -148,7 +148,8 @@ func DesignRel(root, path string) (string, error) {
 	return rel, nil
 }
 
-// DesignPath is the file of a link's design.
+// DesignPath is the file path under root of a link's design, which the link
+// records slash-separated and relative to .blueline.
 func DesignPath(root, design string) string {
 	return filepath.Join(projects.DesignDir(root), filepath.FromSlash(design))
 }

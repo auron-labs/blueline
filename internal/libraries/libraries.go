@@ -123,7 +123,8 @@ func (s Store) List() ([]Library, error) {
 	return libs, nil
 }
 
-// Read loads a library document from the store.
+// Read loads the library stored under id. It fails when the folder's design
+// system file is not that component library.
 func (s Store) Read(id string) (Library, *ble.Document, error) {
 	if !validID(id) {
 		return Library{}, nil, fmt.Errorf("invalid library id %q", id)
@@ -148,7 +149,8 @@ func (s Store) Read(id string) (Library, *ble.Document, error) {
 	return lib, doc, nil
 }
 
-// Delete removes the library's folder, including its assets.
+// Delete removes the library's folder, including its assets. It fails when
+// the store holds no library id.
 func (s Store) Delete(id string) error {
 	if !validID(id) {
 		return fmt.Errorf("invalid library id %q", id)

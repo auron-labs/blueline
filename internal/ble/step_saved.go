@@ -107,7 +107,8 @@ func (s SavedStep) Content() ([]byte, error) {
 	return s.load()
 }
 
-// Encode returns the content of a step that is in memory.
+// Encode returns the step's content in the form LoadStep reads back. A step
+// whose content is not in memory (see HasContent) is an error.
 func (s SavedStep) Encode() ([]byte, error) {
 	if s.body == nil {
 		return nil, fmt.Errorf("undo step %s has no content in memory", s.ID)

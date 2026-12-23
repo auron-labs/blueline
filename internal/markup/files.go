@@ -34,7 +34,8 @@ const (
 const tailwindCDN = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
 
 // Options selects the export's mode, asset handling and scaffold. Empty
-// fields take the defaults.
+// fields take plain, embed and single; a React mode exports a single file
+// only.
 type Options struct {
 	Mode     string
 	Assets   string

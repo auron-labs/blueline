@@ -150,7 +150,10 @@ func (d *Document) VariableValue(name string, t Theme) (any, bool) {
 	return v.Value, true
 }
 
-// VariableDefinition follows only the explicit import chain and returns its owner.
+// VariableDefinition finds the variable name names, following "alias:"
+// qualifiers through the imported libraries, and the document defining it.
+// Both are nil when an alias is not loaded; the variable alone is nil when the
+// name is not defined.
 func (d *Document) VariableDefinition(name string) (*Document, *Variable) {
 	for {
 		alias, rest, qualified := strings.Cut(name, ":")
@@ -259,15 +262,14 @@ func (d *Document) EvalNum(n *Node, prop string, t Theme) (float64, bool) {
 	return 0, false
 }
 
-// StrokeLinecap and StrokeLinejoin resolve the format's stroke end and corner
-// styles. Older documents carry strokeCap and strokeJoin, so those are honoured
-// when the format name is absent.
+// StrokeLinecap resolves the node's stroke end style. Older documents carry
+// strokeCap, which is read when strokeLinecap is absent.
 func (d *Document) StrokeLinecap(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinecap", "strokeCap", t)
 }
 
-// StrokeLinejoin resolves the node's stroke corner style, honoring the
-// legacy strokeJoin property.
+// StrokeLinejoin resolves the node's stroke corner style, reading the older
+// strokeJoin when strokeLinejoin is absent.
 func (d *Document) StrokeLinejoin(n *Node, t Theme) (string, bool) {
 	return d.evalStrAlias(n, "strokeLinejoin", "strokeJoin", t)
 }
@@ -279,7 +281,9 @@ func (d *Document) evalStrAlias(n *Node, prop, legacy string, t Theme) (string, 
 	return d.EvalStr(n, legacy, t)
 }
 
-// EvalStr resolves prop to a string for the node and theme.
+// EvalStr resolves prop for the node and theme as text, formatting a number or
+// bool. Text content and names are never variable references, so a leading
+// "$" there is kept.
 func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	raw, ok := n.get(prop)
 	if !ok {
@@ -306,7 +310,8 @@ func (d *Document) EvalStr(n *Node, prop string, t Theme) (string, bool) {
 	return "", false
 }
 
-// EvalBool resolves prop to a bool for the node and theme.
+// EvalBool resolves prop for the node and theme as a bool. The strings "true"
+// and "false" count, and so does a number, true when it is not 0.
 func (d *Document) EvalBool(n *Node, prop string, t Theme) (bool, bool) {
 	raw, ok := n.get(prop)
 	if !ok {

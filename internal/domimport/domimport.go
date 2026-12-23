@@ -1,8 +1,9 @@
-// Package domimport turns a captured page (see dom_capture.js, or a payload from
-// a browser extension) into editable layers: frames with auto layout for flex
-// containers, strokes, radii, shadows, text, image fills copied into the
-// project, and vector paths for inline SVG. The payload is untrusted data:
-// no page script runs in the native process.
+// Package domimport turns a captured page (see
+// internal/pagecapture/dom_capture.js, or a payload from a browser extension)
+// into editable layers: frames with auto layout for flex containers, strokes,
+// radii, shadows, text, image fills copied into the project, and vector paths
+// for inline SVG. The payload is untrusted data: no page script runs in the
+// native process.
 package domimport
 
 import (

@@ -12,13 +12,12 @@ import (
 // Status is the state of one tool call.
 type Status string
 
+// A call is ToolRunning until the provider reports its result, then ToolDone
+// or ToolFailed.
 const (
-	// ToolRunning marks a call the agent is still executing.
 	ToolRunning Status = "running"
-	// ToolDone marks a call that finished.
-	ToolDone Status = "done"
-	// ToolFailed marks a call that errored.
-	ToolFailed Status = "failed"
+	ToolDone    Status = "done"
+	ToolFailed  Status = "failed"
 )
 
 // Kind classifies what a tool call does. Empty means other.

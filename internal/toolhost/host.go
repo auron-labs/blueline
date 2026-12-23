@@ -1,8 +1,7 @@
 package toolhost
 
 // host.go: the tool host, which runs the tools against the open designs, and
-// the tools that report on the host itself. Each tool's schema is the wire
-// contract in mcp_tools.json.
+// the tools that report on the host itself.
 
 import (
 	"blueline/internal/ble"
@@ -112,7 +111,6 @@ func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
 	return h.callFrom("", name, payload)
 }
 
-// callFrom runs a tool for a client that names no project folder.
 func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
 	return h.callIn(clientID, "", name, payload)
 }

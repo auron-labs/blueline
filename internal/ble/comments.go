@@ -36,7 +36,9 @@ type Comment struct {
 	Point    *CommentPoint `json:"point,omitempty"`
 }
 
-// Comments returns the document's review comments.
+// Comments returns the document's review comments in the order they were
+// added. The slice is the document's own: change it through AddComment,
+// SetCommentResolved and DeleteComment.
 func (d *Document) Comments() []Comment {
 	if d.Blueline == nil {
 		return nil
@@ -44,7 +46,7 @@ func (d *Document) Comments() []Comment {
 	return d.Blueline.Comments
 }
 
-// Comment returns the comment with id.
+// Comment returns the comment with id, and false when there is none.
 func (d *Document) Comment(id string) (Comment, bool) {
 	comments := d.Comments()
 	if i := slices.IndexFunc(comments, func(c Comment) bool { return c.ID == id }); i >= 0 {
@@ -112,7 +114,8 @@ func (w *Workspace) AddComment(author, text, nodeID string, point *CommentPoint)
 	return added, err
 }
 
-// SetCommentResolved marks comment id resolved, or reopens it.
+// SetCommentResolved marks comment id resolved, or reopens it, as one undo
+// step. An unknown id is an error.
 func (w *Workspace) SetCommentResolved(id string, resolved bool) error {
 	label := "Reopen comment"
 	if resolved {
@@ -123,7 +126,8 @@ func (w *Workspace) SetCommentResolved(id string, resolved bool) error {
 	})
 }
 
-// DeleteComment removes comment id.
+// DeleteComment removes comment id as one undo step. An unknown id is an
+// error.
 func (w *Workspace) DeleteComment(id string) error {
 	return w.editComment("Delete comment", id, func(d *Document, i int) {
 		d.Blueline.Comments = slices.Delete(d.Blueline.Comments, i, i+1)

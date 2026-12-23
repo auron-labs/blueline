@@ -259,8 +259,8 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 }
 
 // documentChecks holds whole-document results the panels read every frame.
-// invalidateLayout clears them, so they are recomputed once per document change
-// instead of once per frame.
+// InvalidateLayout and invalidateEdited clear them, so they are recomputed once
+// per document change instead of once per frame.
 type documentChecks struct {
 	findings    []ble.Finding
 	findingsSet bool
@@ -393,7 +393,7 @@ func IsContainer(n *ble.Node) bool {
 	return n.Type == "frame" || n.Type == "group" || n.Type == "ref"
 }
 
-// Tool is the canvas tool a session edits with.
+// Canvas tools.
 const (
 	ToolSelect Tool = iota
 	ToolHand
@@ -453,16 +453,17 @@ func (s *Session) Measurer() ble.Measurer { return s.meas }
 // valid for one value.
 func (s *Session) LayoutGen() uint64 { return s.layoutGen }
 
-// Images returns the session's image cache.
+// Images is the cache painting and export draw images from. ReloadLibraries
+// replaces it, so read it again after a reload.
 func (s *Session) Images() *render.ImageCache { return s.images }
 
-// Components returns the reusable component layers in the layout.
+// Components lists the laid-out component layers, gathered with the layout.
 func (s *Session) Components() []*ble.Expanded {
 	s.Layout()
 	return s.components
 }
 
-// Slots returns the empty slot frames in the layout.
+// Slots lists the laid-out empty slot frames, gathered with the layout.
 func (s *Session) Slots() []*ble.Expanded {
 	s.Layout()
 	return s.slots

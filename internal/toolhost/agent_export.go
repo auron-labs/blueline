@@ -24,10 +24,9 @@ import (
 const agentManifestName = "manifest.json"
 
 type agentExportLayer struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
-	// Metadata is the layer's metadata, by key.
+	ID       string                       `json:"id"`
+	Name     string                       `json:"name"`
+	Type     string                       `json:"type"`
 	Metadata map[string]ble.MetadataEntry `json:"metadata,omitempty"`
 }
 

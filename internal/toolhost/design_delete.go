@@ -3,7 +3,7 @@ package toolhost
 // design_delete.go implements delete_design and delete_design_system.
 // Deleting a file is the one project action that needs the user's decision, so
 // it is decided here in the tool host and applies to every client: the Agent
-// panel's turns ask in the panel, other clients through askUser.
+// panel's turns ask in the panel, other clients through Env.AskUser.
 
 import (
 	"blueline/internal/agent"

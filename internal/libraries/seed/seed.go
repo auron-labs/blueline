@@ -63,5 +63,5 @@ func Lookup(key string) (Starter, bool) {
 	return Starter{}, false
 }
 
-// Document is the embedded library document.
+// Document is a copy of the embedded library document's bytes.
 func (s Starter) Document() []byte { return append([]byte(nil), s.document...) }

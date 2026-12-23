@@ -27,7 +27,8 @@ import (
 	"github.com/auron-labs/mygo/framework/logging"
 )
 
-// DesignDir returns the folder holding the designs of the project at root.
+// DesignDir is the .blueline folder of the project at root, which does not
+// exist before the project's first design.
 func DesignDir(root string) string { return filepath.Join(root, docpath.DesignDirName) }
 
 // Project is a registered project folder whose .blueline directory holds
@@ -266,7 +267,7 @@ func Register(ps []Project, name, path string) ([]Project, int, error) {
 	return next, len(next) - 1, nil
 }
 
-// Initialize creates the design folder of p again, as when it was added.
+// Initialize makes the project's .blueline folder if it is missing.
 func Initialize(p Project) error {
 	if err := os.MkdirAll(DesignDir(p.Path), 0o755); err != nil { //nolint:gosec // G301: a design folder in the person's project gets ordinary permissions
 		return fmt.Errorf("cannot create design folder (check that the location is writable): %w", err)
@@ -735,7 +736,8 @@ func ImportDesign(p Project, source string) (string, error) {
 	return path, nil
 }
 
-// Rename sets the name of a registered project.
+// Rename saves the list with the project at index renamed. It fails when the
+// index is out of range or name is blank.
 func Rename(ps []Project, index int, name string) ([]Project, error) {
 	if index < 0 || index >= len(ps) {
 		return ps, errors.New("project no longer exists")
