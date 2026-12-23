@@ -3,6 +3,7 @@ package server
 import (
 	"blueline/internal/fonts"
 	"blueline/internal/poll"
+	"blueline/internal/testsupport/testhome"
 	"blueline/internal/toolbus"
 	"context"
 	"encoding/json"
@@ -20,10 +21,13 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	remove := testhome.Set()
 	if err := fonts.Register(); err != nil {
 		panic(err)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	remove()
+	os.Exit(code)
 }
 
 // shortDir is a temp dir with a path short enough for a unix socket.

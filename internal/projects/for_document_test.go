@@ -77,14 +77,14 @@ func TestRootOfDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	registered, _, err := Register(nil, "Site", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	mkdir(filepath.Join(home, ".blueline", "socket"))
+	registered, _, err := Register(nil, "Site", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for name, c := range map[string]struct{ dir, want string }{
 		"inside a project":                             {mkdir(filepath.Join(project, "src", "ui")), project},
