@@ -147,7 +147,8 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/projects` | Project registration and selection, which project a design or folder belongs to, design discovery, the `.blueline` folder's layout and folders, the files designs name and keeping them right when files move and design imports. |
 | `internal/penimport` | Converting pen.dev documents to native ones for import: format version, repeated ids, legacy keys and icon names. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
-| `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
+| `internal/toolhost` | The agent tools and what they run on: the tool table, the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
+| `internal/toolspec` | The names agents and MCP clients see Blueline's tools under (the `blueline` server, `blueline-cli`, `mcp__<server>__<tool>`), the tools' schemas and hints (`mcp_tools.json`), and the instructions agents get with them. It imports nothing from Blueline. |
 | `internal/pagecapture` | Reading a web page into Blueline: the page scripts that capture DOM, find long repeated lists, let the person pick an element, read an element for an agent and photograph the page, with the values the browser extension shares (`contract.json`). |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client, and the lock that gives one process the shared socket. |
 | `internal/daemon` | The client that finds the owner of the shared socket, starts the background process when nothing owns it and sends it tool calls. |
@@ -157,6 +158,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/poll` | Waiting for a condition nothing signals, such as another process listening on a socket. |
 | `internal/projectlock` | The per-project lock that keeps a project open in one place at a time: the app, a browser tab, the background process or `blueline-cli agent`. |
 | `internal/webapp` | `blueline-cli serve`'s web server: the editor built for browsers, the filesystem calls it makes on this machine, the projects its tabs hold and the tool calls relayed to them. |
+| `internal/webapp/wire` | The header, path and environment names `blueline-cli serve` and the editor built for browsers share, without the editor linking the server. |
 | `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which relays each tool call to the running app or to the daemon. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
 | `internal/cli` | The headless commands run by `blueline-cli`. |

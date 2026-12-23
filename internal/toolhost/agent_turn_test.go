@@ -6,6 +6,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"bytes"
 	"encoding/json"
 	"path/filepath"
@@ -181,11 +182,7 @@ func TestToolNamesAreTheMCPTools(t *testing.T) {
 			t.Errorf("tool names lack %q: %v", want, names)
 		}
 	}
-	definitions, err := toolDefinitions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(definitions) != len(names) {
+	if definitions := toolspec.Tools(); len(definitions) != len(names) {
 		t.Errorf("%d tools are allowed but the server offers %d", len(names), len(definitions))
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"blueline/internal/buildinfo"
 	"blueline/internal/hideconsole"
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"context"
 	"errors"
 	"fmt"
@@ -75,7 +76,7 @@ func (s *cliInstall) statusLine() string {
 	case s.status.State == NotInstalled:
 		return "Not installed"
 	}
-	return toolhost.CLIName + " is installed"
+	return toolspec.CLIName + " is installed"
 }
 
 // needsUpdate is true only for a mismatch, the one state the dashboard flags.
@@ -112,7 +113,7 @@ func InstallPath() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find home folder: %w", err)
 	}
-	return filepath.Join(home, ".local", "bin", toolhost.CLIName), nil
+	return filepath.Join(home, ".local", "bin", toolspec.CLIName), nil
 }
 
 // Install makes InstallPath a symlink to CLIPath, replacing whatever was
@@ -131,20 +132,20 @@ func Install() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: ~/.local/bin is a user folder on PATH and gets ordinary permissions
 		return fmt.Errorf("create install folder: %w", err)
 	}
-	tmp := filepath.Join(dir, fmt.Sprintf(".%s.%d.tmp", toolhost.CLIName, os.Getpid()))
+	tmp := filepath.Join(dir, fmt.Sprintf(".%s.%d.tmp", toolspec.CLIName, os.Getpid()))
 	_ = os.Remove(tmp)
 	if err := os.Symlink(target, tmp); err != nil {
-		return fmt.Errorf("link %s: %w", toolhost.CLIName, err)
+		return fmt.Errorf("link %s: %w", toolspec.CLIName, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("install %s: %w", toolhost.CLIName, err)
+		return fmt.Errorf("install %s: %w", toolspec.CLIName, err)
 	}
 	return nil
 }
 
 // OurVersion is the line `blueline-cli --version` prints for this build.
-func OurVersion() string { return toolhost.CLIName + " " + buildinfo.String() }
+func OurVersion() string { return toolspec.CLIName + " " + buildinfo.String() }
 
 // Status compares the installed command with this app's CLI. Only the last
 // step starts a process.

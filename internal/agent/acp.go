@@ -5,6 +5,8 @@ package agent
 
 import (
 	"blueline/internal/applog"
+	"blueline/internal/buildinfo"
+	"blueline/internal/toolspec"
 	"context"
 	"encoding/json"
 	"errors"
@@ -507,7 +509,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 func initializeACP(ctx context.Context, conn *acp.ClientSideConnection) (acp.InitializeResponse, error) {
 	initialized, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersion(acp.WireProtocolVersion),
-		ClientInfo:      &acp.Implementation{Name: "blueline", Version: "dev"},
+		ClientInfo:      &acp.Implementation{Name: toolspec.ServerName, Version: buildinfo.String()},
 		ClientCapabilities: acp.ClientCapabilities{Session: &acp.ClientSessionCapabilities{
 			Notices:    &acp.NoticeCapabilities{},
 			Compaction: &acp.CompactionCapabilities{},

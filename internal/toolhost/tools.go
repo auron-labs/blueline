@@ -10,6 +10,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/implementation"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,7 +70,7 @@ var tools = []tool{
 	{name: "find_image", offUI: true, run: (*toolCall).findImage},
 	{name: "export_for_agents", offUI: true, run: (*toolCall).exportForAgents},
 	{name: browserToolName, offUI: true, run: (*toolCall).browserTool},
-	{name: importPageToolName, offUI: true, internal: true, run: (*toolCall).importPage},
+	{name: toolspec.ImportPage, offUI: true, internal: true, run: (*toolCall).importPage},
 	{name: "mark_implemented", tracked: true, run: (*toolCall).markImplemented},
 	{name: "get_implementation_status", tracked: true, run: (*toolCall).implementationStatus},
 	{name: "unlink_implementation", tracked: true, run: (*toolCall).unlinkImplementation},

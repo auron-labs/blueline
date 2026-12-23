@@ -2,6 +2,8 @@ package cli
 
 import (
 	"blueline/internal/buildinfo"
+	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,5 +182,21 @@ func TestConfigErrors(t *testing.T) {
 	}
 	if _, errOut, code := runCLI(t, "", "--config", bad, "serve"); code != 1 || !strings.Contains(errOut, "serve.port") {
 		t.Errorf("bad value: code=%d err=%q", code, errOut)
+	}
+}
+
+// The interactive help names tools and a skill file other packages own; this
+// fails when one of them is renamed.
+func TestInteractiveHelpNamesWhatExists(t *testing.T) {
+	for _, tool := range []string{"read_skill", "execute", "save"} {
+		if !strings.Contains(interactiveHelp, tool) {
+			t.Fatalf("the help no longer names %s; update this test", tool)
+		}
+		if _, ok := toolspec.Lookup(tool); !ok {
+			t.Errorf("the help names %s, which is not a tool", tool)
+		}
+	}
+	if strings.HasPrefix(toolhost.ReadSkill("execute.md"), "no such skill file") {
+		t.Error("the help names execute.md, which is not a bundled skill")
 	}
 }

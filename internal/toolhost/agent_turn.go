@@ -13,6 +13,7 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -170,7 +171,7 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	}
 	return token, agent.Request{
 		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
-		Instructions: agent.Instructions, History: history,
+		Instructions: toolspec.AgentInstructions, History: history,
 		Conversation: t.Conversation, SessionID: t.SessionID, OnSession: t.OnSession,
 		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env, Tools: toolNames(tracking)},
 		Permit:  t.Permit,

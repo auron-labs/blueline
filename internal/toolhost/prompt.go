@@ -5,6 +5,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
+	"blueline/internal/toolspec"
 	"context"
 	"encoding/json"
 	"errors"
@@ -65,7 +66,7 @@ func buildAgentPrompt(path string, project *projects.Project, system *ble.Design
 	}
 	prompt = info.String() + "User request:\n" + request
 	// The largest prompt an agent can be sent is its first, with everything.
-	if len(agent.Instructions)+2+len(history)+len(prompt) > agent.Limit {
+	if len(toolspec.AgentInstructions)+2+len(history)+len(prompt) > agent.Limit {
 		return "", "", errors.New("The conversation exceeds the agent's 16 MiB input limit. Shorten the request or start a new conversation.") //nolint:revive,staticcheck // shown as is in the agent panel
 	}
 	return prompt, history, nil

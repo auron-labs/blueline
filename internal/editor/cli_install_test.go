@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,12 +17,12 @@ func installEnv(t *testing.T) (cli, installed string) {
 	t.Setenv("HOME", home)
 	cli = fakeCLI(t, "x")
 	t.Setenv(toolhost.CLIEnv, cli)
-	return cli, filepath.Join(home, ".local", "bin", toolhost.CLIName)
+	return cli, filepath.Join(home, ".local", "bin", toolspec.CLIName)
 }
 
 func fakeCLI(t *testing.T, version string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), toolhost.CLIName)
+	path := filepath.Join(t.TempDir(), toolspec.CLIName)
 	script := "#!/bin/sh\necho '" + version + "'\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -139,7 +140,7 @@ func TestStatusHangingCLIIsMismatchedAfterTimeout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(installed), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	hang := filepath.Join(t.TempDir(), toolhost.CLIName)
+	hang := filepath.Join(t.TempDir(), toolspec.CLIName)
 	if err := os.WriteFile(hang, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

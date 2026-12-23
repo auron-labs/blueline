@@ -10,6 +10,7 @@ import (
 	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
+	"blueline/internal/toolspec"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
@@ -186,7 +187,7 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Decode(w, r, &body, maxBody) {
 		return
 	}
-	result, err := s.call(ClientID, body.Project, "import_page", toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
+	result, err := s.call(ClientID, body.Project, toolspec.ImportPage, toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
 	if err != nil {
 		fail(w, err)
 		return

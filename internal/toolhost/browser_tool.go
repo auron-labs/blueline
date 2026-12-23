@@ -10,6 +10,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/pagecapture"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"context"
 	"encoding/json"
 	"errors"
@@ -273,8 +274,6 @@ func (c *toolCall) editBrowserDesign(t browserTarget, add func(x, y float64) err
 	return err
 }
 
-const importPageToolName = "import_page"
-
 // importPage imports a page the browser extension captured in the user's own
 // browser, as layers at the design's free spot, and records the page address
 // as the design's "url" metadata, as one undo step. It is not offered to
@@ -285,7 +284,7 @@ func (c *toolCall) importPage() (any, error) {
 		FilePath string `json:"filePath"`
 		URL      string `json:"url"`
 		Capture  string `json:"capture"`
-	}](c, invalidPayload(importPageToolName))
+	}](c, invalidPayload(toolspec.ImportPage))
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"context"
 	"crypto/rand"
 	_ "embed"
@@ -23,12 +24,6 @@ import (
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-const instructions = `Use these tools to design native apps, mobile apps and websites in Blueline. For design work, act as a senior product designer and art director. In order, follow the user's brief and established identity, clarify the task and content, compose the screen, choose appropriate character, and execute consistently with rendered verification. Use realistic invented sample content, never real personal data, and supplied facts for product claims.
-
-Edit .ble files only through these MCP tools; do not read or write them directly. When the Blueline app has the project open, edits show live in the editor; otherwise they are written to the files when you call save. Follow each tool's input schema exactly.
-
-Start with read_skill and follow the task routes in its index. When composing screens, use craft.md, the relevant platform and the screen’s reference. Use the first-screen render loop before extending the design. Before finishing, run check_design with the changed screens as nodeIds, inspect changed screens with get_screenshot, correct scoped defects and save the changed designs. Keep justified stylistic choices. Read implement.md for work in the project's code.`
 
 // mcpAppHTML is the MCP Apps view (ui://) that hosts such as T3 Code render
 // for the save calls, which name it in their _meta.ui.resourceUri.
@@ -219,8 +214,8 @@ func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, er
 		return nil, err
 	}
 	server := mcp.NewServer(
-		&mcp.Implementation{Name: "blueline", Version: "1.0.0"},
-		&mcp.ServerOptions{Instructions: instructions},
+		&mcp.Implementation{Name: toolspec.ServerName, Version: "1.0.0"},
+		&mcp.ServerOptions{Instructions: toolspec.ServerInstructions},
 	)
 	for _, definition := range definitions {
 		server.AddTool(definition, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

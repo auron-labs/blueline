@@ -11,6 +11,7 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"bufio"
 	"bytes"
 	"context"
@@ -254,7 +255,7 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 		if fields == nil {
 			fields = map[string]json.RawMessage{}
 		}
-		if _, ok := fields["filePath"]; !ok && toolhost.TakesFilePath(name) {
+		if spec, _ := toolspec.Lookup(name); spec.TakesFilePath && fields["filePath"] == nil {
 			fields["filePath"], _ = json.Marshal(session.path)
 		}
 		raw, _ := json.Marshal(fields)

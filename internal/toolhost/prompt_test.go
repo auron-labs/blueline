@@ -4,6 +4,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"blueline/internal/toolspec"
 	"strings"
 	"testing"
 )
@@ -40,7 +41,7 @@ func TestAgentPromptNamesDesignProjectAndSystem(t *testing.T) {
 			t.Errorf("prompt missing %q", want)
 		}
 	}
-	if !strings.Contains(history, "earlier") || strings.Contains(prompt, "earlier") || strings.Contains(prompt, agent.Instructions) {
+	if !strings.Contains(history, "earlier") || strings.Contains(prompt, "earlier") || strings.Contains(prompt, toolspec.AgentInstructions) {
 		t.Errorf("the conversation and instructions are sent apart from the turn's prompt:\nhistory %q\nprompt %q", history, prompt)
 	}
 	if strings.Contains(prompt, `"children"`) {
@@ -55,7 +56,7 @@ func TestAgentPromptCountsConversationInInputLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	base, _, _ := buildAgentPrompt("/p.ble", nil, nil, nil, messages, "", "", "")
-	request := strings.Repeat("x", agent.Limit-len(agent.Instructions)-2-len(history)-len(base))
+	request := strings.Repeat("x", agent.Limit-len(toolspec.AgentInstructions)-2-len(history)-len(base))
 	if _, _, err := buildAgentPrompt("/p.ble", nil, nil, nil, messages, request, "", ""); err != nil {
 		t.Fatalf("exact input boundary: %v", err)
 	}

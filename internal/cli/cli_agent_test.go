@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
@@ -10,6 +9,7 @@ import (
 	"blueline/internal/libraries"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -111,7 +111,7 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 	if inv.after("--cd") != root || inv.after("--model") != "fake-1" {
 		t.Fatalf("agent started with %v", inv.Args)
 	}
-	for _, want := range []string{agent.Instructions, "Current design: " + out, "Project: " + filepath.Base(root), "design a login"} {
+	for _, want := range []string{toolspec.AgentInstructions, "Current design: " + out, "Project: " + filepath.Base(root), "design a login"} {
 		if !strings.Contains(inv.Prompt, want) {
 			t.Fatalf("prompt lacks %q:\n%s", want, inv.Prompt)
 		}

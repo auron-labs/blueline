@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"blueline/internal/toolspec"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -68,7 +69,7 @@ func (c Call) Label() string {
 
 // Tool is the call's tool name without Blueline's MCP server prefix.
 func (c Call) Tool() string {
-	return strings.TrimPrefix(c.Name, "mcp__"+toolServerName+"__")
+	return strings.TrimPrefix(c.Name, toolspec.QualifiedName(toolspec.ServerName, ""))
 }
 
 // Merge folds update into c and returns it.
@@ -134,18 +135,19 @@ func classify(name string) (kind Kind, server string) {
 	case "Skill":
 		return KindSkill, ""
 	}
-	rest, ok := strings.CutPrefix(name, "mcp__")
-	if !ok {
-		return "", ""
-	}
-	server, _, _ = strings.Cut(rest, "__")
-	switch {
-	case server == toolServerName:
-		return KindDesign, ""
-	case server != "" && server != rest:
-		return KindMCP, server
+	if server, _, ok := toolspec.SplitQualifiedName(name); ok {
+		return mcpKind(server)
 	}
 	return "", ""
+}
+
+// mcpKind is the Kind of a call to a tool of the MCP server named server and,
+// for another server than Blueline's, that server.
+func mcpKind(server string) (Kind, string) {
+	if server == toolspec.ServerName {
+		return KindDesign, ""
+	}
+	return KindMCP, server
 }
 
 // isSubagentTool reports whether a Claude Code tool name starts a sub-agent:

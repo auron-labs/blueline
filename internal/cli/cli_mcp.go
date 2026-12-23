@@ -5,6 +5,7 @@ import (
 	"blueline/internal/cliexit"
 	"blueline/internal/gitrepo"
 	"blueline/internal/mcpserver"
+	"blueline/internal/toolspec"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,8 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 )
-
-const mcpServerName = "blueline"
 
 func newMCPCmd() *cobra.Command {
 	var project string
@@ -67,9 +66,9 @@ the current directory outside a repository, unless --project is given.`,
 				return cliexit.Fail("mcp install", err)
 			}
 			if added {
-				fmt.Printf("added %q to %s\n", mcpServerName, path)
+				fmt.Printf("added %q to %s\n", toolspec.ServerName, path)
 			} else {
-				fmt.Printf("%q is already in %s\n", mcpServerName, path)
+				fmt.Printf("%q is already in %s\n", toolspec.ServerName, path)
 			}
 			return nil
 		},
@@ -98,10 +97,10 @@ func installMCPServer(path string) (bool, error) {
 			return false, fmt.Errorf("%s: mcpServers: %w", path, err)
 		}
 	}
-	if _, ok := servers[mcpServerName]; ok {
+	if _, ok := servers[toolspec.ServerName]; ok {
 		return false, nil
 	}
-	servers[mcpServerName] = json.RawMessage(`{"command":"blueline-cli","args":["mcp"]}`)
+	servers[toolspec.ServerName] = json.RawMessage(`{"command":"` + toolspec.CLIName + `","args":["mcp"]}`)
 	if config["mcpServers"], err = json.Marshal(servers); err != nil {
 		return false, fmt.Errorf("encode mcp servers: %w", err)
 	}

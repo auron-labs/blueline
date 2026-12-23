@@ -7,17 +7,16 @@ package cli
 import (
 	"blueline/internal/buildinfo"
 	"blueline/internal/cliexit"
+	"blueline/internal/toolspec"
 	"errors"
 
 	"github.com/spf13/cobra"
 )
 
-const programName = "blueline-cli"
-
 func newRootCmd() *cobra.Command {
 	var configFile string
 	root := &cobra.Command{
-		Use:     programName,
+		Use:     toolspec.CLIName,
 		Short:   "Headless design editor commands",
 		Version: buildinfo.String(),
 		// Cobra reports usage errors: an unknown command or flag, or the wrong
@@ -32,7 +31,7 @@ func newRootCmd() *cobra.Command {
 		},
 	}
 	root.PersistentFlags().StringVar(&configFile, "config", "", "config file (default: config.yaml, .toml or .json in the Blueline app data folder)")
-	root.SetVersionTemplate(programName + " {{.Version}}\n")
+	root.SetVersionTemplate(toolspec.CLIName + " {{.Version}}\n")
 	root.AddCommand(
 		newValidateCmd(),
 		newRepairCmd(),

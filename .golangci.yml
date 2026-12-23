@@ -68,6 +68,8 @@ linters:
             - "**/internal/appdata/**"
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
+            - "**/internal/toolspec/**"
+            - "**/internal/webapp/wire/**"
             - "**/internal/gitrepo/**"
             - "**/internal/implementation/**"
             - "**/internal/penimport/**"
