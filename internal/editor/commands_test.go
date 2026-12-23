@@ -9,25 +9,22 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
+// Pressing a command's own default key runs that command, not another whose
+// key matches first.
+func TestEachDefaultKeyRunsItsCommand(t *testing.T) {
 	prefs := loadPrefs("")
-	for key := range ui.Key(256) {
-		for mods := range ui.Modifiers(16) {
-			ev := ui.InputEvent{Key: key, Mods: mods}
-			var ids []string
-			for _, c := range commands {
-				if c.run == nil && c.try == nil {
-					continue
+	for i := range commands {
+		c := &commands[i]
+		if c.run == nil && c.try == nil || c.global {
+			continue
+		}
+		for _, k := range prefs.shortcuts(c) {
+			if got := prefs.keyCommand(ui.InputEvent{Key: k.key, Mods: k.mods}); got != c {
+				ran := "nothing"
+				if got != nil {
+					ran = got.id
 				}
-				for _, sc := range prefs.shortcuts(&c) {
-					if sc.matches(ev) {
-						ids = append(ids, c.id)
-						break
-					}
-				}
-			}
-			if len(ids) > 1 {
-				t.Errorf("key %d with modifiers %d runs %v", key, mods, ids)
+				t.Errorf("%s runs %s, want %s", k, ran, c.id)
 			}
 		}
 	}
