@@ -23,7 +23,7 @@ A browser extension sends the current tab to Blueline in one click. The page lan
 ### Reuse the existing capture and import
 
 - The extension runs the same `dom_capture.js` in the tab. The payload format, the limits (`MAX_NODES`, `MAX_BYTES`), repeated-list trimming and image gathering stay exactly as the panel has them. There is one source of truth for the script.
-- The native side already treats the payload as untrusted (`internal/session/dom_import.go` header). `session.PrepareDOMCapture` parses it and fetches the images the page could not hand over.
+- The native side already treats the payload as untrusted (`internal/domimport/domimport.go` header). `domimport.Prepare` parses it and fetches the images the page could not hand over.
 
 ### New tool: `import_page`
 
