@@ -13,7 +13,6 @@ import (
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -140,27 +139,23 @@ func attachedDesigns(found []projects.Design, system string) []string {
 	return names
 }
 
-// performDeletion removes the design after the user allowed it. A final
-// version, including edits not yet saved, stays in the design's history, and
-// its window closes without keeping a recovery copy.
+// performDeletion removes the design after the user allowed it.
 func (c *toolCall) performDeletion(plan deletion) (any, error) {
 	if c.endedTurns[c.clientID] {
 		return nil, errors.New("this agent turn ended before the file was deleted")
 	}
-	var data []byte
-	var err error
-	if key := c.sessionKey(plan.path); key != "" {
-		data, err = c.sessions[key].Doc.Bytes()
-	} else {
-		data, err = os.ReadFile(plan.path)
+	open := projects.OpenDesigns{
+		Current: func(path string) ([]byte, error) {
+			if key := c.sessionKey(path); key != "" {
+				return c.sessions[key].Doc.Bytes()
+			}
+			return nil, nil
+		},
+		Keep:  func(path string, data []byte) { c.env.RecordVersion(path, data, history.BeforeDelete) },
+		Close: c.env.CloseDesign,
 	}
-	if err != nil {
-		return nil, fmt.Errorf("keep a final version of %s: %w", filepath.Base(plan.path), err)
-	}
-	c.env.RecordVersion(plan.path, data, history.BeforeDelete)
-	c.env.CloseDesign(plan.path)
-	if err := os.Remove(plan.path); err != nil {
-		return nil, fmt.Errorf("delete file: %w", err)
+	if err := open.Delete(plan.path); err != nil {
+		return nil, err
 	}
 	for _, turn := range c.turns {
 		turn.changes = slices.DeleteFunc(turn.changes, func(change *Change) bool {

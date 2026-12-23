@@ -323,10 +323,6 @@ func (c *toolCall) renameDesignTool() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rename_design: %w", err)
 	}
-	name := strings.TrimSuffix(strings.TrimSpace(p.Name), docpath.DocumentExt)
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || docpath.IsLibrary(name+docpath.DocumentExt) {
-		return nil, fmt.Errorf("rename_design: %q is not a valid design name", p.Name)
-	}
 	found, err := projects.DiscoverDesigns(project)
 	if err != nil {
 		return nil, err
@@ -338,12 +334,12 @@ func (c *toolCall) renameDesignTool() (any, error) {
 		if d.System {
 			return nil, errors.New("rename_design: design systems cannot be renamed; designs attached to one import it by file name")
 		}
-		target := filepath.Join(filepath.Dir(p.FilePath), name+docpath.DocumentExt)
+		target, err := projects.DesignRenameTarget(p.FilePath, p.Name)
+		if err != nil {
+			return nil, fmt.Errorf("rename_design: %w", err)
+		}
 		if target == p.FilePath {
 			return map[string]any{"ok": true, "filePath": p.FilePath}, nil
-		}
-		if _, err := os.Lstat(target); err == nil {
-			return nil, fmt.Errorf("rename_design: %s already exists", filepath.Base(target))
 		}
 		renamed, err := c.env.RenameDesign(p.FilePath, target)
 		if err != nil {

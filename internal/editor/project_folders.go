@@ -93,30 +93,25 @@ func deleteProjectFolder(p projects.Project, folder string) error {
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		data, err := currentDesign(file)
-		if err != nil {
-			return fmt.Errorf("keep a final version of %s: %w", filepath.Base(file), err)
-		}
-		recordVersion(file, data, history.BeforeDelete)
-	}
-	for _, file := range files {
-		closeProjectDesign(file)
+	if err := openDesigns().Retire(files...); err != nil {
+		return err
 	}
 	return projects.DeleteFolder(p, folder)
 }
 
-// currentDesign is the design at path as its open editor has it, else as saved.
-func currentDesign(path string) ([]byte, error) {
-	want := docpath.Canonical(path)
-	for _, app := range allEditors() {
-		if docpath.Canonical(app.doc.Path()) == want {
-			return app.cv.Doc.Bytes()
-		}
+// openDesigns is the editor's open designs, as deleting their files sees them.
+func openDesigns() projects.OpenDesigns {
+	return projects.OpenDesigns{
+		Current: func(path string) ([]byte, error) {
+			want := docpath.Canonical(path)
+			for _, app := range allEditors() {
+				if docpath.Canonical(app.doc.Path()) == want {
+					return app.cv.Doc.Bytes()
+				}
+			}
+			return nil, nil
+		},
+		Keep:  func(path string, data []byte) { recordVersion(path, data, history.BeforeDelete) },
+		Close: closeProjectDesign,
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // G304: a design of the project
-	if err != nil {
-		return nil, fmt.Errorf("read design: %w", err)
-	}
-	return data, nil
 }
