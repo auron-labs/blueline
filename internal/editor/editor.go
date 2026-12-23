@@ -1119,7 +1119,7 @@ func (cv *canvas) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	cv.snapTargetsFor(g, laid, id).snap(laid, mx, my, cx, cy)
 	sibs := cv.siblingBoxes(g)
 	spX := equalSpacingSnap(moving, sibs, true, cx.tol)
-	spY := equalSpacingSnap(moving, sibs, false, cx.tol)
+	spY := equalSpacingSnap(moving, sibs, false, cy.tol)
 	// the closest snap wins; an equal-spacing snap replaces the edge guide
 	if spX.OK && (!cx.ok || math.Abs(spX.Delta) < math.Abs(cx.delta)) {
 		cx.ok = false
