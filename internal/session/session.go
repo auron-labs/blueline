@@ -259,8 +259,8 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 }
 
 // documentChecks holds whole-document results the panels read every frame.
-// invalidateLayout clears them, so they are recomputed once per document change
-// instead of once per frame.
+// InvalidateLayout and invalidateEdited clear them, so they are recomputed once
+// per document change instead of once per frame.
 type documentChecks struct {
 	findings    []ble.Finding
 	findingsSet bool
