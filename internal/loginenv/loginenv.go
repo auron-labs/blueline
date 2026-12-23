@@ -72,11 +72,11 @@ func Parse(out []byte) map[string]string {
 		return env
 	}
 	block := out[start+len(startMarker):]
-	end := bytes.Index(block, []byte(endMarker))
-	if end < 0 {
+	before, _, ok := bytes.Cut(block, []byte(endMarker))
+	if !ok {
 		return env
 	}
-	for _, entry := range strings.Split(string(block[:end]), "\x00") {
+	for entry := range strings.SplitSeq(string(before), "\x00") {
 		if k, v, ok := strings.Cut(entry, "="); ok && k != "" {
 			env[k] = v
 		}

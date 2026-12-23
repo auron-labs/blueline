@@ -135,14 +135,14 @@ func TestUndoHistoryKeptAcrossReopening(t *testing.T) {
 	if !slices.Equal(labels, want) {
 		t.Fatalf("labels after reopening = %v, want %v", labels, want)
 	}
-	for i := len(states) - 1; i >= 0; i-- {
+	for i, state := range slices.Backward(states) {
 		if label := s.WS.UndoLabel(); label != want[i] {
 			t.Fatalf("undo label = %q, want %q", label, want[i])
 		}
 		if !s.WS.Undo() {
 			t.Fatalf("undo %d failed", i)
 		}
-		if got := designText(t, s); got != states[i] {
+		if got := designText(t, s); got != state {
 			t.Fatalf("design after undoing step %d differs from before it", i)
 		}
 	}
@@ -176,11 +176,9 @@ func TestUndoHistoryOfASaveIsNotChangedByLaterEdits(t *testing.T) {
 	// The write runs on another goroutine while the next edit merges into the
 	// step the snapshot captured.
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		d.writeSnapshot(snap, d.path)
-	}()
+	})
 	for i := range 50 {
 		s.WS.Coalesce("move")
 		d.setX(s, fmt.Sprintf("frame%d", 1+i%2), float64(i))

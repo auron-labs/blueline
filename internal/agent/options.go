@@ -184,7 +184,7 @@ func dropEffortNames(models, efforts []Choice) {
 	for i, m := range models {
 		depth := 0
 		var kept []string
-		for _, word := range strings.Fields(m.Name) {
+		for word := range strings.FieldsSeq(m.Name) {
 			isEffort := depth == 0 && slices.ContainsFunc(words, func(w string) bool { return strings.EqualFold(w, word) })
 			if !isEffort {
 				kept = append(kept, word)

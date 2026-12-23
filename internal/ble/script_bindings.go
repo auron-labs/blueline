@@ -10,6 +10,7 @@ import (
 	"blueline/internal/icons"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -287,9 +288,7 @@ func (env *scriptEnv) measureText(contentArg, styleArg, maxWidthArg any) (any, e
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range styled {
-			props[k] = v
-		}
+		maps.Copy(props, styled)
 	}
 	for _, k := range measureStyleProps {
 		if v, ok := style[k]; ok {

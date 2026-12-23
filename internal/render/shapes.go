@@ -344,10 +344,7 @@ func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
 func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) {
 	cx, cy := x+w/2, y+h/2
 	rx, ry := w/2, h/2
-	steps := int(math.Ceil(math.Abs(sweep) / 45))
-	if steps < 1 {
-		steps = 1
-	}
+	steps := max(int(math.Ceil(math.Abs(sweep)/45)), 1)
 	seg := sweep / float64(steps)
 	pt := func(a, rxx, ryy float64) (float64, float64) {
 		rad := -a * math.Pi / 180 // CCW in y-up = negative in y-down

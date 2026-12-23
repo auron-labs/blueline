@@ -354,7 +354,7 @@ func checkRoundTrip(t *testing.T, ws *Workspace, bytesNow func() []byte, edits .
 	if !bytes.Equal(bytesNow(), states[len(edits)]) {
 		t.Fatal("UndoBefore changed the design")
 	}
-	for i := len(edits) - 1; i >= 0; i-- {
+	for i := range slices.Backward(edits) {
 		if !ws.Undo() || !bytes.Equal(bytesNow(), states[i]) {
 			t.Fatalf("undo to state %d:\n%s\nwant\n%s", i, bytesNow(), states[i])
 		}
@@ -364,7 +364,7 @@ func checkRoundTrip(t *testing.T, ws *Workspace, bytesNow func() []byte, edits .
 			t.Fatalf("redo to state %d:\n%s\nwant\n%s", i, bytesNow(), states[i])
 		}
 	}
-	for i := len(edits) - 1; i >= 0; i-- {
+	for i := range slices.Backward(edits) {
 		if !ws.Undo() || !bytes.Equal(bytesNow(), states[i]) {
 			t.Fatalf("second undo to state %d did not restore its bytes", i)
 		}

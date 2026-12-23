@@ -434,8 +434,7 @@ var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 // in the project folder. Otherwise the log is the provider's routine output
 // and only the failure shows.
 func (e *DiagnosticError) Shown() string {
-	var exit *exec.ExitError
-	if !errors.As(e.Err, &exit) {
+	if _, ok := errors.AsType[*exec.ExitError](e.Err); !ok {
 		return e.Err.Error()
 	}
 	var lines []string

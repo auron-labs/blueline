@@ -247,8 +247,7 @@ func newServer(call backend, projectRoot string, headless bool) (*mcp.Server, er
 // isError results so the agent sees them rather than a protocol error.
 func toolResult(ctx context.Context, call backend, req *mcp.CallToolRequest, name string) *mcp.CallToolResult {
 	result, err := call(ctx, name, req.Params.Arguments, req.Params.InputResponses)
-	var ask *folderNeededError
-	if errors.As(err, &ask) {
+	if ask, ok := errors.AsType[*folderNeededError](err); ok {
 		if caps := req.Session.InitializeParams().Capabilities; caps != nil && caps.Elicitation != nil {
 			return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{projectFolderKey: ask.inputRequest()}}
 		}

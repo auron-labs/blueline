@@ -371,10 +371,7 @@ func (p *svgParser) arc(rx, ry, rot float32, large, sweep bool, x2, y2 float32) 
 	if sweep && da < 0 {
 		da += 2 * math.Pi
 	}
-	steps := int(math.Ceil(math.Abs(float64(da)) / (math.Pi / 4)))
-	if steps < 1 {
-		steps = 1
-	}
+	steps := max(int(math.Ceil(math.Abs(float64(da))/(math.Pi/4))), 1)
 	for i := 1; i <= steps; i++ {
 		a := a0 + da*float32(i)/float32(steps)
 		ap := a0 + da*float32(i-1)/float32(steps)

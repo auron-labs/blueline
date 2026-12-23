@@ -184,9 +184,7 @@ func TestAttachDesignSystemInAnAgentTurnJoinsTheTurnsUndoStep(t *testing.T) {
 func exportedTokens(t *testing.T, call func(string, map[string]any) (map[string]any, string), path string, extra map[string]any) map[string]any {
 	t.Helper()
 	args := map[string]any{"filePath": path}
-	for k, v := range extra {
-		args[k] = v
-	}
+	maps.Copy(args, extra)
 	out, errText := call("export_tokens", args)
 	if errText != "" {
 		t.Fatal(errText)

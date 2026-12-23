@@ -528,10 +528,8 @@ func (d *Document) addThemeAxis(axis, value string) {
 }
 
 func (d *Document) addThemeValue(axis, value string) {
-	for _, v := range d.Themes[axis] {
-		if v == value {
-			return
-		}
+	if slices.Contains(d.Themes[axis], value) {
+		return
 	}
 	d.Themes[axis] = append(d.Themes[axis], value)
 }
@@ -559,8 +557,8 @@ func (d *Document) SetVariableThemeValue(name string, theme Theme, value any) er
 	if !themed {
 		entries = []any{map[string]any{"value": CloneValue(v.Value)}}
 	}
-	for i := len(entries) - 1; i >= 0; i-- {
-		entry, ok := entries[i].(map[string]any)
+	for _, entrie := range slices.Backward(entries) {
+		entry, ok := entrie.(map[string]any)
 		if !ok || !themeSatisfied(entry, theme, nil) {
 			continue
 		}

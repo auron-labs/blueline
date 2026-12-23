@@ -164,8 +164,8 @@ func rewriteXMLIDs(inner, suffix string) string {
 }
 
 func rewriteXMLReferences(value string, renamed map[string]string) string {
-	if strings.HasPrefix(value, "#") {
-		if replacement, ok := renamed[strings.TrimPrefix(value, "#")]; ok {
+	if after, ok := strings.CutPrefix(value, "#"); ok {
+		if replacement, ok := renamed[after]; ok {
 			return "#" + replacement
 		}
 	}

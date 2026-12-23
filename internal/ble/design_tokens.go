@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -258,7 +259,7 @@ func (result *TokenImport) reject(name, field, message string) {
 	}
 	path := entry.Path
 	if field != "" {
-		for _, segment := range strings.Split(field, "/") {
+		for segment := range strings.SplitSeq(field, "/") {
 			path = tokenPath(path, segment)
 		}
 	}
@@ -418,9 +419,7 @@ func TokenHex(text string) (string, error) {
 // document without changing it, dropping entries that conflict.
 func PlanTokenImport(d *Document, source *TokenImport) *TokenImport {
 	plan := &TokenImport{Tokens: map[string]InterchangeToken{}, Diagnostics: append([]TokenDiagnostic(nil), source.Diagnostics...), Skipped: source.Skipped}
-	for name, token := range source.Tokens {
-		plan.Tokens[name] = token
-	}
+	maps.Copy(plan.Tokens, source.Tokens)
 	if d == nil || d.DesignSystem() == nil {
 		for _, name := range sortedKeys(plan.Tokens) {
 			plan.reject(name, "", "The destination is no longer a native design system; choose a design system before importing.")
@@ -532,7 +531,7 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 	for _, name := range sortedKeys(d.Variables) {
 		metadata, variable := d.DesignSystem().Tokens[name], d.Variables[name]
 		path := "#"
-		for _, segment := range strings.Split(name, ".") {
+		for segment := range strings.SplitSeq(name, ".") {
 			path = tokenPath(path, segment)
 		}
 		entry := InterchangeToken{Name: name, Path: path, DTCGType: metadata.DTCGType}

@@ -80,8 +80,7 @@ echo 'not json'
 echo '{"type":"item.completed","item":{"id":"i4","type":"command_execution","command":"ls","status":"completed"}}'
 echo '{"type":"item.completed","item":{"id":"i5","type":"agent_message","text":"Added two designs"}}'
 `)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	var events []Event
 	req := Request{Prompt: "A real request", Dir: dir, Model: "gpt-6-astra", Effort: "high", OnEvent: func(e Event) { events = append(events, e) }, Tools: ToolServer{Command: "/opt/pen poc", Args: []string{"mcp"}, Env: map[string]string{"BLUELINE_AGENT_TURN": "turn-1"}}}
 	got, err := (Provider{executable: executable, codex: true}).Run(ctx, req)

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -159,9 +160,7 @@ func (c *toolCall) findImage() (any, error) {
 				}
 				data, _ := e.Node.Value("blueline").(map[string]any)
 				next := make(map[string]any, len(data)+1)
-				for k, v := range data {
-					next[k] = v
-				}
+				maps.Copy(next, data)
 				credit.Image = src
 				next["credit"] = map[string]any{"image": src, "title": credit.Title, "author": credit.Author, "source": credit.Source, "licence": credit.Licence, "licenceUrl": credit.LicenceURL}
 				props := map[string]any{"blueline": next, "fill": []any{map[string]any{"type": "image", "url": src, "mode": "cover"}}}

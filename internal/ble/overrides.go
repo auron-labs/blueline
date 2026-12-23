@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -58,7 +59,7 @@ func (d *Document) checkDescendantPath(ref *Node, path string) error {
 	if err != nil {
 		return err
 	}
-	for _, seg := range strings.Split(path, "/") {
+	for seg := range strings.SplitSeq(path, "/") {
 		if target = findExpandedE(target, seg); target == nil {
 			return fmt.Errorf("instance %q has no descendant %q", ref.ID, path)
 		}
@@ -97,9 +98,7 @@ func (d *Document) SetOverride(ref *Node, path string, props map[string]any) err
 		return err
 	}
 	all := map[string]any{}
-	for k, v := range ref.descendantsMap() {
-		all[k] = v
-	}
+	maps.Copy(all, ref.descendantsMap())
 	spec := ref.Override(path)
 	if spec == nil {
 		spec = map[string]any{}
@@ -133,9 +132,7 @@ func (d *Document) ClearOverride(ref *Node, path string, keys ...string) bool {
 		return false
 	}
 	all := map[string]any{}
-	for k, v := range ref.descendantsMap() {
-		all[k] = v
-	}
+	maps.Copy(all, ref.descendantsMap())
 	if len(spec) == 0 {
 		delete(all, path)
 	} else {
@@ -173,9 +170,7 @@ func (d *Document) ReplaceDescendant(ref *Node, path string, repl *Node) error {
 	delete(spec, "y")
 	spec["id"] = path[strings.LastIndex(path, "/")+1:]
 	all := map[string]any{}
-	for k, v := range ref.descendantsMap() {
-		all[k] = v
-	}
+	maps.Copy(all, ref.descendantsMap())
 	all[path] = spec
 	ref.Set("descendants", all)
 	return nil

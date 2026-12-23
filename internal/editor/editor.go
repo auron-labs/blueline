@@ -213,9 +213,9 @@ func newCanvas(doc *ble.Document) *canvas { return canvasOn(session.New(doc)) }
 
 func canvasOn(s *session.Session) *canvas {
 	return &canvas{
-		Session:  s,
-		viewport: viewport{zoom: 1, panX: 80, panY: 80, fitPending: true},
-		snapOn:   true, collapsed: map[string]bool{},
+		Session: s,
+		zoom:    1, panX: 80, panY: 80, fitPending: true,
+		snapOn: true, collapsed: map[string]bool{},
 		showLayers: true, showInspector: true, present: presentMode{idx: -1},
 		runOnMain: func(f func()) { f() },
 	}
@@ -397,8 +397,8 @@ func (cv *canvas) hit(p P) *ble.Expanded {
 // its own, so the empty corners of a rotated node's bounds fall through.
 func (cv *canvas) hitRaw(p P) *ble.Expanded {
 	roots := cv.layout().Roots
-	for i := len(roots) - 1; i >= 0; i-- {
-		if e := cv.hitIn(roots[i], p, cv.Enter); e != nil {
+	for _, root := range slices.Backward(roots) {
+		if e := cv.hitIn(root, p, cv.Enter); e != nil {
 			return e
 		}
 	}
@@ -438,8 +438,8 @@ func (cv *canvas) hitIn(root *ble.Expanded, p P, enter string) *ble.Expanded {
 				return
 			}
 		}
-		for i := len(e.Children) - 1; i >= 0; i-- {
-			visit(e.Children[i], q)
+		for _, v := range slices.Backward(e.Children) {
+			visit(v, q)
 		}
 		if best == nil {
 			best = e

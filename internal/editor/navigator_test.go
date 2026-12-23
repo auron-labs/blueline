@@ -103,7 +103,7 @@ func TestSidebarSelectsAnOpenDesignAndClosesALooseOne(t *testing.T) {
 		s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 	}
 	loose := w.openSpace("", "")
-	doc := &closingDocument{harnessDocument: harnessDocument{state: mygo.DocumentState{Name: "Sketch.ble", Path: "/tmp/Sketch.ble"}}}
+	doc := &closingDocument{state: mygo.DocumentState{Name: "Sketch.ble", Path: "/tmp/Sketch.ble"}}
 	app := &editorApp{doc: doc, space: loose}
 	doc.close = func() { loose.remove(app) }
 	loose.editors = []*editorApp{app}

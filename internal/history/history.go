@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -257,8 +258,7 @@ func prune(versions []Version, now time.Time) []Version {
 	}
 	seen := map[bucket]bool{}
 	var kept []Version
-	for i := len(versions) - 1; i >= 0; i-- {
-		v := versions[i]
+	for _, v := range slices.Backward(versions) {
 		age := now.Sub(v.Time)
 		var b bucket
 		switch {

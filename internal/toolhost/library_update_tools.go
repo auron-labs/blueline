@@ -144,8 +144,7 @@ func (c *toolCall) applyLibraryUpdate() (any, error) {
 		breaking = plan.Breaking
 	}
 	result, err := c.ApplyLibraryUpdate(project, store, lib.Slug, p.OverwriteLocal)
-	var modified *projects.LocallyModifiedError
-	if errors.As(err, &modified) {
+	if _, ok := errors.AsType[*projects.LocallyModifiedError](err); ok {
 		return map[string]any{
 			"ok": false, "needsConfirmation": true, "library": lib.Name,
 			"message": lib.Name + " has local changes in this project that the update would overwrite. Ask the user whether to overwrite them; only if they agree, call apply_library_update again with overwriteLocal: true. Nothing was changed.",

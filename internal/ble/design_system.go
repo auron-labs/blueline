@@ -82,9 +82,7 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 		s := *p.DesignSystem
 		if s.Tokens != nil {
 			s.Tokens = map[string]TokenMetadata{}
-			for name, token := range p.DesignSystem.Tokens {
-				s.Tokens[name] = token
-			}
+			maps.Copy(s.Tokens, p.DesignSystem.Tokens)
 		}
 		if s.TextStyles != nil {
 			s.TextStyles = map[string]TextStyleMetadata{}
@@ -95,9 +93,7 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 		}
 		if s.Components != nil {
 			s.Components = map[string]ComponentMetadata{}
-			for id, component := range p.DesignSystem.Components {
-				s.Components[id] = component
-			}
+			maps.Copy(s.Components, p.DesignSystem.Components)
 		}
 		c.DesignSystem = &s
 	}

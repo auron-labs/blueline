@@ -68,8 +68,7 @@ func (l *projectLibraries) closeUpdate() {
 func (l *projectLibraries) applyUpdate(p projects.Project, store libraries.Store, overwrite bool) {
 	plan := l.updates.plan
 	result, err := appTools.ApplyLibraryUpdate(p, store, plan.Library.Slug, overwrite)
-	var modified *projects.LocallyModifiedError
-	if errors.As(err, &modified) {
+	if _, ok := errors.AsType[*projects.LocallyModifiedError](err); ok {
 		l.updates.confirm = true
 		return
 	}

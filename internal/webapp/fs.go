@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -84,12 +85,7 @@ func (r *fileRoots) projectRoots() []string {
 }
 
 func (r *fileRoots) isProject(root string) bool {
-	for _, p := range r.projectRoots() {
-		if p == root {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.projectRoots(), root)
 }
 
 // allows reports whether path, with its links resolved, is in one of the
@@ -353,8 +349,7 @@ var errnoCodes = map[syscall.Errno]string{
 
 // errCode is the Node.js code of err.
 func errCode(err error) string {
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		if code, ok := errnoCodes[errno]; ok {
 			return code
 		}

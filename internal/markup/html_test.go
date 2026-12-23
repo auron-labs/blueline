@@ -166,16 +166,16 @@ func TestTokensStayBoundAcrossModes(t *testing.T) {
 }
 
 func between(s, open, end string) string {
-	i := strings.Index(s, open)
-	if i < 0 {
+	_, after, ok := strings.Cut(s, open)
+	if !ok {
 		return ""
 	}
-	rest := s[i+len(open):]
-	j := strings.Index(rest, end)
-	if j < 0 {
+	rest := after
+	before0, _, ok0 := strings.Cut(rest, end)
+	if !ok0 {
 		return rest
 	}
-	return rest[:j]
+	return before0
 }
 
 func fileNames(out *Result) []string {

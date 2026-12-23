@@ -63,7 +63,7 @@ func TestRenameDesignKeepsPenExtensionAndSkipsNoChange(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doc := &renamingDocument{pathDocument: pathDocument{path: path}}
+	doc := &renamingDocument{path: path}
 	renameDesign(doc, "  home  ")
 	renameDesign(doc, "home.ble")
 	renameDesign(doc, "")

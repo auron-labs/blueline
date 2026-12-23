@@ -67,7 +67,7 @@ func Stack(family string) string {
 	}
 	var parts []string
 	hasInter, endsGeneric := false, false
-	for _, p := range strings.Split(family, ",") {
+	for p := range strings.SplitSeq(family, ",") {
 		p = strings.TrimSpace(p)
 		key := strings.ToLower(strings.Trim(p, `"'`))
 		if systemSans[key] {

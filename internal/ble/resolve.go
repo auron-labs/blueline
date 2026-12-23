@@ -84,8 +84,8 @@ func (d *Document) NodeTheme(n *Node) Theme {
 		chain = append(chain, p)
 	}
 	t := d.DefaultTheme()
-	for i := len(chain) - 1; i >= 0; i-- {
-		if m, ok := chain[i].get("theme"); ok {
+	for i, c := range slices.Backward(chain) {
+		if m, ok := c.get("theme"); ok {
 			if tm, ok := m.(map[string]any); ok {
 				for k, v := range tm {
 					if s, ok := v.(string); ok {
@@ -95,7 +95,7 @@ func (d *Document) NodeTheme(n *Node) Theme {
 			}
 		}
 		if i == len(chain)-1 {
-			maps.Copy(t, d.FrameThemes[chain[i].ID])
+			maps.Copy(t, d.FrameThemes[c.ID])
 		}
 	}
 	return t
@@ -140,8 +140,8 @@ func (d *Document) VariableValue(name string, t Theme) (any, bool) {
 		return nil, false
 	}
 	if list, isList := v.Value.([]any); isList {
-		for i := len(list) - 1; i >= 0; i-- {
-			if entry, ok := list[i].(map[string]any); ok && themeSatisfied(entry, t, owner) {
+		for _, l := range slices.Backward(list) {
+			if entry, ok := l.(map[string]any); ok && themeSatisfied(entry, t, owner) {
 				return entry["value"], true
 			}
 		}
@@ -508,7 +508,7 @@ func applyDescendants(d *Document, root *Expanded, ref *Node) {
 		}
 		target := root
 		found := true
-		for _, seg := range strings.Split(path, "/") {
+		for seg := range strings.SplitSeq(path, "/") {
 			next := findExpandedE(target, seg)
 			if next == nil {
 				found = false

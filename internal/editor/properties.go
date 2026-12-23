@@ -357,7 +357,7 @@ func (a *editorApp) layerMetadataSection(e *ble.Expanded) {
 			if keys == "" {
 				return
 			}
-			for _, key := range strings.Split(keys, "\x00") {
+			for key := range strings.SplitSeq(keys, "\x00") {
 				a.metadataRow(id, key)
 			}
 		})

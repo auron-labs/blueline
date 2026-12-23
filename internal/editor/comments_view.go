@@ -8,6 +8,7 @@ import (
 	"blueline/internal/session"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,10 +51,10 @@ func (cv *canvas) commentPins() []commentPin {
 
 func (cv *canvas) pinAt(pt P) string {
 	pins := cv.commentPins()
-	for i := len(pins) - 1; i >= 0; i-- {
-		dx, dy := pt.X-float64(pins[i].x), pt.Y-float64(pins[i].y)
+	for _, pin := range slices.Backward(pins) {
+		dx, dy := pt.X-float64(pin.x), pt.Y-float64(pin.y)
 		if dx*dx+dy*dy <= (pinRadius+2)*(pinRadius+2) {
-			return pins[i].id
+			return pin.id
 		}
 	}
 	return ""

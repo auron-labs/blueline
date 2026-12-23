@@ -92,9 +92,7 @@ func buildReact(src Source, opts Options) (*Result, error) {
 	}
 
 	export := &Result{Files: map[string][]byte{componentFile: []byte(out.String())}, Main: componentFile, Warnings: b.assets.warnings}
-	for name, data := range b.assets.files {
-		export.Files[name] = data
-	}
+	maps.Copy(export.Files, b.assets.files)
 	return export, nil
 }
 

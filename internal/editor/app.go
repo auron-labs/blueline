@@ -9,6 +9,7 @@ import (
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -272,8 +273,7 @@ func (cv *canvas) layerEntries(list []*ble.Expanded) []layerEntry {
 	var out []layerEntry
 	var walk func(list []*ble.Expanded, depth int)
 	walk = func(list []*ble.Expanded, depth int) {
-		for i := len(list) - 1; i >= 0; i-- {
-			e := list[i]
+		for i, e := range slices.Backward(list) {
 			id := e.Path()
 			out = append(out, layerEntry{e: e, id: id, depth: depth, i: i})
 			if len(e.Children) > 0 && !cv.collapsed[id] {
@@ -302,8 +302,7 @@ func (cv *canvas) searchLayerEntries(list []*ble.Expanded, query string) []layer
 	var out []layerEntry
 	var walk func(list []*ble.Expanded)
 	walk = func(list []*ble.Expanded) {
-		for i := len(list) - 1; i >= 0; i-- {
-			e := list[i]
+		for i, e := range slices.Backward(list) {
 			if strings.Contains(strings.ToLower(e.Node.Label()), query) {
 				out = append(out, layerEntry{e: e, id: e.Path(), i: i, flat: true})
 			}
@@ -1513,9 +1512,7 @@ func (a *editorApp) scriptInputs(cur func() *ble.Expanded) {
 				mm := map[string]any{}
 				raw, _ := e.Node.Get("inputs")
 				m, _ := raw.(map[string]any)
-				for k, val := range m {
-					mm[k] = val
-				}
+				maps.Copy(mm, m)
 				mm[in.Name] = x
 				e.Node.Set("inputs", mm)
 			})

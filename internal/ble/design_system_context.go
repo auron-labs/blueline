@@ -1,6 +1,9 @@
 package ble
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // DesignSystemContext is the design system catalogue the Agent and MCP
 // receive.
@@ -54,9 +57,7 @@ func (d *Document) DesignSystemContext() *DesignSystemContext {
 		Themes: cloneStringSlices(owner.Themes), ActiveTheme: owner.DefaultTheme(),
 		Tokens: map[string]DesignSystemToken{}, TextStyles: map[string]TextStyleMetadata{}, Components: map[string]DesignSystemComponent{},
 	}
-	for axis, mode := range d.DefaultTheme() {
-		context.ActiveTheme[axis] = mode
-	}
+	maps.Copy(context.ActiveTheme, d.DefaultTheme())
 	qualify := func(name string) string { return prefix + name }
 	for name, variable := range owner.Variables {
 		if variable == nil {

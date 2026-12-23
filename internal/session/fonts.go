@@ -48,7 +48,7 @@ func fontAvailable(family string) bool {
 
 func fontStack(value string) []string {
 	var stack []string
-	for _, f := range strings.Split(value, ",") {
+	for f := range strings.SplitSeq(value, ",") {
 		if f = strings.Trim(strings.TrimSpace(f), `"'`); f != "" {
 			stack = append(stack, f)
 		}

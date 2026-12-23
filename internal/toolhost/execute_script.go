@@ -164,7 +164,7 @@ func snippetFailure(ctx context.Context, rt *moejs.Runtime, err error, helpers, 
 	if cause := exc.Unwrap(); cause != nil {
 		msg = cause.Error()
 	}
-	for _, line := range strings.Split(exceptionStack(rt, exc), "\n") {
+	for line := range strings.SplitSeq(exceptionStack(rt, exc), "\n") {
 		m := stackFrame.FindStringSubmatch(strings.TrimSpace(line))
 		if m != nil && isScriptName(m[1], helpers) {
 			line, _ := strconv.Atoi(m[2])

@@ -8,6 +8,7 @@ package ble
 import (
 	"iter"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -307,7 +308,7 @@ func (l *LaidOut) Find(id string) *Expanded {
 	if !nested || e == nil {
 		return e
 	}
-	for _, seg := range strings.Split(rest, "/") {
+	for seg := range strings.SplitSeq(rest, "/") {
 		if e = nearestDescendant(e, seg); e == nil {
 			return l.byPath[id]
 		}
@@ -422,10 +423,10 @@ func (d *Document) ThemeAt(e *Expanded) Theme {
 		chain = append(chain, p)
 	}
 	t := d.DefaultTheme()
-	for i := len(chain) - 1; i >= 0; i-- {
-		applyThemeProp(t, chain[i].Node)
+	for i, c := range slices.Backward(chain) {
+		applyThemeProp(t, c.Node)
 		if i == len(chain)-1 {
-			maps.Copy(t, d.FrameThemes[chain[i].Node.ID])
+			maps.Copy(t, d.FrameThemes[c.Node.ID])
 		}
 	}
 	return t

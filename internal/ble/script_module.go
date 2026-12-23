@@ -168,8 +168,7 @@ func ValidateScriptFile(name, content string) error {
 	if strings.HasSuffix(name, ".json") {
 		var v any
 		err := json.Unmarshal([]byte(content), &v)
-		var syntax *json.SyntaxError
-		if errors.As(err, &syntax) {
+		if syntax, ok := errors.AsType[*json.SyntaxError](err); ok {
 			line, col := 1+strings.Count(content[:syntax.Offset], "\n"), int(syntax.Offset)-strings.LastIndex(content[:syntax.Offset], "\n")
 			return fmt.Errorf("%s:%d:%d: invalid JSON: %w", name, line, col, err)
 		}

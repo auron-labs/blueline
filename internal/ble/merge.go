@@ -4,6 +4,7 @@ package ble
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -68,15 +69,11 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 	if len(from.LayerMetadata) > 0 && to.LayerMetadata == nil {
 		to.LayerMetadata = map[string]map[string]MetadataEntry{}
 	}
-	for id, entries := range from.LayerMetadata {
-		to.LayerMetadata[id] = entries
-	}
+	maps.Copy(to.LayerMetadata, from.LayerMetadata)
 	if len(from.KeptValues) > 0 && to.KeptValues == nil {
 		to.KeptValues = map[string]map[string]any{}
 	}
-	for id, values := range from.KeptValues {
-		to.KeptValues[id] = values
-	}
+	maps.Copy(to.KeptValues, from.KeptValues)
 	return renamed, notes, d.Validate()
 }
 

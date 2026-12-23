@@ -12,6 +12,7 @@ import (
 	"blueline/internal/render"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo/style"
@@ -74,9 +75,9 @@ func (w *svgWriter) newID(prefix string) string {
 // topColor is the colour of the top-most paint that has one, as text and
 // icons use.
 func topColor(paints []ble.Paint) (style.Color, bool) {
-	for i := len(paints) - 1; i >= 0; i-- {
-		if paints[i].HasColor {
-			return render.UIColor(paints[i].Color), true
+	for _, paint := range slices.Backward(paints) {
+		if paint.HasColor {
+			return render.UIColor(paint.Color), true
 		}
 	}
 	return style.Color{}, false

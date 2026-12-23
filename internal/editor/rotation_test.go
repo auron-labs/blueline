@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -162,12 +163,7 @@ func marquee(cv *canvas, x0, y0, x1, y1 float64) {
 }
 
 func contains(list []string, id string) bool {
-	for _, v := range list {
-		if v == id {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, id)
 }
 
 func TestMarqueeUsesTheRotatedOutline(t *testing.T) {

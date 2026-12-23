@@ -396,12 +396,12 @@ func (d *Document) overrideExpanded(layer instanceLayer, property string, value 
 		return nil
 	}
 	root := layer.e
-	for range strings.Split(layer.path, "/") {
+	for range strings.SplitSeq(layer.path, "/") {
 		root = root.Parent
 	}
 	reaches := func(key string) bool {
 		target := root
-		for _, id := range strings.Split(key, "/") {
+		for id := range strings.SplitSeq(key, "/") {
 			if target = findExpandedE(target, id); target == nil {
 				return false
 			}

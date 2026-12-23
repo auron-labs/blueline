@@ -59,9 +59,8 @@ func TestCallCarriesRootAndDistinguishesFailures(t *testing.T) {
 		t.Fatalf("want the tool's error, got %v", err)
 	}
 
-	var dial *DialError
 	_, err = Call(ctx, filepath.Join(filepath.Dir(sock), "none.sock"), "c1", "", "list", nil)
-	if !errors.As(err, &dial) {
+	if _, ok := errors.AsType[*DialError](err); !ok {
 		t.Fatalf("want DialError, got %v", err)
 	}
 }
@@ -203,8 +202,7 @@ func TestControlToSilentPeerFailsAtDeadline(t *testing.T) {
 	}()
 	start := time.Now()
 	_, err = QueryStatus(context.Background(), sock)
-	var noReply *NoReplyError
-	if !errors.As(err, &noReply) {
+	if _, ok := errors.AsType[*NoReplyError](err); !ok {
 		t.Fatalf("want NoReplyError, got %v", err)
 	}
 	if d := time.Since(start); d < statusTimeout/2 || d > 3*statusTimeout {

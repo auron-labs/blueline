@@ -239,9 +239,7 @@ func (s *Session) IconifyNamesLoad(names []string) (fetch, arrived func()) {
 			jobs := make(chan pendingIconify, len(owned))
 			var wg sync.WaitGroup
 			for range min(iconifyFetchConcurrency, len(owned)) {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
+				wg.Go(func() {
 					for p := range jobs {
 						err := downloadIconify(p.name)
 						if errors.Is(err, errIconifyNotServed) {
@@ -251,7 +249,7 @@ func (s *Session) IconifyNamesLoad(names []string) (fetch, arrived func()) {
 						}
 						finishIconifyAttempt(p.name, p.attempt, err)
 					}
-				}()
+				})
 			}
 			for _, p := range owned {
 				jobs <- p

@@ -185,9 +185,7 @@ func diffTokens(before, after *ble.Document) []DesignChange {
 	}
 	selections := map[string]ble.Theme{}
 	for _, d := range []*ble.Document{before, after} {
-		for label, theme := range modeSelections(d) {
-			selections[label] = theme
-		}
+		maps.Copy(selections, modeSelections(d))
 	}
 	changes := make([]DesignChange, 0, len(names))
 	for _, name := range slices.Sorted(maps.Keys(names)) {

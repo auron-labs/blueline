@@ -575,7 +575,7 @@ func scanIconifyColors(inner string) (current, hardcoded bool) {
 				current, hardcoded = current || c, hardcoded || h
 			}
 			if name == "style" {
-				for _, declaration := range strings.Split(attr.Value, ";") {
+				for declaration := range strings.SplitSeq(attr.Value, ";") {
 					key, value, found := strings.Cut(declaration, ":")
 					if !found || !paintAttribute(strings.ToLower(strings.TrimSpace(key))) {
 						continue

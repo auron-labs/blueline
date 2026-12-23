@@ -189,7 +189,7 @@ func TestClosingAProjectFromItsRowMenu(t *testing.T) {
 	for _, name := range []string{"a", "b", "c"} {
 		s := w.openSpace("/code/"+name, name)
 		app := &editorApp{space: s}
-		doc := &closingDocument{harnessDocument: harnessDocument{state: mygo.DocumentState{Name: name + ".ble"}}}
+		doc := &closingDocument{state: mygo.DocumentState{Name: name + ".ble"}}
 		doc.close = func() { s.remove(app) }
 		app.doc, s.last = doc, doc
 		s.editors = append(s.editors, app)

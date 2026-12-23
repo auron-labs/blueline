@@ -29,9 +29,7 @@ func TestEqualDoesNotReadLiveDocumentWhileEditing(t *testing.T) {
 
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
@@ -40,7 +38,7 @@ func TestEqualDoesNotReadLiveDocumentWhileEditing(t *testing.T) {
 				documentsEqual(s.Doc, saved)
 			}
 		}
-	}()
+	})
 	node := s.Doc.Find("text0-0")
 	for i := range 200 {
 		if err := s.WS.EditSimple("move", func(*ble.Document) {

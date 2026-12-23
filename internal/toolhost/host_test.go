@@ -79,14 +79,12 @@ func TestToolHostSerializesConcurrentEdits(t *testing.T) {
 	h := newTestHost(map[string]*session.Session{"/design.ble": s})
 	var wg sync.WaitGroup
 	for range 12 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			payload := json.RawMessage(`{"filePath":"/design.ble","input":"doc.create('rectangle',{width:20,height:20})"}`)
 			if _, err := h.Serve("", "", "execute", payload); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if n := s.Doc.NodeCount(); n != 12 {

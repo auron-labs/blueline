@@ -150,10 +150,8 @@ func (s *Session) AddFontFile(src string) (string, error) {
 		if d.Blueline == nil {
 			d.Blueline = &ble.BluelineMetadata{SchemaVersion: 1}
 		}
-		for _, existing := range d.Blueline.Fonts {
-			if existing == file {
-				return
-			}
+		if slices.Contains(d.Blueline.Fonts, file) {
+			return
 		}
 		d.Blueline.Fonts = append(d.Blueline.Fonts, file)
 	})

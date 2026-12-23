@@ -8,6 +8,7 @@ package markup
 import (
 	"blueline/internal/ble"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -113,9 +114,7 @@ func Build(src Source, opts Options) (*Result, error) {
 	} else {
 		b.writePlain(out, page, opts)
 	}
-	for name, data := range b.assets.files {
-		out.Files[name] = data
-	}
+	maps.Copy(out.Files, b.assets.files)
 	out.Warnings = b.assets.warnings
 	return out, nil
 }

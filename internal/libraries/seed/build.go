@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 )
 
 type obj = map[string]any
@@ -74,12 +75,8 @@ func contract(tokens []contractToken) []any {
 
 func with(base obj, more obj) obj {
 	out := obj{}
-	for k, v := range base {
-		out[k] = v
-	}
-	for k, v := range more {
-		out[k] = v
-	}
+	maps.Copy(out, base)
+	maps.Copy(out, more)
 	return out
 }
 

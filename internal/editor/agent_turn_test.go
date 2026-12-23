@@ -70,8 +70,7 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 		t.Fatal("Send enabled while the project has a turn running")
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	working.finishAgent(ctx, working.agent.conversation(), token, "Done", nil)
 	if redraws == 0 {
 		t.Fatal("the waiting window was not redrawn when the turn ended")

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -40,10 +41,8 @@ func newHTMLAssets(embed bool) *htmlAssets {
 }
 
 func (a *htmlAssets) warn(message string) {
-	for _, w := range a.warnings {
-		if w == message {
-			return
-		}
+	if slices.Contains(a.warnings, message) {
+		return
 	}
 	a.warnings = append(a.warnings, message)
 }

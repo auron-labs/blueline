@@ -8,8 +8,8 @@ import (
 )
 
 func TestKeyPressRunsAtMostOneCommand(t *testing.T) {
-	for key := ui.Key(0); key < 256; key++ {
-		for mods := ui.Modifiers(0); mods < 16; mods++ {
+	for key := range ui.Key(256) {
+		for mods := range ui.Modifiers(16) {
 			ev := ui.InputEvent{Key: key, Mods: mods}
 			var ids []string
 			for _, c := range commands {

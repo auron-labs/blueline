@@ -499,8 +499,7 @@ type panePage struct {
 // tool host's error type.
 func (p panePage) EvalContext(ctx context.Context, code string) (any, error) {
 	v, err := p.Page.EvalContext(ctx, code)
-	var thrown *mygo.EvalError
-	if errors.As(err, &thrown) {
+	if thrown, ok := errors.AsType[*mygo.EvalError](err); ok {
 		return v, &toolhost.PageScriptError{Message: thrown.Message}
 	}
 	return v, err //nolint:wrapcheck // the page's other errors pass through as they are

@@ -105,7 +105,7 @@ var cssGenericFamilies = map[string]bool{
 func cssFamily(list string) string {
 	var out []string
 	last := ""
-	for _, name := range strings.Split(list, ",") {
+	for name := range strings.SplitSeq(list, ",") {
 		name = strings.Trim(strings.TrimSpace(name), `"'`)
 		if name == "" {
 			continue
@@ -123,7 +123,7 @@ func cssFamily(list string) string {
 }
 
 func bareFamily(name string) bool {
-	for _, word := range strings.Fields(name) {
+	for word := range strings.FieldsSeq(name) {
 		for i, r := range word {
 			letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '_' || r == '-'
 			if !letter && (i == 0 || r < '0' || r > '9') {
@@ -335,8 +335,8 @@ func paintOpacity(paint map[string]any) float64 {
 // ink is the colour of a text or icon layer, the top-most paint that has one.
 func (b *htmlBuilder) ink(n *ble.Node, t ble.Theme) htmlColor {
 	list := b.paints(n.Value("fill"), t)
-	for i := len(list) - 1; i >= 0; i-- {
-		if c, ok := b.paintColor(list[i], t); ok {
+	for _, l := range slices.Backward(list) {
+		if c, ok := b.paintColor(l, t); ok {
 			return c
 		}
 	}
@@ -844,8 +844,8 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 
 	fill := "none"
 	list := b.paints(n.Value("fill"), t)
-	for i := len(list) - 1; i >= 0; i-- {
-		if c, ok := b.paintColor(list[i], t); ok {
+	for _, l := range slices.Backward(list) {
+		if c, ok := b.paintColor(l, t); ok {
 			el.Decls = append(el.Decls, cssDecl{Prop: "fill", Value: c.Text})
 			fill = ""
 			break
@@ -859,8 +859,8 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 
 func (b *htmlBuilder) vectorStroke(el *htmlElem, n *ble.Node, t ble.Theme) {
 	list := b.paints(n.Value("stroke"), t)
-	for i := len(list) - 1; i >= 0; i-- {
-		c, ok := b.paintColor(list[i], t)
+	for _, l := range slices.Backward(list) {
+		c, ok := b.paintColor(l, t)
 		if !ok {
 			continue
 		}

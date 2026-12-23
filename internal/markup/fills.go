@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image/png"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -65,8 +66,7 @@ func (b *htmlBuilder) fills(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.The
 		return
 	}
 	var images []string
-	for i := len(list) - 1; i >= 0; i-- {
-		paint := list[i]
+	for i, paint := range slices.Backward(list) {
 		if paint.Kind == ble.SolidPaint {
 			c, ok := b.paintColor(paint, t)
 			switch {
@@ -206,8 +206,7 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 		return ""
 	}
 	var layers []string
-	for i := len(list) - 1; i >= 0; i-- {
-		paint := list[i]
+	for _, paint := range slices.Backward(list) {
 		object := paint.Object()
 		switch paint.Kind {
 		case ble.SolidPaint:

@@ -423,7 +423,7 @@ func callDetails(call *agent.Call, colors agentPalette) {
 	case call.Diff != "":
 		lines, more := limitLines(call.Diff, callDiffLines)
 		box(func() {
-			for _, line := range strings.Split(lines, "\n") {
+			for line := range strings.SplitSeq(lines, "\n") {
 				tint := colors.secondary
 				switch {
 				case strings.HasPrefix(line, "@@"):

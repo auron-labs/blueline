@@ -119,8 +119,7 @@ type PageScriptError struct{ Message string }
 func (e *PageScriptError) Error() string { return "page script: " + e.Message }
 
 func pageError(err error) error {
-	var js *PageScriptError
-	if errors.As(err, &js) {
+	if js, ok := errors.AsType[*PageScriptError](err); ok {
 		return errors.New("browser: " + js.Message)
 	}
 	return fmt.Errorf("browser: %w", err)

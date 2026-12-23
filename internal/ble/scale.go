@@ -12,6 +12,7 @@ package ble
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -186,9 +187,7 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	// Paths come from the expansion itself and overrides here change only
 	// properties, so every path stays valid while the map is assembled.
 	all := map[string]any{}
-	for k, v := range ref.descendantsMap() {
-		all[k] = v
-	}
+	maps.Copy(all, ref.descendantsMap())
 	changed := false
 	var walk func(e *Expanded, prefix string)
 	walk = func(e *Expanded, prefix string) {

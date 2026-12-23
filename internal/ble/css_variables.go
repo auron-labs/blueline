@@ -7,6 +7,7 @@ package ble
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -359,9 +360,7 @@ func (w *Workspace) ImportCSSVariables(css, axis, mode string) (*CSSImport, erro
 			theme := base
 			if step != "" {
 				theme = Theme{}
-				for k, v := range base {
-					theme[k] = v
-				}
+				maps.Copy(theme, base)
 				theme[axis] = existingMode(d.Themes[axis], step)
 			}
 			set := defaults

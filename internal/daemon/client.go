@@ -184,8 +184,7 @@ func replaceStaleDaemon(ctx context.Context) error {
 	}
 	sock := toolbus.AppSocketPath()
 	st, err := toolbus.QueryStatus(ctx, sock)
-	var dial *toolbus.DialError
-	if errors.As(err, &dial) {
+	if _, ok := errors.AsType[*toolbus.DialError](err); ok {
 		return err
 	}
 	if err != nil || st.Owner != toolbus.OwnerDaemon {

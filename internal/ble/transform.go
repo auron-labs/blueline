@@ -142,8 +142,8 @@ func (c Chain) ToLayout(p Point) Point {
 
 // ToDoc maps a point in the node's layout frame to the document frame.
 func (c Chain) ToDoc(p Point) Point {
-	for i := len(c) - 1; i >= 0; i-- {
-		p = c[i].Apply(p)
+	for _, v := range slices.Backward(c) {
+		p = v.Apply(p)
 	}
 	return p
 }

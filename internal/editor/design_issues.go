@@ -147,7 +147,7 @@ func (g literalGroup) shownToken() string {
 // edges an overflow finding reports, such as "right by 7, bottom by 5".
 func overflowText(edges, frame string) string {
 	var past []string
-	for _, part := range strings.Split(edges, ", ") {
+	for part := range strings.SplitSeq(edges, ", ") {
 		if edge, by, found := strings.Cut(part, " by "); found {
 			past = append(past, by+" px past the "+edge+" edge")
 		}

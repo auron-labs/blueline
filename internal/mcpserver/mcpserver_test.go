@@ -78,8 +78,7 @@ func releaseDaemon(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := daemon.Stop(ctx); err != nil {
-		var dial *toolbus.DialError
-		if !errors.As(err, &dial) {
+		if _, ok := errors.AsType[*toolbus.DialError](err); !ok {
 			t.Errorf("release the daemon: %v", err)
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -125,12 +126,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 }
 
 func hostAllowed(host string, allowed []string) bool {
-	for _, h := range allowed {
-		if host == h {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(allowed, host)
 }
 
 // authorized compares the bearer token with the stored key in constant time.

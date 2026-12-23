@@ -6,6 +6,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -84,9 +85,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	}
 	args := func(node string, more map[string]any) map[string]any {
 		m := map[string]any{"filePath": home, "nodeId": node}
-		for k, v := range more {
-			m[k] = v
-		}
+		maps.Copy(m, more)
 		return m
 	}
 	for _, bad := range []map[string]any{

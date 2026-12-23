@@ -32,7 +32,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 	}
 	keep := map[string]bool{}
 	for _, c := range d.Comments() {
-		for _, id := range strings.Split(c.NodeID, "/") {
+		for id := range strings.SplitSeq(c.NodeID, "/") {
 			keep[id] = true
 		}
 	}
@@ -101,8 +101,8 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 				}
 				return
 			}
-			for i := len(restores) - 1; i >= 0; i-- {
-				restores[i]()
+			for _, restore := range slices.Backward(restores) {
+				restore()
 			}
 			if len(batch) > 1 {
 				try(batch[:len(batch)/2])
