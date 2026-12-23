@@ -3,6 +3,7 @@ package server
 import (
 	"blueline/internal/fonts"
 	"blueline/internal/poll"
+	"blueline/internal/testsupport/testhome"
 	"blueline/internal/toolbus"
 	"context"
 	"encoding/json"
@@ -20,10 +21,13 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	remove := testhome.Set()
 	if err := fonts.Register(); err != nil {
 		panic(err)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	remove()
+	os.Exit(code)
 }
 
 // shortDir is a temp dir with a path short enough for a unix socket.
@@ -451,11 +455,20 @@ func TestTheExtensionAPIRunsWhileTheDaemonOwnsTheSocket(t *testing.T) {
 	addr := free.Addr().String()
 	_ = free.Close()
 	d := startDaemonAt(t, addr)
-	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
-	if err != nil {
-		t.Fatalf("API not listening: %v", err)
+	// The API starts after the daemon claims the socket, which is all
+	// startDaemonAt waits for.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if poll.Until(ctx, 10*time.Millisecond, func() bool {
+		conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+		if err != nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
+	}) != nil {
+		t.Fatal("the API never listened")
 	}
-	_ = conn.Close()
 	if err := d.release(t); err != nil {
 		t.Fatal(err)
 	}

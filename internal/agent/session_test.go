@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"blueline/internal/poll"
 	"context"
 	"encoding/json"
 	"strings"
@@ -189,17 +190,21 @@ func TestIdleSessionExpires(t *testing.T) {
 	if _, err := provider.Run(ctx, keptRequest(t, key, "A real request")); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	waitSessionEnded(t, key)
+}
+
+// waitSessionEnded waits for the kept session key to end, which nothing
+// signals.
+func waitSessionEnded(t *testing.T, key string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if poll.Until(ctx, 10*time.Millisecond, func() bool {
 		sessions.Lock()
+		defer sessions.Unlock()
 		_, kept := sessions.kept[key]
-		sessions.Unlock()
-		if !kept {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("idle session was not ended")
-		}
-		time.Sleep(10 * time.Millisecond)
+		return !kept
+	}) != nil {
+		t.Fatal("idle session was not ended")
 	}
 }
