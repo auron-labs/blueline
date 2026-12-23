@@ -170,7 +170,7 @@ func (a *editorApp) catalogueSearch() {
 				field.SetTextSelection(0, math.MaxInt)
 			}
 		})
-		ui.Text(live(func() string { return commandByID("find").shortcuts()[0].String() })).Style(s.FontSize(12), s.TextColor(p.tertiary), s.NoShrink(true))
+		ui.Text(live(func() string { return shortcutText(commandByID("find")) })).Style(s.FontSize(12), s.TextColor(p.tertiary), s.NoShrink(true))
 	})
 }
 

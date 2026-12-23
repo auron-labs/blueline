@@ -212,3 +212,22 @@ func TestFindStaysShutWhereNoCanvasShows(t *testing.T) {
 		t.Fatal("find opened under the browser")
 	}
 }
+
+func TestFindKeysFollowTheCommand(t *testing.T) {
+	find := commandByID("find")
+	keys := find.keys
+	t.Cleanup(func() { find.keys = keys })
+	// A command left with no key must not take the find bar down with it.
+	find.keys = nil
+	a, tt := findEditor(t)
+	tt.KeyPress(ui.Cmd, ui.KeyF)
+	settle(tt)
+	if a.cv.find.open {
+		t.Fatal("Cmd+F opened find with no key bound")
+	}
+	a.openFind()
+	settle(tt)
+	if !a.cv.find.open {
+		t.Fatal("find did not open from its command")
+	}
+}

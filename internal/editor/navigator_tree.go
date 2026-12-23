@@ -70,14 +70,6 @@ func folderRowKey(root, folder string) string {
 	return filepath.Join(projects.DesignDir(root), filepath.FromSlash(folder))
 }
 
-// parentOf is the folder holding rel, "" for .blueline itself.
-func parentOf(rel string) string {
-	if dir := path.Dir(rel); dir != "." {
-		return dir
-	}
-	return ""
-}
-
 // designDir is the folder the project's designs are in, as open designs name
 // it.
 func (s *workspace) designDir() string {
@@ -150,7 +142,7 @@ func folderTree(folders []string, entries []navEntry) map[string]*navTreeFolder 
 		if f := tree[folder]; f != nil {
 			return f
 		}
-		parent := ensure(parentOf(folder))
+		parent := ensure(projects.ParentFolder(folder))
 		parent.folders = append(parent.folders, folder)
 		tree[folder] = &navTreeFolder{}
 		return tree[folder]
@@ -159,12 +151,12 @@ func folderTree(folders []string, entries []navEntry) map[string]*navTreeFolder 
 		ensure(folder)
 	}
 	for _, e := range entries {
-		folder := parentOf(e.rel)
+		folder := projects.ParentFolder(e.rel)
 		ensure(folder).entries = append(ensure(folder).entries, e)
 		if e.system {
 			continue
 		}
-		for ; folder != ""; folder = parentOf(folder) {
+		for ; folder != ""; folder = projects.ParentFolder(folder) {
 			tree[folder].count++
 		}
 	}
@@ -329,7 +321,7 @@ func arrivedRows(root string, old, next projectScan) []string {
 		if known[d.RelPath()] || lost && !slices.Contains(old.folders, d.Folder) {
 			continue
 		}
-		for folder := d.Folder; folder != ""; folder = parentOf(folder) {
+		for folder := d.Folder; folder != ""; folder = projects.ParentFolder(folder) {
 			keys = append(keys, folderRowKey(root, folder))
 		}
 	}
@@ -340,7 +332,7 @@ func arrivedRows(root string, old, next projectScan) []string {
 // project's first.
 func folderChain(root, folder string) []string {
 	var keys []string
-	for ; folder != ""; folder = parentOf(folder) {
+	for ; folder != ""; folder = projects.ParentFolder(folder) {
 		keys = append(keys, folderRowKey(root, folder))
 	}
 	keys = append(keys, root)
@@ -353,5 +345,5 @@ func (s *workspace) revealKeys(a *editorApp) []string {
 	if s.key == "" {
 		return nil
 	}
-	return folderChain(s.key, parentOf(s.designRel(a)))
+	return folderChain(s.key, projects.ParentFolder(s.designRel(a)))
 }

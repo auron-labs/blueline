@@ -50,6 +50,18 @@ type command struct {
 	global bool
 }
 
+// do runs the command on cv and reports whether it did anything.
+func (c *command) do(cv *canvas) bool {
+	if c.try != nil {
+		return c.try(cv)
+	}
+	if c.run != nil {
+		c.run(cv)
+		return true
+	}
+	return false
+}
+
 func plain(key ui.Key) shortcut       { return shortcut{key: key} }
 func cmdKey(key ui.Key) shortcut      { return shortcut{key: key, mods: ui.Cmd} }
 func shiftKey(key ui.Key) shortcut    { return shortcut{key: key, mods: ui.Shift} }
@@ -332,23 +344,20 @@ func keyCommand(ev ui.InputEvent) *command {
 }
 
 func menuItem(id string) *mygo.MenuItem {
-	for i := range commands {
-		c := &commands[i]
-		if c.id != id {
-			continue
-		}
-		item := &mygo.MenuItem{Label: c.label}
-		if keys := c.shortcuts(); len(keys) > 0 {
-			item.Accelerator = keys[0].accelerator()
-		}
-		if c.window != nil {
-			item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }
-		} else {
-			item.Click = func(_ *mygo.MenuItem, w *mygo.Window) {
-				commandFromMenu(w, func(cv *canvas) { c.run(cv) })
-			}
-		}
-		return item
+	c := commandByID(id)
+	if c == nil {
+		panic("no command " + id)
 	}
-	panic("no command " + id)
+	item := &mygo.MenuItem{Label: c.label}
+	if keys := c.shortcuts(); len(keys) > 0 {
+		item.Accelerator = keys[0].accelerator()
+	}
+	if c.window != nil {
+		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) { c.window(w) }
+	} else {
+		item.Click = func(_ *mygo.MenuItem, w *mygo.Window) {
+			commandFromMenu(w, func(cv *canvas) { c.do(cv) })
+		}
+	}
+	return item
 }

@@ -160,6 +160,17 @@ func shortcutText(c *command) string {
 	return strings.Join(parts, ", ")
 }
 
+// onCommandKeys runs fn for each of the command's keys, pressed anywhere in
+// the view being built, and follows the keys as Settings changes them.
+func onCommandKeys(id string, fn func()) {
+	c := commandByID(id)
+	ui.DynamicOn(live(func() string { return shortcutText(c) }), func(string) {
+		for _, sc := range c.shortcuts() {
+			ui.Shortcut(sc.mods, sc.key, act(fn))
+		}
+	})
+}
+
 // commandShortcut shows the command's first key by a popover menu item.
 func commandShortcut(item *ui.MenuItem, id string) *ui.MenuItem {
 	if keys := commandByID(id).shortcuts(); len(keys) > 0 {

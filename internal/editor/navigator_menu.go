@@ -167,7 +167,7 @@ func (w *editorWindow) currentFolder() (*workspace, string, bool) {
 		}
 	}
 	if app := w.editor(); app != nil && app.space.key != "" {
-		return app.space, parentOf(app.space.designRel(app)), true
+		return app.space, projects.ParentFolder(app.space.designRel(app)), true
 	}
 	return nil, "", false
 }

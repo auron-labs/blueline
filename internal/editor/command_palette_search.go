@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/dustin/go-humanize"
 )
@@ -223,18 +222,15 @@ func paletteSelection(rows []paletteRow, chosen string) string {
 }
 
 // splitMatch cuts text around the first place query is in it, without regard to
-// case. A text without it is all before.
+// case, by the rule matchesQuery finds it with. A text without it is all
+// before.
 func splitMatch(text, query string) (before, match, after string) {
-	runes, n := []rune(text), utf8.RuneCountInString(query)
-	if n == 0 {
+	found := matchRanges(text, query, findOptions{})
+	if len(found) == 0 {
 		return text, "", ""
 	}
-	for i := 0; i+n <= len(runes); i++ {
-		if strings.EqualFold(string(runes[i:i+n]), query) {
-			return string(runes[:i]), string(runes[i : i+n]), string(runes[i+n:])
-		}
-	}
-	return text, "", ""
+	runes, at := []rune(text), found[0]
+	return string(runes[:at[0]]), string(runes[at[0]:at[1]]), string(runes[at[1]:])
 }
 
 // editedAgos word how long ago a file was written, within the day.

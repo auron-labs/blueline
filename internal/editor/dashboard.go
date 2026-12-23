@@ -149,9 +149,7 @@ func recentProjects(registered []projects.Project) []projects.Project {
 func (w *editorWindow) homeView() {
 	p := appPalette()
 	d := w.dash
-	ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
-		ui.Shortcut(key.mods, key.key, act(d.focusProjectSearch))
-	})
+	onCommandKeys("find", d.focusProjectSearch)
 	ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.bg)).Children(func() {
 		ui.ScrollView().Key("home").Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(40, 24), style.Align(style.Center)).Children(func() {

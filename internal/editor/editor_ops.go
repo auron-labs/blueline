@@ -185,14 +185,11 @@ func (s *canvas) adopt(d *ble.Document, p clipPayload, defs, nodes []*ble.Node) 
 	return nil
 }
 
-func (s *canvas) editCommand(name string) bool {
-	for i := range commands {
-		if cmd := &commands[i]; cmd.id == name && cmd.run != nil {
-			cmd.run(s)
-			return true
-		}
-	}
-	return false
+// editCommand runs the command a menu sent the canvas, and reports whether it
+// did anything.
+func (s *canvas) editCommand(id string) bool {
+	c := commandByID(id)
+	return c != nil && c.do(s)
 }
 
 func (s *canvas) pasteAtSelection() {

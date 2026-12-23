@@ -1338,14 +1338,8 @@ func (cv *canvas) key(ev ui.InputEvent) bool {
 	if cv.present.active() {
 		return cv.present.key(cv, ev)
 	}
-	if found := keyCommand(ev); found != nil {
-		if found.try == nil {
-			found.run(cv)
-			return true
-		}
-		if found.try(cv) {
-			return true
-		}
+	if found := keyCommand(ev); found != nil && found.do(cv) {
+		return true
 	}
 	for _, m := range cv.keyModes(ev.Key) {
 		if m.active() && m.key(cv, ev) {

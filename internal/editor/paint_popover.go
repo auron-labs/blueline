@@ -315,8 +315,9 @@ func (a *editorApp) stopRow(e *ble.Expanded, key string, value func() any, i, k,
 	}
 	setStop := func(change func(stop map[string]any)) any {
 		return ble.UpdateFill(value(), i, func(p map[string]any) {
-			list, _ := p["colors"].([]any)
-			change(list[k].(map[string]any))
+			if stops := gradientStops(p); k < len(stops) {
+				change(stops[k])
+			}
 		})
 	}
 	position := bound(func() float64 { v, _ := ble.Number(stop()["position"]); return v }, func(v float64) {
@@ -329,8 +330,13 @@ func (a *editorApp) stopRow(e *ble.Expanded, key string, value func() any, i, k,
 		components.NumberInput(position, 0, 1, 0.05).Key(fmt.Sprintf("stop-pos-%s-%d", key, k)).Style(style.Width(72)).Label(fmt.Sprintf("Stop %d position", k+1))
 		components.IconButton(lucide.X(), fmt.Sprintf("Remove stop %d", k+1), components.IconButtonCompact).Disabled(n <= 2).OnClick(func() {
 			edit("Remove gradient stop", ble.UpdateFill(value(), i, func(p map[string]any) {
-				list, _ := p["colors"].([]any)
-				p["colors"] = append(list[:k:k], list[k+1:]...)
+				var kept []any
+				for j, stop := range gradientStops(p) {
+					if j != k {
+						kept = append(kept, stop)
+					}
+				}
+				p["colors"] = kept
 			}))
 		})
 	})

@@ -46,8 +46,8 @@ func reservedFolder(parent, name string) bool {
 // component libraries.
 func VendoredDir(root string) string { return filepath.Join(DesignDir(root), librariesDirName) }
 
-// parentFolder is the folder holding the entry at rel.
-func parentFolder(rel string) string {
+// ParentFolder is the folder holding the entry at rel.
+func ParentFolder(rel string) string {
 	if dir := path.Dir(rel); dir != "." {
 		return dir
 	}
@@ -92,7 +92,7 @@ func walkDesignFolder(root string, visit func(rel string, entry fs.DirEntry)) er
 		}
 		rel = filepath.ToSlash(rel)
 		switch {
-		case entry.IsDir() && reservedFolder(parentFolder(rel), entry.Name()):
+		case entry.IsDir() && reservedFolder(ParentFolder(rel), entry.Name()):
 			return fs.SkipDir
 		case !entry.IsDir() && strings.HasPrefix(entry.Name(), "."):
 			return nil
@@ -132,9 +132,9 @@ func DiscoverFolders(p Project) ([]string, error) {
 		case entry.IsDir():
 			folders = append(folders, rel)
 		case entry.Name() == exportManifestName:
-			exports[parentFolder(rel)] = true
+			exports[ParentFolder(rel)] = true
 		case isDesignEntry(entry):
-			for folder := parentFolder(rel); folder != ""; folder = parentFolder(folder) {
+			for folder := ParentFolder(rel); folder != ""; folder = ParentFolder(folder) {
 				designed[folder] = true
 			}
 		}
@@ -324,10 +324,10 @@ func RenameFolder(p Project, folder, name string) (string, []FileMove, error) {
 		return "", nil, err
 	}
 	name = strings.TrimSpace(name)
-	if err := checkFolderName(parentFolder(folder), name); err != nil {
+	if err := checkFolderName(ParentFolder(folder), name); err != nil {
 		return "", nil, err
 	}
-	renamed := path.Join(parentFolder(folder), name)
+	renamed := path.Join(ParentFolder(folder), name)
 	if renamed == folder {
 		return folder, nil, nil
 	}

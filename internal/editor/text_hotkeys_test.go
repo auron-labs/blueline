@@ -108,6 +108,17 @@ func TestBoldAndItalicToggleAcrossTheSelection(t *testing.T) {
 	}
 }
 
+func TestTextCommandsRunFromAMenu(t *testing.T) {
+	s := textHotkeySession(t, "one/a")
+	if !s.editCommand("bold") || multiNum(t, s, "a", "fontWeight") != 700 {
+		t.Fatal("Bold from a menu did not bolden the text")
+	}
+	s.Sel = []string{"one/box"}
+	if s.editCommand("bold") {
+		t.Fatal("Bold reported a change with no text selected")
+	}
+}
+
 func TestTextHotkeysLeaveTokenBoundValuesAlone(t *testing.T) {
 	s := textHotkeySession(t, "one/a", "one/bound")
 	press(s, ui.Cmd|ui.Shift, ui.KeyPeriod)

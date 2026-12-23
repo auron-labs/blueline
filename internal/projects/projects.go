@@ -328,7 +328,7 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 		} else {
 			d = cachedDesign(file, entry.Name(), fi)
 		}
-		d.Folder = parentFolder(rel)
+		d.Folder = ParentFolder(rel)
 		designs = append(designs, d)
 	})
 	if err != nil {
@@ -884,7 +884,7 @@ func designProject(path string) ([]Project, int, string, error) {
 	}
 	rel, _ := found.Rel(canonical)
 	folder := ""
-	for name := range strings.SplitSeq(parentFolder(rel), "/") {
+	for name := range strings.SplitSeq(ParentFolder(rel), "/") {
 		if name != "" && reservedFolder(folder, name) {
 			return ps, -1, "", nil
 		}

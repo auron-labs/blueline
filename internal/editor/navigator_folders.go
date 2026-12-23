@@ -34,9 +34,8 @@ func (w *editorWindow) folderMenu(m *ui.Menu, r navRow) {
 // startNewFolder asks for the name of a folder to make in parent, below
 // parent's row.
 func (w *editorWindow) startNewFolder(s *workspace, parent string) {
-	chain := folderChain(s.key, parent)
-	w.revealInSidebar(chain...)
-	w.nav.naming.key, w.nav.naming.create, w.nav.folderName = chain[len(chain)-1], true, ""
+	w.revealInSidebar(s.key, parent)
+	w.nav.naming.key, w.nav.naming.create, w.nav.folderName = w.nav.reveal, true, ""
 }
 
 func (w *editorWindow) startRenameFolder(r navRow) {
@@ -79,7 +78,7 @@ func (w *editorWindow) createFolder(s *workspace, parent, name string) {
 	}
 	// Listed now, so the tree can scroll to it before the next reading.
 	s.scan.folders = append(slices.Clone(s.scan.folders), folder)
-	w.revealInSidebar(folderChain(s.key, folder)...)
+	w.revealInSidebar(s.key, folder)
 	s.rescanNow()
 }
 
@@ -102,7 +101,7 @@ func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 	if err != nil {
 		reportError(err)
 	} else {
-		renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, path.Join(parentOf(folder), strings.TrimSpace(name))))
+		renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, path.Join(projects.ParentFolder(folder), strings.TrimSpace(name))))
 	}
 	s.rescanNow()
 }

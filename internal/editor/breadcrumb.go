@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/projects"
 	"path"
 	"path/filepath"
 	"slices"
@@ -56,25 +57,22 @@ func (a *editorApp) crumbFolders(rel string) {
 	if s == nil || s.key == "" {
 		return
 	}
-	crumbButton("Show project "+s.name+" in sidebar", 8, func() { s.window.revealInSidebar(s.key) }, func() {
+	crumbButton("Show project "+s.name+" in sidebar", 8, func() { s.window.revealInSidebar(s.key, "") }, func() {
 		projectAvatar(s.name, 18, 4, 10)
 		crumbText(s.name)
 	}).Style(style.MinWidth(18 + 8)).Tooltip(s.name)
 	crumbSlash()
 	var folders []string
-	for folder := parentOf(rel); folder != ""; folder = parentOf(folder) {
+	for folder := projects.ParentFolder(rel); folder != ""; folder = projects.ParentFolder(folder) {
 		folders = append(folders, folder)
 	}
 	slices.Reverse(folders)
-	keys := []string{s.key}
 	for i, folder := range folders {
-		keys = append(keys, folderRowKey(s.key, folder))
 		above := len(folders) - 3 - i // the hidden folders below this one
 		if above > 0 {
 			continue
 		}
-		reveal := slices.Clone(keys)
-		label, show := "Show folder "+path.Base(folder)+" in sidebar", func() { s.window.revealInSidebar(reveal...) }
+		label, show := "Show folder "+path.Base(folder)+" in sidebar", func() { s.window.revealInSidebar(s.key, folder) }
 		if above == 0 {
 			crumbButton(label, 0, show, func() { crumbText("…") }).Tooltip(folder)
 		} else {

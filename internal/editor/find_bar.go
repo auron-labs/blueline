@@ -120,12 +120,8 @@ func (a *editorApp) openFind() {
 	}
 }
 
-// findShortcut runs find for its key, pressed anywhere in the view it is in.
-func (a *editorApp) findShortcut() {
-	ui.DynamicOn(live(func() shortcut { return commandByID("find").shortcuts()[0] }), func(key shortcut) {
-		ui.Shortcut(key.mods, key.key, act(a.openFind))
-	})
-}
+// findShortcut runs find for its keys, pressed anywhere in the view it is in.
+func (a *editorApp) findShortcut() { onCommandKeys("find", a.openFind) }
 
 // designName names the design in the find field.
 func (a *editorApp) designName() string {
