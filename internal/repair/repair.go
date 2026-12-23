@@ -240,7 +240,12 @@ func Plan(path string) (*Result, error) {
 func Apply(res *Result, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
 	defer cancel()
-	lock, err := projectlock.Wait(ctx, projectRoot(res.Path), projectlock.Holder{Kind: projectlock.KindTools})
+	// A design outside a project is locked as its own folder's.
+	root, ok := projects.RootOf(res.Path)
+	if !ok {
+		root = filepath.Dir(res.Path)
+	}
+	lock, err := projectlock.Wait(ctx, root, projectlock.Holder{Kind: projectlock.KindTools})
 	if err != nil {
 		return err
 	}
@@ -271,16 +276,6 @@ func Write(res *Result, now time.Time) error {
 	}
 	res.Status, res.Backup = StatusRepaired, backup
 	return nil
-}
-
-// projectRoot is the project a design file belongs to: the folder whose
-// .blueline folder holds it, else the file's own folder.
-func projectRoot(path string) string {
-	if root, ok := projects.RootOf(path); ok {
-		return root
-	}
-	dir, _ := filepath.Abs(filepath.Dir(path))
-	return dir
 }
 
 // Files lists the design files to check for target: the file itself when it is

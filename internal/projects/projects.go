@@ -7,10 +7,13 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
+	"blueline/internal/gitrepo"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // DesignDir returns the folder holding the designs of the project at root.
@@ -61,6 +66,45 @@ func RootOf(path string) (string, bool) {
 		return "", false
 	}
 	return filepath.Dir(dir), true
+}
+
+// RootOfDir is the project a command started in dir works on: the git
+// repository holding dir (the main worktree's folder for a linked worktree,
+// so every checkout of a repository shares one project), else the nearest
+// folder at or above dir that has a .blueline folder or is a registered
+// project, which has none before its first design. It is "" when there is
+// none. The search stops at the home folder, whose .blueline is
+// appdata.RuntimeDir, not a design folder.
+func RootOfDir(dir string) string {
+	repo, inGit, err := gitrepo.Find(dir)
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", err)
+	}
+	if inGit {
+		return repo.Main
+	}
+	runtimeDir, err := appdata.RuntimeDir()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", err)
+	}
+	registered, err := Load()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "RootOfDir", "projects", fmt.Errorf("find the project of %s: %w", dir, err))
+	}
+	for DesignDir(dir) != runtimeDir {
+		if fi, err := os.Stat(DesignDir(dir)); err == nil && fi.IsDir() {
+			return dir
+		}
+		if canonical := docpath.Canonical(dir); slices.ContainsFunc(registered, func(p Project) bool { return p.Path == canonical }) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return ""
 }
 
 // Contains reports whether path names a file inside the project's .blueline

@@ -7,6 +7,7 @@ package mcpserver
 import (
 	"blueline/internal/daemon"
 	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -109,7 +110,7 @@ func newRelay(projectDir string) (*relay, error) {
 	}
 	r := &relay{sock: os.Getenv(toolhost.ToolSocketEnv), agentTurn: os.Getenv(toolhost.AgentTurnEnv) != "", dir: dir, root: dir}
 	if !explicit {
-		r.root = implementation.DiscoverRoot(dir)
+		r.root = projects.RootOfDir(dir)
 	}
 	if r.agentTurn {
 		// The in-app agent names its own project, which is "" outside one.

@@ -67,6 +67,7 @@ linters:
             - "**/internal/appdata/**"
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
+            - "**/internal/gitrepo/**"
             - "**/internal/implementation/**"
             - "**/internal/projectlock/**"
           deny:

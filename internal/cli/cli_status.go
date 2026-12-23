@@ -6,6 +6,7 @@ package cli
 import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
+	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ func projectRoot(flag string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("current directory: %w", err)
 	}
-	if root := implementation.DiscoverRoot(filepath.Clean(cwd)); root != "" {
+	if root := projects.RootOfDir(filepath.Clean(cwd)); root != "" {
 		return root, nil
 	}
 	return cwd, nil

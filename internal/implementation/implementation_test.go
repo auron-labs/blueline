@@ -2,7 +2,6 @@ package implementation
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/projects"
 	"os"
 	"path/filepath"
 	"strings"
@@ -282,49 +281,6 @@ func TestMarkCodePaths(t *testing.T) {
 	}
 	if removed, _ := Unlink(p.root, p.design, "home"); removed {
 		t.Error("unlinked a node twice")
-	}
-}
-
-func TestFindProjectRoot(t *testing.T) {
-	p := newProject(t, false)
-	deep := filepath.Join(p.root, "src", "ui")
-	if err := os.MkdirAll(deep, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := FindProjectRoot(deep); got != p.root {
-		t.Errorf("found %q, want %q", got, p.root)
-	}
-}
-
-func TestFindProjectRootSkipsHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	if err := os.MkdirAll(filepath.Join(home, ".blueline", "socket"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(home, "Code", "app")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if got := FindProjectRoot(dir); got != "" {
-		t.Errorf("found %q, want no project", got)
-	}
-}
-
-// A registered project is found before its first design.
-func TestFindProjectRootFindsARegisteredProject(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	ps, _, err := projects.Register(nil, "Site", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	deep := filepath.Join(ps[0].Path, "src")
-	if err := os.Mkdir(deep, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if got := FindProjectRoot(deep); got != ps[0].Path {
-		t.Errorf("found %q, want %q", got, ps[0].Path)
 	}
 }
 

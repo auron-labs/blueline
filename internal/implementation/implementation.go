@@ -5,27 +5,21 @@
 package implementation
 
 import (
-	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
-	"blueline/internal/docpath"
 	"blueline/internal/projects"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/auron-labs/mygo/framework/logging"
 )
 
 const (
@@ -167,45 +161,6 @@ func LoadDesign(root, design string) (*ble.Document, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return ble.Parse(f, filepath.Dir(path))
-}
-
-// FindProjectRoot is the nearest folder at or above dir that holds a
-// .blueline folder or is a registered project, which has none before its first
-// design, or "". The search stops at the home folder, whose .blueline is
-// appdata.RuntimeDir, not a design folder.
-func FindProjectRoot(dir string) string {
-	runtimeDir, err := appdata.RuntimeDir()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", err)
-	}
-	registered, err := projects.Load()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "FindProjectRoot", "implementation", fmt.Errorf("find the project of %s: %w", dir, err))
-	}
-	for projects.DesignDir(dir) != runtimeDir {
-		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
-			return dir
-		}
-		if canonical := docpath.Canonical(dir); slices.ContainsFunc(registered, func(p projects.Project) bool { return p.Path == canonical }) {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
-	}
-	return ""
-}
-
-// DiscoverRoot is the project folder for a client started in dir: the git
-// repository holding it (the main worktree's folder for a linked worktree),
-// else what FindProjectRoot finds. It is "" when neither exists.
-func DiscoverRoot(dir string) string {
-	if root := projects.GitRoot(dir); root != "" {
-		return root
-	}
-	return FindProjectRoot(dir)
 }
 
 // Linkable returns the node a link may point at: a top-level node of the
