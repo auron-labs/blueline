@@ -8,6 +8,7 @@ package toolhost
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/jsrun"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -77,7 +78,7 @@ func (c *toolCall) writeProjectFile() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := ble.ValidateScriptFile(file.rel, *p.Content); err != nil {
+	if err := jsrun.Validate(file.rel, *p.Content); err != nil {
 		return nil, fmt.Errorf("write_project_file: nothing written: %w", err)
 	}
 	if err := projects.Initialize(file.project); err != nil {

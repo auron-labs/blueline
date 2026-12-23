@@ -220,7 +220,7 @@ type layerMarks struct {
 	fonts             []ble.FontUse
 	iconify           []string
 	// overflow is the layer's overflow findings, once overflowSet.
-	overflow    []ble.BindingFinding
+	overflow    []ble.Finding
 	overflowSet bool
 }
 
@@ -264,7 +264,7 @@ func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
 // invalidateLayout clears them, so they are recomputed once per document change
 // instead of once per frame.
 type documentChecks struct {
-	findings    []ble.BindingFinding
+	findings    []ble.Finding
 	findingsSet bool
 	errors      []string
 	errorsSet   bool
@@ -273,7 +273,7 @@ type documentChecks struct {
 // layerChecks are one top-level layer's findings, by kind so that they merge
 // in CheckFindings' order, and its binding errors.
 type layerChecks struct {
-	bindings, quality       []ble.BindingFinding
+	bindings, quality       []ble.Finding
 	bindingsSet, qualitySet bool
 	errors                  []string
 	errorsSet               bool

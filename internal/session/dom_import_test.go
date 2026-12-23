@@ -254,7 +254,7 @@ func TestImportDOMCaptureBindsTokensOfTheAttachedSystem(t *testing.T) {
 	// The design check agrees: nothing imported is left as a copied value.
 	imported := map[string]bool{}
 	page.Each(func(n *ble.Node) bool { imported[n.ID] = true; return true })
-	for _, f := range s.Doc.CheckBindings() {
+	for _, f := range s.Doc.NewBindingCheck().Layer(page) {
 		if imported[f.NodeID] && f.Kind == ble.FindingLiteral {
 			t.Errorf("literal left on %s: %+v", f.NodeID, f)
 		}

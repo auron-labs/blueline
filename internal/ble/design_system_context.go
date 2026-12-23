@@ -40,16 +40,16 @@ type DesignSystemComponent struct {
 // DesignSystemContext returns the catalogue the Agent and MCP receive,
 // derived from authoritative native data.
 func (d *Document) DesignSystemContext() *DesignSystemContext {
-	owner, alias, prefix := d, "", ""
-	if d.DesignSystem() == nil {
-		if d.Blueline == nil || d.Blueline.DesignSystemAlias == "" {
-			return nil
-		}
-		alias = d.Blueline.DesignSystemAlias
-		owner, prefix = d.Library(alias), alias+":"
+	owner, alias, ok := d.SystemOwner()
+	if !ok {
+		return nil
 	}
-	if owner == nil || owner.DesignSystem() == nil {
+	if owner == nil {
 		return &DesignSystemContext{Alias: alias, Unavailable: "Attached system could not be loaded. Keep its import and metadata."}
+	}
+	prefix := ""
+	if alias != "" {
+		prefix = alias + ":"
 	}
 	system := owner.DesignSystem()
 	context := &DesignSystemContext{

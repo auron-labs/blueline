@@ -84,7 +84,7 @@ func (d *Document) instanceFor(origin, copied *Node) (*Node, bool) {
 		return nil, false
 	}
 	props := map[string]any{"ref": origin.ID}
-	for _, key := range unionPropertyKeys(origin, copied) {
+	for _, key := range propertyKeys(origin, copied) {
 		value, ok := copied.get(key)
 		placed := key == "x" || key == "y"
 		switch {
@@ -111,7 +111,7 @@ func (d *Document) instanceFor(origin, copied *Node) (*Node, bool) {
 		if layer.Reusable() || d.LayerMetadata(layer.ID) != nil || d.commented(layer.ID) {
 			return nil, false
 		}
-		for _, key := range unionPropertyKeys(source, layer) {
+		for _, key := range propertyKeys(source, layer) {
 			if canonicalProperty(source, key) == canonicalProperty(layer, key) {
 				continue
 			}

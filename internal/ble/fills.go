@@ -8,6 +8,7 @@ package ble
 
 import (
 	"blueline/internal/rgba"
+	"maps"
 	"slices"
 )
 
@@ -221,6 +222,45 @@ func ConvertPaint(paint any, to string) any {
 		}
 	}
 	return out
+}
+
+// PaintColor reads the colour of a fill or stroke: the value itself, or the
+// colour of the first paint of a paint object or list, or of a stroke's fill.
+// A paint that is not a colour has none.
+func PaintColor(value any) any {
+	switch value := value.(type) {
+	case map[string]any:
+		if fill, ok := value["fill"]; ok {
+			return PaintColor(fill)
+		}
+		return value["color"]
+	case []any:
+		if len(value) > 0 {
+			return PaintColor(value[0])
+		}
+		return nil
+	}
+	return value
+}
+
+// WithPaintColor makes color the colour PaintColor reads: of the first paint
+// when it is a colour paint, else the first paint becomes color.
+func WithPaintColor(value, color any) any {
+	if m, ok := value.(map[string]any); ok {
+		if fill, ok := m["fill"]; ok {
+			m = maps.Clone(m)
+			m["fill"] = WithPaintColor(fill, color)
+			return m
+		}
+	}
+	list := FillList(value)
+	switch {
+	case len(list) == 0:
+		return color
+	case PaintType(list[0]) == PaintColorType:
+		return SetPaintColor(value, 0, color)
+	}
+	return ReplaceFill(value, 0, color)
 }
 
 // paintColorOf is a paint's colour: a gradient's first stop, an image's none.

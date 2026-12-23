@@ -100,7 +100,7 @@ func TestLinksToMissingFramesAreFound(t *testing.T) {
 	}
 }
 
-func hasKind(findings []ble.BindingFinding, kind string) bool {
+func hasKind(findings []ble.Finding, kind string) bool {
 	for _, f := range findings {
 		if f.Kind == kind {
 			return true
@@ -128,8 +128,8 @@ func TestCheckFindingsSkipsTopLevelRefsThatDoNotExpand(t *testing.T) {
 	}
 }
 
-func unknownIcons(findings []ble.BindingFinding) []ble.BindingFinding {
-	var out []ble.BindingFinding
+func unknownIcons(findings []ble.Finding) []ble.Finding {
+	var out []ble.Finding
 	for _, finding := range findings {
 		if finding.Kind == ble.FindingUnknownIcon {
 			out = append(out, finding)

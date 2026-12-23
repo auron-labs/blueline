@@ -11,10 +11,11 @@ import (
 	"strings"
 )
 
-// ScriptTypes is blueline.d.ts, the declarations of the "blueline" module.
-//
 //go:embed blueline.d.ts
-var ScriptTypes string
+var scriptTypesTemplate string
+
+// ScriptTypes is blueline.d.ts, the declarations of the "blueline" module.
+var ScriptTypes = strings.Replace(scriptTypesTemplate, scriptFunctionsMarker, scriptFunctionDeclarations(), 1)
 
 // ScriptTSConfig is the tsconfig.json of a project's .blueline folder.
 const ScriptTSConfig = `{

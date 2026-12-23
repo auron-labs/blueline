@@ -55,3 +55,19 @@ func TestCSSScopeMode(t *testing.T) {
 		}
 	}
 }
+
+func TestCSSTokensKeepMalformedNumbersAsText(t *testing.T) {
+	tokens, err := ParseCSSTokens(`:root { --gap: .5rem; --version: 1.2.3; --size: 1.2.3px; --ratio: 1.5 }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var light map[string]InterchangeToken
+	for _, mode := range tokens {
+		light = mode
+	}
+	for name, want := range map[string]any{"gap": 8.0, "version": "1.2.3", "size": "1.2.3px", "ratio": 1.5} {
+		if got := light[name].Value; got != want {
+			t.Errorf("--%s = %#v, want %#v", name, got, want)
+		}
+	}
+}

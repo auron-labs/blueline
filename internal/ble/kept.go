@@ -20,7 +20,7 @@ func (d *Document) keptValue(id, property string, value any) bool {
 
 // KeepValues keeps the literals the findings report as they are, as one undo
 // step.
-func (w *Workspace) KeepValues(findings ...BindingFinding) error {
+func (w *Workspace) KeepValues(findings ...Finding) error {
 	return w.Edit("Keep as is", func(d *Document) error {
 		d.EnsureBlueline()
 		all := maps.Clone(d.Blueline.KeptValues)

@@ -41,13 +41,13 @@ var issueCategories = []issueCategory{
 
 type findingGroup struct {
 	issueCategory
-	findings []ble.BindingFinding
+	findings []ble.Finding
 }
 
 // groupFindings files the findings that are problems under their categories,
 // leaving out the empty ones, and returns the advisory ones apart.
-func groupFindings(findings []ble.BindingFinding) (groups []findingGroup, advisory []ble.BindingFinding) {
-	filed := make([][]ble.BindingFinding, len(issueCategories))
+func groupFindings(findings []ble.Finding) (groups []findingGroup, advisory []ble.Finding) {
+	filed := make([][]ble.Finding, len(issueCategories))
 	for _, f := range findings {
 		if f.Advisory {
 			advisory = append(advisory, f)
@@ -75,7 +75,7 @@ type literalGroup struct {
 	label    string
 	value    any
 	token    string
-	findings []ble.BindingFinding
+	findings []ble.Finding
 	layers   []string // the ids of the layers, each once
 	noun     string   // what the layers are: "text layer", "frame" or "layer"
 }
@@ -83,7 +83,7 @@ type literalGroup struct {
 // literalGroups files literal findings by property, value and suggested token,
 // and by layer too when perLayer, the ones on the most layers first. typeOf is
 // the type of a layer.
-func literalGroups(findings []ble.BindingFinding, typeOf func(nodeID string) string, perLayer bool) []literalGroup {
+func literalGroups(findings []ble.Finding, typeOf func(nodeID string) string, perLayer bool) []literalGroup {
 	var groups []literalGroup
 	index := map[string]int{}
 	for _, f := range findings {

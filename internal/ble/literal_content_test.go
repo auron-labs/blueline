@@ -1,6 +1,9 @@
 package ble
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestTextContentIsLiteralNotAVariable(t *testing.T) {
 	d := parseFixture(t, "romlin.ble")
@@ -12,7 +15,7 @@ func TestTextContentIsLiteralNotAVariable(t *testing.T) {
 	if got := d.BindingErrors(d.Layout(nil).Roots); len(got) != 0 {
 		t.Errorf("binding errors for literal content: %v", got)
 	}
-	if got := findingsFor(d.CheckBindings(), label.ID); len(got) != 0 {
+	if got := findingsFor(checkBindings(d), label.ID); len(got) != 0 {
 		t.Errorf("check findings for literal content: %+v", got)
 	}
 
@@ -23,5 +26,8 @@ func TestTextContentIsLiteralNotAVariable(t *testing.T) {
 	}
 	if got := MapVariableRefs(label.props, func(string) string { return "renamed" }).(map[string]any); got["content"] != "$romlin:color.ink" || got["fill"] != "$renamed" {
 		t.Errorf("MapVariableRefs: %+v", got)
+	}
+	if got := d.SystemBindings("romlin"); slices.Contains(got, "$romlin:color.ink") || !slices.Contains(got, "$romlin:color.text") {
+		t.Errorf("SystemBindings: %v", got)
 	}
 }
