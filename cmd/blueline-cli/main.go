@@ -18,7 +18,10 @@ func main() {
 
 func run() int {
 	// Commands log to stderr; the daemon moves its log to a file once it runs.
-	if logger, _, err := logging.New(logging.Options{Development: true, Level: slog.LevelInfo}); err == nil {
+	logger, _, err := logging.New(logging.Options{Development: true, Level: slog.LevelInfo})
+	if err != nil {
+		slog.Error("command logging falls back to plain text", "error", err)
+	} else {
 		slog.SetDefault(logger)
 	}
 	// An empty release leaves the SDK to read SENTRY_RELEASE.

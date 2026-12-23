@@ -139,11 +139,9 @@ func runFakeCodex(scenario string, args []string) int {
 	}
 
 	say("Starting.")
-	if scenario != "eval-seed" {
-		if _, err := call("execute", "Add a login frame", map[string]any{"filePath": design, "input": `doc.create("frame", {name: "Login", x: 0, y: 0, width: 360, height: 640})`}); err != nil {
-			say("execute failed: " + err.Error())
-			return 1
-		}
+	if _, err := call("execute", "Add a login frame", map[string]any{"filePath": design, "input": `doc.create("frame", {name: "Login", x: 0, y: 0, width: 360, height: 640})`}); err != nil {
+		say("execute failed: " + err.Error())
+		return 1
 	}
 	summary := "Done."
 	switch scenario {
@@ -173,19 +171,6 @@ func runFakeCodex(scenario string, args []string) int {
 		}
 		if err != nil {
 			say("eval failed: " + err.Error())
-			return 1
-		}
-	case "eval-seed":
-		text, err := call("get_style", "Read the attached system", map[string]any{"name": "document", "filePath": design})
-		if err != nil || !strings.Contains(text, "romlin:game-card") {
-			say("missing seeded design system: " + text)
-			return 1
-		}
-		_, err = call("execute", "Edit the seeded screen", map[string]any{"filePath": design, "input": `
-			if (doc.get("screen-title", "content") !== "Your games, ready to play") throw new Error("missing original screen");
-			doc.set("screen-title", "content", "Purchased games");`})
-		if err != nil {
-			say("seeded eval failed: " + err.Error())
 			return 1
 		}
 	case "libraries":

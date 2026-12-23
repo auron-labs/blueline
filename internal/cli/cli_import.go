@@ -1,10 +1,10 @@
 package cli
 
 import (
+	"blueline/internal/cliexit"
 	"blueline/internal/projects"
 	"fmt"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -22,12 +22,11 @@ project instead.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := projectRoot(project)
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			path, err := projects.ImportDesign(projects.Project{Path: root}, args[0])
 			if err != nil {
-				errorreport.Capture(err, "newImportCmd", "cli")
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(path)
 			return nil

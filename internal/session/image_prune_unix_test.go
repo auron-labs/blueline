@@ -5,7 +5,6 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
-	"blueline/internal/undostore"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -39,7 +38,7 @@ func TestPruneImagesSeesAnIndexWrittenWhileItReadsDesigns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	undoDir, err := hist.UndoDir(design)
+	undo, err := hist.Undo(design)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +50,7 @@ func TestPruneImagesSeesAnIndexWrittenWhileItReadsDesigns(t *testing.T) {
 	}()
 	// The prune is reading designs, or about to: index the step, then let the
 	// design's file be read as it was.
-	if err := undostore.Open(undoDir).Save("abc", ws.ExportHistory()); err != nil {
+	if err := undo.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.OpenFile(design, os.O_WRONLY, 0)

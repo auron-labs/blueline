@@ -1,6 +1,7 @@
-// Package history keeps saved versions of documents outside the documents
-// themselves. Each document gets a directory under the store root holding
-// an index and one gzip snapshot per distinct content.
+// Package history keeps the saved versions and the undo history of documents
+// outside the documents themselves. Each document gets a directory under the
+// store root holding an index and one gzip snapshot per distinct content, and
+// an undo folder (see undo.go).
 package history
 
 import (
@@ -45,7 +46,6 @@ const (
 	keepDaily      = 30 * 24 * time.Hour
 
 	indexName    = "index.json"
-	undoDirName  = "undo"
 	snapshotExt  = ".ble.gz"
 	dirPerm      = 0o700
 	filePerm     = 0o600
@@ -97,17 +97,6 @@ func (s *Store) dir(docPath string) (string, error) {
 		return "", fmt.Errorf("resolve document path: %w", err)
 	}
 	return filepath.Join(s.root, appdata.PathKey(abs)), nil
-}
-
-// UndoDir returns the folder holding the undo history of the document at path,
-// inside the document's history folder, so that it moves with the history and
-// is kept as long as it. It is not created.
-func (s *Store) UndoDir(docPath string) (string, error) {
-	dir, err := s.dir(docPath)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, undoDirName), nil
 }
 
 // Record stores data as the current content of the document at path. It
@@ -171,11 +160,8 @@ func (s *Store) List(path string) ([]Version, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Version, len(idx.Versions))
-	for i, v := range idx.Versions {
-		out[len(out)-1-i] = v
-	}
-	return out, nil
+	slices.Reverse(idx.Versions)
+	return idx.Versions, nil
 }
 
 func (s *Store) Read(path string, v Version) ([]byte, error) {
@@ -183,17 +169,7 @@ func (s *Store) Read(path string, v Version) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(filepath.Join(dir, v.SHA256+snapshotExt)) //nolint:gosec // G304: opens a snapshot named by its content hash inside the history dir
-	if err != nil {
-		return nil, fmt.Errorf("open snapshot: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		return nil, fmt.Errorf("open snapshot gzip: %w", err)
-	}
-	defer func() { _ = zr.Close() }()
-	data, err := io.ReadAll(zr)
+	data, err := readGzip(filepath.Join(dir, v.SHA256+snapshotExt))
 	if err != nil {
 		return nil, fmt.Errorf("read snapshot: %w", err)
 	}
@@ -202,7 +178,8 @@ func (s *Store) Read(path string, v Version) ([]byte, error) {
 
 // Move carries the history of a renamed document to its new path, noting on
 // each version the folder it was saved in (see Version.Dir). History
-// already stored for the new path is replaced.
+// already stored for the new path is replaced. Undo histories already open
+// read from the new place.
 func (s *Store) Move(from, to string) error {
 	src, err := s.dir(from)
 	if err != nil {
@@ -215,6 +192,14 @@ func (s *Store) Move(from, to string) error {
 	if src == dst {
 		return nil
 	}
+	if err := moveFolder(src, dst, from, to); err != nil {
+		return err
+	}
+	moveUndo(filepath.Join(src, undoDirName), filepath.Join(dst, undoDirName))
+	return nil
+}
+
+func moveFolder(src, dst, from, to string) error {
 	idx, err := readIndex(src)
 	if err != nil {
 		return err
@@ -277,9 +262,7 @@ func prune(versions []Version, now time.Time) []Version {
 			kept = append(kept, v)
 		}
 	}
-	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
-		kept[i], kept[j] = kept[j], kept[i]
-	}
+	slices.Reverse(kept)
 	return kept
 }
 
@@ -311,18 +294,40 @@ func writeSnapshot(dir, hash string, data []byte) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	var zipped bytes.Buffer
-	zw := gzip.NewWriter(&zipped)
-	if _, err := zw.Write(data); err != nil {
-		return fmt.Errorf("compress snapshot: %w", err)
-	}
-	if err := zw.Close(); err != nil {
-		return fmt.Errorf("compress snapshot: %w", err)
-	}
-	if err := atomicfile.WriteFile(path, zipped.Bytes(), filePerm); err != nil {
+	if err := writeGzip(path, data); err != nil {
 		return fmt.Errorf("write snapshot: %w", err)
 	}
 	return nil
+}
+
+func readGzip(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: a snapshot or undo step inside the history dir
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the *PathError names the file; callers say what it holds
+	}
+	defer func() { _ = f.Close() }()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, fmt.Errorf("decompress: %w", err)
+	}
+	defer func() { _ = zr.Close() }()
+	data, err := io.ReadAll(zr)
+	if err != nil {
+		return nil, fmt.Errorf("decompress: %w", err)
+	}
+	return data, nil
+}
+
+func writeGzip(path string, data []byte) error {
+	var zipped bytes.Buffer
+	zw := gzip.NewWriter(&zipped)
+	if _, err := zw.Write(data); err != nil {
+		return fmt.Errorf("compress: %w", err)
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("compress: %w", err)
+	}
+	return atomicfile.WriteFile(path, zipped.Bytes(), filePerm)
 }
 
 func removeUnreferenced(dir string, idx index) error {

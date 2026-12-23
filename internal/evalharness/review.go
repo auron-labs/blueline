@@ -1,7 +1,8 @@
-package cli
+package evalharness
 
 import (
 	"blueline/internal/atomicfile"
+	"blueline/internal/cliexit"
 	"cmp"
 	"errors"
 	"fmt"
@@ -24,7 +25,7 @@ func newEvalReviewCmd() *cobra.Command {
 		RunE: func(_ *cobra.Command, args []string) error {
 			path, err := writeEvalReview(args[0], args[1], out)
 			if err != nil {
-				return failed("eval review", err)
+				return cliexit.Fail("eval review", err)
 			}
 			fmt.Println(path)
 			return nil
@@ -52,10 +53,8 @@ func writeEvalReview(dirA, dirB, out string) (string, error) {
 	if out == "" {
 		return "", errors.New("an output folder is required")
 	}
-	if entries, err := os.ReadDir(out); err == nil && len(entries) != 0 {
-		return "", fmt.Errorf("%s is not empty", out)
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("check review output folder: %w", err)
+	if err := requireEmpty(out); err != nil {
+		return "", err
 	}
 	a, errA := readSummary(dirA)
 	b, errB := readSummary(dirB)
@@ -134,7 +133,7 @@ func writeEvalReview(dirA, dirB, out string) (string, error) {
 
 func copyReviewPNGs(run, reviewDir, name, side string) ([]string, error) {
 	var images []string
-	frames := filepath.Join(run, "frames")
+	frames := filepath.Join(run, framesDir)
 	err := filepath.WalkDir(frames, func(path string, entry fs.DirEntry, err error) error {
 		if path == frames && errors.Is(err, os.ErrNotExist) {
 			return nil

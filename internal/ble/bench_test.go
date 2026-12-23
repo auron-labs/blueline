@@ -1,7 +1,7 @@
 package ble
 
 import (
-	"blueline/internal/benchdoc"
+	"blueline/internal/testsupport/benchdoc"
 	"bytes"
 	"os"
 	"strings"

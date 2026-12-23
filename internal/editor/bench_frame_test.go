@@ -2,9 +2,9 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"blueline/internal/testsupport/benchdoc"
 	"bytes"
 	"crypto/sha256"
 	"io"

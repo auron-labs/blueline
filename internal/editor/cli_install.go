@@ -143,7 +143,7 @@ func Install() error {
 	return nil
 }
 
-// OurVersion is the line `blueline-cli version` prints for this build.
+// OurVersion is the line `blueline-cli --version` prints for this build.
 func OurVersion() string { return toolhost.CLIName + " " + buildinfo.String() }
 
 // Status compares the installed command with this app's CLI. Only the last
@@ -181,12 +181,12 @@ func sameFile(path string) bool {
 	return err == nil && got == want
 }
 
-// runVersion returns the first line `path version` prints, or "" when it
+// runVersion returns the first line `path --version` prints, or "" when it
 // fails or does not finish within versionTimeout.
 func runVersion(path string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	cmd := hideconsole.CommandContext(ctx, path, "version")
+	cmd := hideconsole.CommandContext(ctx, path, "--version")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {

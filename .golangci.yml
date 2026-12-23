@@ -97,6 +97,8 @@ linters:
             - "**/internal/mcpserver/**"
             - "**/internal/webapp/**"
             - "**/internal/cli/**"
+            - "**/internal/cliexit/**"
+            - "**/internal/evalharness/**"
             - "**/cmd/blueline-cli/**"
           deny:
             - pkg: github.com/auron-labs/mygo$

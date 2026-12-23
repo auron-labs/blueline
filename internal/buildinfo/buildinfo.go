@@ -2,25 +2,31 @@
 // share it, so two binaries match when their String values match.
 package buildinfo
 
-import (
-	"runtime/debug"
-	"strings"
-)
+import "runtime/debug"
 
 // Version is the release version.
 const Version = "0.5.0" // x-release-please-version
 
 // String returns "<Version> (<revision>)", or just Version when the build
-// carries no VCS revision. A modified tree gets a "-dirty" suffix.
+// carries no VCS revision.
 func String() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return Version
+	if revision := Revision(); revision != "" {
+		return Version + " (" + revision + ")"
 	}
-	return format(info.Settings)
+	return Version
 }
 
-func format(settings []debug.BuildSetting) string {
+// Revision returns the build's VCS revision, shortened, with a "-dirty" suffix
+// for a modified tree; "" when the build carries none.
+func Revision() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	return revision(info.Settings)
+}
+
+func revision(settings []debug.BuildSetting) string {
 	var revision string
 	dirty := false
 	for _, s := range settings {
@@ -32,7 +38,7 @@ func format(settings []debug.BuildSetting) string {
 		}
 	}
 	if revision == "" {
-		return Version
+		return ""
 	}
 	if len(revision) > 12 {
 		revision = revision[:12]
@@ -40,12 +46,5 @@ func format(settings []debug.BuildSetting) string {
 	if dirty {
 		revision += "-dirty"
 	}
-	return Version + " (" + revision + ")"
-}
-
-// Revision returns the VCS revision String shows, or "" when the build
-// carries none.
-func Revision() string {
-	_, revision, _ := strings.Cut(String(), " (")
-	return strings.TrimSuffix(revision, ")")
+	return revision
 }

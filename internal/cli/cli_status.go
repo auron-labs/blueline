@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/implementation"
 	"encoding/json"
 	"errors"
@@ -50,28 +51,28 @@ link and code with no design do not fail it.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := projectRoot(project)
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			report, err := implementation.Report(root, "", func(design string) (*ble.Document, error) {
 				return implementation.LoadDesign(root, design)
 			})
 			if errors.Is(err, implementation.ErrNotEnabled) {
-				return failed(cmd.Name(), fmt.Errorf("%w; turn on \"Track implementation\" in the project's settings", err))
+				return cliexit.Fail(cmd.Name(), fmt.Errorf("%w; turn on \"Track implementation\" in the project's settings", err))
 			}
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			if asJSON {
 				out, err := json.MarshalIndent(report, "", "  ")
 				if err != nil {
-					return failed(cmd.Name(), err)
+					return cliexit.Fail(cmd.Name(), err)
 				}
 				fmt.Println(string(out))
 			} else {
 				printStatus(report)
 			}
 			if check && report.Totals.NotInSync() > 0 {
-				return exitError(exitFailed)
+				return cliexit.StatusError(cliexit.Failed)
 			}
 			return nil
 		},

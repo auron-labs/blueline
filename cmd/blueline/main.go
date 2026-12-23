@@ -22,15 +22,15 @@ func main() {
 }
 
 func run() int {
-	// In a browser there is no login shell, and the console keeps the log.
-	if runtime.GOOS != "js" {
-		loginenv.Apply()
-	}
+	// Before error reporting starts, which reads its settings from the
+	// environment.
+	loginenv.Apply()
 	// An empty release leaves the SDK to read SENTRY_RELEASE.
 	if err := errorreport.Init("", errorreport.Tracing(1)); err != nil {
 		slog.Error("error reporting is off", "error", err)
 	}
 	defer errorreport.Flush()
+	// In a browser the console keeps the log.
 	if runtime.GOOS != "js" {
 		perf.Start()
 		// Launched from Finder, stderr goes nowhere; the file keeps why it

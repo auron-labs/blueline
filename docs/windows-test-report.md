@@ -15,7 +15,7 @@ Investigation of the reported "poor performance" and "odd spacing" on Windows, a
 | Toolchain | mise 2026.10.12, Go 1.27.3 windows/amd64, Bun 1.4.4. Comparison: WSL2 Ubuntu on the same host. |
 | Fonts | Inter is **not** installed. DejaVu Sans is not installed either. |
 
-Test data: a project with the fixture designs plus `internal/benchdoc` `MultiScreen` (40 screens, 9,360 nodes) and `ImageHeavy` (50 PNGs), about 40 MB. The app ran as the e2e build with `MYGO_FRAME_STATS=all BLUELINE_PPROF=127.0.0.1:6060` and was driven through `mygo-automation`.
+Test data: a project with the fixture designs plus `internal/testsupport/benchdoc` `MultiScreen` (40 screens, 9,360 nodes) and `ImageHeavy` (50 PNGs), about 40 MB. The app ran as the e2e build with `MYGO_FRAME_STATS=all BLUELINE_PPROF=127.0.0.1:6060` and was driven through `mygo-automation`.
 
 ## Ranked issues
 
