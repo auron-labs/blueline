@@ -29,17 +29,10 @@ func propertySection(title string, body func()) {
 	sectionWith(title, sectionOptions{quiet: true}, body)
 }
 
-// sectionCard draws a foldable section: its title, a summary at the right and
-// a chevron, above a hairline. The summary shows while the section is folded. A
-// list section shows it always and keeps its rows close to the edges.
-func sectionCard(title, summary string, list bool, body func()) {
-	sectionWith(title, sectionOptions{summary: summary, list: list}, body)
-}
-
 // sectionOptions shape a section's header.
 type sectionOptions struct {
-	summary string // at the right while folded, or always for a list
-	list    bool
+	summary string      // at the right while folded, or always for a list
+	list    bool        // rows sit close to the edges
 	quiet   bool        // the chevron shows only while folded
 	empty   func() bool // leaves the header alone, with no body
 	action  func()      // buttons at the right, in place of the chevron
@@ -194,7 +187,7 @@ func (a *editorApp) sizingSelect(e *ble.Expanded, property, label string, option
 		case sizeFill:
 			value = "fill_container"
 		}
-		a.showError(s.editProps("Set "+label+" sizing", ce, func() { s.setProp(ce, property, value) }))
+		a.showError(s.editProps("Set "+label+" sizing", func() { s.setProp(ce, property, value) }))
 	})
 	cellChoice(mode, options, label+" sizing").Key("size-mode-" + property)
 }
@@ -221,7 +214,7 @@ func (a *editorApp) strokeGeometry(e *ble.Expanded) {
 	}, func(position string) {
 		if ce := cur(); ce != nil {
 			value := strokeAlignments[slices.Index(strokePositions, position)]
-			a.showError(s.editProps("Set stroke position", ce, func() { s.setProp(ce, "strokeAlignment", value) }))
+			a.showError(s.editProps("Set stroke position", func() { s.setProp(ce, "strokeAlignment", value) }))
 		}
 	})
 	fieldRow(func() {
@@ -247,7 +240,7 @@ func (a *editorApp) selectField(e *ble.Expanded, key, label, def string, options
 		return def
 	}, func(v string) {
 		if ce := now(); ce != nil {
-			a.showError(s.editProps("Set "+label, ce, func() { s.setProp(ce, key, v) }))
+			a.showError(s.editProps("Set "+label, func() { s.setProp(ce, key, v) }))
 		}
 	})
 	ui.Row().Key("select-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {

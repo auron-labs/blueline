@@ -171,6 +171,13 @@ func onCommandKeys(id string, fn func()) {
 	})
 }
 
+// commandItem is a popover menu item that runs the command, with its first
+// key shown.
+func commandItem(m *ui.Menu, label, id string, cv *canvas) *ui.MenuItem {
+	c := commandByID(id)
+	return commandShortcut(m.Item(label), id).OnClick(act(func() { c.do(cv) }))
+}
+
 // commandShortcut shows the command's first key by a popover menu item.
 func commandShortcut(item *ui.MenuItem, id string) *ui.MenuItem {
 	if keys := commandByID(id).shortcuts(); len(keys) > 0 {

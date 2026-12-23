@@ -97,7 +97,7 @@ func (a *editorApp) iconPicker(e *ble.Expanded) {
 					svg, _ := icons.Lookup(k.library, match)
 					components.IconButton(svg, match, components.IconButtonCompact).
 						OnClick(func() {
-							a.showError(s.editProps("Set icon", e, func() { s.setProp(e, "icon", match) }))
+							a.showError(s.editProps("Set icon", func() { s.setProp(e, "icon", match) }))
 						}).
 						Style(style.Width(26), style.Height(26), style.When(live(func() bool { _, name := source(); return name == match }), style.Background(p.selected))).
 						Key("icon-" + match)

@@ -569,7 +569,7 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 				eye, label = lucide.EyeOff(), "Show layer "+e.Node.Name()
 			}
 			eb := components.IconButton(eye, label, components.IconButtonCompact).OnClick(func() {
-				a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
+				a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
 			})
 			// The toggle of a visible layer shows with the row.
 			if !hidden {
@@ -584,7 +584,7 @@ func (a *editorApp) layerRow(e *ble.Expanded, id string, depth int, flat bool) {
 			s.renaming = id
 			s.renameBuf = e.Node.Name()
 		}}
-		entries := a.layerMenuEntries(e, id, func() { s.Sel = []string{id} })
+		entries := a.layerMenuEntries(e, func() { s.Sel = []string{id} })
 		renderMenu(m, append([]menuEntry{rename}, entries...))
 	})
 }
@@ -602,7 +602,7 @@ func (cv *canvas) renameTo(e *ble.Expanded) {
 	if name == "" {
 		return
 	}
-	if err := cv.editProps("Rename", e, func() { cv.setProp(e, "name", name) }); err != nil {
+	if err := cv.editProps("Rename", func() { cv.setProp(e, "name", name) }); err != nil {
 		cv.Status = err.Error()
 	}
 }

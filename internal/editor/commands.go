@@ -3,7 +3,6 @@ package editor
 import (
 	"blueline/internal/markup"
 	"math"
-	"strings"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/ui"
@@ -103,10 +102,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			id: "find", label: "Find…", keys: []shortcut{cmdKey(ui.KeyF)},
 			run: (*canvas).openFind,
 			// The menu takes the key over the whole window, so it finds in
-			// whatever the editor shows (see editorApp.openFind), or on Home.
+			// whatever the editor shows (see editorApp.findInView), or on Home.
 			window: func(w *mygo.Window) {
 				if app := editorFor(w); app != nil {
-					update(w, app.openFind)
+					update(w, app.findInView)
 				} else if appWindow != nil && appWindow.win == w && !appWindow.settings {
 					update(w, appWindow.dash.focusProjectSearch)
 				}
@@ -297,7 +296,10 @@ func init() { //nolint:gochecknoinits // the closures refer back to commands thr
 			run: func(cv *canvas) {
 				appPrefs.SnapPixel = !appPrefs.SnapPixel
 				appPrefs.save()
-				cv.Status = map[bool]string{true: "Snap to pixel on", false: "Snap to pixel off"}[appPrefs.SnapPixel]
+				cv.Status = "Snap to pixel off"
+				if appPrefs.SnapPixel {
+					cv.Status = "Snap to pixel on"
+				}
 			},
 		},
 	}...)
@@ -314,7 +316,7 @@ func toolCommands() []command {
 	tools := make([]command, len(toolOrder))
 	for i, t := range toolOrder {
 		tools[i] = command{
-			id: "tool." + strings.ToLower(t.label), label: t.label + " Tool", keys: []shortcut{plain(t.key)},
+			id: toolCommandID(t.kind), label: t.label + " Tool", keys: []shortcut{plain(t.key)},
 			run: func(cv *canvas) {
 				if cv.pen.active() {
 					cv.commitPen()

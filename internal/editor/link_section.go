@@ -43,7 +43,7 @@ func (cv *canvas) linkChoices(e *ble.Expanded) []linkChoice {
 
 // setLink links the layer e, or unlinks it with the zero Link.
 func (cv *canvas) setLink(e *ble.Expanded, link ble.Link) error {
-	return cv.editProps("Set link", e, func() {
+	return cv.editProps("Set link", func() {
 		data := e.Node.WithLink(link)
 		if ref, _ := e.InstanceOwner(); ref == nil && len(data) == 0 {
 			e.Node.Set("blueline", nil)

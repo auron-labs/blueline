@@ -240,7 +240,7 @@ func (a *editorApp) colorPaintSection(e *ble.Expanded, property, title string, b
 	none := func() bool { return paint() == nil }
 	add := func() {
 		e := a.fresh(e)
-		a.showError(s.editProps("Add "+name, e, func() {
+		a.showError(s.editProps("Add "+name, func() {
 			s.setProp(e, property, "#000000")
 			if property == "stroke" && !e.Node.Has("strokeWidth") {
 				s.setProp(e, "strokeWidth", 1.0)

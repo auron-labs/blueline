@@ -97,6 +97,8 @@ var toolIcons = map[session.Tool]func() *ui.SVG{
 	session.ToolIcon: lucide.Shapes, session.ToolSection: lucide.SquareDashed,
 }
 
+func toolCommandID(kind session.Tool) string { return "tool." + strings.ToLower(toolLabel(kind)) }
+
 func toolLabel(kind session.Tool) string {
 	for _, t := range toolOrder {
 		if t.kind == kind {
@@ -149,7 +151,7 @@ func (a *editorApp) shapeButton() {
 			PopoverMenuButton(func(m *ui.Menu) {
 				for _, kind := range shapeTools {
 					item := m.Item(toolLabel(kind)).Checked(s.Tool == kind).OnClick(act(func() { s.Tool = kind }))
-					commandShortcut(item, "tool."+strings.ToLower(toolLabel(kind)))
+					commandShortcut(item, toolCommandID(kind))
 				}
 				m.Separator()
 				m.Item("Browser").OnClick(act(a.newBrowserNode))
@@ -165,20 +167,14 @@ func (a *editorApp) zoomControl() {
 	ui.Row().Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
 		components.Button("", components.ButtonGhost).Style(style.Height(32), style.Padding(0, 8, 0, 12), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Label("Zoom level").
 			PopoverMenuButton(func(m *ui.Menu) {
-				commandShortcut(m.Item("Zoom to fit"), "zoomFitAll").OnClick(act(s.zoomFitAll))
-				commandShortcut(m.Item("Zoom to 100%"), "zoomActual").OnClick(act(func() { s.zoomCentre(1 / s.zoom) }))
-				commandShortcut(m.Item("Zoom in"), "zoomIn").OnClick(act(func() { s.zoomCentre(1.25) }))
-				commandShortcut(m.Item("Zoom out"), "zoomOut").OnClick(act(func() { s.zoomCentre(1 / 1.25) }))
+				commandItem(m, "Zoom to fit", "zoomFitAll", s)
+				commandItem(m, "Zoom to 100%", "zoomActual", s)
+				commandItem(m, "Zoom in", "zoomIn", s)
+				commandItem(m, "Zoom out", "zoomOut", s)
 				m.Separator()
 				m.Item("Snap to objects").Checked(s.snapOn).OnClick(act(func() { s.snapOn = !s.snapOn }))
-				m.Item("Pixel units").Checked(appPrefs.SnapPixel).OnClick(act(func() {
-					appPrefs.SnapPixel = !appPrefs.SnapPixel
-					appPrefs.save()
-				}))
-				m.Item("Pixel grid").Checked(appPrefs.PixelGrid).OnClick(act(func() {
-					appPrefs.PixelGrid = !appPrefs.PixelGrid
-					appPrefs.save()
-				}))
+				m.Item("Pixel units").Checked(appPrefs.SnapPixel).OnClick(act(func() { commandByID("snapToPixel").do(s) }))
+				m.Item("Pixel grid").Checked(appPrefs.PixelGrid).OnClick(act(func() { commandByID("pixelGrid").do(s) }))
 				m.Separator()
 				m.Item("Editor settings…").OnClick(act(func() {
 					s.showInspector = true

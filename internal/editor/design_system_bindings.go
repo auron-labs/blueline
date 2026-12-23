@@ -58,7 +58,7 @@ func (s *canvas) bindProperty(e *ble.Expanded, property, reference string) error
 	if !ok || variable == nil || variable.Type != ble.PropertyTokenType(property) {
 		return fmt.Errorf("choose a %s token for %s", ble.PropertyTokenType(property), property)
 	}
-	return s.editProps("Bind "+property, e, func() { s.setBindingValue(e, property, reference) })
+	return s.editProps("Bind "+property, func() { s.setBindingValue(e, property, reference) })
 }
 
 func (s *canvas) unlinkProperty(e *ble.Expanded, property string) error {
@@ -66,7 +66,7 @@ func (s *canvas) unlinkProperty(e *ble.Expanded, property string) error {
 	if err != nil {
 		return err
 	}
-	return s.editProps("Unlink "+property, e, func() { s.setBindingValue(e, property, value) })
+	return s.editProps("Unlink "+property, func() { s.setBindingValue(e, property, value) })
 }
 
 // fieldMode is what an inspector field shows: a token's name and value while
@@ -91,7 +91,7 @@ func (a *editorApp) propertyBinding(e *ble.Expanded, property, label string) pro
 		raw: func() any { return bindingValue(layer(), property) },
 		set: func(v any) {
 			s.WS.Coalesce("prop:" + property + ":" + e.Path())
-			a.showError(s.editProps("Set "+label, layer(), func() { s.setBindingValue(layer(), property, v) }))
+			a.showError(s.editProps("Set "+label, func() { s.setBindingValue(layer(), property, v) }))
 		},
 		bind:   func(ref string) { a.showError(s.bindProperty(layer(), property, ref)) },
 		unlink: func() { a.showError(s.unlinkProperty(layer(), property)) },

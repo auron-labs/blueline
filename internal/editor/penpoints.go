@@ -547,7 +547,7 @@ func (cv *canvas) liveTextEdit() {
 		return
 	}
 	cv.WS.Coalesce("text:" + cv.textEdit.path)
-	if err := cv.editProps("Edit text", e, func() { cv.setProp(e, "content", cv.textEdit.buf) }); err != nil {
+	if err := cv.editProps("Edit text", func() { cv.setProp(e, "content", cv.textEdit.buf) }); err != nil {
 		cv.Status = err.Error()
 	}
 }

@@ -43,8 +43,8 @@ type findRow struct {
 	before, found, after, layer string
 }
 
-// findRows lists matches under a heading for each screen.
-func findRows(matches []findMatch) []findRow {
+// matchRows lists matches under a heading for each screen.
+func matchRows(matches []findMatch) []findRow {
 	var rows []findRow
 	heading := 0
 	for i, m := range matches {
@@ -85,7 +85,7 @@ func matchLine(content string, start, end int) (before, found, after string) {
 func (cv *canvas) findRows() []findRow {
 	matches := cv.findMatches()
 	if cv.find.rows == nil {
-		cv.find.rows = findRows(matches)
+		cv.find.rows = matchRows(matches)
 	}
 	return cv.find.rows
 }
@@ -109,9 +109,9 @@ func (a *editorApp) showsCanvas() bool {
 	return !a.showsCatalogue() && !a.browser.open && !a.cv.present.active()
 }
 
-// openFind finds in what the editor shows: it takes the focus to the design
+// findInView finds in what the editor shows: it takes the focus to the design
 // system catalogue's search, or opens find on the canvas.
-func (a *editorApp) openFind() {
+func (a *editorApp) findInView() {
 	switch {
 	case a.showsCatalogue():
 		a.catalogue.focusSearch = true
@@ -121,7 +121,7 @@ func (a *editorApp) openFind() {
 }
 
 // findShortcut runs find for its keys, pressed anywhere in the view it is in.
-func (a *editorApp) findShortcut() { onCommandKeys("find", a.openFind) }
+func (a *editorApp) findShortcut() { onCommandKeys("find", a.findInView) }
 
 // designName names the design in the find field.
 func (a *editorApp) designName() string {

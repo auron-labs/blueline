@@ -206,7 +206,7 @@ func TestFindStaysShutWhereNoCanvasShows(t *testing.T) {
 	a, _ := findEditor(t)
 	// Restored at once: a view shown from here would need a real browser.
 	a.browser.open = true
-	a.openFind()
+	a.findInView()
 	a.browser.open = false
 	if a.cv.find.open {
 		t.Fatal("find opened under the browser")
@@ -225,7 +225,7 @@ func TestFindKeysFollowTheCommand(t *testing.T) {
 	if a.cv.find.open {
 		t.Fatal("Cmd+F opened find with no key bound")
 	}
-	a.openFind()
+	a.findInView()
 	settle(tt)
 	if !a.cv.find.open {
 		t.Fatal("find did not open from its command")

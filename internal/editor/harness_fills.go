@@ -122,7 +122,7 @@ func harnessMoveCroppedImage(cv *canvas) {
 	e := cv.FindPath(harnessCropNode)
 	frame, _ := cv.fillFrameOf(e)
 	paint := ble.FillList(e.Node.Value("fill"))[0].(map[string]any)
-	rect, _ := cv.imageRect(e, paint, frame.box)
+	rect, _, _ := cv.imageRect(e, paint, frame.box)
 	corner := frame.screen(ble.Point{X: rect.X + rect.W, Y: rect.Y + rect.H})
 	harnessDragFrom(cv, corner, ble.Point{X: corner.X + 90, Y: corner.Y + 60})
 	middle := frame.screen(ble.Point{X: frame.box.W / 2, Y: frame.box.H / 2})

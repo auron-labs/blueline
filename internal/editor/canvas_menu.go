@@ -33,7 +33,7 @@ func renderMenu(m *ui.Menu, entries []menuEntry) {
 // layerMenuEntries are the operations on layer e, whose Layers path is id.
 // pick runs before those that act on the selection, to make the selection
 // what the menu is for.
-func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []menuEntry {
+func (a *editorApp) layerMenuEntries(e *ble.Expanded, pick func()) []menuEntry {
 	s := a.cv
 	hidden := !e.Node.BoolOr("enabled", true)
 	var entries []menuEntry
@@ -44,7 +44,7 @@ func (a *editorApp) layerMenuEntries(e *ble.Expanded, _ string, pick func()) []m
 		menuEntry{label: "Duplicate", run: func() { pick(); s.duplicate() }},
 		menuEntry{label: "Move to Design…", disabled: len(a.moveTargets()) == 0, run: func() { pick(); a.openMoveDialog() }},
 		menuEntry{label: hiddenText(hidden), run: func() {
-			a.showError(s.editProps("Set visible", e, func() { s.setProp(e, "enabled", hidden) }))
+			a.showError(s.editProps("Set visible", func() { s.setProp(e, "enabled", hidden) }))
 		}},
 		menuEntry{label: "Compare with Before", disabled: s.compareSteps() == 0, run: func() { pick(); s.startCompare() }},
 		menuEntry{label: "Export…", run: func() { pick(); a.exportLayer(e) }},
@@ -96,7 +96,7 @@ func (a *editorApp) canvasMenuEntries(e *ble.Expanded) []menuEntry {
 	command := func(label, id string) menuEntry {
 		return menuEntry{label: label, run: func() { s.editCommand(id) }}
 	}
-	rest := a.layerMenuEntries(e, e.Path(), func() {})
+	rest := a.layerMenuEntries(e, func() {})
 	entries := make([]menuEntry, 0, 6+len(rest))
 	if slot := s.emptySlotAt(a.canvasMenu.at); slot != nil {
 		path := slot.Path()

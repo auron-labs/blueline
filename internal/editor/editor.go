@@ -475,7 +475,7 @@ func (cv *canvas) setProp(e *ble.Expanded, key string, v any) {
 
 // editProps runs fn, which writes only what setProp writes for e, as one undo
 // step.
-func (cv *canvas) editProps(label string, _ *ble.Expanded, fn func()) error {
+func (cv *canvas) editProps(label string, fn func()) error {
 	return cv.WS.EditSimple(label, func(*ble.Document) { fn() })
 }
 
@@ -1256,10 +1256,6 @@ func (cv *canvas) finishDraw(g *gesture) {
 }
 
 func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node {
-	mk := func(t string, props map[string]any) *ble.Node {
-		n := ble.NewNode(d.NewID(t), t, props)
-		return n
-	}
 	x, y := r.X, r.Y
 	w, h := r.W, r.H
 	switch cv.Tool { //nolint:exhaustive // non-shape tools keep the dragged size
@@ -1267,23 +1263,23 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("frame", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#FFFFFF", "clip": true})
+		return ble.NewNode(d.NewID("frame"), "frame", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#FFFFFF", "clip": true})
 	case session.ToolRect:
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
+		return ble.NewNode(d.NewID("rectangle"), "rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
 	case session.ToolEllipse:
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
+		return ble.NewNode(d.NewID("ellipse"), "ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
 	case session.ToolText:
-		return mk("text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": ble.DefaultFontSize, "fill": "#202430"})
+		return ble.NewNode(d.NewID("text"), "text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": ble.DefaultFontSize, "fill": "#202430"})
 	case session.ToolNote:
-		return mk("note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
+		return ble.NewNode(d.NewID("note"), "note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
 	case session.ToolLine:
-		n := mk("path", map[string]any{
+		n := ble.NewNode(d.NewID("path"), "path", map[string]any{
 			"x": x, "y": y, "width": w, "height": h,
 			"geometry": render.SVGPathData(func(b render.PathBuilder) {
 				b.MoveTo(0, 0)
@@ -1297,12 +1293,12 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor, "polygonCount": 5.0})
+		return ble.NewNode(d.NewID("polygon"), "polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor, "polygonCount": 5.0})
 	case session.ToolIcon:
 		if clicked {
 			w, h = 24, 24
 		}
-		return mk("icon", map[string]any{"x": x, "y": y, "width": w, "height": h, "icon": "star", "fill": "#202430"})
+		return ble.NewNode(d.NewID("icon"), "icon", map[string]any{"x": x, "y": y, "width": w, "height": h, "icon": "star", "fill": "#202430"})
 	}
 	return nil
 }
@@ -1767,13 +1763,11 @@ func (cv *canvas) replaceInsideInstance(raw string) {
 	}
 }
 
-func (cv *canvas) zoomFit(viewW, viewH float64) {
+func (cv *canvas) zoomFitAll() {
 	if u, ok := cv.CanvasBounds(); ok {
-		cv.fitRect(u, viewW, viewH)
+		cv.fitRect(u, cv.viewW, cv.viewH)
 	}
 }
-
-func (cv *canvas) zoomFitAll() { cv.zoomFit(cv.viewW, cv.viewH) }
 
 func (cv *canvas) zoomFitSel() {
 	u, ok := cv.SelBox()

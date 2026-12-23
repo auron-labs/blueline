@@ -245,12 +245,7 @@ func (cv *canvas) beginMeshDrag(drag *fillDrag, pt ble.Point) bool {
 
 func withinGrab(a, b ble.Point) bool { return a.Dist(b) <= fillGrab }
 
-func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, bool) {
-	rect, _, ok := cv.imageRectAndBitmap(e, paint, box)
-	return rect, ok
-}
-
-func (cv *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
+func (cv *canvas) imageRect(e *ble.Expanded, paint map[string]any, box ble.Rect) (ble.Rect, *ui.Bitmap, bool) {
 	url, err := cv.Doc.ImageURI(paint["url"], cv.Doc.ThemeAt(e))
 	if err != nil {
 		return ble.Rect{}, nil, false
@@ -290,7 +285,7 @@ func (cv *canvas) cropFrame() (cropView, bool) {
 	if !ok {
 		return cropView{}, false
 	}
-	rect, img, ok := cv.imageRectAndBitmap(e, paint, frame.box)
+	rect, img, ok := cv.imageRect(e, paint, frame.box)
 	if !ok {
 		return cropView{}, false
 	}
@@ -304,7 +299,7 @@ func (cv *canvas) cropFrame() (cropView, bool) {
 
 func (cv *canvas) beginCropDrag(drag *fillDrag, frame fillFrame, paint map[string]any, pt ble.Point) bool {
 	e := cv.FindPath(drag.path)
-	rect, ok := cv.imageRect(e, paint, frame.box)
+	rect, _, ok := cv.imageRect(e, paint, frame.box)
 	if !ok {
 		return false
 	}
@@ -382,7 +377,7 @@ func (cv *canvas) setListProp(e *ble.Expanded, key, label string, list any) {
 			list = []any{}
 		}
 	}
-	if err := cv.editProps(label, e, func() { cv.setProp(e, key, list) }); err != nil {
+	if err := cv.editProps(label, func() { cv.setProp(e, key, list) }); err != nil {
 		cv.Status = err.Error()
 	}
 }
