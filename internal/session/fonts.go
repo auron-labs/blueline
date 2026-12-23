@@ -88,6 +88,10 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 		if !missing && !fonts.Downloaded(family) {
 			continue
 		}
+		if seen[strings.ToLower(family)] {
+			continue
+		}
+		seen[strings.ToLower(family)] = true
 		if missing {
 			ok, err := fonts.RegisterCached(family)
 			if err != nil {
@@ -95,10 +99,6 @@ func (s *Session) MissingFontLoad() (fetch, arrived func()) {
 			}
 			cached = cached || ok
 		}
-		if seen[strings.ToLower(family)] {
-			continue
-		}
-		seen[strings.ToLower(family)] = true
 		if faces == nil {
 			faces = s.fontFaces()
 		}

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
@@ -486,5 +488,16 @@ func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
 	slices.Sort(names)
 	if !slices.Equal(names, []string{"FromExec", "FromMCP"}) {
 		t.Fatalf("saved design has frames %v", names)
+	}
+}
+
+// A provider may send a call without an ID; the stream still prints it.
+func TestAgentStreamPrintsACallWithoutAnID(t *testing.T) {
+	var out strings.Builder
+	s := &agentStream{w: &out, turn: agentchat.NewTurn(time.Now())}
+	s.event(agent.Event{Call: &agent.Call{Name: "execute", Status: agent.ToolRunning}})
+	s.event(agent.Event{Call: &agent.Call{Status: agent.ToolFailed, Error: "boom"}})
+	if got := out.String(); !strings.Contains(got, "tool:") || !strings.Contains(got, "boom") {
+		t.Fatalf("stream printed %q", got)
 	}
 }

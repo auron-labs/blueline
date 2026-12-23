@@ -299,12 +299,15 @@ func (s *agentStream) event(e agent.Event) {
 }
 
 // call is the turn's call with the ID, or nil.
+// Unlike Turn.CallStep it matches an empty ID too, which a provider may send
+// and the turn keeps as a step.
 func (s *agentStream) call(id string) *agent.Call {
-	i := s.turn.CallStep(id)
-	if i < 0 {
-		return nil
+	for _, step := range s.turn.Steps {
+		if step.Call != nil && step.Call.ID == id {
+			return step.Call
+		}
 	}
-	return s.turn.Steps[i].Call
+	return nil
 }
 
 func (s *agentStream) mark(symbol, tag string) string {
