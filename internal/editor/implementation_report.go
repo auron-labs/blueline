@@ -139,7 +139,7 @@ func (a *editorApp) refreshImplementationReport() {
 
 func (a *editorApp) implementationPanel() {
 	rebuilt(func() {
-		p := appPalette()
+		p := palette
 		a.refreshImplementationReport()
 		st := &a.implementationReport
 		switch {
@@ -159,7 +159,7 @@ func (a *editorApp) implementationPanel() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 			components.Text(fmt.Sprintf("%d need attention · %d in sync", attention, t.InSync)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1))
 			components.Button("Reconcile…", components.ButtonSecondary).Key("implementation-reconcile").Disabled(live(func() bool { return a.panel().running })).OnClick(func() {
-				a.reconcile()
+				a.panel().reconcile()
 			})
 		})
 		for _, d := range st.report.Designs {
@@ -177,8 +177,7 @@ const reconcileRequest = "Reconcile the implementation status: bring the links t
 
 // reconcile fills the Agent panel's message with the reconcile request and
 // chooses the implement skill for it.
-func (a *editorApp) reconcile() {
-	p := a.panel()
+func (p *agentPanel) reconcile() {
 	skill := implementSkill
 	p.prompt, p.skill, p.skillMenu = reconcileRequest, &skill, false
 }
@@ -194,7 +193,7 @@ func (a *editorApp) ignoreImplementation(set func(root string) error) {
 }
 
 func (a *editorApp) implementationUndesigned(files []string) {
-	p := appPalette()
+	p := palette
 	ui.Column().Key("implementation-undesigned").Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			components.Text("No design").Style(s.FontSize(12), s.TextColor(p.tertiary), s.SingleLine(true))
@@ -219,7 +218,7 @@ func (a *editorApp) implementationUndesigned(files []string) {
 }
 
 func (a *editorApp) implementationDesign(d implementation.DesignReport) {
-	p := appPalette()
+	p := palette
 	stale := d.StaleCount()
 	if stale+len(d.Unlinked) == 0 {
 		return
@@ -306,7 +305,7 @@ func (a *editorApp) implementationUntracked(key string, icon func() *ui.SVG, tit
 }
 
 func (a *editorApp) implementationRow(key string, icon func() *ui.SVG, title, detail string, selectIt func()) {
-	p := appPalette()
+	p := palette
 	content := func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 			components.Icon(icon()).Style(s.Width(14), s.Height(14), s.TextColor(p.tertiary))
@@ -338,6 +337,6 @@ func (a *editorApp) selectDesignLayer(path, nodeID string) {
 		}
 	}
 	if nodeID != implementation.TokensNode {
-		target.showError(target.cv.SelectByID([]string{nodeID}))
+		target.cv.showError(target.cv.SelectByID([]string{nodeID}))
 	}
 }

@@ -147,10 +147,9 @@ func attachmentNames(list []toolhost.Attachment) string {
 
 func (a *editorApp) attachAgentFiles() {
 	win := a.win
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.attachAgentFiles", "editor")
+	inBackground(win, "editorApp.attachAgentFiles", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
-		update(win, func() {
+		return func() {
 			if a.panel().closed || a.panel().running {
 				return
 			}
@@ -159,6 +158,6 @@ func (a *editorApp) attachAgentFiles() {
 			} else {
 				a.panel().notice = a.panel().addAttachments(paths)
 			}
-		})
-	}()
+		}
+	})
 }

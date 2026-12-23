@@ -81,12 +81,12 @@ func (a *editorApp) catalogueTypography() {
 			ui.Column().Style(s.Width(212), s.MinWidth(0), s.Gap(4)).Children(func() {
 				a.namingField(n, "New text style name", a.submitTextStyleName)
 			})
-			components.Text("Enter to add").Style(s.FontSize(12), s.TextColor(appPalette().muted))
+			components.Text("Enter to add").Style(s.FontSize(12), s.TextColor(palette.muted))
 		})
 	}
 	names := a.textStyleNames()
 	if len(names) == 0 {
-		components.Text("No text styles yet.").Style(s.TextColor(appPalette().muted))
+		components.Text("No text styles yet.").Style(s.TextColor(palette.muted))
 		return
 	}
 	for _, group := range groupRuns(names, a.textStyleGroupName) {
@@ -123,7 +123,7 @@ func (a *editorApp) submitTextStyleName() {
 // textStyleRow is a text style's name and main properties, a specimen of it and
 // its usage note.
 func (a *editorApp) textStyleRow(name string) {
-	p := appPalette()
+	p := palette
 	style := a.cv.Doc.DesignSystem().TextStyles[name]
 	theme := a.catalogueTheme()
 	value := func(property string) any {
@@ -175,7 +175,7 @@ func (a *editorApp) catalogueComponents() {
 	})
 	ids := a.componentIDs()
 	if len(ids) == 0 {
-		components.Text("No components yet. Create artwork in Canvas, select it, then choose Create component.").Style(s.TextColor(appPalette().muted))
+		components.Text("No components yet. Create artwork in Canvas, select it, then choose Create component.").Style(s.TextColor(palette.muted))
 		return
 	}
 	for _, group := range groupRuns(ids, a.componentGroupName) {
@@ -192,7 +192,7 @@ func (a *editorApp) catalogueComponents() {
 // componentTile is a component's live artwork over its name and id, outlined
 // while it is selected.
 func (a *editorApp) componentTile(id string) {
-	p := appPalette()
+	p := palette
 	selected := a.selected(kindComponent, id)
 	tile := components.Button("", components.ButtonGhost).Key(id).Label("Select component "+id).Selected(selected).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(s.Auto), s.Padding(0), s.Radius(8), s.TextAlign(s.Start), s.Checked(s.Background(s.Transparent), s.TextColor(p.text)))

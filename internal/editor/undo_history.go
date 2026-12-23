@@ -11,16 +11,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sync"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 )
-
-// workspacePaths holds the file path of each design open in a canvas, for the
-// snapshot to say where its history is kept.
-var workspacePaths sync.Map // *ble.Workspace -> string
 
 func reportUndoHistory(path string, err error) {
 	err = fmt.Errorf("undo history of %s: %w", path, err)
@@ -46,7 +41,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 	if path == "" || !ok {
 		return
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		reportUndoHistory(path, err)
 		return
@@ -63,7 +58,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 // longer need, off the main thread. The store holds back a save in progress,
 // so no step is deleted between being written and being indexed.
 func collectUndoHistory(path string) {
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	var undo *history.UndoStore
 	if err == nil {
 		undo, err = store.Undo(path)
@@ -82,23 +77,23 @@ func collectUndoHistory(path string) {
 
 // trackUndoHistory keeps ws's snapshots saying where the design's history is,
 // through renames, and collects after the design's last write when it closes.
-func trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
+func (sh *shell) trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
 	path := doc.Path()
-	workspacePaths.Store(ws, path)
+	sh.designs.paths.Store(ws, path)
 	doc.OnStateChange(func(st mygo.DocumentState) {
 		if st.Path == "" || st.Path == path {
 			return
 		}
 		from := path
 		path = st.Path
-		workspacePaths.Store(ws, path)
+		sh.designs.paths.Store(ws, path)
 		// A copy has no history of its own, and the save that wrote it indexed
 		// the original's.
 		if history.SavedAsCopy(from) {
 			// Off the main thread: it reads and writes every step.
 			go func() {
 				defer errorreport.RecoverAndRepanicWithTags("trackUndoHistory", "editor")
-				store, err := historyStore()
+				store, err := history.DefaultStore()
 				if err == nil {
 					err = store.CopyUndo(from, st.Path)
 				}
@@ -109,7 +104,7 @@ func trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Document]) {
 		}
 	})
 	doc.OnClosed(func() {
-		workspacePaths.Delete(ws)
+		sh.designs.paths.Delete(ws)
 		if path != "" {
 			collectUndoHistory(path)
 		}

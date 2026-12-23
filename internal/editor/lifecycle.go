@@ -1,6 +1,6 @@
 package editor
 
-// lifecycle.go wires the pen document engine to mygo's document system:
+// lifecycle.go wires the .ble document engine to mygo's document system:
 // .ble files open as tabs of their project in the app window, with autosave,
 // recovery, file watching and the standard File/Edit menus.
 
@@ -13,101 +13,26 @@ import (
 	"blueline/internal/implementation"
 	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
+	"blueline/internal/render"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
-var docs *mygo.Documents[*ble.Document]
-
-// openWorkspaces maps each design open in a canvas to its workspace. mygo
-// hands Snapshot and Equal only the document, and Equal runs on its write
-// goroutine, so a document's text is found by its identity: the document
-// itself is replaced in place by edits (Document.ReplaceWith) and cannot be
-// read from there.
-var openWorkspaces sync.Map // *ble.Document -> *ble.Workspace
-
-func workspaceOf(d *ble.Document) (*ble.Workspace, bool) {
-	ws, ok := openWorkspaces.Load(d)
-	if !ok {
-		return nil, false
-	}
-	return ws.(*ble.Workspace), true
-}
-
-// trackCommittedText makes the text of the design ws edits available to
-// Equal. Call it on the main thread whenever ws.Doc is replaced.
-func trackCommittedText(ws *ble.Workspace) {
-	ws.Commit()
-	openWorkspaces.Store(ws.Doc, ws)
-}
-
-// committedText is the saved or committed text of a document mygo holds,
-// without serializing it, and false when it has none. It is safe on any
-// goroutine.
-func committedText(d *ble.Document) ([]byte, bool) {
-	if d == nil {
-		return nil, false
-	}
-	if ws, ok := workspaceOf(d); ok {
-		text := ws.CommittedText()
-		return text, text != nil
-	}
-	return d.FrozenText()
-}
-
-// designBytes is the text of d as it is now. Main thread only.
-func designBytes(d *ble.Document) ([]byte, error) {
-	if ws, ok := workspaceOf(d); ok {
-		return ws.Commit(), nil
-	}
-	return d.Bytes()
-}
-
-// documentsEqual is DocumentsOptions.Equal: serialized .ble output is
-// deterministic, so equal texts mean the same design. mygo may call it off
-// the main thread with the live document, so it compares committed texts and
-// never serializes.
-func documentsEqual(a, b *ble.Document) bool {
-	if a == b {
-		return true
-	}
-	ta, okA := committedText(a)
-	tb, okB := committedText(b)
-	return okA && okB && bytes.Equal(ta, tb)
-}
-
-// sealedSnapshot freezes the text of the design for writing, after sealing a
-// component library, which changes the text.
-func sealedSnapshot(d *ble.Document) *ble.Document {
-	if _, frozen := d.FrozenText(); frozen {
-		return d
-	}
-	if _, err := d.SealComponentLibrary(); err != nil {
-		errorreport.Capture(err, "sealedSnapshot", "editor")
-	}
-	if ws, ok := workspaceOf(d); ok {
-		path, _ := workspacePaths.Load(ws)
-		name, _ := path.(string)
-		return ws.Freeze(name)
-	}
-	return d.Clone()
-}
-
-// docs is built before Run, which the document service allows; makeWindow
-// refers to docs, so a variable initializer would be an initialization cycle.
-func init() { //nolint:gochecknoinits // docs and makeWindow refer to each other; a var initializer would be an initialization cycle
-	docs = mygo.NewDocuments[*ble.Document](mygo.DocumentsOptions[*ble.Document]{
+// openDocuments makes the document service of the app, before it runs.
+func (sh *shell) openDocuments() {
+	sh.docs = mygo.NewDocuments[*ble.Document](mygo.DocumentsOptions[*ble.Document]{
 		Types: []mygo.DocumentType{
 			{Name: "Blueline Design", Extensions: []string{"ble"}},
 		},
@@ -116,10 +41,10 @@ func init() { //nolint:gochecknoinits // docs and makeWindow refer to each other
 		Write: writeDesign,
 		// A component library records its revision and hash as it is written,
 		// and only when its content changed; the live document keeps them too.
-		Snapshot: sealedSnapshot,
+		Snapshot: sh.designs.sealedSnapshot,
 		// Equal makes undoing back to the saved text clear the dirty state.
-		Equal:    documentsEqual,
-		Window:   makeWindow,
+		Equal:    sh.designs.documentsEqual,
+		Window:   sh.makeWindow,
 		Autosave: mygo.AutosaveInPlace,
 		// Home is the launch surface, not an empty document, and shows in
 		// the window once its last design closes.
@@ -128,20 +53,21 @@ func init() { //nolint:gochecknoinits // docs and makeWindow refer to each other
 	})
 }
 
-// startupNotice is a problem found before the window opened that the person
-// should know about, shown on Home and in each design's status message.
-var startupNotice string
-
 // Run opens the app. notice, when set, is shown to the person on Home and in
 // each design's status message.
 func Run(notice string) error {
-	startupNotice = notice
-	loadPrefs()
-	applog.SetDebug(appPrefs.DebugLogging)
+	file, err := prefsPath()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "Run", "editor", err)
+	}
+	sh := newShellWith(loadPrefs(file))
+	sh.notice = notice
+	sh.openDocuments()
+	applog.SetDebug(sh.prefs.DebugLogging)
 	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
 		toolhost.SetResourceDir(dir)
 	}
-	mygo.Theme.SetSource(mygo.ThemeSource(appPrefs.Appearance))
+	mygo.Theme.SetSource(mygo.ThemeSource(sh.prefs.Appearance))
 
 	mygo.App.SetName("Blueline")
 	// On Linux and Windows, opening a design from the file manager starts the
@@ -150,7 +76,7 @@ func Run(notice string) error {
 		return nil
 	}
 	showAppWindow := func() {
-		w := openAppWindow()
+		w := sh.openWindow()
 		w.win.Show()
 		w.win.Focus()
 	}
@@ -162,25 +88,25 @@ func Run(notice string) error {
 			showAppWindow()
 		}
 	})
-	setAppMenu()
+	sh.setAppMenu()
 
-	startToolHost()
+	startToolHost(sh)
 
 	mygo.App.OnDidBecomeActive(func() {
-		clearAgentBadge()
-		clearSeenReply()
+		sh.clearAgentBadge()
+		sh.clearSeenReply()
 	})
 	// The click that launched the app arrives before it is ready for windows.
 	mygo.App.OnNotificationClick(func(id string) {
-		mygo.App.WhenReady(func() { openNotification(id) })
+		mygo.App.WhenReady(func() { sh.openNotification(id) })
 	})
 	// Designs restored or opened at launch arrive after the window, and
 	// show in place of Home.
 	mygo.App.WhenReady(func() {
-		openAppWindow()
-		registerGlobalShortcuts()
+		sh.openWindow()
+		sh.registerGlobalShortcuts()
 	})
-	err := mygo.App.Run()
+	err = mygo.App.Run()
 	agent.CloseAllSessions()
 	if err != nil {
 		return fmt.Errorf("run app: %w", err)
@@ -190,35 +116,35 @@ func Run(notice string) error {
 
 // setAppMenu installs the application menu, with the shortcuts chosen in
 // Settings.
-func setAppMenu() {
+func (sh *shell) setAppMenu() {
 	items := []*mygo.MenuItem{}
 	if runtime.GOOS == "darwin" {
 		items = append(items, &mygo.MenuItem{Role: mygo.RoleAppMenu})
 	}
 	items = append(items,
-		&mygo.MenuItem{Role: mygo.RoleFileMenu, Submenu: fileMenu()},
+		&mygo.MenuItem{Role: mygo.RoleFileMenu, Submenu: sh.fileMenu()},
 		&mygo.MenuItem{Role: mygo.RoleEditMenu, Submenu: []*mygo.MenuItem{
-			roleItem(mygo.RoleUndo, "undo"),
-			roleItem(mygo.RoleRedo, "redo"),
-			menuItem("compareBefore"),
+			sh.roleItem(mygo.RoleUndo, "undo"),
+			sh.roleItem(mygo.RoleRedo, "redo"),
+			sh.menuItem("compareBefore"),
 			{Type: mygo.MenuItemSeparator},
-			roleItem(mygo.RoleCut, "cut"),
-			roleItem(mygo.RoleCopy, "copy"),
-			roleItem(mygo.RolePaste, "paste"),
+			sh.roleItem(mygo.RoleCut, "cut"),
+			sh.roleItem(mygo.RoleCopy, "copy"),
+			sh.roleItem(mygo.RolePaste, "paste"),
 			{Role: mygo.RoleDelete},
-			roleItem(mygo.RoleSelectAll, "selectAll"),
+			sh.roleItem(mygo.RoleSelectAll, "selectAll"),
 			{Type: mygo.MenuItemSeparator},
-			menuItem("find"),
+			sh.menuItem("find"),
 			{Type: mygo.MenuItemSeparator},
-			menuItem("copyAsPNG"), menuItem("copyAsHTML"), menuItem("copyAsReact"), menuItem("copyAsTailwindReact"),
+			sh.menuItem("copyAsPNG"), sh.menuItem("copyAsHTML"), sh.menuItem("copyAsReact"), sh.menuItem("copyAsTailwindReact"),
 			{Type: mygo.MenuItemSeparator},
-			menuItem("union"), menuItem("subtract"), menuItem("intersect"), menuItem("exclude"),
-			menuItem("outlineStroke"),
+			sh.menuItem("union"), sh.menuItem("subtract"), sh.menuItem("intersect"), sh.menuItem("exclude"),
+			sh.menuItem("outlineStroke"),
 			{Type: mygo.MenuItemSeparator},
-			captureMenuItem(),
+			sh.captureMenuItem(),
 		}},
 		&mygo.MenuItem{Label: "Window", Submenu: []*mygo.MenuItem{
-			menuItem("home"), menuItem("settings"), menuItem("browser"), menuItem("leftPanel"),
+			sh.menuItem("home"), sh.menuItem("settings"), sh.menuItem("browser"), sh.menuItem("leftPanel"),
 			{Type: mygo.MenuItemSeparator},
 			{Role: mygo.RoleMinimize},
 			{Role: mygo.RoleZoom},
@@ -229,21 +155,21 @@ func setAppMenu() {
 
 // roleItem is a standard Edit menu item, with the shortcut chosen in Settings
 // for the command it sends, if any, in place of the system's.
-func roleItem(role mygo.MenuRole, id string) *mygo.MenuItem {
-	return &mygo.MenuItem{Role: role, Accelerator: appPrefs.Shortcuts[id]}
+func (sh *shell) roleItem(role mygo.MenuRole, id string) *mygo.MenuItem {
+	return &mygo.MenuItem{Role: role, Accelerator: sh.prefs.Shortcuts[id]}
 }
 
 // newItem is File > New, in place of mygo's: in the app window it makes the
 // design in the current project folder.
-func newItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "New", Accelerator: "CmdOrCtrl+N", Click: func(_ *mygo.MenuItem, win *mygo.Window) {
-		if appWindow != nil && appWindow.win == win {
-			update(win, appWindow.newDesign)
+func (sh *shell) newItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "New", Accelerator: newDesignKey.accelerator(), Click: func(_ *mygo.MenuItem, win *mygo.Window) {
+		if sh.window != nil && sh.window.win == win {
+			update(win, sh.window.newDesign)
 			return
 		}
 		go func() {
 			defer errorreport.RecoverAndRepanicWithTags("newItem", "editor")
-			docs.New()
+			sh.docs.New()
 		}()
 	}}
 }
@@ -251,14 +177,14 @@ func newItem() *mygo.MenuItem {
 // fileMenu is mygo's File menu for documents, with New making designs in the
 // current project folder and Close closing the design shown rather than its
 // project's window.
-func fileMenu() []*mygo.MenuItem {
+func (sh *shell) fileMenu() []*mygo.MenuItem {
 	if runtime.GOOS == "darwin" {
 		return []*mygo.MenuItem{
-			newItem(),
+			sh.newItem(),
 			{Role: mygo.RoleOpen},
 			{Role: mygo.RoleOpenRecent},
 			{Type: mygo.MenuItemSeparator},
-			menuItem("closeTab"), closeWindowItem(),
+			sh.menuItem("closeTab"), closeWindowItem(),
 			{Role: mygo.RoleSave},
 			{Role: mygo.RoleDuplicate},
 			{Role: mygo.RoleRename},
@@ -267,7 +193,7 @@ func fileMenu() []*mygo.MenuItem {
 		}
 	}
 	return []*mygo.MenuItem{
-		newItem(),
+		sh.newItem(),
 		{Role: mygo.RoleOpen},
 		{Role: mygo.RoleOpenRecent},
 		{Type: mygo.MenuItemSeparator},
@@ -275,74 +201,54 @@ func fileMenu() []*mygo.MenuItem {
 		{Role: mygo.RoleSaveAs},
 		{Role: mygo.RoleRevert},
 		{Type: mygo.MenuItemSeparator},
-		menuItem("closeTab"), closeWindowItem(),
+		sh.menuItem("closeTab"), closeWindowItem(),
 		{Type: mygo.MenuItemSeparator},
 		{Role: mygo.RoleQuit},
 	}
 }
 
 func closeWindowItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Role: mygo.RoleClose, Label: "Close Window", Accelerator: "Shift+CmdOrCtrl+W"}
+	return &mygo.MenuItem{Role: mygo.RoleClose, Label: "Close Window", Accelerator: closeWindowKey.accelerator()}
 }
 
-func commandFromMenu(w *mygo.Window, command func(*canvas)) {
-	if app := editorFor(w); app != nil {
+func (sh *shell) commandFromMenu(w *mygo.Window, command func(*canvas)) {
+	if app := sh.editorFor(w); app != nil {
 		update(w, func() { command(app.cv) })
 	}
 }
 
-// Open editors are registered with appTools, keyed by the design's path.
+// The shell is the tool environment of the running editor (toolhost.Env):
+// designs open in its window, and the UI thread owns the tool host's state.
 
-func registerEditor(app *editorApp, path string) {
-	appTools.RegisterSession("", path, app.cv.Session)
-}
-
-func moveEditor(app *editorApp, from, to string) {
-	appTools.RegisterSession(from, to, app.cv.Session)
-}
-
-func unregisterEditor(app *editorApp, path string) {
-	appTools.UnregisterSession(path, app.cv.Session)
-}
-
-var appTools = toolhost.NewHost(appEnv{})
-
-// appEnv is the tool environment of the running editor: designs open in
-// windows, and the UI thread owns the tool host's state.
-type appEnv struct{}
-
-func (appEnv) Serve(offUI bool, run func()) {
+func (sh *shell) Serve(offUI bool, run func()) {
 	if offUI {
 		run()
 		return
 	}
-	mygo.RunOnMain(func() {
-		run()
-		refreshViews()
-	})
+	sh.OnMain(run)
 }
 
-func (appEnv) OnMain(fn func()) {
+func (sh *shell) OnMain(fn func()) {
 	mygo.RunOnMain(func() {
 		fn()
-		refreshViews()
+		sh.refreshViews()
 	})
 }
 
 // refreshViews tells the app window that state changed outside its input,
 // as an edit of the tool host does.
-func refreshViews() {
-	if appWindow != nil {
-		update(appWindow.win, func() {})
+func (sh *shell) refreshViews() {
+	if sh.window != nil {
+		update(sh.window.win, func() {})
 	}
 }
 
-func (appEnv) RecordVersion(path string, data []byte, reason history.Reason) {
+func (*shell) RecordVersion(path string, data []byte, reason history.Reason) {
 	recordVersion(path, data, reason)
 }
 
-func (appEnv) OpenBrowser(s *session.Session) (pagecapture.Page, error) {
-	for _, app := range allEditors() {
+func (sh *shell) OpenBrowser(s *session.Session) (pagecapture.Page, error) {
+	for _, app := range sh.allEditors() {
 		if app.cv.Session == s {
 			return app.openBrowser()
 		}
@@ -350,23 +256,20 @@ func (appEnv) OpenBrowser(s *session.Session) (pagecapture.Page, error) {
 	return nil, toolhost.ErrNoBrowser
 }
 
-func (appEnv) OpenDesign(path string) (string, error)       { return openDesignInBackground(path) }
-func (appEnv) RenameDesign(from, to string) (string, error) { return renameProjectDesign(from, to) }
-func (appEnv) CloseDesign(path string)                      { closeProjectDesign(path) }
-func (appEnv) ActiveProject() *projects.Project             { return focusedProject() }
-func (appEnv) RegisteredProjects() ([]projects.Project, error) {
+func (*shell) RegisteredProjects() ([]projects.Project, error) {
 	return projects.Load()
 }
-func (appEnv) AskUser(p agent.Permission) (agent.Decision, error) { return askInDialog(p) }
 
-// focusedProject is the project of the design the focused window shows, else
+func (*shell) AskUser(p agent.Permission) (agent.Decision, error) { return askInDialog(p) }
+
+// ActiveProject is the project of the design the focused window shows, else
 // the project selected on Home.
-func focusedProject() *projects.Project {
+func (sh *shell) ActiveProject() *projects.Project {
 	registered, err := projects.Load()
 	if err != nil {
 		return nil
 	}
-	if app := editorFor(mygo.FocusedWindow()); app != nil {
+	if app := sh.editorFor(mygo.FocusedWindow()); app != nil {
 		if p := projects.ForDocument(registered, app.doc.Path()); p != nil {
 			return p
 		}
@@ -379,12 +282,12 @@ func focusedProject() *projects.Project {
 
 // makeWindow opens doc in its project's workspace in the app window, which it
 // opens when it is closed.
-func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
+func (sh *shell) makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	key, name := workspaceFor(doc.Path())
-	w := openAppWindow()
+	w := sh.openWindow()
 	// Designs reach here from mygo's own Open and Open Recent too, which do
 	// not ask whether another session holds the project first.
-	if err := holdProject(key); err != nil {
+	if err := sh.holdProject(key); err != nil {
 		reportError(err)
 		update(w.win, func() { doc.Close() })
 		return w.win
@@ -393,11 +296,12 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	s.closing = false
 	s.remember()
 	app := &editorApp{doc: doc, space: s, win: w.win}
-	app.cv = openCanvas(doc)
+	app.cv = sh.openCanvas(doc)
 	s.editors = append(s.editors, app)
+	// Open editors are registered with the tool host, keyed by the design's path.
 	registeredPath := doc.Path()
-	registerEditor(app, registeredPath)
-	app.cv.Redraw = refreshViews
+	sh.tools.RegisterSession("", registeredPath, app.cv.Session)
+	app.cv.Redraw = sh.refreshViews
 	app.cv.runOnMain = func(f func()) { update(w.win, f) }
 	app.cv.loadMissingFonts()
 	app.cv.loadIconifyIcons()
@@ -409,24 +313,24 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 		if registeredPath != st.Path {
 			from := registeredPath
 			registeredPath = st.Path
-			moveEditor(app, from, st.Path)
+			sh.tools.RegisterSession(from, st.Path, app.cv.Session)
 			if from != "" {
-				followDesignMove(doc, from, st)
+				sh.followDesignMove(doc, from, st)
 			}
 		}
 		w.retitle()
-		refreshViews() // the sidebar shows the name and edited marker
+		sh.refreshViews() // the sidebar shows the name and edited marker
 	})
-	stopVersions := trackVersions(doc)
+	stopVersions := sh.trackVersions(doc)
 	doc.OnSelect(func() {
 		s.last, w.home, w.settings = doc, false, false
 		app.refreshNavigation(doc.Path())
 		w.retitle()
-		refreshViews()
+		sh.refreshViews()
 	})
 	dir := app.cv.Doc.Dir()
 	doc.OnClosed(func() {
-		unregisterEditor(app, registeredPath)
+		sh.tools.UnregisterSession(registeredPath, app.cv.Session)
 		shown := w.shown() == nil // mygo has let go of the closed design it showed
 		// mygo shows another design next, which may belong to another
 		// project and would become that project's last. The person stays in
@@ -452,17 +356,17 @@ func makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 				w.retitle()
 			})
 		}
-		pruneImages(dir)
+		sh.pruneImages(dir)
 		off()
 		stopVersions()
 		app.nav.close()
-		refreshViews()
+		sh.refreshViews()
 	})
 	return w.win
 }
 
 // followDesignMove keeps what names a design right after its file moved.
-func followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.DocumentState) {
+func (sh *shell) followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.DocumentState) {
 	if err := projects.RenameRememberedDesign(from, st.Path); err != nil {
 		reportError(err)
 	}
@@ -484,7 +388,7 @@ func followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.Do
 	// documents then read again, so those rewritten must not be newer in
 	// memory: this design, and for a design system the designs that import it.
 	system := docpath.IsLibrary(st.Path)
-	for _, open := range docs.Documents() {
+	for _, open := range sh.documents() {
 		importer := system && inProject && (projects.Project{Path: root}).Contains(open.Path())
 		if (open != doc && !importer) || !open.State().Edited {
 			continue
@@ -503,13 +407,13 @@ func followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.Do
 // more, after a design has saved or closed. Open designs count with their
 // unsaved edits, and keep what was deleted so undoing back to a layer that
 // uses it stores the image again.
-func pruneImages(dir string) {
+func (sh *shell) pruneImages(dir string) {
 	if dir == "" {
 		return
 	}
 	var open [][]byte
 	var sessions []*session.Session
-	for _, app := range allEditors() {
+	for _, app := range sh.allEditors() {
 		// A design in another folder may use an image stored here, but only
 		// the designs beside it can store a pruned one again.
 		open = append(open, app.cv.WS.Commit())
@@ -533,4 +437,66 @@ func pruneImages(dir string) {
 			}
 		})
 	}()
+}
+
+func canvasAfterEdit(cv *canvas, changed func()) func() {
+	return func() {
+		cv.clearOutlines()
+		changed()
+		cv.loadMissingFonts()
+		cv.loadIconifyIcons()
+	}
+}
+
+func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
+	s := sh.newCanvas(designContent(doc))
+	s.Status = sh.notice
+	if p := doc.Path(); p != "" {
+		s.Doc.SetDir(filepath.Dir(p))
+		s.LoadDocumentFonts()
+		s.openHistory(doc, p)
+		// Text is measured without the window, so the first layout is the one
+		// the canvas paints and not one with estimated text sizes.
+		s.UseMeasurer(render.Measurer{})
+		s.reportMissingFiles()
+	}
+	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
+		s.systemSavedPath = docpath.Canonical(p)
+		var err error
+		s.systemSavedBytes, err = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
+		if err != nil {
+			slog.Warn("design system: read saved file", "path", p, "error", err)
+		}
+	}
+	sh.designs.trackCommittedText(s.WS)
+	sh.trackUndoHistory(s.WS, doc)
+	doc.OnClosed(func() { sh.designs.forget(s.WS.Doc) })
+	s.Save = doc.Save
+	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
+	s.AfterReload = s.loadMissingFonts
+	doc.OnStateChange(func(st mygo.DocumentState) {
+		s.WS.Dirty = st.Edited
+		if st.Path != "" {
+			s.Doc.SetDir(filepath.Dir(st.Path))
+		}
+		s.refreshSavedSystem(st.Path, st.Conflict, st.Deleted)
+	})
+	doc.OnReload(func() {
+		previous := s.Doc
+		sh.designs.forget(s.Doc)
+		s.Doc = doc.Content()
+		s.Doc.KeepViewThemes(previous)
+		s.WS.Doc = s.Doc
+		s.WS.ClearHistory()
+		sh.designs.trackCommittedText(s.WS)
+		if p := doc.Path(); p != "" {
+			s.Doc.SetDir(filepath.Dir(p))
+		}
+		s.LoadDocumentFonts()
+		s.loadMissingFonts()
+		s.loadIconifyIcons()
+		s.InvalidateLayout()
+		sh.tools.LibraryReplaced(doc.Path(), s.Session)
+	})
+	return s
 }

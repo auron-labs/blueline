@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -12,7 +14,7 @@ import (
 func TestAgentProviderSelection(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
-	a.agent.setProviders(providers, nil)
+	a.agent.setProviders(a.cv.sh.prefs, providers, nil)
 	tt := newTester(func() { a.agentView() }, 300, 800)
 	if err := tt.Click("Local agent"); err != nil {
 		t.Fatal(err)
@@ -23,15 +25,15 @@ func TestAgentProviderSelection(t *testing.T) {
 	if a.agent.provider != "Second · ACP" {
 		t.Fatalf("selection=%q", a.agent.provider)
 	}
-	a.agent.setProviders(providers, nil)
+	a.agent.setProviders(a.cv.sh.prefs, providers, nil)
 	if a.agent.provider != "Second · ACP" {
 		t.Fatal("refresh lost the selected provider")
 	}
-	a.agent.setProviders(providers[:1], nil)
+	a.agent.setProviders(a.cv.sh.prefs, providers[:1], nil)
 	if a.agent.provider != "First · ACP" {
 		t.Fatal("removed provider stayed selected")
 	}
-	a.agent.setProviders(nil, nil)
+	a.agent.setProviders(a.cv.sh.prefs, nil, nil)
 	settle(tt)
 	if a.agent.provider != "" || !tt.HasText(a.agent.discoveryNotice) {
 		t.Fatal("no-agent state missing")
@@ -39,20 +41,19 @@ func TestAgentProviderSelection(t *testing.T) {
 }
 
 func TestDefaultAgentPreferred(t *testing.T) {
-	saved := appPrefs
-	defer func() { appPrefs = saved }()
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 
-	appPrefs.DefaultAgent = "Second · ACP"
+	prefs := loadPrefs("")
+	prefs.DefaultAgent = "Second · ACP"
 	var panel agentPanel
-	panel.setProviders(providers, nil)
+	panel.setProviders(prefs, providers, nil)
 	if panel.provider != "Second · ACP" {
 		t.Fatalf("default agent not selected: %q", panel.provider)
 	}
 
-	appPrefs.DefaultAgent = "Missing · ACP"
+	prefs.DefaultAgent = "Missing · ACP"
 	panel = agentPanel{}
-	panel.setProviders(providers, nil)
+	panel.setProviders(prefs, providers, nil)
 	if panel.provider != "First · ACP" {
 		t.Fatalf("missing default did not fall back: %q", panel.provider)
 	}
@@ -61,14 +62,11 @@ func TestDefaultAgentPreferred(t *testing.T) {
 func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	saved := appPrefs
-	defer func() { appPrefs = saved }()
-	appPrefs.DefaultAgent, appPrefs.AgentChoices = "", nil
-
-	w := &editorWindow{dash: &dashboard{}, home: true, settings: true}
+	sh := newShell()
+	w := testWindow(&editorWindow{sh: sh, dash: &dashboard{sh: sh}, home: true, settings: true})
 	s := &w.prefs
 	s.tab = "Agents"
-	s.agent.setProviders([]agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}, nil)
+	s.agent.setProviders(sh.prefs, []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}, nil)
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
 	s.agent.optionsFor = s.agent.provider
 	tt := newTester(w.settingsView, 1440, 900)
@@ -79,8 +77,8 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	if err := tt.Click("Second · ACP"); err != nil {
 		t.Fatal(err)
 	}
-	if appPrefs.DefaultAgent != "Second · ACP" {
-		t.Fatalf("default agent=%q", appPrefs.DefaultAgent)
+	if sh.prefs.DefaultAgent != "Second · ACP" {
+		t.Fatalf("default agent=%q", sh.prefs.DefaultAgent)
 	}
 	s.agent.options = agent.Options{Models: []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}}, DefaultModel: "big"}
 	settle(tt)
@@ -90,19 +88,16 @@ func TestSettingsWindowChoosesDefaultAgentAndModel(t *testing.T) {
 	if err := tt.Click("Small"); err != nil {
 		t.Fatal(err)
 	}
-	if got := appPrefs.AgentChoices["Second · ACP"].Model; got != "small" {
+	if got := sh.prefs.AgentChoices["Second · ACP"].Model; got != "small" {
 		t.Fatalf("model=%q", got)
 	}
 }
 
 func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	saved := appPrefs
-	defer func() { appPrefs = saved }()
-	appPrefs.AgentChoices = nil
 
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "First · ACP"}}, nil)
 	a.agent.optionsFor = a.agent.provider
 	a.agent.options = agent.Options{
 		Models:       []agent.Choice{{ID: "big", Name: "Big"}, {ID: "small", Name: "Small"}},
@@ -128,7 +123,7 @@ func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 	if a.agent.modelOpen || !tt.HasText("Small · High") {
 		t.Fatalf("choosing a level: open=%v texts=%v", a.agent.modelOpen, tt.Texts())
 	}
-	if got := appPrefs.AgentChoices["First · ACP"]; got != (agentChoice{Model: "small", Effort: "high"}) {
+	if got := a.cv.sh.prefs.AgentChoices["First · ACP"]; got != (agentChoice{Model: "small", Effort: "high"}) {
 		t.Fatalf("saved choice %+v", got)
 	}
 	if err := tt.Click("Model"); err != nil {
@@ -137,16 +132,14 @@ func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 	if err := tt.Click("Default"); err != nil {
 		t.Fatal(err)
 	}
-	if got := appPrefs.AgentChoices["First · ACP"].Effort; got != "" || !tt.HasText("Small · Default") {
+	if got := a.cv.sh.prefs.AgentChoices["First · ACP"].Effort; got != "" || !tt.HasText("Small · Default") {
 		t.Fatalf("Default left effort %q", got)
 	}
 }
 
 func TestModelMenuKeyboard(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	view, cleanup, err := HarnessAgentSidebar("levels")("../../fixtures")
+	view, cleanup, err := harnessAgentSidebar("levels")("../../fixtures")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,11 +174,8 @@ func TestModelMenuKeyboard(t *testing.T) {
 func groupedModelPanel(t *testing.T) (*editorApp, *ui.Tester) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	saved := appPrefs
-	t.Cleanup(func() { appPrefs = saved })
-	appPrefs.AgentChoices, appPrefs.PinnedModels = nil, nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.setProviders([]agent.Provider{{Name: "First · ACP"}}, nil)
+	a.agent.setProviders(a.cv.sh.prefs, []agent.Provider{{Name: "First · ACP"}}, nil)
 	a.agent.optionsFor = a.agent.provider
 	a.agent.options = agent.Options{
 		Models: []agent.Choice{
@@ -209,27 +199,27 @@ func TestModelMenuGroupsSearchesAndPins(t *testing.T) {
 		t.Fatalf("menu without a search or pins: %v", tt.Texts())
 	}
 
-	a.agent.togglePin("o/astra")
+	a.agent.togglePin(a.cv.sh.prefs, "o/astra")
 	settle(tt)
 	if !tt.HasText("Pinned") {
 		t.Fatalf("pinned model missing from the menu: %v", tt.Texts())
 	}
-	sections := a.agent.modelSections("")
+	sections := a.agent.modelSections(a.cv.sh.prefs, "")
 	if len(sections) != 3 || sections[0].title != "Pinned" || sections[0].models[0].ID != "o/astra" {
 		t.Fatalf("sections %+v", sections)
 	}
 
-	sections = a.agent.modelSections("sol")
+	sections = a.agent.modelSections(a.cv.sh.prefs, "sol")
 	if len(sections) != 1 || sections[0].title != "OpenAI" || sections[0].count != 2 || len(sections[0].models) != 1 {
 		t.Fatalf("search sections %+v", sections)
 	}
-	if got := a.agent.modelSections("anthropic"); len(got) != 1 || len(got[0].models) != 2 {
+	if got := a.agent.modelSections(a.cv.sh.prefs, "anthropic"); len(got) != 1 || len(got[0].models) != 2 {
 		t.Fatalf("a group name finds its models: %+v", got)
 	}
 
-	a.agent.togglePin("o/astra")
-	if len(a.agent.modelSections("")) != 2 {
-		t.Fatalf("unpinned model stayed pinned: %+v", a.agent.modelSections(""))
+	a.agent.togglePin(a.cv.sh.prefs, "o/astra")
+	if len(a.agent.modelSections(a.cv.sh.prefs, "")) != 2 {
+		t.Fatalf("unpinned model stayed pinned: %+v", a.agent.modelSections(a.cv.sh.prefs, ""))
 	}
 }
 
@@ -241,7 +231,7 @@ func TestModelMenuKeyboardPicksFilteredModel(t *testing.T) {
 	tt.Type("gpt")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if got := appPrefs.AgentChoices["First · ACP"].Model; got != "o/astra" {
+	if got := a.cv.sh.prefs.AgentChoices["First · ACP"].Model; got != "o/astra" {
 		t.Fatalf("model after typing and arrowing: %q", got)
 	}
 	if !a.agent.modelOpen {

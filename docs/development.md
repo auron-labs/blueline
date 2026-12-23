@@ -44,7 +44,7 @@ Code that differs in a browser is in `internal/editor/web_js.go` and `web_other.
 | `mise run dev` | Runs `build:web`, then runs the app from source with live reload (`mygo dev`) and `BLUELINE_CLI` pointing at a fresh `bin/blueline-cli`. On macOS it signs the development app with your Apple Development identity so Screen Recording stays allowed across builds; without one it is signed ad hoc and needs the permission again after every build. |
 | `mise run dist` | Runs `build:web`, then packages `dist/<os>-<arch>/Blueline.app` with `blueline-cli` bundled inside it. Also copies the same `blueline-cli` to `dist/<os>-<arch>/blueline-cli`. Both ship the third-party notices from `docs/third-party`. |
 | `mise run install` | Runs `dist` signed with `BLUELINE_SIGN_IDENTITY` (default: your Apple Development identity, so macOS keeps Screen Recording allowed across installs; without one the app is signed ad hoc), replaces `Blueline.app` in `BLUELINE_APP_DIR` (default `/Applications`), and links `blueline-cli` into `BLUELINE_BIN_DIR` (default `~/.local/bin`). On Linux and Windows (under Git Bash) it runs `build:web` and builds only `blueline-cli` into `BLUELINE_BIN_DIR`. |
-| `mise run test` | Runs `go test ./...` with a temporary `HOME`. |
+| `mise run test` | Runs `go test -tags harness ./...` with a temporary `HOME`. |
 | `mise run bench` | Runs the editor benchmarks: canvas frames (pan, zoom, hover, select, drag), refresh and autosave on large generated designs. The export benchmarks (PNG, JPEG and PDF of a whole design, and a PDF of its frames) run with `go test ./internal/session -bench Export -run '^$'`. |
 | `mise run build:e2e` | Runs `build:web`, then builds `bin/blueline-e2e` (profiling through `BLUELINE_PPROF`) and `bin/blueline-cli`. |
 | `mise run perf` | Builds the e2e binary and runs it with frame stats and pprof. Override the address with `BLUELINE_PPROF` (default `127.0.0.1:6060`). When the UI freezes for 2s or more, it writes a goroutine dump and, on macOS, a `sample` of every thread to `perf-out/<timestamp>/hang-HHMMSS-*.txt`, and logs the freeze and its length in `frames.log`. Each browser import logs `capture:` lines there: finding repeated lists, the capture with its in-page steps (trim, expand, walk, images, json), payload size and node count, and the import's time on the UI thread. |
@@ -53,9 +53,11 @@ Code that differs in a browser is in `internal/editor/web_js.go` and `web_other.
 ## Tests
 
 ```sh
-go test ./...
-go vet ./...
+go test -tags harness ./...
+go vet -tags harness ./...
 ```
+
+The UI harness and the editor tests that build on its seeded views compile only with the `harness` build tag.
 
 The tests cover:
 
@@ -72,7 +74,7 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 
 ## UI harness
 
-`cmd/harness` serves seeded views as [mygomcp](https://github.com/auron-labs/mygo/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
+`cmd/harness` (built with the `harness` tag) serves seeded views as [mygomcp](https://github.com/auron-labs/mygo/tree/main/mygomcp) fixtures. An MCP client can inspect, click, type into and screenshot them without a display. The views are:
 
 - Home, Home on first run, the Editor, the project sidebar, the command palette, find on the canvas, the version history (listed, loading, unreadable and empty) and the browser panel with a stand-in page, also while picking an element,
 - a design system catalogue, plain, searched and with its agent panel, its Overview read and being edited, a new colour being named, Spacing and shape, and its inspector on a token, text style and component,
@@ -81,10 +83,10 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 - Design check,
 - Missing font, Fills, Image crop, Effects and Icons.
 
-Run it from the module root, naming the fixtures to serve with `-only`. mygo-mcp serves at most 16 fixtures within a total pixel budget. Run it without `-only` to list the fixture names.
+Run it from the module root, naming the fixtures to serve with `-only`. The fixtures are listed in `internal/editor/harness_fixtures.go`. mygo-mcp serves at most 16 fixtures within a total pixel budget. Run it without `-only` to list the fixture names.
 
 ```sh
-go run ./cmd/harness -listen 127.0.0.1:8080 -only "Home,Editor"
+go run -tags harness ./cmd/harness -listen 127.0.0.1:8080 -only "Home,Editor"
 ```
 
 Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the [mygomcp guide](https://github.com/auron-labs/mygo/blob/main/mygomcp/README.md) for its tools.
@@ -101,7 +103,7 @@ Events carry error text and stack traces. Paths under your home folder are short
 
 ## Continuous integration and releases
 
-`.github/workflows/ci.yml` runs `go vet ./...` and the test suite on pull requests and on `main`.
+`.github/workflows/ci.yml` runs `go vet -tags harness ./...` and the test suite on pull requests and on `main`.
 
 `.github/workflows/release.yml` releases Blueline through the shared [release-actions](https://github.com/auron-labs/release-actions) workflow, which runs [release-please](https://github.com/googleapis/release-please), so commits to `main` must be [conventional commits](https://www.conventionalcommits.org). release-please keeps a release pull request open with the next version and `CHANGELOG.md`. Merging it tags the release and starts MyGo builds on macOS, Windows and Linux runners, which attach the installers and signed update files to the release.
 

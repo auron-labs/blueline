@@ -128,11 +128,9 @@ func TestPaddingClampsAtZeroAndSnaps(t *testing.T) {
 	if got := padding(s, "card"); !reflect.DeepEqual(got, []any{0.0, 40.0, 40.0, 40.0}) {
 		t.Errorf("padding = %v, want the top side clamped at 0", got)
 	}
-	old := appPrefs.SnapPixel
-	defer func() { appPrefs.SnapPixel = old }()
 	for snap, want := range map[bool]float64{true: 53, false: 52.5} {
-		appPrefs.SnapPixel = snap
 		s = handleSession(t, nil)
+		s.sh.prefs.SnapPixel = snap
 		dragFrom(s, topGrip, 0, 12.6, 0) // 52.6
 		if got := padding(s, "card").([]any)[0]; got != want {
 			t.Errorf("snap pixel %v: top = %v, want %v", snap, got, want)

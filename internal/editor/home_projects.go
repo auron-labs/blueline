@@ -114,7 +114,7 @@ func (d *dashboard) recentPage() recentPage {
 // projectsSection is the header of Home's projects and their table, a page at
 // a time.
 func (w *editorWindow) projectsSection() {
-	p, d, c := appPalette(), w.dash, ui.Current()
+	p, d, c := palette, w.dash, ui.Current()
 	page := live(d.recentPage)
 	searching := func() bool { return strings.TrimSpace(d.search) != "" }
 	ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
@@ -166,7 +166,7 @@ func matchSummary(found, total int) string {
 
 // homeCount is the number beside a section's heading on Home.
 func homeCount(n func() int) {
-	ui.Text(live(func() string { return strconv.Itoa(n()) })).Style(style.FontSize(12), style.TextColor(appPalette().tertiary))
+	ui.Text(live(func() string { return strconv.Itoa(n()) })).Style(style.FontSize(12), style.TextColor(palette.tertiary))
 }
 
 // focusProjectSearch takes the keyboard to Home's search, as Find asks.
@@ -175,7 +175,7 @@ func (d *dashboard) focusProjectSearch() { d.focusSearch = true }
 func (d *dashboard) clearProjectSearch() { d.search, d.page = "", 0 }
 
 func (d *dashboard) projectSearch() {
-	p := appPalette()
+	p := palette
 	ui.Row().Style(style.Width(260), style.MinWidth(160), style.Height(32), style.Padding(0, 8, 0, 12), style.Gap(8), style.Align(style.Center), style.Radius(6), style.Background(p.raised),
 		style.BorderWidth(1), style.BorderColor(p.raised), style.FocusWithin(style.BorderColor(p.accent))).Children(func() {
 		navIcon(lucide.Search(), 14)
@@ -200,7 +200,7 @@ func (d *dashboard) projectSearch() {
 		ui.Show(live(func() bool { return d.search != "" }), func() {
 			navButton(lucide.X(), "Clear search field", 20).OnClick(d.clearProjectSearch)
 		}, func() {
-			ui.Text(live(func() string { return shortcutText(commandByID("find")) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
+			ui.Text(live(func() string { return d.sh.prefs.shortcutText(commandByID("find")) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
 		})
 	})
 }
@@ -218,7 +218,7 @@ func homeColumns(name, status, branch, opened func()) {
 }
 
 func homeTableHeader() {
-	p := appPalette()
+	p := palette
 	title := func(text string) func() {
 		return func() {
 			components.Text(text).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
@@ -232,7 +232,7 @@ func homeTableHeader() {
 // homeProjectRow is a project on Home. Choosing it opens it in the sidebar, or
 // shows it there.
 func (w *editorWindow) homeProjectRow(project projects.Project) {
-	p, d := appPalette(), w.dash
+	p, d := palette, w.dash
 	sidebar := func() *workspace { return w.space(d.projectKey(project)) }
 	menu := func(m *ui.Menu) { w.homeProjectMenu(m, project) }
 	row := ui.Row().Style(style.Width(style.Fill)).Group()
@@ -315,7 +315,7 @@ func homeStatusOf(s *workspace, read homeRead) homeStatus {
 }
 
 func homeStatusCell(status homeStatus) {
-	p := appPalette()
+	p := palette
 	line := func(icon *ui.SVG, text string, tint, ink style.Color) {
 		if icon == nil {
 			components.Spinner(components.SpinnerRing).Label(text).Style(style.Width(14), style.Height(14), style.NoShrink(true))
@@ -348,7 +348,7 @@ type homeBranch struct {
 }
 
 func homeBranchCell(branch homeBranch) {
-	p := appPalette()
+	p := palette
 	switch {
 	case !branch.known:
 	case branch.name == "":

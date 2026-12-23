@@ -60,7 +60,7 @@ func (a *editorApp) startNavigation() {
 				// read again; a hidden tab's own changes force their
 				// refresh, and it catches up on the first tick after it
 				// is shown again.
-				if watch.Polling() && docs.ForWindow(a.win) != a.doc {
+				if watch.Polling() && a.cv.sh.docs.ForWindow(a.win) != a.doc {
 					continue
 				}
 			}
@@ -142,15 +142,14 @@ func (a *editorApp) newNavigationDocument() {
 	}
 	p := a.activeProject()
 	if p == nil {
-		docs.New()
+		a.cv.sh.docs.New()
 		return
 	}
 	a.nav.creating = true
 	project := *p
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.newNavigationDocument", "editor")
+	inBackground(a.win, "editorApp.newNavigationDocument", func() func() {
 		path, err := projects.CreateDesignIn(project, "", "Untitled")
-		update(a.win, func() {
+		return func() {
 			if a.nav.closed {
 				return
 			}
@@ -161,12 +160,12 @@ func (a *editorApp) newNavigationDocument() {
 			}
 			a.openNavigationDocument(path)
 			a.refreshNavigation(a.doc.Path())
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) openNavigationDocument(path string) {
-	if _, err := openProjectDesign(path); err != nil {
+	if _, err := a.cv.sh.openProjectDesign(path); err != nil {
 		reportError(err)
 		return
 	}
@@ -175,20 +174,10 @@ func (a *editorApp) openNavigationDocument(path string) {
 
 // openProjectDesign opens a project design in its editor window and returns
 // the path its tool session is registered under.
-func openProjectDesign(path string) (string, error) {
-	key, _ := workspaceFor(path)
-	if err := holdProject(key); err != nil {
-		return "", err
-	}
-	doc, err := docs.Open(path)
+func (sh *shell) openProjectDesign(path string) (string, error) {
+	doc, err := sh.openHeld(path)
 	if err != nil {
-		if err = offerRepair(path, err); err == nil {
-			doc, err = docs.Open(path)
-		}
-		if err != nil {
-			letGoOfProject(key)
-			return "", fmt.Errorf("open design %s: %w", path, err)
-		}
+		return "", err
 	}
 	if err := projects.RememberDesign(path); err != nil {
 		reportError(err)
@@ -196,23 +185,23 @@ func openProjectDesign(path string) (string, error) {
 	return doc.Path(), nil
 }
 
-// openDesignInBackground opens a design without taking the selection from the
-// design being worked on, or the window from Home or Settings, as an agent's
-// tool does. An open design stays where it is.
-func openDesignInBackground(path string) (string, error) {
+// OpenDesign opens a design without taking the selection from the design
+// being worked on, or the window from Home or Settings, as an agent's tool
+// does. An open design stays where it is.
+func (sh *shell) OpenDesign(path string) (string, error) {
 	want := docpath.Canonical(path)
-	for _, doc := range docs.Documents() {
+	for _, doc := range sh.documents() {
 		if docpath.Canonical(doc.Path()) == want {
 			return doc.Path(), nil
 		}
 	}
-	w := appWindow
+	w := sh.window
 	var shown *editorApp
 	home, settings := false, false
 	if w != nil {
 		shown, home, settings = w.selected(), w.editor() == nil, w.settings
 	}
-	opened, err := openProjectDesign(path)
+	opened, err := sh.openProjectDesign(path)
 	if shown != nil {
 		shown.doc.Select()
 	}
@@ -223,11 +212,11 @@ func openDesignInBackground(path string) (string, error) {
 	return opened, err
 }
 
-// closeProjectDesign closes a design for good: its unsaved edits are
-// dropped rather than kept as a recovery copy.
-func closeProjectDesign(path string) {
+// CloseDesign closes a design for good: its unsaved edits are dropped rather
+// than kept as a recovery copy.
+func (sh *shell) CloseDesign(path string) {
 	want := docpath.Canonical(path)
-	for _, doc := range docs.Documents() {
+	for _, doc := range sh.documents() {
 		if docpath.Canonical(doc.Path()) != want {
 			continue
 		}
@@ -236,11 +225,11 @@ func closeProjectDesign(path string) {
 	}
 }
 
-// renameProjectDesign renames a design's file through its editor window,
-// opening the design first when it is closed. The window, its history and the
+// RenameDesign renames a design's file through its editor window, opening
+// the design first when it is closed. The window, its history and the
 // project's last design follow the new path.
-func renameProjectDesign(from, to string) (string, error) {
-	doc, err := docs.Open(from)
+func (sh *shell) RenameDesign(from, to string) (string, error) {
+	doc, err := sh.docs.Open(from)
 	if err != nil {
 		return "", fmt.Errorf("open design %s: %w", from, err)
 	}

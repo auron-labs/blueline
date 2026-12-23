@@ -61,7 +61,7 @@ func (a *editorApp) systemPath() string {
 }
 
 func (a *editorApp) consumerUses(token string) ([]toolhost.TokenUse, error) {
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		return nil, err
 	}
@@ -120,12 +120,12 @@ func (a *editorApp) renameToken(from, to string, inConsumers bool) error {
 	if !inConsumers {
 		return nil
 	}
-	consumers, err := appTools.SystemConsumers(a.systemPath())
+	consumers, err := a.cv.sh.tools.SystemConsumers(a.systemPath())
 	if err != nil {
 		a.catalogue.prompt = &consumerPrompt{message: "Renamed in this system only: " + err.Error(), failed: true}
 		return nil //nolint:nilerr // the failure is shown in the catalogue prompt
 	}
-	changed, failed := appTools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
+	changed, failed := a.cv.sh.tools.RenameInConsumers(consumers, []toolhost.TokenRename{{From: from, To: to}})
 	a.catalogue.prompt = renameOutcome(len(changed), failed)
 	return nil
 }
@@ -163,7 +163,7 @@ func (a *editorApp) consumerPromptView() {
 	if prompt == nil {
 		return
 	}
-	p := appPalette()
+	p := palette
 	ui.Column().Key("consumer-prompt").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(12), s.Background(p.panel), s.BorderWidth(1), s.BorderColor(p.border), s.Radius(6)).Children(func() {
 		dismiss := func() { a.catalogue.prompt = nil }
 		if prompt.message != "" {

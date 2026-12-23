@@ -46,7 +46,6 @@ func TestDesignCommandsAreThePassesInPassesMd(t *testing.T) {
 }
 
 func TestSlashMenuInsertsADesignCommand(t *testing.T) {
-	appPrefs.Skills = nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
@@ -82,7 +81,6 @@ func TestSlashMenuInsertsADesignCommand(t *testing.T) {
 }
 
 func TestSlashMenuKeepsTheHighlightedRowInView(t *testing.T) {
-	appPrefs.Skills = nil
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)

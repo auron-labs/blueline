@@ -149,7 +149,7 @@ func (a *editorApp) frameThemes(sel []*ble.Expanded) {
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() { themeNote(note) })
 		components.IconButton(lucide.RotateCcw(), "Reset theme", components.IconButtonCompact).
-			Style(style.TextColor(appPalette().muted)).OnClick(func() { show(nil) })
+			Style(style.TextColor(palette.muted)).OnClick(func() { show(nil) })
 	})
 }
 
@@ -157,7 +157,7 @@ func (a *editorApp) frameThemes(sel []*ble.Expanded) {
 // mode comes from, that opens the choices. The name stands beside the field or,
 // with inside, within it.
 func themeRow(axis, mode, source string, inside bool, choices func(*ui.Menu)) {
-	p := appPalette()
+	p := palette
 	name := func() {
 		width := style.Of()
 		if !inside {
@@ -193,5 +193,5 @@ func themeRow(axis, mode, source string, inside bool, choices func(*ui.Menu)) {
 }
 
 func themeNote(text string) {
-	components.Text(text).Style(style.FontSize(12), style.TextColor(appPalette().tertiary), style.Width(style.Fill))
+	components.Text(text).Style(style.FontSize(12), style.TextColor(palette.tertiary), style.Width(style.Fill))
 }

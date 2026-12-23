@@ -24,5 +24,5 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	if current, err := s.Doc.Bytes(); err == nil && string(current) == string(raw) {
 		return
 	}
-	appTools.RefreshSystemConsumers(path, s.Session)
+	s.sh.tools.RefreshSystemConsumers(path, s.Session)
 }

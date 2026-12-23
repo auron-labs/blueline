@@ -65,12 +65,8 @@ func (d *undoDesign) openFile(file string) *canvas {
 	}
 	doc.SetDir(filepath.Dir(d.path))
 	s := newCanvas(doc)
-	trackCommittedText(s.WS)
-	workspacePaths.Store(s.WS, d.path)
-	d.t.Cleanup(func() {
-		openWorkspaces.Delete(s.WS.Doc)
-		workspacePaths.Delete(s.WS)
-	})
+	s.sh.designs.trackCommittedText(s.WS)
+	s.sh.designs.paths.Store(s.WS, d.path)
 	loadUndoHistory(s.WS, d.path)
 	return s
 }
@@ -101,7 +97,7 @@ func (d *undoDesign) writeSnapshot(snap *ble.Document, file string) {
 }
 
 // save is an autosave: a snapshot, written to the design's file.
-func (d *undoDesign) save(s *canvas) { d.writeSnapshot(sealedSnapshot(s.Doc), d.path) }
+func (d *undoDesign) save(s *canvas) { d.writeSnapshot(s.sh.designs.sealedSnapshot(s.Doc), d.path) }
 
 func (d *undoDesign) setX(s *canvas, id string, x float64) {
 	d.t.Helper()
@@ -172,7 +168,7 @@ func TestUndoHistoryOfASaveIsNotChangedByLaterEdits(t *testing.T) {
 	before := designText(t, s)
 	s.WS.Coalesce("move")
 	d.setX(s, "frame0", 40)
-	snap := sealedSnapshot(s.Doc)
+	snap := s.sh.designs.sealedSnapshot(s.Doc)
 
 	// The write runs on another goroutine while the next edit merges into the
 	// step the snapshot captured.
@@ -233,7 +229,7 @@ func TestUndoHistoryFollowsARecoveredCopy(t *testing.T) {
 	before := designText(t, s)
 	d.setX(s, "frame0", 40)
 	copyPath := filepath.Join(t.TempDir(), "recovered.ble")
-	d.writeSnapshot(sealedSnapshot(s.Doc), copyPath) // never saved to the design's file
+	d.writeSnapshot(s.sh.designs.sealedSnapshot(s.Doc), copyPath) // never saved to the design's file
 
 	s = d.openFile(copyPath)
 	if !s.WS.Undo() || designText(t, s) != before {
@@ -288,7 +284,7 @@ func TestUndoHistoryBringsBackAnImage(t *testing.T) {
 func TestUndoHistoryFailureDoesNotFailSaving(t *testing.T) {
 	d := newUndoDesign(t)
 	s := d.open()
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,14 +353,12 @@ func (f *fakeContent) Set(d *ble.Document)    { f.content = d }
 func TestDuplicateOpensAsAFullCopy(t *testing.T) {
 	// mygo makes a duplicate's content from the snapshot of the original.
 	s := newCanvas(lifecycleDesign())
-	trackCommittedText(s.WS)
-	t.Cleanup(func() { openWorkspaces.Delete(s.WS.Doc) })
+	s.sh.designs.trackCommittedText(s.WS)
 	want := designText(t, s)
-	doc := &fakeContent{content: sealedSnapshot(s.Doc)}
+	doc := &fakeContent{content: s.sh.designs.sealedSnapshot(s.Doc)}
 
 	copied := newCanvas(designContent(doc))
-	trackCommittedText(copied.WS)
-	t.Cleanup(func() { openWorkspaces.Delete(copied.WS.Doc) })
+	copied.sh.designs.trackCommittedText(copied.WS)
 	// What the copy saves and backs up is what its workspace has committed.
 	if got := string(copied.WS.Commit()); got != want || len(copied.Doc.Children) == 0 {
 		t.Fatalf("the copy differs from the design: %d bytes, %d layers, want %d bytes", len(got), len(copied.Doc.Children), len(want))
@@ -372,7 +366,7 @@ func TestDuplicateOpensAsAFullCopy(t *testing.T) {
 	if doc.content != copied.Doc {
 		t.Fatal("mygo was not given the parsed design to hold")
 	}
-	if got := sealedSnapshot(doc.content); got == nil {
+	if got := s.sh.designs.sealedSnapshot(doc.content); got == nil {
 		t.Fatal("no snapshot of the copy")
 	} else if b, _ := got.Bytes(); string(b) != want {
 		t.Fatal("a snapshot of the copy does not write the design")
@@ -408,7 +402,7 @@ func (d *undoDesign) rename(s *canvas, name string) {
 	}
 	moveVersions(d.path, renamed)
 	d.path = renamed
-	workspacePaths.Store(s.WS, renamed)
+	s.sh.designs.paths.Store(s.WS, renamed)
 }
 
 func (d *undoDesign) undoAll(s *canvas, steps int, states []string) {
@@ -471,8 +465,8 @@ func TestUndoHistoryFollowsSaveAs(t *testing.T) {
 	// Save As writes the copy from a snapshot that names the original, and the
 	// original stays where it is.
 	copyPath := filepath.Join(filepath.Dir(d.path), "Copy.ble")
-	d.writeSnapshot(sealedSnapshot(s.Doc), copyPath)
-	store, err := historyStore()
+	d.writeSnapshot(s.sh.designs.sealedSnapshot(s.Doc), copyPath)
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +475,7 @@ func TestUndoHistoryFollowsSaveAs(t *testing.T) {
 	}
 	original := d.path
 	d.path = copyPath
-	workspacePaths.Store(s.WS, copyPath)
+	s.sh.designs.paths.Store(s.WS, copyPath)
 	if got := d.open().WS.UndoDepth(); got != 1 {
 		t.Fatalf("the copy has %d undo steps as it is saved, want 1", got)
 	}
@@ -503,10 +497,10 @@ func TestUndoHistoryIgnoresAnOlderCaptureWrittenLater(t *testing.T) {
 	before := designText(t, s)
 	s.WS.Coalesce("move")
 	d.setX(s, "frame0", 10)
-	older := sealedSnapshot(s.Doc)
+	older := s.sh.designs.sealedSnapshot(s.Doc)
 	s.WS.Coalesce("move")
 	d.setX(s, "frame1", 11)
-	newer := sealedSnapshot(s.Doc)
+	newer := s.sh.designs.sealedSnapshot(s.Doc)
 
 	// mygo can write two captures in the opposite order to taking them.
 	newerFile := filepath.Join(filepath.Dir(d.path), "newer.ble")

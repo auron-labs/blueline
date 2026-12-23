@@ -92,7 +92,7 @@ func TestOpeningADesignFitsItToTheCanvas(t *testing.T) {
 	a := &editorApp{cv: s}
 	draw := func() {
 		ui.NewTester(func() {
-			ui.Box().Style(style.Width(900), style.Height(600)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, newCanvasInk()) })
+			ui.Box().Style(style.Width(900), style.Height(600)).Draw(func(p *ui.Painter, r ui.Rect) { a.drawCanvas(p, r, canvasColors) })
 		}, 900, 600).Frame()
 	}
 	draw()

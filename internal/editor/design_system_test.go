@@ -380,9 +380,6 @@ func TestProjectSystemCreationDiscoveryImportAndInitialMode(t *testing.T) {
 
 func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	beforePreferences := appPrefs
-	t.Cleanup(func() { appPrefs = beforePreferences })
-	appPrefs.Appearance = "light"
 	root := docpath.Canonical(t.TempDir()) // projects register canonical paths
 	ps, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
@@ -393,10 +390,12 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboard{projects: ps}
-	w := &editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }}
+	d := testDashboard(&dashboard{projects: ps})
+	w := testWindow(&editorWindow{dash: d, home: true, shown: func() documentHandle { return nil }})
+	prefs := w.sh.prefs
+	prefs.Appearance = "light"
 	w.openSpace(root, "Example")
-	tt := newTester(w.view, 1100, 900)
+	tt := testerIn(prefs, w.view, 1100, 900)
 	chooseContextItem(t, tt, "Project Example", "New design system…")
 	if !d.systemDialog.open || !tt.HasText("System name") {
 		t.Fatal("the project's menu in the sidebar did not open the system creation form")
@@ -406,11 +405,10 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	}
 	tt.Advance(200 * time.Millisecond)
 
-	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{}, nav: editorNavigation{
 		projects: ps, projectsLoaded: true, current: &ps[0], designs: designs,
 	}}
-	panel := newTester(func() {
-		applyAppearance()
+	panel := testerIn(prefs, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { tab.projectPanel() })
 	}, 320, 700)
 	if !panel.HasText("Design systems") || !panel.HasText(filepath.Base(path)) {
@@ -419,8 +417,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	saveSystemUIArtifact(t, panel, "system-project-tab.png")
 
 	tab.systemDialog = newDesignUsingSystemDialog(ps[0], path)
-	dialog := newTester(func() {
-		applyAppearance()
+	dialog := testerIn(prefs, func() {
 		tab.systemDialog.view(func() {})
 	}, 1100, 900)
 	if tab.systemDialog.source != path || !dialog.HasText("Initial mode") || !dialog.HasText("Cabinet") {
@@ -436,7 +433,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 		t.Fatal("chosen initial mode not displayed")
 	}
 	saveSystemUIArtifact(t, dialog, "system-dialog.png")
-	appPrefs.Appearance = "dark"
+	prefs.Appearance = "dark"
 	dialog.Resize(980, 680)
 	if !dialog.HasText("Console") || !dialog.HasText("Create design") || !dialog.HasText("Cancel") {
 		t.Fatal("mode dialog lost its actions in a constrained dark window")
@@ -447,8 +444,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	doc.SetDir(filepath.Dir(path))
 	a := &editorApp{cv: newCanvas(doc)}
 	a.useDesignSystem(systemChoice{path: path})
-	assets := newTester(func() {
-		applyAppearance()
+	assets := testerIn(prefs, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(8)).Children(func() { a.assets() })
 	}, 320, 700)
 	if err := assets.Click("Design system actions"); err != nil {

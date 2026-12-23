@@ -95,12 +95,11 @@ func (a *editorApp) agentLiveBar(scroll *ui.ScrollState, colors agentPalette) {
 		clock := turnClock(p.turn.Started)
 		// The strip behind the bar keeps the transcript from showing below it.
 		dock := ui.Row().Key("live-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(10), s.Bottom(0), s.Padding(6, 6, 8, 16), s.Background(colors.bg))
-		dock.Children(func() { a.liveBar(scroll, clock, colors) })
+		dock.Children(func() { a.panel().liveBar(scroll, clock, colors) })
 	})
 }
 
-func (a *editorApp) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time], colors agentPalette) {
-	p := a.panel()
+func (p *agentPanel) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time], colors agentPalette) {
 	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 8, 8, 12), s.Gap(8), s.Align(s.Center), s.Radius(10), s.Background(colors.raised), s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: s.RGBA(0, 0, 0, .4)})).Children(func() {
 		ui.DynamicOn(live(p.liveStatus), func(status liveStatus) {
 			icon, tint := lucide.LoaderCircle(), colors.accent
@@ -118,6 +117,6 @@ func (a *editorApp) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time],
 			})
 		})
 		ui.Text(runningTime(clock, p.turn.Started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
-		outlinedIconButton(appPalette(), lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
+		outlinedIconButton(palette, lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
 	})
 }

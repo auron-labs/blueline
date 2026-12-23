@@ -4,7 +4,6 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"blueline/internal/session"
-	"blueline/internal/toolhost"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -271,9 +270,6 @@ func TestTokenInterchangePreviewCancelPartialAndExport(t *testing.T) {
 }
 
 func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
-	previous := appTools
-	appTools = toolhost.NewHost(appEnv{})
-	t.Cleanup(func() { appTools = previous })
 	path := filepath.Join(t.TempDir(), "source.lib.ble")
 	first := session.New(ble.NewDesignSystem("Source"))
 	first.Doc.SetDir(filepath.Dir(path))
@@ -285,12 +281,12 @@ func TestTokenInterchangeAttachedImportUsesReopenedSource(t *testing.T) {
 	if err := ble.NewWorkspace(consumer).AttachDesignSystem(path); err != nil {
 		t.Fatal(err)
 	}
-	appTools.RegisterSession("", path, first)
 	a, tt := newCatalogueTester(t, consumer, 1440, 900)
+	a.cv.sh.tools.RegisterSession("", path, first)
 	importTokens(a, "source.tokens.json", []byte(`{"value":{"$type":"number","$value":42}}`))
-	appTools.UnregisterSession(path, first)
+	a.cv.sh.tools.UnregisterSession(path, first)
 	second := session.New(first.Doc.Clone())
-	appTools.RegisterSession("", path, second)
+	a.cv.sh.tools.RegisterSession("", path, second)
 	settle(tt)
 	if err := tt.Click("Import tokens"); err != nil {
 		t.Fatal(err)
@@ -406,7 +402,7 @@ func TestTokenInterchangeRenderedArtifacts(t *testing.T) {
 	}
 	for _, appearance := range []string{"dark", "light"} {
 		a, tt := newCatalogueTester(t, catalogueFixture(t), 960, 620)
-		appPrefs.Appearance = appearance
+		a.cv.sh.prefs.Appearance = appearance
 		importTokens(a, "romlin.tokens.json", []byte(strings.TrimSuffix(interchangeFixture, "}")+`,"shadow":{"$type":"shadow","$value":[]}}`))
 		settle(tt)
 		tt.Advance(250 * time.Millisecond)

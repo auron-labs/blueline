@@ -43,7 +43,7 @@ func (a *editorApp) paintOpen(e *ble.Expanded, property string) *ui.Signal[bool]
 // outlasts the rows, so the choices stay as the paint is changed.
 func paintPopover(anchor ui.Element, open *ui.Signal[bool], content func()) {
 	popover(anchor, open, func(panel ui.Element) {
-		panel.Style(style.Width(paintPopoverWidth), style.Padding(8), style.Background(appPalette().panel))
+		panel.Style(style.Width(paintPopoverWidth), style.Padding(8), style.Background(palette.panel))
 		ui.ScrollView().Style(style.Width(style.Fill), style.Shrink(1), style.Gap(8)).Children(content)
 	}, ui.Placement{Side: ui.SideLeft, Offset: 24})
 }
@@ -80,7 +80,7 @@ func (a *editorApp) fillChoices(e *ble.Expanded, i int) {
 				edit("Change fill type", ble.ReplaceFill(value(), i, ble.ConvertPaint(paint(), next)))
 			})
 		} else {
-			components.Text(paintLabel(paint()) + " fill").Style(style.TextColor(appPalette().muted))
+			components.Text(paintLabel(paint()) + " fill").Style(style.TextColor(palette.muted))
 		}
 
 		switch kind {
@@ -96,7 +96,7 @@ func (a *editorApp) fillChoices(e *ble.Expanded, i int) {
 			a.imageDetail(e, key, value, i, paintMap, edit, typed)
 		}
 
-		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(appPalette().border))
+		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(palette.border))
 		fieldRow(func() {
 			labels := make([]string, len(ble.BlendModes))
 			for k, mode := range ble.BlendModes {
@@ -120,7 +120,7 @@ func (a *editorApp) fillChoices(e *ble.Expanded, i int) {
 				// A token sets the colour and with it the opacity.
 				ui.Row().Style(style.Width(0), style.Grow(1), style.Height(cellHeight), style.Padding(0, 8), style.Gap(8), style.Align(style.Center)).Children(func() {
 					cellLabel("Opacity")
-					ui.Text(live(func() string { return a.paintOpacity(e, paint()) })).Style(style.FontSize(13), style.TextColor(appPalette().muted))
+					ui.Text(live(func() string { return a.paintOpacity(e, paint()) })).Style(style.FontSize(13), style.TextColor(palette.muted))
 				})
 			})
 		})
@@ -193,7 +193,7 @@ func groupColorTokens(refs []string, query string) []tokenGroup {
 // tokenList is the searchable colour tokens, with the bound one marked.
 func (a *editorApp) tokenList(e *ble.Expanded, raw func() any, bind func(ref string)) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	refs := tokenReferences(s.Doc, "color")
 	if len(refs) == 0 {
 		return
@@ -262,8 +262,8 @@ func (a *editorApp) boundColorActions(e *ble.Expanded, raw func() any, unlink fu
 			b := components.Button("", components.ButtonGhost).Label(label).Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 4))
 			b.Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-					components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(appPalette().muted))
-					ui.Text(label).Style(style.FontSize(13), style.TextColor(appPalette().muted))
+					components.Icon(icon).Style(style.Width(14), style.Height(14), style.TextColor(palette.muted))
+					ui.Text(label).Style(style.FontSize(13), style.TextColor(palette.muted))
 				})
 			})
 			return b
@@ -402,7 +402,7 @@ func (a *editorApp) imageDetail(e *ble.Expanded, key string, value func() any, i
 	type cropState struct{ cropped, active bool }
 	ui.DynamicOn(live(func() cropState { _, cropped := paint()["transform"]; return cropState{cropped, s.crop.active()} }), func(st cropState) {
 		if st.active {
-			components.Text("Drag the image to move it, or a corner to scale it.").Style(style.TextColor(appPalette().muted))
+			components.Text("Drag the image to move it, or a corner to scale it.").Style(style.TextColor(palette.muted))
 			components.Button("Done", components.ButtonPrimary).Style(style.Width(style.Fill)).OnClick(func() { s.crop.on = false })
 		} else {
 			components.Button("Crop", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() { s.crop.on = true })

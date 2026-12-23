@@ -67,7 +67,7 @@ func (a *editorApp) agentDesignSystem(colors agentPalette) {
 // designSystemLink shows the linked design system with a menu of the
 // project's systems to link or change it. A design system itself has none.
 func (a *editorApp) designSystemLink() {
-	p := appPalette()
+	p := palette
 	a.systemLinkControl(s.Gap(6), p.muted, p.accent, s.Attr{})
 }
 
@@ -110,7 +110,7 @@ func (a *editorApp) projectPanel() {
 // systems, with the current one highlighted and a button for a new one.
 func (a *editorApp) projectDesigns(systems bool) {
 	rebuilt(func() {
-		p := appPalette()
+		p := palette
 		title, create := "Project designs", "New design"
 		if systems {
 			title = "Design systems"
@@ -124,7 +124,7 @@ func (a *editorApp) projectDesigns(systems bool) {
 			}
 		}
 		linked, _ := a.linkedSystem()
-		sectionWith(title, sectionOptions{summary: strconv.Itoa(len(designs)), list: true}, func() {
+		a.sectionWith(title, sectionOptions{summary: strconv.Itoa(len(designs)), list: true}, func() {
 			switch {
 			case a.nav.err != nil:
 				components.Text(a.nav.err.Error()).Style(s.FontSize(12), s.TextColor(p.muted))

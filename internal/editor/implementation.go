@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -95,20 +94,19 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 		return
 	}
 	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.links.File.ForDesign(st.design)
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("implementationState.loadDetails", "editor")
+	inBackground(win, "implementationState.loadDetails", func() func() {
 		details := map[string]implementation.Detail{}
 		for _, l := range links {
 			if check, ok := stale[l.Node]; ok {
 				details[l.Node] = l.Detail(root, snapshot, check)
 			}
 		}
-		update(win, func() {
+		return func() {
 			if st.root == root && st.path == path && st.detailGen == gen {
 				st.details = details
 			}
-		})
-	}()
+		}
+	})
 }
 
 // implementationStatusText is how a layer's link stands, with the report's
@@ -214,7 +212,7 @@ func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStandi
 // implementationStatus is the layer's standing in its header, with the actions
 // on the link to the code as its menu.
 func (a *editorApp) implementationStatus(e *ble.Expanded) {
-	p := appPalette()
+	p := palette
 	ui.DynamicOn(live(func() implementationStanding { return a.implementationStanding(e) }), func(standing implementationStanding) {
 		if !standing.shown {
 			return
@@ -248,7 +246,7 @@ func (a *editorApp) implementationStatus(e *ble.Expanded) {
 func (a *editorApp) implementationDetail(e *ble.Expanded) {
 	detail := func() string { return a.implementationStanding(e).detail }
 	ui.Show(live(func() bool { return detail() != "" }), func() {
-		ui.Text(live(detail)).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.Width(s.Fill))
+		ui.Text(live(detail)).Style(s.FontSize(12), s.TextColor(palette.muted), s.Width(s.Fill))
 	})
 }
 
@@ -256,7 +254,7 @@ func (a *editorApp) unlinkImplementation(nodeID string) {
 	st := &a.implementation
 	_, err := implementation.Unlink(st.root, st.design, nodeID)
 	st.stale = true
-	a.showError(err)
+	a.cv.showError(err)
 }
 
 // markImplemented stamps the node with the current design and code. With
@@ -269,7 +267,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		if err == nil {
 			_, err = implementation.Mark(st.root, st.design, node, paths)
 		}
-		a.showError(err)
+		a.cv.showError(err)
 	}
 	if !chooseFiles {
 		stamp(nil)
@@ -279,17 +277,16 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		return
 	}
 	win, root := a.win, st.root
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.markImplemented", "editor")
+	inBackground(win, "editorApp.markImplemented", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Choose the code files", DefaultPath: root, Multiple: true})
-		update(win, func() {
+		return func() {
 			switch {
 			case errors.Is(err, mygo.ErrCanceled), err == nil && len(paths) == 0:
 			case err != nil:
-				a.showError(err)
+				a.cv.showError(err)
 			default:
 				stamp(paths)
 			}
-		})
-	}()
+		}
+	})
 }

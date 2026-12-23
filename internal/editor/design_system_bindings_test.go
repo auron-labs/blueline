@@ -54,7 +54,6 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	a := &editorApp{cv: s}
 	s.Sel = []string{"screen"}
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(10)).Children(func() {
 			a.colorField(s.FindPath("screen"), "fill", "Fill")
 			a.colorField(s.FindPath("screen"), "stroke", "Stroke")
@@ -100,7 +99,6 @@ func TestCanvasBindingInspectorAndAssetsActions(t *testing.T) {
 	library := s.Doc.Library("romlin").Clone()
 	library.Variables = map[string]*ble.Variable{"color.action.primary": library.Variables["color.action.primary"], "palette.accent": library.Variables["palette.accent"]}
 	assets := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(6)).Children(func() { a.systemApplyAssets("romlin", library, a.newAssetsModel()) })
 	}, 350, 600)
 	if err := assets.Click("Action"); err != nil {
@@ -373,7 +371,6 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 	id := s.Sel[0]
 	a := &editorApp{cv: s}
 	tt := newTester(func() {
-		applyAppearance()
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(6)).Children(func() { a.nodeInspector(s.FindPath(id)) })
 	}, 330, 1200)
 	chooseMenuItem(t, tt, "Layer actions", "Detach instance")
@@ -411,9 +408,7 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 	source := newCanvas(lib)
 	source.systemSavedPath = docpath.Canonical(path)
 	source.systemSavedBytes, _ = os.ReadFile(path)
-	oldHost := appTools
-	appTools = newTestHost(map[string]*session.Session{path: source.Session, "consumer": s.Session})
-	t.Cleanup(func() { appTools = oldHost })
+	source.sh.tools = newTestHost(map[string]*session.Session{path: source.Session, "consumer": s.Session})
 	invalidations := 0
 	s.Redraw = func() { invalidations++ }
 	s.Sel = []string{"screen"}

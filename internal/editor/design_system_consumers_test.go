@@ -127,13 +127,12 @@ func (d pathDocument) OnStateChange(func(mygo.DocumentState)) func() { return fu
 // catalogueOnProject shows the fixture's system in the catalogue, with the tool host the editor would use.
 func catalogueOnProject(t *testing.T, f *consumerFixture) (*editorApp, *ui.Tester) {
 	t.Helper()
-	before, prefs := appTools, appPrefs
-	appTools = f.h
-	t.Cleanup(func() { appTools, appPrefs = before, prefs })
-	appPrefs.Appearance = "dark"
-	a := &editorApp{cv: canvasOn(f.s), doc: pathDocument{f.path}}
+	sh := newShell()
+	sh.tools = f.h
+	sh.prefs.Appearance = "dark"
+	a := &editorApp{cv: canvasOn(sh, f.s), doc: pathDocument{f.path}}
 	a.cv.InvalidateLayout()
-	tt := newTester(a.view, 1440, 900)
+	tt := testerIn(sh.prefs, a.view, 1440, 900)
 	if err := tt.Click("Colours"); err != nil {
 		t.Fatal(err)
 	}

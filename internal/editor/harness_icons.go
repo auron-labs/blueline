@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded view for icon nodes and the icon picker.
@@ -33,11 +35,11 @@ func harnessIconsDocument(doc *ble.Document) {
 	}))
 }
 
-// HarnessIcons builds the editor on a grid of Lucide icons with an icon
+// harnessIcons builds the editor on a grid of Lucide icons with an icon
 // selected and "arrow" typed into the picker search. The search results are
 // fixed so the view does not need the network; icon artwork is drawn only when
 // it is already loaded.
-func HarnessIcons(fixtures string) (view func(), cleanup func(), err error) {
+func harnessIcons(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessIconsDocument, func(cv *canvas) {
 		cv.Sel = []string{harnessIconsNode}
 	})
@@ -48,5 +50,5 @@ func HarnessIcons(fixtures string) (view func(), cleanup func(), err error) {
 	a.iconSearch = iconSearch{key: "lucide:arrow", names: []string{
 		"arrow-right", "arrow-left", "arrow-up", "arrow-down", "arrow-up-right", "arrow-down-left",
 	}}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }

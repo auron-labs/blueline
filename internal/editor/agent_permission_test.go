@@ -277,24 +277,20 @@ type sentNotification struct{ id, title, body string }
 // badge is the count the fake Dock badge shows.
 var badge int
 
-// fakeNotifications replaces the notification seams for the test.
-func fakeNotifications(t *testing.T, background bool) *[]sentNotification {
-	t.Helper()
-	savedBackground, savedSend, savedBadge, savedUnseen := appInBackground, sendNotification, setBadge, unseenAgentAlerts
-	t.Cleanup(func() {
-		appInBackground, sendNotification, setBadge, unseenAgentAlerts = savedBackground, savedSend, savedBadge, savedUnseen
-	})
+// fakeNotifications has sh notify the test, with the app in the background or
+// not.
+func fakeNotifications(sh *shell, background bool) *[]sentNotification {
 	var sent []sentNotification
-	unseenAgentAlerts = 0
-	setBadge = func(n int) { badge = n }
-	appInBackground = func() bool { return background }
-	sendNotification = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
+	badge = 0
+	sh.desktop.setBadge = func(n int) { badge = n }
+	sh.desktop.inBackground = func() bool { return background }
+	sh.desktop.notify = func(id, title, body string) { sent = append(sent, sentNotification{id, title, body}) }
 	return &sent
 }
 
 func TestNotifiesWhenAppIsInBackground(t *testing.T) {
-	sent := fakeNotifications(t, true)
 	p := newPermissionPanel(t)
+	sent := fakeNotifications(p.a.cv.sh, true)
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	if len(*sent) != 1 || (*sent)[0].body != "Run ls" {
@@ -310,23 +306,23 @@ func TestNotifiesWhenAppIsInBackground(t *testing.T) {
 }
 
 func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
-	fakeNotifications(t, true)
 	p := newPermissionPanel(t)
+	fakeNotifications(p.a.cv.sh, true)
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
 	if badge != 2 {
 		t.Fatalf("badge=%d, want 2", badge)
 	}
-	clearAgentBadge()
+	p.a.cv.sh.clearAgentBadge()
 	if badge != 0 {
 		t.Fatalf("badge=%d after the app became active", badge)
 	}
 }
 
 func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
-	sent := fakeNotifications(t, false)
 	p := newPermissionPanel(t)
+	sent := fakeNotifications(p.a.cv.sh, false)
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
 	p.a.finishAgent(context.Background(), p.a.agent.conversation(), "turn-1", "All set", nil)
@@ -334,8 +330,8 @@ func TestNoNotificationWhileFocusedOrStopped(t *testing.T) {
 		t.Fatalf("notified while focused: %+v badge=%d", *sent, badge)
 	}
 
-	background := fakeNotifications(t, true)
 	p = newPermissionPanel(t)
+	background := fakeNotifications(p.a.cv.sh, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	p.a.finishAgent(ctx, p.a.agent.conversation(), "turn-1", "", nil)

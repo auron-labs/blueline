@@ -143,7 +143,7 @@ func (a *editorApp) catalogueLayout() string {
 // of axes, and whatever more adds.
 func (a *editorApp) previewControls(axes []string, more func()) {
 	ui.Row().Key("preview-controls").Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-		components.Text("Preview").Style(s.TextColor(appPalette().muted))
+		components.Text("Preview").Style(s.TextColor(palette.muted))
 		for _, axis := range axes {
 			a.captionedSelect(axis, "Preview "+axis, func() string { return a.catalogueTheme()[axis] }, a.cv.Doc.Themes[axis], func(value string) { a.catalogue.preview[axis] = value })
 		}
@@ -154,7 +154,7 @@ func (a *editorApp) previewControls(axes []string, more func()) {
 }
 
 func (a *editorApp) captionedSelect(caption, label string, value func() string, options []string, set func(string)) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key(label).Style(s.Height(28), s.Padding(0, 0, 0, 8), s.Gap(4), s.Align(s.Center), s.Radius(6), s.Background(p.raised)).Children(func() {
 		components.Text(caption).Style(s.FontSize(12), s.TextColor(p.tertiary))
 		choiceSelect(label, value, options, set, 0).Style(s.Height(28), s.Background(p.raised), s.BorderColor(p.raised), s.FontSize(13))
@@ -217,7 +217,7 @@ func (a *editorApp) catalogueHeading(title, description string, controls func())
 	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.End), s.Wrap(true)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(240), s.Gap(4)).Children(func() {
 			components.Text(title).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			components.Text(description).Style(s.TextColor(appPalette().muted))
+			components.Text(description).Style(s.TextColor(palette.muted))
 		})
 		if controls != nil {
 			controls()
@@ -235,7 +235,7 @@ func (a *editorApp) catalogueEdit(label, key string, mutate func(*ble.Document) 
 	a.cv.WS.Coalesce(coalesce)
 	defer a.cv.WS.Coalesce("")
 	err := a.cv.WS.Edit(label, mutate)
-	a.showError(err)
+	a.cv.showError(err)
 	return err
 }
 
@@ -311,7 +311,7 @@ func (a *editorApp) tokenNameField(name string) {
 		}
 		return a.requestTokenRename(name, value)
 	})
-	components.Text(kind).Style(s.FontSize(10), s.TextColor(appPalette().muted))
+	components.Text(kind).Style(s.FontSize(10), s.TextColor(palette.muted))
 }
 
 func tokenString(value any) string {
@@ -401,7 +401,7 @@ func (a *editorApp) tokenValueField(name string, theme ble.Theme, sample bool) {
 		// alias, which picking would unlink) opens the colour picker.
 		ui.Show(live(func() bool { _, ok := swatch(); return ok }), func() {
 			ui.Show(live(func() bool { _, _, _, alias := token(); return alias }), func() {
-				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(4), s.BorderWidth(1), s.BorderColor(appPalette().border), s.Background(live(func() s.Color { col, _ := swatch(); return col })))
+				ui.Box().Style(s.Width(18), s.Height(18), s.Radius(4), s.BorderWidth(1), s.BorderColor(palette.border), s.Background(live(func() s.Color { col, _ := swatch(); return col })))
 			}, func() {
 				a.tokenColorPicker(key, label+" colour", func() s.Color { col, _ := swatch(); return col }, func(picked s.Color) {
 					if set(colorHex(picked)) == nil {
@@ -428,7 +428,7 @@ func (a *editorApp) tokenValueField(name string, theme ble.Theme, sample bool) {
 		ui.Text(live(func() string { _, _, err, _ := token(); return err.Error() })).Style(s.FontSize(10), s.TextColor(s.Palette.Danger))
 	}, func() {
 		ui.Show(live(func() bool { _, _, _, alias := token(); return alias }), func() {
-			ui.Text(live(func() string { _, resolved, _, _ := token(); return "→ " + tokenString(resolved) })).Style(s.FontSize(11), s.TextColor(appPalette().muted))
+			ui.Text(live(func() string { _, resolved, _, _ := token(); return "→ " + tokenString(resolved) })).Style(s.FontSize(11), s.TextColor(palette.muted))
 		})
 		if sample {
 			a.tokenSample(name, func() any { _, resolved, _, _ := token(); return resolved })
@@ -446,7 +446,7 @@ func (a *editorApp) tokenColorPicker(key, label string, col func() s.Color, set 
 			a.catalogue.picking = ""
 		}
 	})
-	swatch := components.Button("", components.ButtonGhost).Label(label).Style(s.Width(18), s.Height(18), s.Padding(0), s.Radius(4), s.Background(live(col)), s.BorderWidth(1), s.BorderColor(appPalette().border)).OnClick(func() { open.Set(!open.Peek()) })
+	swatch := components.Button("", components.ButtonGhost).Label(label).Style(s.Width(18), s.Height(18), s.Padding(0), s.Radius(4), s.Background(live(col)), s.BorderWidth(1), s.BorderColor(palette.border)).OnClick(func() { open.Set(!open.Peek()) })
 	popover(swatch, open, func(ui.Element) {
 		picked := ui.NewSignal(col())
 		ui.ColorPicker(picked).Key("picker-" + key).OnChange(func() { set(picked.Peek()) })
@@ -473,10 +473,10 @@ func (a *editorApp) tokenSample(name string, value func() any) {
 	isNumber := func() bool { _, ok := ble.Number(value()); return ok }
 	ui.Show(live(isNumber), func() {
 		if isRadiusToken(name) {
-			ui.Box().Style(s.Width(44), s.Height(32), s.BorderWidth(2), s.BorderColor(appPalette().accent), s.Radius(live(func() float32 { return float32(max(0, min(number(), 16))) })))
+			ui.Box().Style(s.Width(44), s.Height(32), s.BorderWidth(2), s.BorderColor(palette.accent), s.Radius(live(func() float32 { return float32(max(0, min(number(), 16))) })))
 		} else {
 			ui.Row().Style(s.Height(12), s.Width(s.Fill)).Children(func() {
-				ui.Box().Style(s.Width(live(func() float32 { return float32(max(1, min(number(), 156))) })), s.Height(8), s.Background(appPalette().accent), s.Radius(2))
+				ui.Box().Style(s.Width(live(func() float32 { return float32(max(1, min(number(), 156))) })), s.Height(8), s.Background(palette.accent), s.Radius(2))
 			})
 		}
 	})

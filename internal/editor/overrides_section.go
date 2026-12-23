@@ -125,7 +125,7 @@ func (a *editorApp) overridesSection(e *ble.Expanded) {
 		if ref == nil {
 			return
 		}
-		a.showError(s.WS.EditSimple("Reset override", func(d *ble.Document) {
+		a.cv.showError(s.WS.EditSimple("Reset override", func(d *ble.Document) {
 			for _, path := range paths {
 				d.ClearOverride(ref, path)
 			}
@@ -136,8 +136,8 @@ func (a *editorApp) overridesSection(e *ble.Expanded) {
 		if len(overrides) == 0 {
 			return
 		}
-		p := appPalette()
-		sectionWith("Overrides", sectionOptions{summary: strconv.Itoa(len(overrides)), list: true, quiet: true}, func() {
+		p := palette
+		a.sectionWith("Overrides", sectionOptions{summary: strconv.Itoa(len(overrides)), list: true, quiet: true}, func() {
 			paths := make([]string, len(overrides))
 			for i, o := range overrides {
 				paths[i] = o.path

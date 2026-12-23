@@ -88,7 +88,7 @@ func (a *editorApp) crumbFolders(rel string) {
 // crumbDesign is the design's name, which opens the menu its sidebar row has,
 // and what keeps its file from being up to date.
 func (a *editorApp) crumbDesign(at designLocation) {
-	p := appPalette()
+	p := palette
 	name := docpath.Title(path.Base(at.rel))
 	label := func() {
 		if a.isSystem() {
@@ -150,9 +150,9 @@ func crumbContent(content func()) {
 }
 
 func crumbText(text string) {
-	components.Text(text).Style(style.FontSize(13), style.TextColor(appPalette().muted), style.SingleLine(true), style.MinWidth(0))
+	components.Text(text).Style(style.FontSize(13), style.TextColor(palette.muted), style.SingleLine(true), style.MinWidth(0))
 }
 
 func crumbSlash() {
-	components.Text("/").Style(style.FontSize(13), style.TextColor(appPalette().tertiary), style.NoShrink(true))
+	components.Text("/").Style(style.FontSize(13), style.TextColor(palette.tertiary), style.NoShrink(true))
 }

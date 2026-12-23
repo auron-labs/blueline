@@ -128,10 +128,8 @@ func TestStarterLibraryEndToEnd(t *testing.T) {
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 
 	// 1. Install the starter library from the dashboard.
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
-	d := &dashboard{}
+	d := testDashboard(&dashboard{})
+	d.sh.prefs.Appearance = "light"
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := librariesTester(d, 1200, 800)

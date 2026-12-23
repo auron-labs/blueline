@@ -18,41 +18,32 @@ var designFileTypes = []mygo.FileFilter{{Name: "Designs (.ble, .pen)", Extension
 
 // openDesignFile opens a design in an editor window. A pen.dev .pen file is
 // imported into project first, because only .ble files open directly.
-func openDesignFile(project *projects.Project, path string) error {
+func (sh *shell) openDesignFile(project *projects.Project, path string) error {
 	if penimport.IsPenFile(path) {
 		if project == nil {
 			return errors.New("choose a project to import this .pen design into")
 		}
-		if err := holdProject(canonicalProject(*project)); err != nil {
+		key := canonicalProject(*project)
+		if err := sh.holdProject(key); err != nil {
 			return err
 		}
 		imported, err := projects.ImportDesign(*project, path)
 		if err != nil {
-			letGoOfProject(canonicalProject(*project))
+			sh.letGoOfProject(key)
 			return err
 		}
 		path = imported
 	}
-	key, _ := workspaceFor(path)
-	if err := holdProject(key); err != nil {
+	if _, err := sh.openHeld(path); err != nil {
 		return err
 	}
-	if _, err := docs.Open(path); err != nil {
-		if err = offerRepair(path, err); err == nil {
-			_, err = docs.Open(path)
-		}
-		if err != nil {
-			letGoOfProject(key)
-			return fmt.Errorf("open design %s: %w", path, err)
-		}
-	}
-	appWindow.leaveHome()
+	sh.window.leaveHome()
 	return nil
 }
 
 // openDesignDialog asks for a design and opens it, importing it into project
 // when it is a .pen file. Cancelling is not an error.
-func openDesignDialog(parent *mygo.Window, project *projects.Project) error {
+func (sh *shell) openDesignDialog(parent *mygo.Window, project *projects.Project) error {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: "Open design", Filters: designFileTypes})
 	if errors.Is(err, mygo.ErrCanceled) || (err == nil && len(paths) == 0) {
 		return nil
@@ -60,7 +51,7 @@ func openDesignDialog(parent *mygo.Window, project *projects.Project) error {
 	if err != nil {
 		return fmt.Errorf("open designs: %w", err)
 	}
-	return openDesignFile(project, paths[0])
+	return sh.openDesignFile(project, paths[0])
 }
 
 // offerRepair asks to fix a design that failed to open with openErr because

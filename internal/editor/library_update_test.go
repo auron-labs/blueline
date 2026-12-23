@@ -37,10 +37,8 @@ func (b *bindingProject) status() libraries.Status {
 
 func useStore(t *testing.T, b *bindingProject) *dashboard {
 	t.Helper()
-	before := appTools
-	appTools = b.h
-	t.Cleanup(func() { appTools = before })
-	d := &dashboard{projects: []projects.Project{b.project}}
+	d := testDashboard(&dashboard{projects: []projects.Project{b.project}})
+	d.sh.tools = b.h
 	d.libs.store, d.libs.storeReady = b.store, true
 	return d
 }
@@ -109,12 +107,10 @@ func TestApplyLibraryUpdateOnOpenSessionsKeepsBindingsAndRefreshesMockups(t *tes
 }
 
 func TestLibraryUpdateViewOnTheProjectPage(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	b := newBindingProject(t)
 	b.bind("primary", "brand")
 	d := useStore(t, b)
+	d.sh.prefs.Appearance = "light"
 	tt := projectLibrariesTester(d, 900)
 	tt.Advance(200 * time.Millisecond)
 	if tt.HasText("Update available") || tt.HasText("1 library update") {
@@ -171,9 +167,6 @@ func hasTextPrefix(tt *ui.Tester, prefix string) bool {
 }
 
 func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	b := newBindingProject(t)
 	// the library copy is edited in the project (a second component)
 	doc := readMockup(t, b.library.Path)
@@ -187,6 +180,7 @@ func TestLibraryUpdateViewFlagsBreakingAndLocalChanges(t *testing.T) {
 		g.AddChild(nil, ble.NewNode("card", "frame", map[string]any{"reusable": true, "name": "Card", "fill": "#FFFFFF", "width": 50, "height": 50}))
 	})
 	d := useStore(t, b)
+	d.sh.prefs.Appearance = "light"
 	tt := projectLibrariesTester(d, 900)
 	settle(tt)
 	if !tt.HasText("Modified locally") {

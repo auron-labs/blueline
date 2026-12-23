@@ -11,6 +11,7 @@ import (
 	"blueline/internal/textfmt"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +53,7 @@ func (l *projectLibraries) refresh(p projects.Project, force bool) {
 }
 
 func (l *projectLibraries) has(id string) bool {
-	for _, lib := range l.items {
-		if lib.ID == id {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(l.items, func(lib libraries.Vendored) bool { return lib.ID == id })
 }
 
 func (l *projectLibraries) add(p projects.Project, store libraries.Store, id string) {
@@ -116,7 +112,7 @@ func (d *dashboard) projectLibrariesView(p projects.Project) {
 		if len(d.projectLibs.items) == 0 && len(available) == 0 && d.projectLibs.err == "" {
 			return // nothing to list or add; the Libraries page creates one
 		}
-		colors := appPalette()
+		colors := palette
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 				sectionTitle("Libraries")
@@ -172,7 +168,7 @@ func (l *projectLibraries) themedBy(lib libraries.Vendored) string {
 }
 
 func (d *dashboard) projectLibraryRow(p projects.Project, lib libraries.Vendored) {
-	colors := appPalette()
+	colors := palette
 	bind := &d.projectLibs.bind
 	ui.Row().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		components.Icon(lucide.Library()).Style(s.Width(16), s.Height(16), s.TextColor(colors.muted))

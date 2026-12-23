@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -14,7 +16,7 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// HarnessAgentSidebar builds the left sidebar on its Agent tab in one state:
+// harnessAgentSidebar builds the left sidebar on its Agent tab in one state:
 // "new" (empty conversation), "running" (tool activity), "thinking" (a thought
 // arriving), "failed" (a failed tool call), "finished" (a finished turn that
 // changed designs), "permission" (a question with others waiting), "history"
@@ -39,110 +41,113 @@ import (
 // menu states are "skills" (every row, two layers selected), "skills-filtered",
 // "skills-none" (nothing matches) and "skills-added" (the pointer on an added
 // skill).
-func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
+func harnessAgentSidebar(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
-		a, cleanup, err := newHarnessAgentPanel(fixtures)
-		if err != nil {
-			return nil, nil, err
-		}
-		p := a.panel()
-		harnessAgentOptions(p)
-		now := time.Now()
-		conversation := func(id, title string, age time.Duration) *agentConversation {
-			return &agentConversation{ID: id, Created: now.Add(-age), Updated: now.Add(-age), Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: title}, {Role: agentchat.RoleAgent, Text: "Done."}}}
-		}
-		current := conversation("current", "Add a settings page", time.Minute)
-		current.Messages = []agentchat.Message{{Role: agentchat.RolePerson, Text: "Add a settings page to Project.ble"}}
-		p.conversations, p.selected = []*agentConversation{current}, "current"
-		switch state {
-		case "new":
-			current.Messages = nil
-		case "running":
-			current.Messages[0].Text = "Add a settings window to the project"
-			p.running = true
-			p.turn.Steps = []agentchat.Step{
-				{Thought: true, Text: "The project has a Sidebar component to reuse.", Took: 6 * time.Second},
-				{Text: "Sure. I'll lay out the window with a sidebar of sections and a form, using the Blueline tokens."},
-				{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "execute.md", Status: agent.ToolDone}},
-				{Call: &agent.Call{ID: "2", Name: "mcp__blueline__get_style", Detail: "Settings.ble", Status: agent.ToolDone}},
-				{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}},
-			}
-		case "thinking":
-			current.Messages[0].Text = "Add a settings window to the project"
-			p.running = true
-			p.turn.Steps = []agentchat.Step{{Thought: true, Thinking: true, Started: now, Text: "The project already has a Sidebar component in Project.ble, so the settings window can reuse it for the section list. The form needs labelled fields, and Blueline has no text field component yet, so I'll check get_style before building one."}}
-		case "failed":
-			current.Messages[0].Text = "Add a profile screen with the account details"
-			p.running = true
-			p.turn.Steps = []agentchat.Step{
-				{Thought: true, Text: "Start from the craft guide.", Took: 4 * time.Second},
-				{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
-				{Call: &agent.Call{ID: "2", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolFailed, Error: "Unknown token $Blueline:color.surface.card. Nothing was changed."}},
-				{Text: "Blueline has no card surface token, so I'll use color.surface.panel and try again."},
-				{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolRunning}},
-			}
-		case "finished":
-			current.Messages = []agentchat.Message{
-				{Role: agentchat.RolePerson, Text: "Add a settings window and a profile screen"},
-				{
-					Role: agentchat.RoleAgent, Text: "Added Settings.ble with the sections and form, and Profile.ble with the account details.", Took: 72 * time.Second,
-					Steps:   []agentchat.Step{{Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolDone}}},
-					Changed: []toolhost.Change{{Path: "/project/.blueline/Settings.ble", Screens: []string{"window"}}, {Path: "/project/.blueline/Profile.ble", Screens: []string{"account", "security"}}},
-				},
-			}
-		case "permission":
-			p.running = true
-			p.turn.Steps = harnessAgentSteps(true)[:2]
-			request := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "~/Code/blueline/.blueline/Untitled.ble", ForTurn: true}
-			for range 3 {
-				p.turn.Pending = append(p.turn.Pending, agentchat.NewQuestion(request, agentchat.Allowance{}, time.Now()))
-			}
-		case "subagents", "subagent-permission", "subagents-done":
-			harnessSubagents(p, current, state, now)
-		case "permission-done", "permission-back", "subagents-back":
-			harnessPermissions(p, current, state, now)
-		case "feed-thinking", "feed-live", "feed-code", "feed-design", "feed-output", "feed-diff", "feed-args", "feed-failed":
-			harnessFeed(p, current, state, now)
-		case "feed-plan-done", "feed-plan-collapsed", "feed-notices", "feed-folded", "feed-opened", "feed-ended", "usage", "usage-tokens":
-			harnessFeedItems(p, current, state, now)
-		case "skills", "skills-filtered", "skills-none", "skills-added":
-			current.Messages = nil
-			cleanup = harnessSkillMenu(a, state, cleanup)
-		case "history":
-			p.conversations = append(p.conversations,
-				conversation("a", "Fix the switch project menu", 12*time.Minute),
-				conversation("b", "Design the model menu", 3*time.Hour),
-				conversation("c", "Build the design system from code", 48*time.Hour),
-				conversation("d", "Home dashboard", 7*24*time.Hour),
-			)
-			p.historyOpen = true
-		case "levels":
-			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
-		case "models":
-			p.options.Efforts = agent.Efforts{}
-			p.options.DefaultModel = "haiku"
-			p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
-		}
-		if p.running {
-			p.turn.Started = now.Add(-harnessElapsed)
-			harnessTime(p.turn.Steps, p.turn.Started)
-		}
-		for _, message := range p.conversation().Messages {
-			harnessTime(message.Steps, now.Add(-harnessElapsed))
-		}
-		view := inWindow(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
-		})
-		return view, cleanup, nil
+		_, view, cleanup, err := seedAgentSidebar(fixtures, state)
+		return view, cleanup, err
 	}
 }
 
-// harnessSkillMenu opens the / menu, with a skill the person added. It returns
-// the cleanup that also puts the preferences back.
-func harnessSkillMenu(a *editorApp, state string, cleanup func()) func() {
+func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error) {
+	a, cleanup, err := newHarnessAgentPanel(fixtures)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	p := a.panel()
-	added, home := appPrefs.Skills, os.Getenv("HOME")
-	appPrefs.Skills = []string{filepath.Join(home, "skills", "brand-voice", "SKILL.md")}
+	harnessAgentOptions(p)
+	now := time.Now()
+	conversation := func(id, title string, age time.Duration) *agentConversation {
+		return &agentConversation{ID: id, Created: now.Add(-age), Updated: now.Add(-age), Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: title}, {Role: agentchat.RoleAgent, Text: "Done."}}}
+	}
+	current := conversation("current", "Add a settings page", time.Minute)
+	current.Messages = []agentchat.Message{{Role: agentchat.RolePerson, Text: "Add a settings page to Project.ble"}}
+	p.conversations, p.selected = []*agentConversation{current}, "current"
+	switch state {
+	case "new":
+		current.Messages = nil
+	case "running":
+		current.Messages[0].Text = "Add a settings window to the project"
+		p.running = true
+		p.turn.Steps = []agentchat.Step{
+			{Thought: true, Text: "The project has a Sidebar component to reuse.", Took: 6 * time.Second},
+			{Text: "Sure. I'll lay out the window with a sidebar of sections and a form, using the Blueline tokens."},
+			{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "execute.md", Status: agent.ToolDone}},
+			{Call: &agent.Call{ID: "2", Name: "mcp__blueline__get_style", Detail: "Settings.ble", Status: agent.ToolDone}},
+			{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}},
+		}
+	case "thinking":
+		current.Messages[0].Text = "Add a settings window to the project"
+		p.running = true
+		p.turn.Steps = []agentchat.Step{{Thought: true, Thinking: true, Started: now, Text: "The project already has a Sidebar component in Project.ble, so the settings window can reuse it for the section list. The form needs labelled fields, and Blueline has no text field component yet, so I'll check get_style before building one."}}
+	case "failed":
+		current.Messages[0].Text = "Add a profile screen with the account details"
+		p.running = true
+		p.turn.Steps = []agentchat.Step{
+			{Thought: true, Text: "Start from the craft guide.", Took: 4 * time.Second},
+			{Call: &agent.Call{ID: "1", Name: "mcp__blueline__read_skill", Kind: agent.KindDesign, Detail: "craft.md", Status: agent.ToolDone}},
+			{Call: &agent.Call{ID: "2", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolFailed, Error: "Unknown token $Blueline:color.surface.card. Nothing was changed."}},
+			{Text: "Blueline has no card surface token, so I'll use color.surface.panel and try again."},
+			{Call: &agent.Call{ID: "3", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add profile screen", Detail: "Profile.ble", Status: agent.ToolRunning}},
+		}
+	case "finished":
+		current.Messages = []agentchat.Message{
+			{Role: agentchat.RolePerson, Text: "Add a settings window and a profile screen"},
+			{
+				Role: agentchat.RoleAgent, Text: "Added Settings.ble with the sections and form, and Profile.ble with the account details.", Took: 72 * time.Second,
+				Steps:   []agentchat.Step{{Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolDone}}},
+				Changed: []toolhost.Change{{Path: "/project/.blueline/Settings.ble", Screens: []string{"window"}}, {Path: "/project/.blueline/Profile.ble", Screens: []string{"account", "security"}}},
+			},
+		}
+	case "permission":
+		p.running = true
+		p.turn.Steps = harnessAgentSteps(true)[:2]
+		request := agent.Permission{Title: "Delete design", Kind: "delete", Detail: "~/Code/blueline/.blueline/Untitled.ble", ForTurn: true}
+		for range 3 {
+			p.turn.Pending = append(p.turn.Pending, agentchat.NewQuestion(request, agentchat.Allowance{}, time.Now()))
+		}
+	case "subagents", "subagent-permission", "subagents-done":
+		harnessSubagents(p, current, state, now)
+	case "permission-done", "permission-back", "subagents-back":
+		harnessPermissions(p, current, state, now)
+	case "feed-thinking", "feed-live", "feed-code", "feed-design", "feed-output", "feed-diff", "feed-args", "feed-failed":
+		harnessFeed(p, current, state, now)
+	case "feed-plan-done", "feed-plan-collapsed", "feed-notices", "feed-folded", "feed-opened", "feed-ended", "usage", "usage-tokens":
+		harnessFeedItems(p, current, state, now)
+	case "skills", "skills-filtered", "skills-none", "skills-added":
+		current.Messages = nil
+		harnessSkillMenu(a, state)
+	case "history":
+		p.conversations = append(p.conversations,
+			conversation("a", "Fix the switch project menu", 12*time.Minute),
+			conversation("b", "Design the model menu", 3*time.Hour),
+			conversation("c", "Build the design system from code", 48*time.Hour),
+			conversation("d", "Home dashboard", 7*24*time.Hour),
+		)
+		p.historyOpen = true
+	case "levels":
+		p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
+	case "models":
+		p.options.Efforts = agent.Efforts{}
+		p.options.DefaultModel = "haiku"
+		p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
+	}
+	if p.running {
+		p.turn.Started = now.Add(-harnessElapsed)
+		harnessTime(p.turn.Steps, p.turn.Started)
+	}
+	for _, message := range p.conversation().Messages {
+		harnessTime(message.Steps, now.Add(-harnessElapsed))
+	}
+	view := inWindow(a.cv.sh.prefs, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
+	})
+	return a, view, cleanup, nil
+}
+
+// harnessSkillMenu opens the / menu, with a skill the person added.
+func harnessSkillMenu(a *editorApp, state string) {
+	p := a.panel()
+	a.cv.sh.prefs.Skills = []string{filepath.Join(os.Getenv("HOME"), "skills", "brand-voice", "SKILL.md")}
 	p.prompt = "/"
 	switch state {
 	case "skills":
@@ -160,10 +165,6 @@ func harnessSkillMenu(a *editorApp, state string, cleanup func()) func() {
 		p.skillHover = "skill-" + skills[p.skillIndex].id()
 	}
 	p.skillShownQuery, _ = p.slashQuery()
-	return func() {
-		appPrefs.Skills = added
-		cleanup()
-	}
 }
 
 // harnessElapsed is how long a harness turn has been running.
@@ -523,9 +524,9 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 	}
 }
 
-// HarnessChangedScreens builds a design opened from the list of what the
+// harnessChangedScreens builds a design opened from the list of what the
 // agent's last turn changed: two of its three screens outlined.
-func HarnessChangedScreens(fixtures string) (view func(), cleanup func(), err error) {
+func harnessChangedScreens(fixtures string) (view func(), cleanup func(), err error) {
 	changed := []string{"find-screen-1", "find-screen-2"}
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFindDocument, func(cv *canvas) { cv.outlineChanged(changed) })
 	if err != nil {
@@ -533,7 +534,7 @@ func HarnessChangedScreens(fixtures string) (view func(), cleanup func(), err er
 	}
 	a.sidebarTab = "Agent"
 	// The list opens designs of the window's workspace.
-	w := &editorWindow{dash: &dashboard{}}
+	w := &editorWindow{sh: a.cv.sh, dash: &dashboard{sh: a.cv.sh}}
 	w.shown = func() documentHandle { return a.doc }
 	a.space = w.openSpace(a.nav.current.Path, a.nav.current.Name)
 	a.space.editors, a.space.last = []*editorApp{a}, a.doc

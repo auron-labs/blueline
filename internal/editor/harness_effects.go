@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded view for the effects inspector and blur rendering.
@@ -31,9 +33,9 @@ func harnessEffectsDocument(doc *ble.Document) {
 	}))
 }
 
-// HarnessEffects builds the editor on a glass card with a drop shadow and a
+// harnessEffects builds the editor on a glass card with a drop shadow and a
 // background blur over striped colour, next to a layer-blurred orb.
-func HarnessEffects(fixtures string) (view func(), cleanup func(), err error) {
+func harnessEffects(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessEffectsDocument, func(cv *canvas) {
 		cv.Sel = []string{harnessEffectsNode}
 		cv.effectFocusFor(cv.FindPath(harnessEffectsNode))
@@ -42,5 +44,5 @@ func HarnessEffects(fixtures string) (view func(), cleanup func(), err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return inWindow(a.view), cleanup, nil
+	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }

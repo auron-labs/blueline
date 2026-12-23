@@ -11,12 +11,14 @@ package editor
 // changed is bumped for you after each input event the window sees (see
 // observeChanges). Call it yourself where no input leads to the change: in a
 // timer, in a handler of an overlay that is not built with popover, dialog or
-// renderMenu, and after a goroutine's work, which runs in update.
+// renderMenu, and after a goroutine's work, which runs in update (inBackground
+// does both).
 
 import (
 	"blueline/internal/ble"
 
 	"github.com/auron-labs/mygo"
+	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
@@ -55,6 +57,17 @@ func update(win *mygo.Window, fn func()) {
 		return
 	}
 	win.Update(run)
+}
+
+// inBackground runs work on a goroutine of its own, then the function work
+// returns on win's UI thread, as update does. A panic in work is reported as
+// name's.
+func inBackground(win *mygo.Window, name string, work func() (done func())) {
+	go func() {
+		defer errorreport.RecoverAndRepanicWithTags(name, "editor")
+		done := work()
+		update(win, done)
+	}()
 }
 
 // live makes a binding of read, which runs again when the editor changed. Give
@@ -106,12 +119,13 @@ func observeChanges(el ui.Element) ui.Element {
 	})
 }
 
-// inWindow is the root a window gives its content: the appearance, the
-// background and the observation of input that tells the views of changes.
-func inWindow(content func()) func() {
+// inWindow is the root a window gives its content: the appearance chosen in
+// Settings, the background and the observation of input that tells the views
+// of changes.
+func inWindow(prefs *prefs, content func()) func() {
 	return func() {
-		applyAppearance()
-		root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(appPalette().bg))
+		applyAppearance(prefs.Appearance)
+		root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.bg))
 		root.Children(content)
 		observeChanges(root)
 	}
@@ -125,11 +139,12 @@ func popover(anchor ui.Element, open *ui.Signal[bool], build func(panel ui.Eleme
 	}, place...)
 }
 
-// pref binds an input to a preference, which is saved as the input changes it.
-func pref[T comparable](p *T) *ui.Signal[T] {
-	return bound(func() T { return *p }, func(v T) {
-		*p = v
-		appPrefs.save()
+// pref binds an input to field, one of prefs, which are saved as the input
+// changes it.
+func pref[T comparable](prefs *prefs, field *T) *ui.Signal[T] {
+	return bound(func() T { return *field }, func(v T) {
+		*field = v
+		prefs.save()
 	})
 }
 

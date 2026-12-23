@@ -17,7 +17,7 @@ func (a *editorApp) slotSection(e *ble.Expanded) {
 	rebuilt(func() {
 		e := a.fresh(e)
 		if a.cv.hasSlotControls(e) {
-			propertySection("Slot", func() { a.slotBlock(e) })
+			a.propertySection("Slot", func() { a.slotBlock(e) })
 		}
 	})
 }
@@ -79,7 +79,7 @@ func (a *editorApp) slotBlock(e *ble.Expanded) {
 		return
 	}
 	if _, path, ok := s.slotTarget(e); ok {
-		components.Text(path).Style(style.FontSize(12), style.TextColor(appPalette().muted))
+		components.Text(path).Style(style.FontSize(12), style.TextColor(palette.muted))
 		for _, id := range suggested {
 			components.Button("◇ "+label(id), components.ButtonSecondary).OnClick(func() { s.insertIntoSlot(id) })
 		}

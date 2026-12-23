@@ -23,7 +23,7 @@ func moveTestProject(t *testing.T, home string) (from, to *editorApp) {
 	t.Helper()
 	s := &workspace{key: "/code/app", name: "app"}
 	open := func(path, text string) *editorApp {
-		a := &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: path, Path: path}}, cv: newCanvas(moveTestDesign(t, text)), space: s}
+		a := &editorApp{doc: &stubDocument{state: mygo.DocumentState{Name: path, Path: path}}, cv: newCanvas(moveTestDesign(t, text)), space: s}
 		a.cv.InvalidateLayout()
 		s.editors = append(s.editors, a)
 		return a

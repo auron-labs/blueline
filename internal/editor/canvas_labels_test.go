@@ -29,7 +29,7 @@ func labelsCanvas(t *testing.T) *canvas {
 }
 
 func labelTexts(cv *canvas) []string {
-	labels := cv.canvasLabels(ui.Rect{W: 4000, H: 2000}, newCanvasInk())
+	labels := cv.canvasLabels(ui.Rect{W: 4000, H: 2000}, canvasColors)
 	texts := make([]string, 0, len(labels))
 	for _, l := range labels {
 		texts = append(texts, l.text)

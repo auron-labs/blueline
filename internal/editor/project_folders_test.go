@@ -53,7 +53,7 @@ func folderProject(t *testing.T) (projects.Project, string) {
 
 func keptVersions(t *testing.T, path string) []history.Version {
 	t.Helper()
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 	design := write("web/Pay.ble", []byte(`{"version":"1","children":[]}`))
 	recordVersion(design, earlier, history.Autosaved)
 	doc := &movingDocument{path: design}
-	shown := &harnessDocument{state: mygo.DocumentState{Path: design}}
+	shown := &stubDocument{state: mygo.DocumentState{Path: design}}
 	empty, _ := ble.NewDocument().Bytes()
 	beforeOpening := versionBeforeOpening(shown, empty)
 	check := func(design string, data []byte, err error, kit string) {
@@ -176,7 +176,7 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 
 func TestDeleteProjectFolderKeepsFinalVersions(t *testing.T) {
 	p, design := folderProject(t)
-	if err := deleteProjectFolder(p, "mobile"); err != nil {
+	if err := newShell().deleteProjectFolder(p, "mobile"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(design); !os.IsNotExist(err) {

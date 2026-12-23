@@ -145,7 +145,7 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 	}
 	doc := readMockup(t, vendored.Path)
 	doc.AddChild(nil, ble.NewNode("extra", "frame", map[string]any{"reusable": true, "width": 10, "height": 10}))
-	snapshot := sealedSnapshot(doc)
+	snapshot := new(designTexts).sealedSnapshot(doc)
 	meta := snapshot.ComponentLibrary()
 	hash, _ := snapshot.ComponentLibraryHash()
 	if meta.Revision != global.Revision || meta.ContentHash != global.ContentHash || hash == meta.Source.ContentHash {
@@ -154,13 +154,11 @@ func TestEditingVendoredLibraryKeepsSourceRevision(t *testing.T) {
 }
 
 func TestProjectLibrariesDashboardAndAssets(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	libraryWithButton(t, store, "Kit")
 	p := newProjectDir(t)
-	d := &dashboard{projects: []projects.Project{p}}
+	d := testDashboard(&dashboard{projects: []projects.Project{p}})
+	d.sh.prefs.Appearance = "light"
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := projectLibrariesTester(d, 800)

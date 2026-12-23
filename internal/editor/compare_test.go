@@ -93,10 +93,14 @@ func renderedPath(name string) string {
 	return filepath.Join("../../fixtures", "rendered", name+".png")
 }
 
-func renderFixture(d *ble.Document) *image.RGBA {
+func renderFixture(d *ble.Document) *image.RGBA { return renderFixtureIn("system", d) }
+
+// renderFixtureIn is renderFixture in the appearance named.
+func renderFixtureIn(appearance string, d *ble.Document) *image.RGBA {
 	sess := newCanvas(d)
+	sess.sh.prefs.Appearance = appearance
 	app := &editorApp{cv: sess}
-	tt := newTester(func() { app.view() }, 1280, 860)
+	tt := testerIn(sess.sh.prefs, func() { app.view() }, 1280, 860)
 	// The design check runs once a frame passes without the layout changing.
 	tt.Frame()
 	tt.Frame()
@@ -234,15 +238,11 @@ func TestCompareFixtures(t *testing.T) {
 // intentionally come from the host's fallback fonts, which no Linux runner
 // image guarantees.
 func TestCompareMultilingualRenderSmoke(t *testing.T) {
-	prefs := appPrefs
-	appPrefs.Appearance = "light"
-	t.Cleanup(func() { appPrefs = prefs })
-
 	d := parseFixture(t, "text-multilingual.ble")
 	if err := d.Validate(); err != nil {
 		t.Fatalf("validate text-multilingual.ble: %v", err)
 	}
-	img := renderFixture(d)
+	img := renderFixtureIn("light", d)
 	if got, want := img.Bounds().Size(), image.Pt(1280, 860); got != want {
 		t.Fatalf("render size %v, want %v", got, want)
 	}

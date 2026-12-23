@@ -28,9 +28,9 @@ func TestDesignRowMenuDeletesDesignAfterConfirmation(t *testing.T) {
 	}
 	s := session.New(ble.NewDocument())
 	doc := namedDocument{pathDocument{path}}
-	w := &editorWindow{shown: func() documentHandle { return doc }}
+	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	space := w.openSpace("", "")
-	space.editors = []*editorApp{{cv: canvasOn(s), doc: doc, space: space}}
+	space.editors = []*editorApp{{cv: canvasOn(w.sh, s), doc: doc, space: space}}
 	tt := newTester(w.view, 1440, 900)
 
 	chooseContextItem(t, tt, "Landing", "Delete…")
@@ -53,7 +53,7 @@ func TestDesignRowMenuDeletesDesignAfterConfirmation(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("file not deleted: %v", err)
 	}
-	store, err := historyStore()
+	store, err := history.DefaultStore()
 	if err != nil {
 		t.Fatal(err)
 	}

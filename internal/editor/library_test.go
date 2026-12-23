@@ -15,12 +15,10 @@ import (
 )
 
 func TestDashboardLibraries(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
 	var opened string
-	d := &dashboard{}
+	d := testDashboard(&dashboard{})
+	d.sh.prefs.Appearance = "light"
 	d.libs = librarySection{store: store, storeReady: true, open: func(path string) error { opened = path; return nil }}
 	d.libs.refresh(true)
 	tt := librariesTester(d, 1200, 800)
@@ -107,11 +105,9 @@ func saveLibraryShot(t *testing.T, tt *ui.Tester, name string) {
 }
 
 func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
-	before := appPrefs
-	t.Cleanup(func() { appPrefs = before })
-	appPrefs.Appearance = "light"
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}
-	d := &dashboard{}
+	d := testDashboard(&dashboard{})
+	d.sh.prefs.Appearance = "light"
 	d.libs = librarySection{store: store, storeReady: true}
 	d.libs.refresh(true)
 	tt := librariesTester(d, 1200, 800)
@@ -137,8 +133,7 @@ func TestDashboardOffersEachStarterLibraryOnce(t *testing.T) {
 
 // librariesTester shows Home's Libraries section with its dialogs.
 func librariesTester(d *dashboard, width, height int) *ui.Tester {
-	return newTester(func() {
-		applyAppearance()
+	return testerIn(d.sh.prefs, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() { d.librariesSection() })
 		d.newLibraryDialog()
 		d.deleteLibraryDialog()
@@ -148,8 +143,7 @@ func librariesTester(d *dashboard, width, height int) *ui.Tester {
 // projectLibrariesTester shows the libraries of the dashboard's first project,
 // as its Libraries dialog does.
 func projectLibrariesTester(d *dashboard, height int) *ui.Tester {
-	return newTester(func() {
-		applyAppearance()
+	return testerIn(d.sh.prefs, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() { d.projectLibrariesView(d.projects[0]) })
 	}, 1280, float32(height))
 }

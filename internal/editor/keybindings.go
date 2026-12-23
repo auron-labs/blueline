@@ -104,18 +104,38 @@ func parseShortcut(acc string) (shortcut, error) {
 	return sc, fmt.Errorf("unknown key %q in shortcut %q", name, acc)
 }
 
+type namedModifier struct {
+	mod  ui.Modifiers
+	name string
+}
+
+// menuModifiers name the modifiers as menus show them, in the order they
+// show them.
+var menuModifiers = func() []namedModifier {
+	if runtime.GOOS == "darwin" {
+		return []namedModifier{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}}
+	}
+	return []namedModifier{{ui.Cmd, "Ctrl"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
+}()
+
+func modifierName(mod ui.Modifiers) string {
+	for _, m := range menuModifiers {
+		if m.mod == mod {
+			return m.name
+		}
+	}
+	return ""
+}
+
+// shortcutModifiers lists the modifiers a chosen shortcut can use.
+func shortcutModifiers() string {
+	return fmt.Sprintf("%s, %s and %s", modifierName(ui.Cmd), modifierName(ui.Alt), modifierName(ui.Shift))
+}
+
 // caps names the shortcut's keys as menus show them, the modifiers first.
 func (sc shortcut) caps() []string {
-	type named struct {
-		mod  ui.Modifiers
-		name string
-	}
-	mods := []named{{ui.Cmd, "Ctrl"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
-	if runtime.GOOS == "darwin" {
-		mods = []named{{ui.Alt, "⌥"}, {ui.Shift, "⇧"}, {ui.Cmd, "⌘"}}
-	}
 	var caps []string
-	for _, m := range mods {
+	for _, m := range menuModifiers {
 		if sc.mods&m.mod != 0 {
 			caps = append(caps, m.name)
 		}
@@ -140,16 +160,24 @@ type fixedShortcut struct {
 	name string
 }
 
+// The keys the app window and the File menu bind themselves.
+var (
+	newDesignKey   = cmdKey(ui.KeyN)
+	newFolderKey   = cmdShiftKey(ui.KeyN)
+	searchKey      = cmdKey(ui.KeyK)
+	closeWindowKey = cmdShiftKey(ui.KeyW)
+)
+
 var fixedShortcuts = func() []fixedShortcut {
 	fixed := make([]fixedShortcut, 0, 12+len(projectKeys))
 	fixed = append(fixed,
-		fixedShortcut{cmdKey(ui.KeyN), "New design"},
-		fixedShortcut{cmdShiftKey(ui.KeyN), "New folder"},
-		fixedShortcut{cmdKey(ui.KeyK), "Search projects and files"},
+		fixedShortcut{newDesignKey, "New design"},
+		fixedShortcut{newFolderKey, "New folder"},
+		fixedShortcut{searchKey, "Search projects and files"},
 		fixedShortcut{cmdKey(ui.KeyO), "Open"},
 		fixedShortcut{cmdKey(ui.KeyS), "Save"},
 		fixedShortcut{cmdShiftKey(ui.KeyS), "Save as"},
-		fixedShortcut{cmdShiftKey(ui.KeyW), "Close Window"},
+		fixedShortcut{closeWindowKey, "Close Window"},
 		fixedShortcut{cmdKey(ui.KeyQ), "Quit"},
 		fixedShortcut{cmdKey(ui.KeyM), "Minimize"},
 		fixedShortcut{cmdKey(ui.KeyH), "Hide Blueline"},
@@ -164,27 +192,19 @@ var fixedShortcuts = func() []fixedShortcut {
 
 // shortcuts are the command's keys: the one chosen in Settings, else its
 // defaults.
-func (c *command) shortcuts() []shortcut {
-	if acc, ok := appPrefs.Shortcuts[c.id]; ok {
+func (p *prefs) shortcuts(c *command) []shortcut {
+	if acc, ok := p.Shortcuts[c.id]; ok {
 		sc, _ := parseShortcut(acc) // prefs.json is validated as it loads
 		return []shortcut{sc}
 	}
 	return c.keys
 }
 
-// defaultShortcutText is the command's keys before Settings changed them.
-func defaultShortcutText(c *command) string {
-	parts := make([]string, 0, len(c.keys))
-	for _, sc := range c.keys {
-		parts = append(parts, sc.String())
-	}
-	return strings.Join(parts, ", ")
-}
-
 // shortcutText is the command's keys as Settings and the shortcut help show
 // them, or "" when it has none.
-func shortcutText(c *command) string {
-	keys := c.shortcuts()
+func (p *prefs) shortcutText(c *command) string { return joinShortcuts(p.shortcuts(c)) }
+
+func joinShortcuts(keys []shortcut) string {
 	parts := make([]string, 0, len(keys))
 	for _, sc := range keys {
 		parts = append(parts, sc.String())
@@ -194,10 +214,10 @@ func shortcutText(c *command) string {
 
 // onCommandKeys runs fn for each of the command's keys, pressed anywhere in
 // the view being built, and follows the keys as Settings changes them.
-func onCommandKeys(id string, fn func()) {
+func onCommandKeys(prefs *prefs, id string, fn func()) {
 	c := commandByID(id)
-	ui.DynamicOn(live(func() string { return shortcutText(c) }), func(string) {
-		for _, sc := range c.shortcuts() {
+	ui.DynamicOn(live(func() string { return prefs.shortcutText(c) }), func(string) {
+		for _, sc := range prefs.shortcuts(c) {
 			ui.Shortcut(sc.mods, sc.key, act(fn))
 		}
 	})
@@ -207,12 +227,12 @@ func onCommandKeys(id string, fn func()) {
 // key shown.
 func commandItem(m *ui.Menu, label, id string, cv *canvas) *ui.MenuItem {
 	c := commandByID(id)
-	return commandShortcut(m.Item(label), id).OnClick(act(func() { c.do(cv) }))
+	return commandShortcut(cv.sh.prefs, m.Item(label), id).OnClick(act(func() { c.do(cv) }))
 }
 
 // commandShortcut shows the command's first key by a popover menu item.
-func commandShortcut(item *ui.MenuItem, id string) *ui.MenuItem {
-	if keys := commandByID(id).shortcuts(); len(keys) > 0 {
+func commandShortcut(prefs *prefs, item *ui.MenuItem, id string) *ui.MenuItem {
+	if keys := prefs.shortcuts(commandByID(id)); len(keys) > 0 {
 		item.Shortcut(keys[0].mods, keys[0].key)
 	}
 	return item
@@ -229,68 +249,69 @@ func commandByID(id string) *command {
 
 // setShortcut gives the command sc, or its defaults when sc is nil, unless a
 // key is already taken. It updates the menus and any system-wide shortcut.
-func setShortcut(c *command, sc *shortcut) error {
+func (sh *shell) setShortcut(c *command, sc *shortcut) error {
 	keys := c.keys
 	if sc != nil {
 		keys = []shortcut{*sc}
 	}
 	for _, k := range keys {
-		if err := shortcutTaken(c, k); err != nil {
+		if err := sh.prefs.shortcutTaken(c, k); err != nil {
 			return err
 		}
 	}
-	old, had := appPrefs.Shortcuts[c.id]
+	prefs := sh.prefs
+	old, had := prefs.Shortcuts[c.id]
 	save := func(acc string, custom bool) {
 		if custom {
-			if appPrefs.Shortcuts == nil {
-				appPrefs.Shortcuts = map[string]string{}
+			if prefs.Shortcuts == nil {
+				prefs.Shortcuts = map[string]string{}
 			}
-			appPrefs.Shortcuts[c.id] = acc
+			prefs.Shortcuts[c.id] = acc
 		} else {
-			delete(appPrefs.Shortcuts, c.id)
+			delete(prefs.Shortcuts, c.id)
 		}
 	}
-	unregisterGlobal(c)
+	sh.unregisterGlobal(c)
 	if sc != nil && (len(c.keys) != 1 || c.keys[0] != *sc) {
 		save(sc.accelerator(), true)
 	} else {
 		save("", false)
 	}
-	if err := registerGlobal(c); err != nil {
+	if err := sh.registerGlobal(c); err != nil {
 		save(old, had)
-		if again := registerGlobal(c); again != nil {
+		if again := sh.registerGlobal(c); again != nil {
 			slog.Warn("restore system-wide shortcut", "command", c.id, "error", again)
 		}
 		return fmt.Errorf("another app is using %s", keys[0])
 	}
-	appPrefs.save()
-	setAppMenu()
+	prefs.save()
+	sh.setAppMenu()
 	return nil
 }
 
 // resetShortcuts gives every command its default keys at once, so that
 // commands which swapped keys do not each find the other's in the way.
-func resetShortcuts() {
+func (sh *shell) resetShortcuts() {
 	for i := range commands {
-		unregisterGlobal(&commands[i])
+		sh.unregisterGlobal(&commands[i])
 	}
-	appPrefs.Shortcuts = nil
-	registerGlobalShortcuts()
-	appPrefs.save()
-	setAppMenu()
+	sh.prefs.Shortcuts = nil
+	sh.registerGlobalShortcuts()
+	sh.prefs.save()
+	sh.setAppMenu()
 }
 
 // shortcutTaken reports which command or fixed key a press of sc already
 // goes to. The modifiers a default ignores make it lenient, not a claim on
 // those chords, so only sc's own chord is checked.
-func shortcutTaken(c *command, sc shortcut) error {
+func (p *prefs) shortcutTaken(c *command, sc shortcut) error {
 	press := ui.InputEvent{Key: sc.key, Mods: sc.mods}
 	for i := range commands {
 		other := &commands[i]
 		if other == c {
 			continue
 		}
-		for _, k := range other.shortcuts() {
+		for _, k := range p.shortcuts(other) {
 			if k.matches(press) {
 				return fmt.Errorf("%s is already used by %s", sc, strings.TrimSuffix(other.label, "…"))
 			}
@@ -307,14 +328,14 @@ func shortcutTaken(c *command, sc shortcut) error {
 // registerGlobal binds a global command's key system-wide, so it works
 // while another app is in front. It does the command in the design the app
 // window shows.
-func registerGlobal(c *command) error {
-	keys := c.shortcuts()
+func (sh *shell) registerGlobal(c *command) error {
+	keys := sh.prefs.shortcuts(c)
 	if !c.global || len(keys) == 0 {
 		return nil
 	}
 	err := mygo.GlobalShortcut.Register(keys[0].accelerator(), func() {
-		if appWindow != nil {
-			commandFromMenu(appWindow.win, func(cv *canvas) { c.run(cv) })
+		if sh.window != nil {
+			sh.commandFromMenu(sh.window.win, func(cv *canvas) { c.run(cv) })
 		}
 	})
 	if err != nil {
@@ -323,17 +344,17 @@ func registerGlobal(c *command) error {
 	return nil
 }
 
-func unregisterGlobal(c *command) {
-	if keys := c.shortcuts(); c.global && len(keys) > 0 {
+func (sh *shell) unregisterGlobal(c *command) {
+	if keys := sh.prefs.shortcuts(c); c.global && len(keys) > 0 {
 		mygo.GlobalShortcut.Unregister(keys[0].accelerator())
 	}
 }
 
 // registerGlobalShortcuts binds every global command at launch. A key
 // another app holds leaves that command to its menu item.
-func registerGlobalShortcuts() {
+func (sh *shell) registerGlobalShortcuts() {
 	for i := range commands {
-		if err := registerGlobal(&commands[i]); err != nil {
+		if err := sh.registerGlobal(&commands[i]); err != nil {
 			slog.Warn("system-wide shortcut unavailable", "command", commands[i].id, "error", err)
 		}
 	}

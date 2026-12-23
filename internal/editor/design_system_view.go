@@ -15,7 +15,6 @@ import (
 	"sync"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
@@ -64,23 +63,23 @@ func (d *systemDocumentDialog) view(create func()) {
 		if d.source == "" {
 			width = 624
 		}
-		observeChanges(panel).Label(title).Style(s.Width(width), s.Padding(24), s.Gap(16), s.Background(appPalette().panel))
+		observeChanges(panel).Label(title).Style(s.Width(width), s.Padding(24), s.Gap(16), s.Background(palette.panel))
 		components.Text(title).Style(s.FontSize(20), s.FontWeight(s.Bold))
 		if d.source == "" {
 			components.Text("System name")
 			components.TextBox(bound(func() string { return d.title }, func(v string) { d.title = v }), components.TextBoxOptions{}).Label("System name").Disabled(busy)
 			d.lookPicker(busy)
-			components.Text("Saved in your project's .blueline folder as a native .lib.ble document. A look is copied, so changing it changes only this project.").Style(s.FontSize(12), s.TextColor(appPalette().tertiary))
+			components.Text("Saved in your project's .blueline folder as a native .lib.ble document. A look is copied, so changing it changes only this project.").Style(s.FontSize(12), s.TextColor(palette.tertiary))
 		} else if d.system != nil {
 			components.Text(d.system.DesignSystem().Title)
-			components.Text("Choose the design's initial modes. These control the artwork, independently of app appearance.").Style(s.TextColor(appPalette().muted))
+			components.Text("Choose the design's initial modes. These control the artwork, independently of app appearance.").Style(s.TextColor(palette.muted))
 			for _, axis := range slices.Sorted(maps.Keys(d.system.Themes)) {
 				components.Text("Initial " + axis)
 				selected := bound(func() string { return d.modes[axis] }, func(v string) { d.modes[axis] = v })
 				ui.Select(selected, d.system.Themes[axis]).Key("initial-mode-" + axis).Label("Initial " + axis).Disabled(busy)
 			}
 			if len(d.system.Themes) == 0 {
-				components.Text("This system has no modes yet.").Style(s.TextColor(appPalette().muted))
+				components.Text("This system has no modes yet.").Style(s.TextColor(palette.muted))
 			}
 		}
 		ui.Show(live(func() bool { return d.err != "" }), func() {
@@ -107,8 +106,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	if look, ok := looks.Lookup(d.look); ok {
 		from = look.Document()
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("systemDocumentDialog.create", "editor")
+	inBackground(win, "systemDocumentDialog.create", func() func() {
 		var path string
 		var err error
 		if source == "" {
@@ -116,7 +114,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 		} else {
 			path, err = projects.CreateNamedDesignUsingSystem(p, "Untitled", source, modes)
 		}
-		update(win, func() {
+		return func() {
 			d.busy = false
 			if err != nil {
 				d.err = err.Error()
@@ -124,8 +122,8 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 			}
 			d.open = false
 			open(path)
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) chooseDesignSystem() {
@@ -165,7 +163,7 @@ func (a *editorApp) reloadDesignSystem() {
 // lookPicker chooses what a new system starts from: empty or a starter look.
 // Choosing a look names the system after it while the name is untouched.
 func (d *systemDocumentDialog) lookPicker(busy func() bool) {
-	p := appPalette()
+	p := palette
 	components.Text("Start from")
 	choices := append([]string{""}, lookNames()...)
 	ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
@@ -186,7 +184,7 @@ func (d *systemDocumentDialog) lookPicker(busy func() bool) {
 }
 
 func (d *systemDocumentDialog) lookTile(name string, busy func() bool) {
-	p := appPalette()
+	p := palette
 	label := name
 	if name == "" {
 		label = "Empty"

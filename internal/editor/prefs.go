@@ -29,7 +29,7 @@ type prefs struct {
 	SnapPixel    bool
 	PixelGrid    bool
 	ReduceMotion bool
-	Appearance   string // "system" | "light" | "dark"
+	Appearance   string // one of appearanceNames
 
 	SidebarWidth   float32 // left sidebar width; 0 is the default
 	InspectorWidth float32 // inspector width; 0 is the default
@@ -47,32 +47,88 @@ type prefs struct {
 	ImageSearch  bool // agents may search Openverse for pictures
 
 	Shortcuts map[string]string // accelerator chosen in Settings per command id
+
+	// file is prefs.json, "" for prefs kept only in memory, as tests and the
+	// harness keep them.
+	file string
+	// saved is each pref's JSON as last loaded or saved. save writes only the
+	// prefs that differ, so another process sharing prefs.json (the app and a
+	// browser tab) keeps its changes to the others.
+	saved map[string]json.RawMessage
 }
 
-var (
-	prefNudgeSmall     = appsettings.NewKey("nudgeSmall", 1.0, positive)
-	prefNudgeBig       = appsettings.NewKey("nudgeBig", 10.0, positive)
-	prefWheelZoom      = appsettings.NewKey("wheelZoom", false, nil)
-	prefInvertWheel    = appsettings.NewKey("invertWheel", false, nil)
-	prefSnapPixel      = appsettings.NewKey("snapPixel", false, nil)
-	prefPixelGrid      = appsettings.NewKey("pixelGrid", false, nil)
-	prefReduceMotion   = appsettings.NewKey("reduceMotion", false, nil)
-	prefAppearance     = appsettings.NewKey("appearance", "system", oneOf("system", "light", "dark"))
-	prefSidebarWidth   = appsettings.NewKey[float32]("sidebarWidth", 0, nil)
-	prefInspectorWidth = appsettings.NewKey[float32]("inspectorWidth", 0, nil)
-	prefNavigatorWidth = appsettings.NewKey[float32]("navigatorWidth", 0, nil)
-	prefNavCollapsed   = appsettings.NewKey("navigatorCollapsed", false, nil)
-	prefNavRows        = appsettings.NewKey[map[string]bool]("navigatorRows", nil, nil)
-	prefDefaultAgent   = appsettings.NewKey("defaultAgent", "", nil)
-	prefAgentChoices   = appsettings.NewKey[map[string]agentChoice]("agentChoices", nil, nil)
-	prefPinnedModels   = appsettings.NewKey[map[string][]string]("pinnedModels", nil, nil)
-	prefSkills         = appsettings.NewKey[[]string]("skills", nil, nil)
-	prefDebugLogging   = appsettings.NewKey("debugLogging", false, nil)
-	prefShortcuts      = appsettings.NewKey[map[string]string]("shortcuts", nil, validShortcuts)
-)
+// prefFields are the prefs: each one's name in prefs.json, its default and
+// what makes a value valid, and the field holding it.
+var prefFields = []prefField{
+	bindPref(appsettings.NewKey("nudgeSmall", 1.0, positive), func(p *prefs) *float64 { return &p.NudgeSmall }),
+	bindPref(appsettings.NewKey("nudgeBig", 10.0, positive), func(p *prefs) *float64 { return &p.NudgeBig }),
+	bindPref(appsettings.NewKey("wheelZoom", false, nil), func(p *prefs) *bool { return &p.WheelZoom }),
+	bindPref(appsettings.NewKey("invertWheel", false, nil), func(p *prefs) *bool { return &p.InvertWheel }),
+	bindPref(appsettings.NewKey("snapPixel", false, nil), func(p *prefs) *bool { return &p.SnapPixel }),
+	bindPref(appsettings.NewKey("pixelGrid", false, nil), func(p *prefs) *bool { return &p.PixelGrid }),
+	bindPref(appsettings.NewKey("reduceMotion", false, nil), func(p *prefs) *bool { return &p.ReduceMotion }),
+	bindPref(appsettings.NewKey("appearance", "system", validAppearance), func(p *prefs) *string { return &p.Appearance }),
+	bindPref(appsettings.NewKey[float32]("sidebarWidth", 0, nil), func(p *prefs) *float32 { return &p.SidebarWidth }),
+	bindPref(appsettings.NewKey[float32]("inspectorWidth", 0, nil), func(p *prefs) *float32 { return &p.InspectorWidth }),
+	bindPref(appsettings.NewKey[float32]("navigatorWidth", 0, nil), func(p *prefs) *float32 { return &p.NavigatorWidth }),
+	bindPref(appsettings.NewKey("navigatorCollapsed", false, nil), func(p *prefs) *bool { return &p.NavigatorCollapsed }),
+	bindPref(appsettings.NewKey[map[string]bool]("navigatorRows", nil, nil), func(p *prefs) *map[string]bool { return &p.NavigatorRows }),
+	bindPref(appsettings.NewKey("defaultAgent", "", nil), func(p *prefs) *string { return &p.DefaultAgent }),
+	bindPref(appsettings.NewKey[map[string]agentChoice]("agentChoices", nil, nil), func(p *prefs) *map[string]agentChoice { return &p.AgentChoices }),
+	bindPref(appsettings.NewKey[map[string][]string]("pinnedModels", nil, nil), func(p *prefs) *map[string][]string { return &p.PinnedModels }),
+	bindPref(appsettings.NewKey[[]string]("skills", nil, nil), func(p *prefs) *[]string { return &p.Skills }),
+	bindPref(appsettings.NewKey("debugLogging", false, nil), func(p *prefs) *bool { return &p.DebugLogging }),
+	bindPref(toolhost.PrefImageSearch, func(p *prefs) *bool { return &p.ImageSearch }),
+	bindPref(appsettings.NewKey[map[string]string]("shortcuts", nil, validShortcuts), func(p *prefs) *map[string]string { return &p.Shortcuts }),
+}
 
-// appPrefs holds the defaults until loadPrefs reads prefs.json.
-var appPrefs = prefs{NudgeSmall: 1, NudgeBig: 10, Appearance: "system", ImageSearch: true}
+// prefField is one row of prefFields.
+type prefField interface {
+	definition() appsettings.Definition
+	load(ctx context.Context, values *appsettings.Values, p *prefs) error
+	save(ctx context.Context, values *appsettings.Values, p *prefs) error
+}
+
+type boundPref[T any] struct {
+	key   appsettings.Key[T]
+	field func(*prefs) *T
+}
+
+func bindPref[T any](key appsettings.Key[T], field func(*prefs) *T) prefField {
+	return boundPref[T]{key, field}
+}
+
+func (b boundPref[T]) definition() appsettings.Definition { return b.key }
+
+func (b boundPref[T]) load(ctx context.Context, values *appsettings.Values, p *prefs) error {
+	v, err := appsettings.Get(ctx, values, b.key)
+	if err != nil {
+		return fmt.Errorf("load pref: %w", err)
+	}
+	*b.field(p) = v
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode pref %q: %w", b.key.Name(), err)
+	}
+	p.saved[b.key.Name()] = raw
+	return nil
+}
+
+func (b boundPref[T]) save(ctx context.Context, values *appsettings.Values, p *prefs) error {
+	v := *b.field(p)
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Errorf("encode pref %q: %w", b.key.Name(), err)
+	}
+	if bytes.Equal(p.saved[b.key.Name()], raw) {
+		return nil
+	}
+	if err := appsettings.Set(ctx, values, b.key, v); err != nil {
+		return fmt.Errorf("save pref: %w", err)
+	}
+	p.saved[b.key.Name()] = raw
+	return nil
+}
 
 func positive(v float64) error {
 	if v <= 0 {
@@ -81,13 +137,15 @@ func positive(v float64) error {
 	return nil
 }
 
-func oneOf(allowed ...string) func(string) error {
-	return func(v string) error {
-		if !slices.Contains(allowed, v) {
-			return fmt.Errorf("must be one of %v", allowed)
-		}
-		return nil
+func validAppearance(v string) error {
+	values := make([]string, len(appearanceNames))
+	for i, a := range appearanceNames {
+		values[i] = a.value
 	}
+	if !slices.Contains(values, v) {
+		return fmt.Errorf("must be one of %v", values)
+	}
+	return nil
 }
 
 func prefsPath() (string, error) {
@@ -98,126 +156,77 @@ func prefsPath() (string, error) {
 	return filepath.Join(dir, "prefs.json"), nil
 }
 
-// prefValues opens prefs.json, creating its folder so a pref can be saved.
-// The file is read and replaced on every call, so nothing is held open.
-func prefValues() (*appsettings.Values, error) {
-	path, err := prefsPath()
+// loadPrefs reads the prefs in file, "" for the defaults kept in memory. A
+// pref that is missing or invalid keeps its default; an invalid one is
+// reported.
+func loadPrefs(file string) *prefs {
+	p := &prefs{file: file, saved: map[string]json.RawMessage{}}
+	values, err := p.values()
 	if err != nil {
-		return nil, err
+		logging.ReportUnexpected(context.Background(), slog.Default(), "loadPrefs", "editor", err)
+		values, _ = defineFields(noStore{})
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	ctx := context.Background()
+	errs := make([]error, 0, len(prefFields))
+	for _, f := range prefFields {
+		errs = append(errs, f.load(ctx, values, p))
+	}
+	if err := errors.Join(errs...); err != nil {
+		logging.ReportUnexpected(ctx, slog.Default(), "loadPrefs", "editor", fmt.Errorf("read prefs.json: %w", err))
+	}
+	return p
+}
+
+// save writes the changed prefs. A failure is not shown to the person but is
+// reported.
+func (p *prefs) save() {
+	values, err := p.values()
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "prefs.save", "editor", err)
+		return
+	}
+	ctx := context.Background()
+	errs := make([]error, 0, len(prefFields))
+	for _, f := range prefFields {
+		errs = append(errs, f.save(ctx, values, p))
+	}
+	if err := errors.Join(errs...); err != nil {
+		logging.ReportUnexpected(ctx, slog.Default(), "prefs.save", "editor", fmt.Errorf("save prefs.json: %w", err))
+	}
+}
+
+// values opens prefs.json, creating its folder so a pref can be saved. The
+// file is read and replaced on every call, so nothing is held open.
+func (p *prefs) values() (*appsettings.Values, error) {
+	if p.file == "" {
+		return defineFields(noStore{})
+	}
+	if err := os.MkdirAll(filepath.Dir(p.file), 0o700); err != nil {
 		return nil, fmt.Errorf("create Blueline's folder: %w", err)
 	}
-	store, err := jsonfile.New(path)
+	store, err := jsonfile.New(p.file)
 	if err != nil {
 		return nil, fmt.Errorf("open prefs.json: %w", err)
 	}
-	values, err := appsettings.New(store, prefNudgeSmall, prefNudgeBig, prefWheelZoom, prefInvertWheel, prefSnapPixel, prefPixelGrid, prefReduceMotion, prefAppearance, prefSidebarWidth, prefInspectorWidth, prefNavigatorWidth, prefNavCollapsed, prefNavRows, prefDefaultAgent, prefAgentChoices, prefPinnedModels, prefSkills, prefDebugLogging, prefShortcuts, toolhost.PrefImageSearch)
+	return defineFields(store)
+}
+
+func defineFields(store appsettings.Store) (*appsettings.Values, error) {
+	definitions := make([]appsettings.Definition, len(prefFields))
+	for i, f := range prefFields {
+		definitions[i] = f.definition()
+	}
+	values, err := appsettings.New(store, definitions...)
 	if err != nil {
 		return nil, fmt.Errorf("define prefs: %w", err)
 	}
 	return values, nil
 }
 
-// savedPrefs is each pref's JSON as last loaded or saved. save writes only the
-// prefs that differ, so another process sharing prefs.json (the app and a
-// browser tab) keeps its changes to the others.
-var savedPrefs = map[string]json.RawMessage{}
+// noStore reads nothing and keeps nothing, for prefs kept in their fields
+// alone.
+type noStore struct{}
 
-// loadPrefs reads prefs.json. A pref that is missing or invalid keeps its
-// default; an invalid one is reported.
-func loadPrefs() {
-	values, err := prefValues()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "loadPrefs", "editor", err)
-		return
-	}
-	ctx := context.Background()
-	p := &appPrefs
-	err = errors.Join(
-		loadPref(ctx, values, prefNudgeSmall, &p.NudgeSmall),
-		loadPref(ctx, values, prefNudgeBig, &p.NudgeBig),
-		loadPref(ctx, values, prefWheelZoom, &p.WheelZoom),
-		loadPref(ctx, values, prefInvertWheel, &p.InvertWheel),
-		loadPref(ctx, values, prefSnapPixel, &p.SnapPixel),
-		loadPref(ctx, values, prefPixelGrid, &p.PixelGrid),
-		loadPref(ctx, values, prefReduceMotion, &p.ReduceMotion),
-		loadPref(ctx, values, prefAppearance, &p.Appearance),
-		loadPref(ctx, values, prefSidebarWidth, &p.SidebarWidth),
-		loadPref(ctx, values, prefInspectorWidth, &p.InspectorWidth),
-		loadPref(ctx, values, prefNavigatorWidth, &p.NavigatorWidth),
-		loadPref(ctx, values, prefNavCollapsed, &p.NavigatorCollapsed),
-		loadPref(ctx, values, prefNavRows, &p.NavigatorRows),
-		loadPref(ctx, values, prefDefaultAgent, &p.DefaultAgent),
-		loadPref(ctx, values, prefAgentChoices, &p.AgentChoices),
-		loadPref(ctx, values, prefPinnedModels, &p.PinnedModels),
-		loadPref(ctx, values, prefSkills, &p.Skills),
-		loadPref(ctx, values, prefDebugLogging, &p.DebugLogging),
-		loadPref(ctx, values, toolhost.PrefImageSearch, &p.ImageSearch),
-		loadPref(ctx, values, prefShortcuts, &p.Shortcuts),
-	)
-	if err != nil {
-		logging.ReportUnexpected(ctx, slog.Default(), "loadPrefs", "editor", fmt.Errorf("read prefs.json: %w", err))
-	}
-}
-
-// save writes the changed prefs. A failure is not shown to the person but is
-// reported.
-func (p *prefs) save() {
-	values, err := prefValues()
-	if err != nil {
-		logging.ReportUnexpected(context.Background(), slog.Default(), "prefs.save", "editor", err)
-		return
-	}
-	ctx := context.Background()
-	err = errors.Join(
-		savePref(ctx, values, prefNudgeSmall, p.NudgeSmall),
-		savePref(ctx, values, prefNudgeBig, p.NudgeBig),
-		savePref(ctx, values, prefWheelZoom, p.WheelZoom),
-		savePref(ctx, values, prefInvertWheel, p.InvertWheel),
-		savePref(ctx, values, prefSnapPixel, p.SnapPixel),
-		savePref(ctx, values, prefPixelGrid, p.PixelGrid),
-		savePref(ctx, values, prefReduceMotion, p.ReduceMotion),
-		savePref(ctx, values, prefAppearance, p.Appearance),
-		savePref(ctx, values, prefSidebarWidth, p.SidebarWidth),
-		savePref(ctx, values, prefInspectorWidth, p.InspectorWidth),
-		savePref(ctx, values, prefNavigatorWidth, p.NavigatorWidth),
-		savePref(ctx, values, prefNavCollapsed, p.NavigatorCollapsed),
-		savePref(ctx, values, prefNavRows, p.NavigatorRows),
-		savePref(ctx, values, prefDefaultAgent, p.DefaultAgent),
-		savePref(ctx, values, prefAgentChoices, p.AgentChoices),
-		savePref(ctx, values, prefPinnedModels, p.PinnedModels),
-		savePref(ctx, values, prefSkills, p.Skills),
-		savePref(ctx, values, prefDebugLogging, p.DebugLogging),
-		savePref(ctx, values, toolhost.PrefImageSearch, p.ImageSearch),
-		savePref(ctx, values, prefShortcuts, p.Shortcuts),
-	)
-	if err != nil {
-		logging.ReportUnexpected(ctx, slog.Default(), "prefs.save", "editor", fmt.Errorf("save prefs.json: %w", err))
-	}
-}
-
-func loadPref[T any](ctx context.Context, values *appsettings.Values, key appsettings.Key[T], dst *T) error {
-	v, err := appsettings.Get(ctx, values, key)
-	if err != nil {
-		return fmt.Errorf("load pref: %w", err)
-	}
-	*dst = v
-	savedPrefs[key.Name()], _ = json.Marshal(v)
-	return nil
-}
-
-func savePref[T any](ctx context.Context, values *appsettings.Values, key appsettings.Key[T], v T) error {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Errorf("encode pref %q: %w", key.Name(), err)
-	}
-	if bytes.Equal(savedPrefs[key.Name()], raw) {
-		return nil
-	}
-	if err := appsettings.Set(ctx, values, key, v); err != nil {
-		return fmt.Errorf("save pref: %w", err)
-	}
-	savedPrefs[key.Name()] = raw
-	return nil
-}
+func (noStore) Read(context.Context, string) (json.RawMessage, bool, error) { return nil, false, nil }
+func (noStore) Write(context.Context, string, json.RawMessage) error        { return nil }
+func (noStore) Delete(context.Context, string) error                        { return nil }

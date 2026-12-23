@@ -15,7 +15,7 @@ import (
 
 // layoutSection is the layer's place and size, then its children's layout.
 func (a *editorApp) layoutSection(e *ble.Expanded) {
-	propertySection("Layout", func() {
+	a.propertySection("Layout", func() {
 		a.positionFields(e)
 		if e.Node.Type == "frame" || e.Node.Type == "group" {
 			a.autoLayoutFields(e)
@@ -63,7 +63,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 			a.fieldWith(e, "rotation", "Rotation", "number", numberOptions{Icon: lucide.RotateCw, Lo: -360, Hi: 360}, nil)
 		})
 		if st.flow {
-			components.Text("Placed by the "+st.parent+" frame's auto layout.").Style(style.FontSize(12), style.TextColor(appPalette().muted), style.Width(style.Fill))
+			components.Text("Placed by the "+st.parent+" frame's auto layout.").Style(style.FontSize(12), style.TextColor(palette.muted), style.Width(style.Fill))
 		}
 		// A cell with a sizing choice takes its own row in a narrow panel,
 		// where half a row leaves no room for the value.
@@ -82,7 +82,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 			absolute := bound(func() bool { return !s.inFlow(a.fresh(e)) }, func(on bool) {
 				e := a.fresh(e)
 				box := s.layout().Boxes[e]
-				a.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
+				a.cv.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
 					if on {
 						s.setProp(e, "layoutPosition", "absolute")
 						s.setPosition(e, box.X, box.Y)
@@ -106,7 +106,7 @@ func (s *canvas) layoutNumber(e *ble.Expanded, property string) float64 {
 func layoutCell(key, label string, value func() string) {
 	ui.Row().Key(key).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Height(cellHeight), style.Padding(0, 8), style.Gap(8), style.Align(style.Center)).Children(func() {
 		cellLabel(label)
-		ui.Text(live(value)).Style(style.FontSize(13), style.TextColor(appPalette().muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
+		ui.Text(live(value)).Style(style.FontSize(13), style.TextColor(palette.muted), style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
 	})
 }
 
@@ -155,11 +155,11 @@ func (a *editorApp) autoLayoutFields(e *ble.Expanded) {
 	}
 	setLayout := func(value string) {
 		e := a.fresh(e)
-		a.showError(s.editProps("Set Direction", func() { s.setProp(e, "layout", value) }))
+		a.cv.showError(s.editProps("Set Direction", func() { s.setProp(e, "layout", value) }))
 	}
 	ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
 		e := a.fresh(e)
-		components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(appPalette().muted))
+		components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(palette.muted))
 		segmented("direction", st.layout, []segment{
 			{value: "none", label: "No auto layout", text: "None"},
 			{value: "vertical", label: "Vertical layout", icon: lucide.ArrowDown},
@@ -189,7 +189,7 @@ type segment struct {
 
 // segmented is a row of choices of which current is chosen.
 func segmented(key, current string, segments []segment, choose func(value string)) {
-	p := appPalette()
+	p := palette
 	ui.Row().Key(key).Style(style.Width(style.Fill), style.Padding(2), style.Gap(2), style.Radius(6), style.Background(p.raised)).Children(func() {
 		for _, c := range segments {
 			var b ui.Element
@@ -227,7 +227,7 @@ func (a *editorApp) alignment(e *ble.Expanded, key string) string {
 // them across it.
 func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 	s := a.cv
-	p := appPalette()
+	p := palette
 	ui.Column().Key("align-grid").Style(style.NoShrink(true), style.Width(72), style.Height(72), style.Padding(3), style.Radius(6), style.Background(p.raised)).Children(func() {
 		for row, rowName := range []string{"top", "middle", "bottom"} {
 			ui.Row().Style(style.Width(style.Fill), style.Height(22)).Children(func() {
@@ -253,7 +253,7 @@ func (a *editorApp) alignGrid(e *ble.Expanded, vertical bool) {
 					cell.OnClick(func() {
 						e := a.fresh(e)
 						spread := strings.HasPrefix(a.alignment(e, "justifyContent"), "space")
-						a.showError(s.editProps("Set alignment", func() {
+						a.cv.showError(s.editProps("Set alignment", func() {
 							if !spread {
 								s.setProp(e, "justifyContent", gridSteps[main])
 							}
@@ -290,7 +290,7 @@ func (a *editorApp) gapField(e *ble.Expanded) {
 				}
 			}
 			e := a.fresh(e)
-			a.showError(s.editProps("Set Justify", func() { s.setProp(e, "justifyContent", value) }))
+			a.cv.showError(s.editProps("Set Justify", func() { s.setProp(e, "justifyContent", value) }))
 		})
 		cellChoice(current, names, "Spacing")
 	})
@@ -316,7 +316,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 			if v == "Sides" {
 				value = []any{pad[0], pad[1], pad[2], pad[3]}
 			}
-			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", value) }))
+			a.cv.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", value) }))
 			changed()
 		})
 		cellChoice(choice, []string{"All", "Sides"}, "Padding sides")
@@ -346,7 +346,7 @@ func (a *editorApp) paddingSides(e *ble.Expanded) {
 			next[i] = v
 			e := a.fresh(e)
 			s.WS.Coalesce("prop:padding:" + e.Path())
-			a.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
+			a.cv.showError(s.editProps("Set padding", func() { s.setProp(e, "padding", []any{next[0], next[1], next[2], next[3]}) }))
 		}, numberOptions{Name: "Padding " + label, Hi: 400, Step: 1}, nil)
 	}
 	fieldRow(func() { side(0, "T"); side(1, "R") })
