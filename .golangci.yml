@@ -73,6 +73,8 @@ linters:
             - "**/internal/webfetch/**"
             - "**/internal/imagestore/**"
             - "**/internal/imageenc/**"
+            - "**/internal/blecss/**"
+            - "**/internal/textfmt/**"
           deny:
             - pkg: github.com/auron-labs/mygo
               desc: core packages must not depend on the app framework or its UI components
@@ -88,6 +90,7 @@ linters:
             - "**/internal/icons/**"
             - "**/internal/fonts/**"
             - "**/internal/session/**"
+            - "**/internal/domimport/**"
           deny:
             - pkg: github.com/auron-labs/mygo$
               desc: rendering may use mygo's drawing packages, not the app framework

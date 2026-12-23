@@ -8,6 +8,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/domimport"
 	"blueline/internal/session"
 	"context"
 	_ "embed"
@@ -315,7 +316,7 @@ func (c *toolCall) importPage() (any, error) {
 	if p.FilePath == "" || p.Capture == "" {
 		return nil, errors.New("import_page: filePath and capture required")
 	}
-	capture, err := session.PrepareDOMCapture([]byte(p.Capture))
+	capture, err := domimport.Prepare([]byte(p.Capture))
 	if err != nil {
 		return nil, fmt.Errorf("import_page: %w", err)
 	}

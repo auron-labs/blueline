@@ -5,6 +5,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
 	"blueline/internal/render"
 	"bytes"
 	"fmt"
@@ -139,7 +140,7 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 	target := layer
 	if crop == ble.IdentityAffine || w == 0 || h == 0 {
 		cover(img)
-		img.set("object-fit", orDefault(map[string]string{"contain": "contain", "stretch": "fill"}[mode], "cover"))
+		img.set("object-fit", blecss.ObjectFit(mode))
 		layer, target = img, img
 	} else {
 		rect := ble.ImageRect(mode, float64(w), float64(h), r.W, r.H, crop)

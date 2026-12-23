@@ -8,6 +8,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
 	"blueline/internal/icons"
 	"blueline/internal/render"
 	"blueline/internal/rgba"
@@ -286,8 +287,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rec
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
 	if crop == ble.IdentityAffine || iw == 0 || ih == 0 {
-		fit := map[string]string{"contain": "xMidYMid meet", "stretch": "none"}[mode]
-		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, orDefault(fit, "xMidYMid slice"), p.Opacity, blend)
+		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, blecss.PreserveAspectRatio(mode), p.Opacity, blend)
 	}
 	placed := ble.ImageRect(mode, float64(iw), float64(ih), r.W, r.H, crop)
 	return w.embeddedImage(shape, src, r.X+placed.X, r.Y+placed.Y, placed.W, placed.H, "none", p.Opacity, blend)

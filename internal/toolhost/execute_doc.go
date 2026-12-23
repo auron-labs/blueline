@@ -8,6 +8,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -425,7 +426,7 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 			entry["name"] = name
 		}
 		if n.Type == "text" {
-			entry["content"] = session.Truncate(n.Str("content"), 40)
+			entry["content"] = textfmt.Truncate(n.Str("content"), 40)
 		}
 		props.addTo(entry, n)
 		switch {

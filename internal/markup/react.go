@@ -5,6 +5,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
@@ -342,16 +343,8 @@ func safeJSXAttrValue(value string) bool {
 func reactStyleObject(style string) string {
 	var props []string
 	index := map[string]int{}
-	for _, declaration := range splitCSSDeclarations(style) {
-		prop, value, found := strings.Cut(declaration, ":")
-		prop = strings.TrimSpace(prop)
-		if !strings.HasPrefix(prop, "--") {
-			prop = strings.ToLower(prop)
-		}
-		value = strings.TrimSpace(value)
-		if !found || prop == "" || value == "" {
-			continue
-		}
+	for _, d := range blecss.Declarations(style) {
+		prop, value := d.Property, d.Value
 		key := camelCase(prop)
 		if strings.HasPrefix(prop, "--") || !validJSIdentifier(key) {
 			key = jsString(prop)
@@ -368,46 +361,6 @@ func reactStyleObject(style string) string {
 		return ""
 	}
 	return "style={{ " + strings.Join(props, ", ") + " }}"
-}
-
-func splitCSSDeclarations(style string) []string {
-	var out []string
-	start := 0
-	depth := 0
-	var quote byte
-	escaped := false
-	for i := range len(style) {
-		c := style[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if quote != 0 {
-			switch c {
-			case '\\':
-				escaped = true
-			case quote:
-				quote = 0
-			}
-			continue
-		}
-		switch c {
-		case '\'', '"':
-			quote = c
-		case '(':
-			depth++
-		case ')':
-			if depth > 0 {
-				depth--
-			}
-		case ';':
-			if depth == 0 {
-				out = append(out, style[start:i])
-				start = i + 1
-			}
-		}
-	}
-	return append(out, style[start:])
 }
 
 func validJSIdentifier(s string) bool {

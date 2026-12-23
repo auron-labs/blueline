@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
 	"blueline/internal/icons"
+	"blueline/internal/textfmt"
 	"cmp"
 	"errors"
 	"fmt"
@@ -544,10 +545,7 @@ func (st *drawState) scriptPlaceholder(p *ui.Painter, e *ble.Expanded, box ble.R
 	p.StrokeDashed(r, mygostyle.RGBA(90, 140, 240, 0.5490), st.px(4), st.px(1))
 	msg := "ƒ script"
 	if e.ScriptError != nil {
-		msg = "ƒ " + e.ScriptError.Error()
-		if r := []rune(msg); len(r) > 60 {
-			msg = string(r[:60]) + "…"
-		}
+		msg = textfmt.Truncate("ƒ "+e.ScriptError.Error(), 60)
 	}
 	p.Text(p.ShapeText(msg, mygostyle.FontSize(st.px(11)), 0), r.X+st.px(4), r.Y+st.px(4), mygostyle.RGBA(90, 140, 240, 1).Alpha(opacity))
 }

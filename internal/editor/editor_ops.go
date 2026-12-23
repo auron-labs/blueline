@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/domimport"
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"encoding/json"
@@ -210,7 +211,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		}
 		return
 	}
-	if session.IsHTMLSnippet(raw) {
+	if domimport.IsHTML(raw) {
 		s.pasteHTML(raw)
 		return
 	}

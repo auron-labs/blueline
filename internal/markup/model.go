@@ -8,6 +8,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/blecss"
 	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"blueline/internal/render"
@@ -402,11 +403,6 @@ func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded, _ ble.Theme) bool {
 	return false
 }
 
-var (
-	cssJustify = map[string]string{"center": "center", "end": "flex-end", "space_between": "space-between", "space_around": "space-around"}
-	cssAlign   = map[string]string{"center": "center", "end": "flex-end"}
-)
-
 func (b *htmlBuilder) container(el *htmlElem, e *ble.Expanded, t ble.Theme, layout string) {
 	n := e.Node
 	if layout == "none" || len(e.Children) == 0 {
@@ -418,9 +414,9 @@ func (b *htmlBuilder) container(el *htmlElem, e *ble.Expanded, t ble.Theme, layo
 		el.setToken("gap", gap)
 	}
 	justify, _ := b.doc.EvalStr(n, "justifyContent", t)
-	el.set("justify-content", orDefault(cssJustify[justify], "flex-start"))
+	el.set("justify-content", blecss.JustifyCSS(justify))
 	align, _ := b.doc.EvalStr(n, "alignItems", t)
-	el.set("align-items", orDefault(cssAlign[align], "flex-start"))
+	el.set("align-items", blecss.AlignCSS(align))
 }
 
 func layoutPositionAbsolute(d *ble.Document, n *ble.Node, t ble.Theme) bool {
