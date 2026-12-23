@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"errors"
 	"maps"
@@ -254,7 +255,7 @@ func (a *editorApp) requestThemeRename(m themeMode, target string) error {
 		detail: "Used in " + designList(uses) + ".",
 		note:   "Designs left on the old name no longer follow it.",
 		choices: []promptChoice{
-			{"Rename in " + designCount(len(uses)) + " too", func() { _ = a.renameThemeEverywhere(m, target, true) }},
+			{"Rename in " + textfmt.Count(len(uses), "design", "designs") + " too", func() { _ = a.renameThemeEverywhere(m, target, true) }},
 			{"Only in this system", func() { _ = a.renameThemeEverywhere(m, target, false) }},
 		},
 	}

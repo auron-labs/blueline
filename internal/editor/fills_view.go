@@ -7,8 +7,8 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/textfmt"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
@@ -372,7 +372,7 @@ func (a *editorApp) paintOpacity(e *ble.Expanded, paint any) string {
 	if !ok {
 		return ""
 	}
-	return formatNumber(math.Round(opacity*100)) + "%"
+	return textfmt.Percent(opacity)
 }
 
 // paintSwatch previews a fill, following it as it is edited.

@@ -105,10 +105,9 @@ func mentionCandidates(root string, project *projects.Project) []mentionCandidat
 }
 
 func (a *editorApp) mentionChoices(query string) []mentionCandidate {
-	query = strings.ToLower(query)
 	var choices []mentionCandidate
 	for _, c := range a.panel().mentionFiles {
-		if strings.Contains(strings.ToLower(c.rel), query) {
+		if matchesQuery(c.rel, query) {
 			choices = append(choices, c)
 			if len(choices) == maxMentionRows {
 				break
@@ -143,11 +142,10 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 		return false
 	}
 	choices := a.mentionChoices(query)
+	if stepHighlight(k.Key, &p.mentionIndex, len(choices)) {
+		return true
+	}
 	switch k.Key { //nolint:exhaustive // every other key types into the message
-	case ui.KeyDown:
-		p.mentionIndex = min(p.mentionIndex+1, len(choices)-1)
-	case ui.KeyUp:
-		p.mentionIndex = max(p.mentionIndex-1, 0)
 	case ui.KeyEnter:
 		if k.Mods != 0 || len(choices) == 0 {
 			return false
@@ -155,6 +153,20 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 		a.chooseMention(choices[min(p.mentionIndex, len(choices)-1)])
 	case ui.KeyEscape:
 		p.mentionDismissed, p.mentionIndex = p.prompt, 0
+	default:
+		return false
+	}
+	return true
+}
+
+// stepHighlight moves a picker menu's highlight at *index among rows for the
+// Up and Down keys, and reports whether key was one of them.
+func stepHighlight(key ui.Key, index *int, rows int) bool {
+	switch key { //nolint:exhaustive // only the keys that move the highlight
+	case ui.KeyDown:
+		*index = min(*index+1, rows-1)
+	case ui.KeyUp:
+		*index = max(*index-1, 0)
 	default:
 		return false
 	}

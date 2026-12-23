@@ -5,7 +5,9 @@ package ble
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/textfmt"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -256,10 +258,7 @@ func (n *Node) Name() string {
 	if n.Type == "ref" {
 		return "Instance of " + n.RefID()
 	}
-	if len(n.Type) == 0 {
-		return "Node"
-	}
-	return strings.ToUpper(n.Type[:1]) + n.Type[1:]
+	return cmp.Or(textfmt.Capitalise(n.Type), "Node")
 }
 
 // Path returns the node's id path from the top level, e.g. "a/b/c".

@@ -5,14 +5,13 @@ package agent
 
 import (
 	"blueline/internal/hideconsole"
+	"blueline/internal/textfmt"
 	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	acp "github.com/caelis-labs/acp-go-sdk"
 )
@@ -129,8 +128,7 @@ func effortName(id string) string {
 	if id == "xhigh" {
 		return "Extra high"
 	}
-	r, size := utf8.DecodeRuneInString(id)
-	return string(unicode.ToUpper(r)) + id[size:]
+	return textfmt.Capitalise(id)
 }
 
 // acpOptions starts a session without tools, only to read the options the

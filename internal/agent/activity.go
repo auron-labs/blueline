@@ -1,12 +1,12 @@
 package agent
 
 import (
+	"blueline/internal/textfmt"
 	"blueline/internal/toolspec"
+	"cmp"
 	"encoding/json"
 	"path/filepath"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // Status is the state of one tool call.
@@ -251,11 +251,7 @@ func readableTool(name string) string {
 	if !strings.Contains(name, " ") {
 		name = strings.ReplaceAll(name, "_", " ")
 	}
-	r, size := utf8.DecodeRuneInString(name)
-	if size == 0 {
-		return "Tool call"
-	}
-	return string(unicode.ToUpper(r)) + name[size:]
+	return cmp.Or(textfmt.Capitalise(name), "Tool call")
 }
 
 // clip trims text and cuts it to errorLimit bytes.

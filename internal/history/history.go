@@ -7,6 +7,7 @@ package history
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
+	"blueline/internal/projects"
 	"bytes"
 	"cmp"
 	"compress/gzip"
@@ -112,8 +113,7 @@ func (s *Store) Record(path string, data []byte, reason Reason) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	sum := sha256.Sum256(data)
-	v := Version{Time: s.Now(), SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Reason: reason}
+	v := Version{Time: s.Now(), SHA256: contentHash(data), Size: int64(len(data)), Reason: reason}
 	if n := len(idx.Versions); n > 0 {
 		last := idx.Versions[n-1]
 		if last.SHA256 == v.SHA256 {
@@ -176,6 +176,55 @@ func (s *Store) Read(path string, v Version) ([]byte, error) {
 	return data, nil
 }
 
+// EarlierVersion returns the newest saved version of the document at path
+// whose content differs from current, with Dir set so that it can still be
+// read after the document moves.
+func (s *Store) EarlierVersion(path string, current []byte) (Version, bool, error) {
+	versions, err := s.List(path)
+	if err != nil {
+		return Version{}, false, err
+	}
+	sum := contentHash(current)
+	for _, v := range versions {
+		if v.SHA256 == sum {
+			continue
+		}
+		v.Dir = cmp.Or(v.Dir, filepath.Dir(path))
+		return v, true, nil
+	}
+	return Version{}, false, nil
+}
+
+// Rebased returns the content of a version of the document now at path, naming
+// its files from there.
+func (s *Store) Rebased(path string, v Version) ([]byte, error) {
+	data, err := s.Read(path, v)
+	if err != nil || v.Dir == "" {
+		return data, err
+	}
+	return projects.RebaseDesign(data, v.Dir, filepath.Dir(path))
+}
+
+// SavedAsCopy reports whether a document that now has another path than from
+// was saved as a copy: the file at from is still there.
+func SavedAsCopy(from string) bool {
+	if from == "" {
+		return false
+	}
+	_, err := os.Stat(from)
+	return err == nil
+}
+
+// Follow moves the history when the document at from has been renamed to to.
+// The original of a copy keeps its history, and a document that had no path
+// has none.
+func (s *Store) Follow(from, to string) error {
+	if from == "" || SavedAsCopy(from) {
+		return nil
+	}
+	return s.Move(from, to)
+}
+
 // Move carries the history of a renamed document to its new path, noting on
 // each version the folder it was saved in (see Version.Dir). History
 // already stored for the new path is replaced. Undo histories already open
@@ -230,6 +279,13 @@ func moveFolder(src, dst, from, to string) error {
 		return fmt.Errorf("move history: %w", err)
 	}
 	return nil
+}
+
+// contentHash names a document's content, in version records and in the file
+// names of snapshots and undo indexes.
+func contentHash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // prune keeps every version from the last day, the newest per hour for the

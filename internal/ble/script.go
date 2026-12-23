@@ -8,6 +8,7 @@ package ble
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/filestamp"
 	"blueline/internal/jsrun"
 	"bytes"
 	"context"
@@ -42,7 +43,7 @@ type ScriptRun struct {
 	Files []string
 
 	key     string
-	stamps  []jsrun.Stamp
+	stamps  []filestamp.Stamp
 	lookups []scriptLookup
 }
 

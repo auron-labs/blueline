@@ -8,16 +8,17 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/implementation"
+	"blueline/internal/textfmt"
+	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
+	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
@@ -28,13 +29,6 @@ import (
 // for changes; the view redraws every frame, so hashing is left to changes.
 const implementationPoll = time.Second
 
-type fileStamp struct {
-	path   string
-	size   int64
-	mtime  int64
-	exists bool
-}
-
 // implementationState holds the statuses of the open design's links. They are
 // recomputed when the design changes, after an action, and when the sidecar
 // file or one of the code files changes size or time.
@@ -43,33 +37,12 @@ type implementationState struct {
 	design     string // the design's name in links
 	doc        *ble.Document
 	rev        uint64
-	file       implementation.File
-	checks     map[string]implementation.Check  // by node id
+	links      implementation.Watcher
 	details    map[string]implementation.Detail // by node id; filled in after the checks
-	watched    []fileStamp
 	polled     time.Time
-	stale      bool // an action changed the file
-	detailGen  int  // the refresh the details belong to
-}
-
-func statFile(path string) fileStamp {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return fileStamp{path: path}
-	}
-	return fileStamp{path, fi.Size(), fi.ModTime().UnixNano(), true}
-}
-
-// watchStamps are the files the statuses depend on besides the design: the
-// project's file and the code of this design's links.
-func (st *implementationState) watchStamps() []fileStamp {
-	stamps := []fileStamp{statFile(implementation.Path(st.root))}
-	for _, l := range st.file.ForDesign(st.design) {
-		for _, c := range l.Code {
-			stamps = append(stamps, statFile(filepath.Join(st.root, filepath.FromSlash(c.Path))))
-		}
-	}
-	return stamps
+	stale      bool   // an action changed the file
+	failure    string // the last failure to check, as logged
+	detailGen  int    // the refresh the details belong to
 }
 
 // refresh brings the statuses up to date with the design in doc, which is
@@ -79,29 +52,28 @@ func (st *implementationState) refresh(root, path string, doc *ble.Document) boo
 		// The generation never restarts, so a stale load cannot match a later one.
 		*st = implementationState{root: root, path: path, stale: true, detailGen: st.detailGen}
 		st.design, _ = implementation.DesignRel(root, path)
+		st.links = implementation.NewWatcher(root, st.design)
 	}
 	changed := st.stale || st.doc != doc || st.rev != doc.Revision()
 	if !changed && time.Since(st.polled) >= implementationPoll {
 		st.polled = time.Now()
-		changed = !slices.Equal(st.watched, st.watchStamps())
+		changed = st.links.Changed()
 	}
 	if !changed {
 		return false
 	}
 	st.stale, st.doc, st.rev = false, doc, doc.Revision()
 	st.detailGen++
-	st.file, st.checks = implementation.File{}, map[string]implementation.Check{}
-	if file, err := implementation.Load(root); err == nil {
-		st.file = file
+	// Every edit refreshes, so a failure that persists is logged once.
+	failure, err := "", st.links.Refresh(doc)
+	if err != nil {
+		failure = err.Error()
 	}
-	if st.file.Enabled && st.design != "" {
-		for _, l := range st.file.ForDesign(st.design) {
-			if check, err := l.Check(root, doc); err == nil {
-				st.checks[l.Node] = check
-			}
-		}
+	if failure != "" && failure != st.failure {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "implementationState.refresh", "editor", fmt.Errorf("implementation status of %s: %w", path, err))
 	}
-	st.watched, st.polled = st.watchStamps(), time.Now()
+	st.failure = failure
+	st.polled = time.Now()
 	return true
 }
 
@@ -111,7 +83,7 @@ func (st *implementationState) refresh(root, path string, doc *ble.Document) boo
 // has superseded them.
 func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) {
 	stale := map[string]implementation.Check{}
-	for node, check := range st.checks {
+	for node, check := range st.links.Checks {
 		if check.Status == implementation.Unverified || check.Status == implementation.DesignAhead {
 			stale[node] = check
 		}
@@ -123,7 +95,7 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 	if win == nil {
 		return
 	}
-	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.file.ForDesign(st.design)
+	root, path, gen, snapshot, links := st.root, st.path, st.detailGen, doc.Clone(), st.links.File.ForDesign(st.design)
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("implementationState.loadDetails", "editor")
 		details := map[string]implementation.Detail{}
@@ -147,7 +119,7 @@ func implementationStatusText(check implementation.Check, detail implementation.
 	case implementation.DesignAhead:
 		text := "Design changed since it was implemented"
 		if d := detail.Design; d != nil {
-			text += fmt.Sprintf(": %d %s changed", d.Total, plural(d.Total, "layer", "layers"))
+			text += fmt.Sprintf(": %d %s changed", d.Total, textfmt.Plural(d.Total, "layer", "layers"))
 		}
 		return text
 	case implementation.Unverified:
@@ -155,13 +127,6 @@ func implementationStatusText(check implementation.Check, detail implementation.
 	case implementation.DesignMissing:
 	}
 	return "Design no longer exists"
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }
 
 // refreshImplementation brings the statuses of the open design up to date and
@@ -224,19 +189,19 @@ func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStandi
 	}
 	st := &a.implementation
 	node := a.cv.DocNode(a.fresh(e))
-	if !st.file.Enabled || st.design == "" || node == nil {
+	if !st.links.File.Enabled || st.design == "" || node == nil {
 		return implementationStanding{}
 	}
 	if _, err := implementation.Linkable(a.cv.Doc, node.ID); err != nil {
 		return implementationStanding{}
 	}
 	out := implementationStanding{shown: true, node: node.ID, label: "Not implemented"}
-	if _, out.linked = st.file.Find(st.design, node.ID); !out.linked {
+	if _, out.linked = st.links.File.Find(st.design, node.ID); !out.linked {
 		return out
 	}
-	check := st.checks[node.ID]
+	check := st.links.Checks[node.ID]
 	if label := check.Status.Label(); label != "" {
-		out.label = capitalise(label)
+		out.label = textfmt.Capitalise(label)
 	}
 	if check.Status == implementation.InSync {
 		return out

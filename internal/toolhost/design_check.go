@@ -22,14 +22,10 @@ const (
 )
 
 func findingImportance(f ble.Finding) int {
-	switch f.Kind {
-	case ble.FindingScriptError, ble.FindingOverlap, ble.FindingOverflow, ble.FindingUnknownIcon, ble.FindingFontFallback,
-		ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingLowContrast, ble.FindingBrokenLink:
+	switch {
+	case f.RenderDefect():
 		return findingDefect
-	case ble.FindingComponentCandidate:
-		return findingAdvisory
-	}
-	if f.Advisory {
+	case f.Kind == ble.FindingComponentCandidate || f.Advisory:
 		return findingAdvisory
 	}
 	return findingOrdinary

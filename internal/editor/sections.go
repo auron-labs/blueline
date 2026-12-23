@@ -6,7 +6,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
-	"fmt"
+	"blueline/internal/textfmt"
 	"math"
 	"slices"
 	"strings"
@@ -278,11 +278,8 @@ func (a *editorApp) sectionInspector(n *ble.Node) {
 		components.Text("Section").Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 	})
 	count := "Drag screens into this section to add them."
-	switch members := len(n.SectionMembers()); {
-	case members == 1:
-		count = "1 layer"
-	case members > 1:
-		count = fmt.Sprintf("%d layers", members)
+	if members := len(n.SectionMembers()); members > 0 {
+		count = textfmt.Count(members, "layer", "layers")
 	}
 	components.Text(count).Style(style.TextColor(p.muted))
 }
@@ -372,10 +369,9 @@ func (cv *canvas) searchSectionEntries(query string) []layerEntry {
 	if cv.Enter != "" {
 		return nil
 	}
-	query = strings.ToLower(query)
 	var out []layerEntry
 	for _, s := range slices.Backward(cv.Doc.Sections()) {
-		if strings.Contains(strings.ToLower(s.Name()), query) {
+		if matchesQuery(s.Name(), query) {
 			out = append(out, layerEntry{id: s.ID, section: s})
 		}
 	}

@@ -6,7 +6,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
-	"fmt"
+	"blueline/internal/textfmt"
 	"math"
 )
 
@@ -78,5 +78,5 @@ func (cv *canvas) applyScale(g *gesture, dp P, fromCentre bool) {
 		cv.Status = err.Error()
 		return
 	}
-	cv.Status = fmt.Sprintf("Scale %.0f%%", factor*100)
+	cv.Status = "Scale " + textfmt.Percent(factor)
 }

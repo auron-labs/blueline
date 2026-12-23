@@ -8,6 +8,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -120,7 +121,7 @@ func (d *dashboard) projectLibrariesView(p projects.Project) {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 				sectionTitle("Libraries")
 				if n := d.projectLibs.updateCount(); n > 0 {
-					components.Badge(updateCountLabel(n), components.BadgeOptions{Tone: components.BadgeAccent})
+					components.Badge(textfmt.Count(n, "library update", "library updates"), components.BadgeOptions{Tone: components.BadgeAccent})
 				}
 				ui.Box().Style(s.Grow(1))
 				components.IconButton(lucide.Plus(), "Add library", components.IconButtonCompact).Disabled(len(available) == 0).PopoverMenuButton(func(m *ui.Menu) {

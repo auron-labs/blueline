@@ -20,10 +20,10 @@ import (
 	"github.com/auron-labs/mygo/ui/markdown"
 )
 
-// agentFeedView draws a turn's activity as agentFeed lays it out. clock ticks
+// agentFeedView draws a turn's activity as agentchat.Feed lays it out. clock ticks
 // while the turn runs and is nil once it has ended.
 func (a *editorApp) agentFeedView(steps []agentchat.Step, key string, clock *ui.Signal[time.Time], folded bool, colors agentPalette, md *markdown.Options) {
-	for _, item := range agentFeed(steps, clock != nil, folded) {
+	for _, item := range agentchat.Feed(steps, clock != nil, folded) {
 		a.agentFeedItem(item, steps, key, clock, colors, md)
 	}
 }
@@ -40,22 +40,22 @@ type liveFeedRow struct {
 // of it stalls the window, so only the items that changed are made again.
 func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
 	p := a.panel()
-	var feed []feedItem
+	var feed []agentchat.FeedItem
 	rows := live(func() []liveFeedRow {
-		feed = agentFeed(p.turn.Steps, true, false)
+		feed = agentchat.Feed(p.turn.Steps, true, false)
 		// The rows' handlers hold pointers into p.live: when it moves, all of
 		// them are made again.
 		array := reflect.ValueOf(p.turn.Steps).Pointer()
 		out := make([]liveFeedRow, len(feed))
 		for i, item := range feed {
 			f := newFingerprint()
-			f.num(int(array), int(item.kind))
-			f.flag(item.compact)
-			if g := item.group; g != nil {
-				f.flag(g.live)
-				f.flag(g.failed)
+			f.num(int(array), int(item.Kind))
+			f.flag(item.Compact)
+			if g := item.Group; g != nil {
+				f.flag(g.Live)
+				f.flag(g.Failed)
 			}
-			if item.kind == feedSubagents || item.kind == feedUnfinished || item.kind == feedPermission {
+			if item.Kind == agentchat.FeedSubagents || item.Kind == agentchat.FeedUnfinished || item.Kind == agentchat.FeedPermission {
 				// These show the sub-agents' own calls and requests, which
 				// are elsewhere in the turn.
 				f.steps(p.turn.Steps)
@@ -64,7 +64,7 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 					f.str(perm.Request.Parent)
 				}
 			} else {
-				for _, i := range item.steps {
+				for _, i := range item.Steps {
 					step := p.turn.Steps[i : i+1]
 					f.num(i)
 					f.steps(step)
@@ -76,13 +76,13 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 				}
 				a.designNames(f)
 			}
-			out[i] = liveFeedRow{first: item.steps[0], shows: f.Sum64()}
+			out[i] = liveFeedRow{first: item.Steps[0], shows: f.Sum64()}
 		}
 		return out
 	})
 	ui.For(rows, func(r liveFeedRow) int { return r.first }, func(r liveFeedRow) {
 		for _, item := range feed {
-			if item.steps[0] == r.first {
+			if item.Steps[0] == r.first {
 				a.agentFeedItem(item, p.turn.Steps, "live", clock, colors, md)
 				return
 			}
@@ -91,30 +91,30 @@ func (a *editorApp) liveFeedView(clock *ui.Signal[time.Time], colors agentPalett
 }
 
 // agentFeedItem draws one item of a turn's feed.
-func (a *editorApp) agentFeedItem(item feedItem, steps []agentchat.Step, key string, clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
-	switch item.kind {
-	case feedMessage:
-		text, _ := linkDesigns(steps[item.steps[0]].Text, a.nav.designs, false)
-		markdown.View(text, md).Key(fmt.Sprintf("%s-step-%d", key, item.steps[0])).Style(style.Width(style.Fill))
-	case feedWork:
+func (a *editorApp) agentFeedItem(item agentchat.FeedItem, steps []agentchat.Step, key string, clock *ui.Signal[time.Time], colors agentPalette, md *markdown.Options) {
+	switch item.Kind {
+	case agentchat.FeedMessage:
+		text, _ := linkDesigns(steps[item.Steps[0]].Text, a.nav.designs, false)
+		markdown.View(text, md).Key(fmt.Sprintf("%s-step-%d", key, item.Steps[0])).Style(style.Width(style.Fill))
+	case agentchat.FeedWork:
 		agentWork(item, steps, clock, colors)
-	case feedCall:
-		agentLoneCall(&steps[item.steps[0]], clock, colors)
-	case feedSubagents:
-		group := make([]*agentchat.Step, len(item.steps))
-		for i, s := range item.steps {
+	case agentchat.FeedCall:
+		agentLoneCall(&steps[item.Steps[0]], clock, colors)
+	case agentchat.FeedSubagents:
+		group := make([]*agentchat.Step, len(item.Steps))
+		for i, s := range item.Steps {
 			group[i] = &steps[s]
 		}
 		a.agentSubagents(group, steps, clock, colors)
-	case feedUnfinished:
-		step := &steps[item.steps[0]]
+	case agentchat.FeedUnfinished:
+		step := &steps[item.Steps[0]]
 		agentUnfinished(step, subagentCalls(steps, step.Call.ID), colors)
-	case feedPlan:
-		agentPlan(&steps[item.steps[0]], item.compact, colors)
-	case feedNotice:
-		agentNotice(steps[item.steps[0]].Notice, colors)
-	case feedPermission:
-		trace := steps[item.steps[0]].Permission
+	case agentchat.FeedPlan:
+		agentPlan(&steps[item.Steps[0]], item.Compact, colors)
+	case agentchat.FeedNotice:
+		agentNotice(steps[item.Steps[0]].Notice, colors)
+	case agentchat.FeedPermission:
+		trace := steps[item.Steps[0]].Permission
 		agentPermissionDone(trace, subagentLabel(steps, trace.Parent), colors)
 	}
 }
@@ -133,22 +133,22 @@ func idle(live []agentchat.Step) bool {
 // agentWork is a group of calls and thoughts: one summary line that opens to
 // its rows. The group the turn is working in, and one holding a failed call,
 // start open.
-func agentWork(item feedItem, steps []agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
-	g, first := item.group, &steps[item.steps[0]]
-	if g.calls == 0 && len(item.steps) == 1 {
+func agentWork(item agentchat.FeedItem, steps []agentchat.Step, clock *ui.Signal[time.Time], colors agentPalette) {
+	g, first := item.Group, &steps[item.Steps[0]]
+	if g.Calls == 0 && len(item.Steps) == 1 {
 		agentThought(first, colors, false)
 		return
 	}
-	open := first.GroupOpen || (g.live || g.failed) && !first.GroupClosed
+	open := first.GroupOpen || (g.Live || g.Failed) && !first.GroupClosed
 	icon, iconTint, labelTint := groupIcon(g), colors.muted, colors.secondary
 	var label string
 	var more int
 	var elapsed func() string
-	if g.live {
-		label, icon, iconTint = g.runningSummary(), lucide.LoaderCircle(), colors.accent
+	if g.Live {
+		label, icon, iconTint = g.RunningSummary(), lucide.LoaderCircle(), colors.accent
 		elapsed = runningTime(clock, first.Started)
 	} else {
-		label, more = g.summary(true)
+		label, more = g.Summary(true)
 		// Two clauses and the "+N more" fit the 360px sidebar's row beside its
 		// icons, gaps and time up to about 230px.
 		shown := label
@@ -156,9 +156,9 @@ func agentWork(item feedItem, steps []agentchat.Step, clock *ui.Signal[time.Time
 			shown += fmt.Sprintf(" +%d more", more)
 		}
 		if ui.ShapeText(shown, style.Of(style.FontSize(13), style.Font("Inter")), 0).Width > 230 {
-			label, more = g.summary(false)
+			label, more = g.Summary(false)
 		}
-		elapsed = fixedTime(stepsSpan(steps, item.steps))
+		elapsed = fixedTime(stepsSpan(steps, item.Steps))
 	}
 	chevron, action := lucide.ChevronRight(), "Show steps: "
 	if open {
@@ -176,7 +176,7 @@ func agentWork(item feedItem, steps []agentchat.Step, clock *ui.Signal[time.Time
 			return
 		}
 		timelineGuide(colors, 2, func() {
-			for _, i := range item.steps {
+			for _, i := range item.Steps {
 				if steps[i].Thought {
 					agentThought(&steps[i], colors, true)
 				} else {
@@ -188,27 +188,27 @@ func agentWork(item feedItem, steps []agentchat.Step, clock *ui.Signal[time.Time
 }
 
 // groupIcon shows what most of a group's work was.
-func groupIcon(g *feedGroup) *ui.SVG {
-	if len(g.clauses) == 0 {
-		if g.calls == 0 {
+func groupIcon(g *agentchat.FeedGroup) *ui.SVG {
+	if len(g.Clauses) == 0 {
+		if g.Calls == 0 {
 			return lucide.Brain()
 		}
 		return lucide.Wrench()
 	}
-	switch g.clauses[0].bucket {
-	case bucketCommand:
+	switch g.Clauses[0].Bucket {
+	case agentchat.BucketCommand:
 		return lucide.Terminal()
-	case bucketEdit:
+	case agentchat.BucketEdit:
 		return lucide.FileCode()
-	case bucketDesignEdit:
+	case agentchat.BucketDesignEdit:
 		return lucide.PencilRuler()
-	case bucketSystemEdit:
+	case agentchat.BucketSystemEdit:
 		return lucide.Palette()
-	case bucketRead:
+	case agentchat.BucketRead:
 		return lucide.BookOpen()
-	case bucketSearch:
+	case agentchat.BucketSearch:
 		return lucide.Search()
-	case bucketWeb:
+	case agentchat.BucketWeb:
 		return lucide.Globe()
 	}
 	return lucide.Wrench()

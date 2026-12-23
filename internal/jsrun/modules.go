@@ -1,6 +1,7 @@
 package jsrun
 
 import (
+	"blueline/internal/filestamp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,30 +18,10 @@ import (
 	"github.com/jellydator/ttlcache/v3"
 )
 
-// Stamp is a file as a run read it; a zero stamp is a file that did not
-// exist.
-type Stamp struct {
-	Path  string
-	mtime int64
-	size  int64
-}
-
-// StampOf is the file at path as it is now.
-func StampOf(path string) Stamp {
-	s := Stamp{Path: path}
-	if fi, err := os.Stat(path); err == nil {
-		s.mtime, s.size = fi.ModTime().UnixNano(), fi.Size()
-	}
-	return s
-}
-
-// Current reports whether the file is still as it was stamped.
-func (s Stamp) Current() bool { return StampOf(s.Path) == s }
-
 type moduleKey struct{ path, name string }
 
 type compiledModule struct {
-	stamp Stamp
+	stamp filestamp.Stamp
 	mod   *moejs.Module
 }
 
@@ -55,7 +36,7 @@ type Loader struct {
 	ctx      context.Context //nolint:containedctx // bounds compiling for one run; the loader lives as long
 	root     string
 	builtins map[string]func() (*moejs.Module, error)
-	stamps   []Stamp
+	stamps   []filestamp.Stamp
 	paths    map[*moejs.Module]string
 	loaded   map[string]*moejs.Module // by path: a file that two modules import is one module
 	names    map[string]bool          // module names of the files read, as moejs reports them
@@ -88,7 +69,7 @@ func (l *Loader) Link(path string) (*moejs.Module, error) {
 }
 
 // Stamps are the files the loader read, in the order it read them.
-func (l *Loader) Stamps() []Stamp { return l.stamps }
+func (l *Loader) Stamps() []filestamp.Stamp { return l.stamps }
 
 // Read reports whether name is how the loader named a file it read.
 func (l *Loader) Read(name string) bool { return l.names[name] }
@@ -119,7 +100,7 @@ func (l *Loader) module(path string) (*moejs.Module, error) {
 	if mod := l.loaded[path]; mod != nil {
 		return mod, nil
 	}
-	stamp := StampOf(path)
+	stamp := filestamp.Of(path)
 	l.stamps = append(l.stamps, stamp)
 	name := l.name(path)
 	l.names[name] = true

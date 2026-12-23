@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
-	"time"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -45,8 +44,8 @@ func (a *editorApp) startNavigation() {
 	a.refreshNavigation(a.doc.Path())
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.startNavigation", "editor")
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
+		watched, watch := "", projects.NewWatch("")
+		defer func() { watch.Close() }()
 		path := ""
 		var last *navSnapshot
 		for {
@@ -56,18 +55,27 @@ func (a *editorApp) startNavigation() {
 				return
 			case path = <-n.refresh:
 				forced = true
-			case <-ticker.C:
-				// Only the design the window shows needs to watch for
-				// changes on disk; a hidden tab's own changes force their
+			case <-watch.C:
+				// On a timer, only the design the window shows needs to
+				// read again; a hidden tab's own changes force their
 				// refresh, and it catches up on the first tick after it
 				// is shown again.
-				if docs.ForWindow(a.win) != a.doc {
+				if watch.Polling() && docs.ForWindow(a.win) != a.doc {
 					continue
 				}
 			}
 			registered, err := projects.Load()
 			projectsLoaded := err == nil
 			p := projects.ForDocument(registered, path)
+			root := ""
+			if p != nil {
+				root = p.Path
+			}
+			// Watched before it is read, so nothing falls in between.
+			if root != watched {
+				watch.Close()
+				watched, watch = root, projects.NewWatch(root)
+			}
 			var designs []projects.Design
 			if err == nil && p != nil {
 				designs, err = projects.DiscoverDesigns(*p)
@@ -80,7 +88,7 @@ func (a *editorApp) startNavigation() {
 				}
 			}
 			snap := &navSnapshot{registered, p, designs, err, resolvedPath, documentPath, projectsLoaded}
-			// Periodic ticks redraw only when discovery found something new.
+			// Signals from disk redraw only when discovery found something new.
 			if !forced && last != nil && reflect.DeepEqual(snap, last) {
 				continue
 			}

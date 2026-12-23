@@ -110,8 +110,8 @@ func TestPlacementRoundingAndLabels(t *testing.T) {
 		}
 	}
 	for in, want := range map[float64]string{12: "12", 12.5: "12.5", 12.504: "12.5", 0.333: "0.33"} {
-		if got := formatDistance(in); got != want {
-			t.Errorf("formatDistance(%v) = %q, want %q", in, got, want)
+		if got := formatNumber(in); got != want {
+			t.Errorf("formatNumber(%v) = %q, want %q", in, got, want)
 		}
 	}
 }

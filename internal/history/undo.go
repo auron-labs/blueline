@@ -17,6 +17,8 @@ import (
 	"blueline/internal/imagestore"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,6 +112,41 @@ func (s *Store) Undo(docPath string) (*UndoStore, error) {
 func openUndo(dir string) *UndoStore {
 	u, _ := undoStores.LoadOrStore(dir, &UndoStore{dir: dir, written: map[string]writtenStep{}})
 	return u.(*UndoStore)
+}
+
+// SaveUndo saves steps as the undo history of the document at path as it
+// stands when its file holds text.
+func (s *Store) SaveUndo(path string, text []byte, steps []ble.SavedStep) error {
+	u, err := s.Undo(path)
+	if err != nil {
+		return err
+	}
+	return u.Save(contentHash(text), steps)
+}
+
+// LoadUndo returns the undo history saved for the document at path when its
+// file held the content with this SHA-256, as UndoStore.Load does.
+func (s *Store) LoadUndo(path string, sum [sha256.Size]byte) ([]ble.SavedStep, error) {
+	u, err := s.Undo(path)
+	if err != nil {
+		return nil, err
+	}
+	return u.Load(hex.EncodeToString(sum[:]))
+}
+
+// CopyUndo gives the file at to, a copy of the document at from, the undo
+// history saved for its content.
+func (s *Store) CopyUndo(from, to string) error {
+	data, err := os.ReadFile(to) //nolint:gosec // G304: the design file that was just saved
+	if err != nil {
+		return fmt.Errorf("read the copy: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	steps, err := s.LoadUndo(from, sum)
+	if err != nil || len(steps) == 0 {
+		return err
+	}
+	return s.SaveUndo(to, data, steps)
 }
 
 // moveUndo makes the undo store for the folder from the store for to, after

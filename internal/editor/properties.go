@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/textfmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -72,11 +73,7 @@ func (a *editorApp) goToToken(name string) {
 
 // optionName is how a stored choice such as "space_between" is shown.
 func optionName(value string) string {
-	value = strings.ReplaceAll(value, "_", " ")
-	if value == "" {
-		return value
-	}
-	return strings.ToUpper(value[:1]) + value[1:]
+	return textfmt.Capitalise(strings.ReplaceAll(value, "_", " "))
 }
 
 // nodeInspector is the properties of one layer, grouped by what each value
@@ -104,7 +101,7 @@ func (a *editorApp) layerHeader(e *ble.Expanded) {
 	s := a.cv
 	p := appPalette()
 	ref, path := e.InstanceOwner()
-	kind := strings.ToUpper(e.Node.Type[:1]) + e.Node.Type[1:]
+	kind := textfmt.Capitalise(e.Node.Type)
 	ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(0, 0, 12), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 			components.Icon(layerIcon(e.Node)).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))

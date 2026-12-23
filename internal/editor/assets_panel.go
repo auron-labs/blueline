@@ -6,12 +6,12 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries"
+	"blueline/internal/textfmt"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -506,12 +506,12 @@ type componentsView struct {
 }
 
 func (a *editorApp) componentsView(all []componentGroup) componentsView {
-	query := strings.ToLower(strings.TrimSpace(a.assetsTab.componentQuery))
+	query := strings.TrimSpace(a.assetsTab.componentQuery)
 	v := componentsView{searching: query != ""}
 	for _, g := range all {
 		v.total += len(g.items)
 		if v.searching {
-			g.items = slices.DeleteFunc(slices.Clone(g.items), func(item componentItem) bool { return !strings.Contains(strings.ToLower(item.name), query) })
+			g.items = slices.DeleteFunc(slices.Clone(g.items), func(item componentItem) bool { return !matchesQuery(item.name, query) })
 			if len(g.items) == 0 {
 				continue
 			}
@@ -594,7 +594,7 @@ func (a *editorApp) componentFamilyRows(family componentFamily, searching func()
 			}).
 			Children(func() {
 				ui.Show(live(func() bool { return !open() }), func() {
-					assetCaption(variantCount(len(family.variants)))
+					assetCaption(textfmt.Count(len(family.variants), "variant", "variants"))
 				})
 				assetChevron(open)
 			})
@@ -604,13 +604,6 @@ func (a *editorApp) componentFamilyRows(family componentFamily, searching func()
 			a.componentRow(variant, family.name+" / "+variant.name, variantIndent, false, nil)
 		}
 	})
-}
-
-func variantCount(n int) string {
-	if n == 1 {
-		return "1 variant"
-	}
-	return strconv.Itoa(n) + " variants"
 }
 
 // componentRow places the component on a click, or where it is dragged to.
@@ -757,11 +750,7 @@ func colourGroup(name string) (group, label string) {
 		parts = parts[1:]
 	}
 	label = parts[len(parts)-1]
-	head := []rune(strings.Join(parts[:len(parts)-1], " "))
-	if len(head) > 0 {
-		head[0] = unicode.ToUpper(head[0])
-	}
-	return string(head), label
+	return textfmt.Capitalise(strings.Join(parts[:len(parts)-1], " ")), label
 }
 
 // assetTokens is the Tokens view: the system's tokens and the design's own
@@ -799,8 +788,8 @@ func (a *editorApp) assetTokens(m *assetsModel) {
 func (a *editorApp) tokenSearching() bool { return strings.TrimSpace(a.assetsTab.tokenQuery) != "" }
 
 func (a *editorApp) matchingNames(names []string) []string {
-	query := strings.ToLower(strings.TrimSpace(a.assetsTab.tokenQuery))
-	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !strings.Contains(strings.ToLower(name), query) })
+	query := strings.TrimSpace(a.assetsTab.tokenQuery)
+	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !matchesQuery(name, query) })
 }
 
 func (a *editorApp) matchingTokens(t tokenCatalogue) tokenCatalogue {
@@ -1026,10 +1015,10 @@ func (a *editorApp) variables() {
 						a.tokenValueField(name, theme, true)
 						ui.Row().Style(mygostyle.Gap(6)).Children(func() {
 							components.Button("Duplicate", components.ButtonGhost).Label("Duplicate token " + name).OnClick(func() {
-								_ = s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) })
+								s.showError(s.WS.EditSimple("Duplicate variable", func(d *ble.Document) { d.DuplicateVariable(name) }))
 							})
 							components.Button("Delete", components.ButtonGhost).Label("Delete token " + name).OnClick(func() {
-								_ = s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) })
+								s.showError(s.WS.EditSimple("Delete variable", func(d *ble.Document) { d.DeleteVariable(name) }))
 							})
 						})
 					})
@@ -1043,10 +1032,10 @@ func (a *editorApp) variables() {
 				})
 				components.MenuButton(add, func(m *components.Menu) {
 					for _, kind := range ble.VariableTypes {
-						m.Item(strings.ToUpper(kind[:1]) + kind[1:]).OnClick(act(func() {
-							_ = s.WS.EditSimple("Add variable", func(d *ble.Document) {
+						m.Item(textfmt.Capitalise(kind)).OnClick(act(func() {
+							s.showError(s.WS.EditSimple("Add variable", func(d *ble.Document) {
 								d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
-							})
+							}))
 						}))
 					}
 				})

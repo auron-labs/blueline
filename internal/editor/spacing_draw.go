@@ -133,7 +133,7 @@ func (cv *canvas) drawSpacingMark(p *ui.Painter, mk spacingMark, col style.Color
 	}
 	p.Line(x0, y0, x1, y1, 1, col)
 	cx, cy = (x0+x1)/2, (y0+y1)/2
-	label := formatDistance(mk.Value())
+	label := formatNumber(mk.Value())
 	w := float32(len(label))*6.5 + 10
 	pill := ui.Rect{X: cx - w/2, Y: cy - 8, W: w, H: 16}
 	if mk.Horizontal {

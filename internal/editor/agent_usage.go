@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
+	"blueline/internal/textfmt"
 	"fmt"
 	"math"
 	"strconv"
@@ -171,7 +172,7 @@ func (a *editorApp) usageMenu(composer ui.Element, usage agent.Usage) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 					components.Text("Context").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(agentColors.text))
-					usageValue(fmt.Sprintf("%d%%", int(math.Round(share*100))), agentColors).Style(s.Grow(1))
+					usageValue(textfmt.Percent(share), agentColors).Style(s.Grow(1))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Height(4), s.Radius(2), s.Background(agentColors.raised), s.Overflow(s.Clip)).Children(func() {
 					ui.Column().Style(s.Height(s.Fill), s.Width(s.Percent(float32(share*100))), s.Radius(2), s.Background(tint))

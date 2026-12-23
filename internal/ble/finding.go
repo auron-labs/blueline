@@ -20,6 +20,8 @@ type Finding struct {
 	Problem string `json:"problem,omitempty"`
 	// Candidate is the repeated-subtree data of a component-candidate finding.
 	Candidate *ComponentCandidate `json:"candidate,omitempty"`
+	// Past is how far an overflow passes each edge of its frame.
+	Past []EdgeOverflow `json:"-"`
 	// Spilling addresses the layers that pass the edges of an overflow's frame.
 	Spilling []string `json:"-"`
 	// With is the other layer of an overlap.
@@ -78,3 +80,31 @@ const (
 	FindingScriptError        = "script-error"
 	FindingComponentCandidate = "component-candidate"
 )
+
+// EdgeOverflow is one edge of a frame that its content passes, and by how much.
+type EdgeOverflow struct {
+	Edge string // "left", "top", "right" or "bottom"
+	By   float64
+}
+
+// BreaksDesign reports whether the finding is a break the design cannot be
+// used with, as opposed to something to tidy. The editor grades its findings
+// by this; see RenderDefect for the agent's check.
+func (f Finding) BreaksDesign() bool {
+	switch f.Kind {
+	case FindingMissingToken, FindingUnresolvedToken, FindingDetachedInstance, FindingUnknownIcon, FindingScriptError:
+		return true
+	}
+	return false
+}
+
+// RenderDefect reports whether the finding is a defect in what renders or
+// binds. The agent's check lists these first.
+func (f Finding) RenderDefect() bool {
+	switch f.Kind {
+	case FindingScriptError, FindingOverlap, FindingOverflow, FindingUnknownIcon, FindingFontFallback,
+		FindingMissingToken, FindingUnresolvedToken, FindingLowContrast, FindingBrokenLink:
+		return true
+	}
+	return false
+}

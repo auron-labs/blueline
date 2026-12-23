@@ -120,7 +120,7 @@ func (p *agentPanel) modelSections(query string) []modelSection {
 			order = append(order, m.Group)
 		}
 		totals[m.Group]++
-		if query == "" || strings.Contains(strings.ToLower(m.Name+" "+m.Group), query) {
+		if query == "" || matchesQuery(m.Name+" "+m.Group, query) {
 			shown[m.Group] = append(shown[m.Group], m)
 		}
 	}
@@ -246,11 +246,11 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 			search.Style(s.Background(colors.raised), s.BorderWidth(1), s.BorderColor(colors.strong), s.Height(28), s.FontSize(14)).
 				OnKey(func(k ui.KeyEvent) bool {
 					rows, _, _ := p.modelMenuState()
+					if stepHighlight(k.Key, &p.modelCursor, len(rows)) {
+						p.modelReveal = true
+						return true
+					}
 					switch k.Key { //nolint:exhaustive // only the navigation keys are handled here
-					case ui.KeyDown:
-						p.modelCursor, p.modelReveal = min(p.modelCursor+1, len(rows)-1), true
-					case ui.KeyUp:
-						p.modelCursor, p.modelReveal = max(p.modelCursor-1, 0), true
 					case ui.KeyEnter:
 						if p.modelCursor >= 0 {
 							pick(rows[p.modelCursor], true)

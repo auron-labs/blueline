@@ -2,6 +2,7 @@ package ble
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/textfmt"
 	"bytes"
 	"errors"
 	"fmt"
@@ -536,10 +537,7 @@ func (w *Workspace) StopUsingLibrary(path string) error {
 			return errors.New("that is the design's design system; change it instead")
 		}
 		if users := w.Doc.libraryUsers(alias); len(users) > 0 {
-			if len(users) > 5 {
-				users = append(users[:5], fmt.Sprintf("and %d more", len(users)-5))
-			}
-			return fmt.Errorf("still used by %s; remove those first", strings.Join(users, ", "))
+			return fmt.Errorf("still used by %s; remove those first", strings.Join(textfmt.Elide(users, 5, "and %d more"), ", "))
 		}
 	}
 	return w.Edit("Stop using library", func(d *Document) error {

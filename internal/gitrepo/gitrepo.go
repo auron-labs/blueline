@@ -1,7 +1,7 @@
 // Package gitrepo finds the git checkout that holds a folder and runs git in
 // it. Finding reads git's own files instead of running git: the editor built
-// for browsers cannot start programs, and the editor's project scan asks every
-// two seconds.
+// for browsers cannot start programs, and the editor's project scan asks again
+// whenever the project changes.
 package gitrepo
 
 import (
@@ -94,6 +94,9 @@ func linked(dir string) (Repo, bool, error) {
 	return repo, true, nil
 }
 
+// HeadPath is the file that names what the checkout has checked out.
+func (r Repo) HeadPath() string { return filepath.Join(r.gitDir, "HEAD") }
+
 // Branch is the branch checked out in the checkout holding dir, the short
 // commit hash when HEAD is detached, or "" outside a checkout. A linked
 // worktree answers with its own branch.
@@ -102,7 +105,7 @@ func Branch(dir string) (string, error) {
 	if err != nil || !ok {
 		return "", err
 	}
-	head := filepath.Join(repo.gitDir, "HEAD")
+	head := repo.HeadPath()
 	data, err := os.ReadFile(head) //nolint:gosec // G304: reads git's own HEAD file
 	if err != nil {
 		return "", fmt.Errorf("git branch: %w", err)

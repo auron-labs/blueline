@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"os"
 	"reflect"
-	"time"
 
 	"github.com/auron-labs/mygo"
 	"github.com/auron-labs/mygo/framework/errorreport"
@@ -49,8 +48,6 @@ func scanProject(root string) projectScan {
 	return scan
 }
 
-const scanInterval = 2 * time.Second
-
 // watch keeps s.scan current until unwatch, telling the views in win when it
 // changes.
 func (s *workspace) watch(win *mygo.Window) {
@@ -82,7 +79,7 @@ func (s *workspace) unwatch() {
 	}
 }
 
-// rescanNow reads the project again without waiting for the next tick, as
+// rescanNow reads the project again without waiting to be told it changed, as
 // after the app changes its files.
 func (s *workspace) rescanNow() {
 	select {
@@ -93,8 +90,8 @@ func (s *workspace) rescanNow() {
 
 func watchProject(root string, stop, rescan <-chan struct{}, publish func(projectScan)) {
 	defer errorreport.RecoverAndRepanicWithTags("watchProject", "editor")
-	ticker := time.NewTicker(scanInterval)
-	defer ticker.Stop()
+	watch := projects.NewWatch(root)
+	defer watch.Close()
 	var last *projectScan
 	for {
 		scan := scanProject(root)
@@ -109,7 +106,7 @@ func watchProject(root string, stop, rescan <-chan struct{}, publish func(projec
 		case <-stop:
 			return
 		case <-rescan:
-		case <-ticker.C:
+		case <-watch.C:
 		}
 	}
 }

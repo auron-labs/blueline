@@ -9,6 +9,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/pagecapture"
 	"blueline/internal/session"
+	"blueline/internal/textfmt"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -101,13 +102,9 @@ func repeatKeepLabel(n int) string { return fmt.Sprintf("First %d", n) }
 // summary names the tallest list and how many others there are.
 func (r *repeatChoice) summary() string {
 	tallest := slices.MaxFunc(r.lists, func(a, b pagecapture.Repeat) int { return cmp.Compare(a.Height, b.Height) })
-	msg := fmt.Sprintf("%s repeats %s times, about %s px tall.", tallest.Name, groupedCount(tallest.Count), groupedCount(int(tallest.Height)))
-	switch more := len(r.lists) - 1; more {
-	case 0:
-	case 1:
-		msg += " 1 more list repeats too."
-	default:
-		msg += fmt.Sprintf(" %d more lists repeat too.", more)
+	msg := fmt.Sprintf("%s repeats %s times, about %s px tall.", tallest.Name, textfmt.Thousands(tallest.Count), textfmt.Thousands(int(tallest.Height)))
+	if more := len(r.lists) - 1; more > 0 {
+		msg += " " + textfmt.Count(more, "more list repeats", "more lists repeat") + " too."
 	}
 	return msg
 }

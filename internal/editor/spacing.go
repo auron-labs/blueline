@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"math"
 	"slices"
-	"strconv"
 )
 
 // spacingMark is one measured gap: a segment from From to To along an axis,
@@ -17,10 +16,6 @@ type spacingMark struct {
 }
 
 func (m spacingMark) Value() float64 { return m.To - m.From }
-
-func formatDistance(v float64) string {
-	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
-}
 
 func roundHalf(v float64) float64 { return math.Round(v*2) / 2 }
 

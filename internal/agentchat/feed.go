@@ -1,4 +1,4 @@
-package editor
+package agentchat
 
 // The structure of an agent turn's activity feed: which steps stand alone and
 // which collapse into a group summarised as "Ran 3 commands, read 4 files" or
@@ -7,56 +7,57 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/agentchat"
 	"blueline/internal/docpath"
-	"fmt"
+	"blueline/internal/textfmt"
 	"slices"
 	"strings"
 )
 
-type feedKind int
+// FeedKind is what a feed item shows.
+type FeedKind int
 
+// The kinds of feed item.
 const (
-	feedMessage    feedKind = iota // something the agent said to the person
-	feedWork                       // a group of calls and thoughts, summarised
-	feedCall                       // one call on its own row
-	feedPlan                       // the turn's plan
-	feedNotice                     // a status line from the agent's runtime
-	feedPermission                 // a permission request the person answered
-	feedSubagents                  // the sub-agents the agent started
-	feedUnfinished                 // a sub-agent of a folded turn that did not finish
+	FeedMessage    FeedKind = iota // something the agent said to the person
+	FeedWork                       // a group of calls and thoughts, summarised
+	FeedCall                       // one call on its own row
+	FeedPlan                       // the turn's plan
+	FeedNotice                     // a status line from the agent's runtime
+	FeedPermission                 // a permission request the person answered
+	FeedSubagents                  // the sub-agents the agent started
+	FeedUnfinished                 // a sub-agent of a folded turn that did not finish
 )
 
-// feedItem is one entry of the feed. steps are indices into the turn's steps:
-// one for every kind but feedWork and feedSubagents, which hold their group's
-// steps (for feedSubagents, only the sub-agent calls). A sub-agent's own calls
-// are found with subagentCalls.
-type feedItem struct {
-	kind    feedKind
-	steps   []int
-	group   *feedGroup // feedWork only
-	compact bool       // feedPlan: shown as its one-line form
+// FeedItem is one entry of the feed. Steps are indices into the turn's steps:
+// one for every kind but FeedWork and FeedSubagents, which hold their group's
+// steps (for FeedSubagents, only the sub-agent calls). A sub-agent's own calls
+// are the steps whose Call.Parent is its call's ID.
+type FeedItem struct {
+	Kind    FeedKind
+	Steps   []int
+	Group   *FeedGroup // FeedWork only
+	Compact bool       // FeedPlan: shown as its one-line form
 }
 
-// feedGroup summarises the calls between two standalone items. Failed calls
+// FeedGroup summarises the calls between two standalone items. Failed calls
 // and thoughts stay inside it, and failed marks it for the person.
-type feedGroup struct {
-	live    bool // the turn is running and this group holds its latest activity
-	failed  bool
-	calls   int          // calls in the group
-	clauses []feedClause // at most two, most telling first
-	latest  feedClause   // of the most recent call a clause can name
+type FeedGroup struct {
+	Live    bool // the turn is running and this group holds its latest activity
+	Failed  bool
+	Calls   int          // calls in the group
+	Clauses []FeedClause // at most two, most telling first
+	Latest  FeedClause   // of the most recent call a clause can name
 }
 
-// feedClause is a phrase such as "ran 3 commands", its present form and the
+// FeedClause is a phrase such as "ran 3 commands", its present form and the
 // calls it covers.
-type feedClause struct {
-	bucket        int
-	text, running string
-	calls         int
+type FeedClause struct {
+	Bucket        int
+	Text, Running string
+	Calls         int
 }
 
-// agentFeed turns a turn's steps into feed items in order, leaving out a call
+// Feed turns a turn's steps into feed items in order, leaving out a call
 // that waits for the person to allow it. The plan comes
 // first. Messages, notices, permission traces and sub-agents break the work
 // between them into groups; the calls sub-agents make meanwhile do not. A
@@ -64,10 +65,10 @@ type feedClause struct {
 // keeps only what the person should still see: the plan in its short form,
 // failed calls, permission traces, sub-agents that did not finish and warnings
 // or errors.
-func agentFeed(steps []agentchat.Step, running, folded bool) []feedItem {
+func Feed(steps []Step, running, folded bool) []FeedItem {
 	folded = folded && !running
-	var items []feedItem
-	var plan *feedItem
+	var items []FeedItem
+	var plan *FeedItem
 	var work, subagents []int
 
 	flushWork := func(last bool) {
@@ -80,11 +81,11 @@ func agentFeed(steps []agentchat.Step, running, folded bool) []feedItem {
 		case folded:
 			for _, i := range subagents {
 				if steps[i].Call.Status != agent.ToolDone {
-					items = append(items, feedItem{kind: feedUnfinished, steps: []int{i}})
+					items = append(items, FeedItem{Kind: FeedUnfinished, Steps: []int{i}})
 				}
 			}
 		default:
-			items = append(items, feedItem{kind: feedSubagents, steps: subagents})
+			items = append(items, FeedItem{Kind: FeedSubagents, Steps: subagents})
 		}
 		subagents = nil
 	}
@@ -100,65 +101,66 @@ func agentFeed(steps []agentchat.Step, running, folded bool) []feedItem {
 		flushSubagents()
 		switch {
 		case s.Plan != nil:
-			plan = &feedItem{kind: feedPlan, steps: []int{i}, compact: folded}
+			plan = &FeedItem{Kind: FeedPlan, Steps: []int{i}, Compact: folded}
 		case s.Notice != nil:
 			flushWork(false)
 			if !folded || s.Notice.Kind == agent.NoticeWarning || s.Notice.Kind == agent.NoticeError {
-				items = append(items, feedItem{kind: feedNotice, steps: []int{i}})
+				items = append(items, FeedItem{Kind: FeedNotice, Steps: []int{i}})
 			}
 		case s.Permission != nil:
 			flushWork(false)
-			items = append(items, feedItem{kind: feedPermission, steps: []int{i}})
+			items = append(items, FeedItem{Kind: FeedPermission, Steps: []int{i}})
 		case s.Call != nil || s.Thought:
 			work = append(work, i)
 		default:
 			flushWork(false)
 			if !folded && s.Text != "" {
-				items = append(items, feedItem{kind: feedMessage, steps: []int{i}})
+				items = append(items, FeedItem{Kind: FeedMessage, Steps: []int{i}})
 			}
 		}
 	}
 	flushWork(true)
 	flushSubagents()
 	if plan != nil {
-		items = append([]feedItem{*plan}, items...)
+		items = append([]FeedItem{*plan}, items...)
 	}
 	return items
 }
 
 // workItems is what a run of calls and thoughts shows as: a group, a lone call
 // on its own row, or, in a folded turn, just its failed calls.
-func workItems(steps []agentchat.Step, work []int, live, folded bool) []feedItem {
+func workItems(steps []Step, work []int, live, folded bool) []FeedItem {
 	if len(work) == 0 {
 		return nil
 	}
 	if folded {
-		var items []feedItem
+		var items []FeedItem
 		for _, i := range work {
 			if call := steps[i].Call; call != nil && call.Status == agent.ToolFailed {
-				items = append(items, feedItem{kind: feedCall, steps: []int{i}})
+				items = append(items, FeedItem{Kind: FeedCall, Steps: []int{i}})
 			}
 		}
 		return items
 	}
 	group := newFeedGroup(steps, work)
-	if len(work) == 1 && group.calls == 1 && !live {
-		return []feedItem{{kind: feedCall, steps: work}}
+	if len(work) == 1 && group.Calls == 1 && !live {
+		return []FeedItem{{Kind: FeedCall, Steps: work}}
 	}
-	group.live = live
-	return []feedItem{{kind: feedWork, steps: work, group: group}}
+	group.Live = live
+	return []FeedItem{{Kind: FeedWork, Steps: work, Group: group}}
 }
 
-// Clause buckets in the order their clauses are preferred.
+// Clause buckets, the kinds of call a clause names, in the order their clauses
+// are preferred.
 const (
-	bucketCommand = iota
-	bucketEdit
-	bucketDesignEdit
-	bucketSystemEdit
-	bucketRead
-	bucketSearch
-	bucketWeb
-	bucketTool
+	BucketCommand = iota
+	BucketEdit
+	BucketDesignEdit
+	BucketSystemEdit
+	BucketRead
+	BucketSearch
+	BucketWeb
+	BucketTool
 	bucketNone // calls the summary only counts as "more"
 	bucketCount
 )
@@ -171,43 +173,29 @@ var designEditTools = map[string]bool{
 func callBucket(c *agent.Call) int {
 	switch c.Kind {
 	case agent.KindCommand:
-		return bucketCommand
+		return BucketCommand
 	case agent.KindEdit:
-		return bucketEdit
+		return BucketEdit
 	case agent.KindRead:
-		return bucketRead
+		return BucketRead
 	case agent.KindSearch:
-		return bucketSearch
+		return BucketSearch
 	case agent.KindWeb, agent.KindFetch:
-		return bucketWeb
+		return BucketWeb
 	case agent.KindMCP, agent.KindSkill:
-		return bucketTool
+		return BucketTool
 	case agent.KindDesign:
 		switch {
 		case c.Tool() == "read_skill" || c.Tool() == "get_style":
-			return bucketRead
+			return BucketRead
 		case !designEditTools[c.Tool()]:
 			return bucketNone
 		case docpath.IsLibrary(c.Detail):
-			return bucketSystemEdit
+			return BucketSystemEdit
 		}
-		return bucketDesignEdit
+		return BucketDesignEdit
 	}
-	return bucketTool
-}
-
-// count is "1 file" or "3 files".
-func count(n int, one, many string) string { return fmt.Sprintf("%d %s", n, plural(n, one, many)) }
-
-// times is "once", "twice" or "5 times".
-func times(n int) string {
-	switch n {
-	case 1:
-		return "once"
-	case 2:
-		return "twice"
-	}
-	return fmt.Sprintf("%d times", n)
+	return BucketTool
 }
 
 // callTargets are the distinct files the calls name, and how many calls name
@@ -224,14 +212,6 @@ func callTargets(calls []*agent.Call) (names []string, unnamed int) {
 	return names, unnamed
 }
 
-// joinList is "a", "a and b" or "a, b and c".
-func joinList(parts []string) string {
-	if len(parts) < 2 {
-		return strings.Join(parts, "")
-	}
-	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
-}
-
 // editClause names the file or files the calls edit: "Home.ble 4 times",
 // "a.go and b.go" or "3 files". unknown is what edits that name no file change.
 func editClause(calls []*agent.Call, many, unknown string) (past, running string) {
@@ -241,21 +221,21 @@ func editClause(calls []*agent.Call, many, unknown string) (past, running string
 	case unnamed == 0 && len(names) == 1:
 		past, running = names[0], names[0]
 		if n > 1 {
-			past += " " + times(n)
+			past += " " + textfmt.Times(n)
 		}
 	case unnamed == 0 && len(names) == 2:
-		past = joinList(names)
+		past = textfmt.List(names)
 		running = past
 	case unnamed == 0:
-		past = count(len(names), "file", many)
+		past = textfmt.Count(len(names), "file", many)
 		running = past
 	case unknown == "":
-		past = count(n, "file", many)
+		past = textfmt.Count(n, "file", many)
 		running = past
 	default:
 		past, running = unknown, unknown
 		if n > 1 {
-			past += " " + times(n)
+			past += " " + textfmt.Times(n)
 		}
 	}
 	return past, running
@@ -278,47 +258,47 @@ func readClause(calls []*agent.Call) string {
 	}
 	var parts []string
 	if names, unnamed := callTargets(skills); len(skills) > 0 {
-		parts = append(parts, count(len(names)+unnamed, "skill", "skills"))
+		parts = append(parts, textfmt.Count(len(names)+unnamed, "skill", "skills"))
 	}
 	if names, unnamed := callTargets(files); len(files) > 0 {
 		if len(skills) == 0 && !system && unnamed == 0 && len(names) <= 2 {
-			return joinList(names)
+			return textfmt.List(names)
 		}
-		parts = append(parts, count(len(names)+unnamed, "file", "files"))
+		parts = append(parts, textfmt.Count(len(names)+unnamed, "file", "files"))
 	}
 	if system {
 		parts = append(parts, "the design system")
 	}
-	return joinList(parts)
+	return textfmt.List(parts)
 }
 
 // bucketClause is the phrase for the calls of one bucket.
-func bucketClause(bucket int, calls []*agent.Call) feedClause {
+func bucketClause(bucket int, calls []*agent.Call) FeedClause {
 	n := len(calls)
-	clause := func(past, running, what, whatRunning string) feedClause {
-		return feedClause{bucket: bucket, text: past + " " + what, running: running + " " + whatRunning, calls: n}
+	clause := func(past, running, what, whatRunning string) FeedClause {
+		return FeedClause{Bucket: bucket, Text: past + " " + what, Running: running + " " + whatRunning, Calls: n}
 	}
-	same := func(past, running, what string) feedClause { return clause(past, running, what, what) }
+	same := func(past, running, what string) FeedClause { return clause(past, running, what, what) }
 	switch bucket {
-	case bucketCommand:
-		return same("ran", "running", count(n, "command", "commands"))
-	case bucketEdit:
+	case BucketCommand:
+		return same("ran", "running", textfmt.Count(n, "command", "commands"))
+	case BucketEdit:
 		what, whatRunning := editClause(calls, "files", "")
 		return clause("edited", "editing", what, whatRunning)
-	case bucketDesignEdit:
+	case BucketDesignEdit:
 		what, whatRunning := editClause(calls, "designs", "the design")
 		return clause("edited", "editing", what, whatRunning)
-	case bucketSystemEdit:
+	case BucketSystemEdit:
 		what, whatRunning := editClause(calls, "design systems", "the design system")
 		return clause("edited", "editing", what, whatRunning)
-	case bucketRead:
+	case BucketRead:
 		return same("read", "reading", readClause(calls))
-	case bucketSearch:
+	case BucketSearch:
 		return clause("searched", "searching", "code"+repeated(n), "code")
-	case bucketWeb:
+	case BucketWeb:
 		return clause("searched", "searching", "the web"+repeated(n), "the web")
 	}
-	return same("used", "using", count(n, "tool", "tools"))
+	return same("used", "using", textfmt.Count(n, "tool", "tools"))
 }
 
 // repeated is " twice" or " 5 times", and nothing for once.
@@ -326,18 +306,18 @@ func repeated(n int) string {
 	if n < 2 {
 		return ""
 	}
-	return " " + times(n)
+	return " " + textfmt.Times(n)
 }
 
 // newFeedGroup summarises the calls among the steps in work.
-func newFeedGroup(steps []agentchat.Step, work []int) *feedGroup {
-	group := &feedGroup{}
+func newFeedGroup(steps []Step, work []int) *FeedGroup {
+	group := &FeedGroup{}
 	var buckets [bucketCount][]*agent.Call
 	latest := bucketNone
 	for _, i := range work {
 		if call := steps[i].Call; call != nil {
-			group.calls++
-			group.failed = group.failed || call.Status == agent.ToolFailed
+			group.Calls++
+			group.Failed = group.Failed || call.Status == agent.ToolFailed
 			bucket := callBucket(call)
 			buckets[bucket] = append(buckets[bucket], call)
 			if bucket != bucketNone {
@@ -350,49 +330,47 @@ func newFeedGroup(steps []agentchat.Step, work []int) *feedGroup {
 			continue
 		}
 		clause := bucketClause(bucket, calls)
-		if len(group.clauses) < 2 {
-			group.clauses = append(group.clauses, clause)
+		if len(group.Clauses) < 2 {
+			group.Clauses = append(group.Clauses, clause)
 		}
 		if bucket == latest {
-			group.latest = clause
+			group.Latest = clause
 		}
 	}
 	return group
 }
 
-func capitalise(label string) string { return strings.ToUpper(label[:1]) + label[1:] }
-
-// summary is a finished group's label and how many of its calls the label
+// Summary is a finished group's label and how many of its calls the label
 // leaves out, shown as "+N more". With twoClauses false it keeps only the
 // first clause, for a row too narrow for both.
-func (g *feedGroup) summary(twoClauses bool) (label string, more int) {
-	clauses := g.clauses
+func (g *FeedGroup) Summary(twoClauses bool) (label string, more int) {
+	clauses := g.Clauses
 	if !twoClauses && len(clauses) > 1 {
 		clauses = clauses[:1]
 	}
 	if len(clauses) == 0 {
-		if g.calls == 0 {
+		if g.Calls == 0 {
 			return "Thought", 0
 		}
-		return "Used " + count(g.calls, "tool", "tools"), 0
+		return "Used " + textfmt.Count(g.Calls, "tool", "tools"), 0
 	}
-	more = g.calls
+	more = g.Calls
 	texts := make([]string, len(clauses))
 	for i, c := range clauses {
-		texts[i] = c.text
-		more -= c.calls
+		texts[i] = c.Text
+		more -= c.Calls
 	}
-	return capitalise(strings.Join(texts, ", ")), more
+	return textfmt.Capitalise(strings.Join(texts, ", ")), more
 }
 
-// runningSummary is the label of the group the turn is working in: what it
+// RunningSummary is the label of the group the turn is working in: what it
 // last turned to.
-func (g *feedGroup) runningSummary() string {
+func (g *FeedGroup) RunningSummary() string {
 	switch {
-	case g.latest.running != "":
-		return capitalise(g.latest.running)
-	case g.calls == 0:
+	case g.Latest.Running != "":
+		return textfmt.Capitalise(g.Latest.Running)
+	case g.Calls == 0:
 		return "Thinking"
 	}
-	return "Using " + count(g.calls, "tool", "tools")
+	return "Using " + textfmt.Count(g.Calls, "tool", "tools")
 }

@@ -68,10 +68,18 @@ func (w *editorWindow) loadPalette(c *ui.Context) {
 	w.palette.registered = registered
 	w.palette.reading++
 	snapshot := slices.Clone(registered)
+	// The sidebar watches its own projects, and the palette lists those from it.
+	inSidebar := map[string]bool{}
+	for _, p := range snapshot {
+		inSidebar[p.Path] = w.space(docpath.Canonical(p.Path)) != nil
+	}
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorWindow.loadPalette", "editor")
 		for _, p := range snapshot {
-			read := paletteRead{key: docpath.Canonical(p.Path), scan: scanProject(p.Path)}
+			read := paletteRead{key: docpath.Canonical(p.Path)}
+			if !inSidebar[p.Path] {
+				read.scan = scanProject(p.Path)
+			}
 			_, read.bare = projectAvailability(p.Path)
 			c.Post(func() {
 				w.publishPaletteRead(p.Path, read)

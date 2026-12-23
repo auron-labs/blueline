@@ -5,14 +5,16 @@ package editor
 
 import (
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"cmp"
-	"fmt"
 	"math"
 	"path"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dustin/go-humanize"
 )
 
 type paletteScope uint8
@@ -223,34 +225,32 @@ func paletteSelection(rows []paletteRow, chosen string) string {
 // splitMatch cuts text around the first place query is in it, without regard to
 // case. A text without it is all before.
 func splitMatch(text, query string) (before, match, after string) {
-	lower := strings.ToLower(text)
-	i := strings.Index(lower, strings.ToLower(query))
-	if query == "" || i < 0 {
+	runes, n := []rune(text), utf8.RuneCountInString(query)
+	if n == 0 {
 		return text, "", ""
 	}
-	// Lowering keeps the number of runes, not of bytes.
-	runes := []rune(text)
-	start := utf8.RuneCountInString(lower[:i])
-	end := start + utf8.RuneCountInString(query)
-	return string(runes[:start]), string(runes[start:end]), string(runes[end:])
+	for i := 0; i+n <= len(runes); i++ {
+		if strings.EqualFold(string(runes[i:i+n]), query) {
+			return string(runes[:i]), string(runes[i : i+n]), string(runes[i+n:])
+		}
+	}
+	return text, "", ""
+}
+
+// editedAgos word how long ago a file was written, within the day.
+var editedAgos = []humanize.RelTimeMagnitude{
+	{D: time.Minute, Format: "just now"},
+	{D: time.Hour, Format: "%d min ago", DivBy: time.Minute},
+	{D: humanize.Day, Format: "%dh ago", DivBy: time.Hour},
 }
 
 // editedAgo says how long before now a file was written.
 func editedAgo(t, now time.Time) string {
-	elapsed := now.Sub(t)
-	year, month, day := t.Date()
-	yesterdayYear, yesterdayMonth, yesterdayDay := now.AddDate(0, 0, -1).Date()
-	switch {
-	case elapsed < time.Minute:
-		return "just now"
-	case elapsed < time.Hour:
-		return fmt.Sprintf("%d min ago", int(elapsed.Minutes()))
-	case elapsed < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(elapsed.Hours()))
-	case year == yesterdayYear && month == yesterdayMonth && day == yesterdayDay:
-		return "yesterday"
-	case year == now.Year():
-		return t.Format("Jan 2")
+	if ago, ok := textfmt.Ago(t, now, editedAgos); ok {
+		return ago
 	}
-	return t.Format("Jan 2, 2006")
+	if textfmt.SameDay(t, now.AddDate(0, 0, -1)) {
+		return "yesterday"
+	}
+	return textfmt.Date(t, now)
 }

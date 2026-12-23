@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"blueline/internal/toolhost"
 	"fmt"
 	"path/filepath"
@@ -34,7 +35,7 @@ func (a *editorApp) agentChanged(changes []toolhost.Change, colors agentPalette)
 					components.Icon(lucide.File()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted), s.NoShrink(true))
 					components.Text(docpath.Title(filepath.Base(change.Path))).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 					if n := len(change.Screens); n > 0 {
-						components.Text(count(n, "screen", "screens")).Style(s.FontSize(11), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
+						components.Text(textfmt.Count(n, "screen", "screens")).Style(s.FontSize(11), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
 					}
 					if open {
 						components.Icon(lucide.ArrowRight()).Style(s.Width(14), s.Height(14), s.TextColor(colors.secondary), s.NoShrink(true))

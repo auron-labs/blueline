@@ -357,6 +357,9 @@ func TestOverflowFindings(t *testing.T) {
 	if got[0].NodeID != sidebar.ID {
 		t.Errorf("want the finding on the sidebar, got %q", got[0].NodeID)
 	}
+	if want := []EdgeOverflow{{Edge: "bottom", By: 20}}; !reflect.DeepEqual(got[0].Past, want) {
+		t.Errorf("edges passed = %+v, want %+v", got[0].Past, want)
+	}
 	for _, want := range []string{`"Sidebar" (` + sidebar.ID + `)`, "bottom by 20", last.ID} {
 		if !strings.Contains(got[0].Problem, want) {
 			t.Errorf("message %q lacks %q", got[0].Problem, want)

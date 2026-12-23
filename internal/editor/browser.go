@@ -102,12 +102,12 @@ func (cv *canvas) BrowserPage(e *ble.Expanded) *mygo.Page {
 // node; the live window adopts it on next open.
 func (cv *canvas) SetBrowserDevice(e *ble.Expanded, w, h float64) {
 	n := e.Node
-	_ = cv.WS.EditSimple("Set device", func(_ *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Set device", func(_ *ble.Document) {
 		n.Set("width", w)
 		n.Set("height", h)
-	})
+	}))
 }
 
 func (cv *canvas) setNodeProp(n *ble.Node, key string, v any) {
-	_ = cv.WS.EditSimple("Browser state", func(_ *ble.Document) { n.Set(key, v) })
+	cv.showError(cv.WS.EditSimple("Browser state", func(_ *ble.Document) { n.Set(key, v) }))
 }

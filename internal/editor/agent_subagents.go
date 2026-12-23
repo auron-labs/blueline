@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
+	"blueline/internal/textfmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -116,14 +117,14 @@ func (a *editorApp) agentSubagents(group []*agentchat.Step, steps []agentchat.St
 	ui.Column().Style(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
 			components.Icon(lucide.GitFork()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
-			components.Text(count(len(group), "sub-agent", "sub-agents")).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+			components.Text(textfmt.Count(len(group), "sub-agent", "sub-agents")).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 			ui.Row().Style(s.Grow(1))
 			tally := func(n int, label string, tint s.Color) {
 				if n > 0 {
 					components.Text(label).Style(s.FontSize(12), s.TextColor(tint), s.NoShrink(true), s.SingleLine(true))
 				}
 			}
-			number := func(state laneState, word string) string { return count(states[state], word, word) }
+			number := func(state laneState, word string) string { return textfmt.Count(states[state], word, word) }
 			tally(states[laneRunning], number(laneRunning, "running"), chrome.accentText)
 			tally(states[laneWaiting], needsYou(states[laneWaiting]), colors.warning)
 			tally(states[laneDone], number(laneDone, "done"), colors.muted)
@@ -180,7 +181,7 @@ func (a *editorApp) agentLane(step *agentchat.Step, calls []*agentchat.Step, clo
 			ui.Row().Style(s.Width(s.Fill), s.Padding(0, 0, 0, 22), s.Gap(8), s.Align(s.Start)).Children(func() {
 				components.Text(latest).Style(s.FontSize(12), s.TextColor(colors.secondary), s.Grow(1), s.MinWidth(0))
 				if len(calls) > 0 {
-					components.Text(count(len(calls), "step", "steps")).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
+					components.Text(textfmt.Count(len(calls), "step", "steps")).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
 				}
 			})
 		})

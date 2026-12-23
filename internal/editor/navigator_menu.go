@@ -3,12 +3,8 @@ package editor
 // navigator_menu.go: what the sidebar's rows do, by click and by menu.
 
 import (
-	"blueline/internal/docpath"
-	"blueline/internal/history"
 	"blueline/internal/projects"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -248,7 +244,7 @@ func (w *editorWindow) renamePopover(anchor ui.Element, r navRow) {
 	})
 	namePopover(anchor, renaming, func() string { return "Rename file" }, "File name", &w.nav.renameName, func(name string) {
 		if app := rowEditor(r); app != nil {
-			renameDesign(app.doc, name)
+			reportError(renameDesign(app.doc, name))
 			r.space.rescanNow()
 		}
 	})
@@ -273,17 +269,16 @@ func namePopover(anchor ui.Element, open *ui.Signal[bool], title func() string, 
 }
 
 // renameDesign renames the design's file to name, keeping the .ble extension.
-func renameDesign(doc documentHandle, name string) {
-	name = strings.TrimSpace(name)
-	if name == "" || name == filepath.Base(doc.Path()) {
-		return
+func renameDesign(doc documentHandle, name string) error {
+	if strings.TrimSpace(name) == "" {
+		return nil
 	}
-	if !docpath.IsDocument(name) {
-		name += docpath.DocumentExt
+	target, err := projects.DesignRenameTarget(doc.Path(), name)
+	if err != nil || target == doc.Path() {
+		return err
 	}
-	if _, err := renameOpenDesign(doc, name); err != nil {
-		reportError(err)
-	}
+	_, err = renameOpenDesign(doc, filepath.Base(target))
+	return err
 }
 
 // deleteDesignDialog confirms deleting the file of the design whose row asked.
@@ -334,8 +329,7 @@ func deleteConfirmation(panel ui.Element, open *ui.Signal[bool], title, action s
 }
 
 // deleteDesignFile deletes a design's file as the agent's delete_design tool
-// does: a final version, including unsaved edits, stays in its history, and
-// the design closes without keeping a recovery copy.
+// does.
 func deleteDesignFile(path string) error {
 	// A design that is not open has its project free for another session.
 	key, _ := workspaceFor(path)
@@ -343,14 +337,5 @@ func deleteDesignFile(path string) error {
 		return err
 	}
 	defer letGoOfProject(key)
-	data, err := currentDesign(path)
-	if err != nil {
-		return fmt.Errorf("keep a final version of %s: %w", filepath.Base(path), err)
-	}
-	recordVersion(path, data, history.BeforeDelete)
-	closeProjectDesign(path)
-	if err := os.Remove(path); err != nil {
-		return fmt.Errorf("delete file: %w", err)
-	}
-	return nil
+	return openDesigns().Delete(path)
 }

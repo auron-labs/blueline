@@ -790,7 +790,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 	}
 	// Only the moved layers are serialized and validated again, so a move
 	// stays cheap on a large design.
-	_ = cv.WS.Edit("Move", func(*ble.Document) error {
+	cv.showError(cv.WS.Edit("Move", func(*ble.Document) error {
 		for e, base := range moved {
 			x, y := base.X+dx, base.Y+dy
 			if !appPrefs.SnapPixel {
@@ -800,7 +800,7 @@ func (cv *canvas) applyMove(g *gesture, dx, dy float64, axisLock bool) {
 		}
 		cv.moveSection(g, dx, dy)
 		return nil
-	})
+	}))
 }
 
 // inFlow reports whether e is placed by its parent's auto layout, where x and
@@ -976,7 +976,7 @@ func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
 		sx, sy = s, s
 		nb.W, nb.H = b.W*s, b.H*s
 	}
-	_ = cv.WS.EditSimple("Resize", func(_ *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Resize", func(_ *ble.Document) {
 		for id, bb := range g.baseBox {
 			e := cv.FindPath(id)
 			if e == nil {
@@ -998,7 +998,7 @@ func (cv *canvas) applyResize(g *gesture, dp P, constrain bool) {
 			cv.setProp(e, "width", nw)
 			cv.setProp(e, "height", nh)
 		}
-	})
+	}))
 }
 
 func unionAll(m map[string]ble.Rect) (ble.Rect, bool) {
@@ -1465,7 +1465,7 @@ func (cv *canvas) nudge(dx, dy float64) {
 	if len(sel) == 0 {
 		return
 	}
-	_ = cv.WS.EditSimple("Nudge", func(_ *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Nudge", func(_ *ble.Document) {
 		for _, e := range sel {
 			b, ok := cv.layout().Boxes[e]
 			if !ok || cv.inFlow(e) {
@@ -1473,7 +1473,7 @@ func (cv *canvas) nudge(dx, dy float64) {
 			}
 			cv.placeAt(e, b.X+dx, b.Y+dy)
 		}
-	})
+	}))
 }
 
 func (cv *canvas) deleteSelection() {
@@ -1498,18 +1498,12 @@ func (cv *canvas) deleteSelection() {
 }
 
 func (cv *canvas) duplicate() {
-	sel := cv.SelectionNodes()
-	var docNodes []*ble.Node
-	for _, e := range sel {
-		if n := cv.DocNode(e); n != nil {
-			docNodes = append(docNodes, n)
-		}
-	}
+	docNodes := cv.SelectedDocNodes()
 	if len(docNodes) == 0 {
 		return
 	}
 	var created []*ble.Node
-	_ = cv.WS.EditSimple("Duplicate", func(d *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Duplicate", func(d *ble.Document) {
 		for _, n := range docNodes {
 			parent := n.Parent()
 			idx := n.Index() + 1
@@ -1538,7 +1532,7 @@ func (cv *canvas) duplicate() {
 			d.Insert(parent, idx, cp)
 			created = append(created, cp)
 		}
-	})
+	}))
 	if len(created) > 0 {
 		_ = cv.SelectByID(nodeIDs(created))
 	}
@@ -1553,13 +1547,7 @@ func nodeIDs(nodes []*ble.Node) []string {
 }
 
 func (cv *canvas) groupSelection() {
-	sel := cv.SelectionNodes()
-	var nodes []*ble.Node
-	for _, e := range sel {
-		if n := cv.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := cv.SelectedDocNodes()
 	g, err := cv.WS.Group(nodes, "Group")
 	if err != nil {
 		cv.Status = err.Error()
@@ -1569,13 +1557,7 @@ func (cv *canvas) groupSelection() {
 }
 
 func (cv *canvas) ungroup() {
-	sel := cv.SelectionNodes()
-	var nodes []*ble.Node
-	for _, e := range sel {
-		if n := cv.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := cv.SelectedDocNodes()
 	if err := cv.WS.Ungroup(nodes...); err != nil {
 		cv.Status = err.Error()
 	}
@@ -1585,19 +1567,16 @@ func (cv *canvas) ungroup() {
 // among its siblings. Layers nearest the destination move first and a layer
 // stops behind a selected neighbour, so adjacent selected layers move together.
 func (cv *canvas) reorder(dir int) {
-	var nodes []*ble.Node
+	nodes := cv.SelectedDocNodes()
 	selected := map[*ble.Node]bool{}
-	for _, e := range cv.SelectionNodes() {
-		if n := cv.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-			selected[n] = true
-		}
+	for _, n := range nodes {
+		selected[n] = true
 	}
 	if len(nodes) == 0 {
 		return
 	}
 	slices.SortFunc(nodes, func(a, b *ble.Node) int { return dir * (b.Index() - a.Index()) })
-	_ = cv.WS.EditSimple("Reorder", func(d *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Reorder", func(d *ble.Document) {
 		for _, n := range nodes {
 			p := n.Parent()
 			sibs := d.Children
@@ -1610,7 +1589,7 @@ func (cv *canvas) reorder(dir int) {
 			}
 			d.Move(n, p, to)
 		}
-	})
+	}))
 }
 
 // canCreateComponent reports whether e is a plain layer that can become
@@ -1625,13 +1604,7 @@ func (cv *canvas) canCreateComponent(e *ble.Expanded) bool {
 }
 
 func (cv *canvas) createComponent() {
-	sel := cv.SelectionNodes()
-	var nodes []*ble.Node
-	for _, e := range sel {
-		if n := cv.DocNode(e); n != nil {
-			nodes = append(nodes, n)
-		}
-	}
+	nodes := cv.SelectedDocNodes()
 	if len(nodes) == 0 {
 		cv.Status = "Select layers to make a component"
 		return
@@ -1639,9 +1612,9 @@ func (cv *canvas) createComponent() {
 	var target *ble.Node
 	if len(nodes) == 1 {
 		target = nodes[0]
-		_ = cv.WS.EditSimple("Create component", func(_ *ble.Document) {
+		cv.showError(cv.WS.EditSimple("Create component", func(_ *ble.Document) {
 			target.Set("reusable", true)
-		})
+		}))
 		return
 	}
 	cv.WS.BeginGesture()
@@ -1651,9 +1624,9 @@ func (cv *canvas) createComponent() {
 		cv.Status = err.Error()
 		return
 	}
-	_ = cv.WS.EditSimple("Create component", func(_ *ble.Document) {
+	cv.showError(cv.WS.EditSimple("Create component", func(_ *ble.Document) {
 		g.Set("reusable", true)
-	})
+	}))
 	_ = cv.SelectByID([]string{g.ID})
 }
 
@@ -1745,22 +1718,22 @@ func (cv *canvas) insertIntoSlot(compID string) {
 		if !ok {
 			continue
 		}
-		_ = cv.WS.EditSimple("Insert into slot", func(d *ble.Document) {
+		cv.showError(cv.WS.EditSimple("Insert into slot", func(d *ble.Document) {
 			cv.setDescendant(ref, path, "children", []any{map[string]any{
 				"type": "ref", "ref": compID,
 				"id": d.NewID("ref"),
 				"x":  0.0, "y": 0.0,
 				"width": "fill", "height": "fill",
 			}})
-		})
+		}))
 	}
 }
 
 // pasteIntoSlot writes clipboard nodes into the selected slot as a
 // children-list replacement.
 func (cv *canvas) pasteIntoSlot(raw string) {
-	var p clipPayload
-	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+	p, ok := decodeClip(raw)
+	if !ok {
 		cv.Status = "Nothing to paste"
 		return
 	}
@@ -1807,8 +1780,8 @@ func (cv *canvas) replaceInsideInstance(raw string) {
 		cv.Status = "Select a layer inside an instance to replace"
 		return
 	}
-	var p clipPayload
-	if json.Unmarshal([]byte(raw), &p) != nil || p.Type != clipType || len(p.Nodes) == 0 {
+	p, ok := decodeClip(raw)
+	if !ok {
 		cv.Status = "Nothing to paste"
 		return
 	}

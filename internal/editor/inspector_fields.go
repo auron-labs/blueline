@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/textfmt"
 	"math"
 	"strconv"
 	"strings"
@@ -59,7 +60,7 @@ func tokenName(name string) string {
 }
 
 func formatNumber(v float64) string {
-	return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64)
+	return strconv.FormatFloat(ble.RoundTo(v, 2), 'f', -1, 64)
 }
 
 // numberOptions say what a numeric cell accepts and shows.
@@ -183,7 +184,7 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 		ui.Show(live(resolved), func() {
 			ui.Text(live(func() string {
 				_, col, _ := resolve()
-				return strconv.Itoa(int(math.Round(float64(col.A)/255*100))) + "%"
+				return textfmt.Percent(float64(col.A) / 255)
 			})).Style(s.FontSize(12), s.TextColor(appPalette().muted), s.SingleLine(true))
 		})
 	}

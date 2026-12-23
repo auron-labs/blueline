@@ -166,12 +166,12 @@ func colorTokenName(ref string) string {
 // groupColorTokens gathers the references matching query under the first part
 // of their names, in the order the parts first appear.
 func groupColorTokens(refs []string, query string) []tokenGroup {
-	query = strings.ToLower(strings.TrimSpace(query))
+	query = strings.TrimSpace(query)
 	var groups []tokenGroup
 	index := map[string]int{}
 	for _, ref := range refs {
 		name := colorTokenName(ref)
-		if !strings.Contains(strings.ToLower(name), query) {
+		if !matchesQuery(name, query) {
 			continue
 		}
 		group, _, found := strings.Cut(name, ".")

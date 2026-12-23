@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"blueline/internal/textfmt"
 	"slices"
 	"strings"
 
@@ -286,7 +287,7 @@ func (cv *canvas) addComponentCounts(labels *labelSet, view ui.Rect, ink canvasI
 		if !labelledIn(view, box) {
 			continue
 		}
-		text, w := cv.labels.natural("◆ "+count(g.count, "component", "components"), lookName)
+		text, w := cv.labels.natural("◆ "+textfmt.Count(g.count, "component", "components"), lookName)
 		at := ui.Rect{X: box.X, Y: box.Y - 20, W: w + 12, H: 16}
 		labels.add(canvasLabel{text: text, color: ink.component, at: at, x: at.X + 6, y: at.Y + 1, fill: ink.component.Alpha(.15)})
 	}

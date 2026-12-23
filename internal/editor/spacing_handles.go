@@ -289,7 +289,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 	v = max(v, 0)
 	d.shown = v
 
-	_ = cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
+	cv.showError(cv.WS.EditSimple(map[bool]string{true: "Set gap", false: "Set padding"}[h.gap], func(*ble.Document) {
 		if h.gap {
 			cv.setProp(e, "gap", v)
 			return
@@ -302,7 +302,7 @@ func (cv *canvas) applySpacingDrag(g *gesture, dp P, mods ui.Modifiers) {
 			}
 		}
 		cv.setProp(e, "padding", packPadding(sides, d.form))
-	})
+	}))
 }
 
 func (h spacingHandle) cursor() s.CursorShape {
@@ -345,7 +345,7 @@ func (cv *canvas) drawSpacingLabel(p *ui.Painter, h spacingHandle, active bool, 
 	if active {
 		value = cv.drag.space.shown
 	}
-	label := formatDistance(value)
+	label := formatNumber(value)
 	w := float32(len(label))*6.5 + 10
 	pill := ui.Rect{X: h.grip.X + h.grip.W/2 - w/2, Y: h.grip.Y - 20, W: w, H: 16}
 	if h.vertical && h.side == 0 {
