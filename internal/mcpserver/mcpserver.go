@@ -260,17 +260,15 @@ func toolResult(ctx context.Context, call backend, req *mcp.CallToolRequest, nam
 // toolhost.ImageResult) become image content with their details as text, text
 // results (read_skill) plain text, and everything else its JSON.
 func resultContent(result json.RawMessage) []mcp.Content {
-	var image toolhost.ImageResult
-	if json.Unmarshal(result, &image) == nil && image.Type == "image" {
-		content := []mcp.Content{&mcp.ImageContent{Data: image.Data, MIMEType: image.MimeType}}
-		if info, err := json.Marshal(image.Info); err == nil && len(image.Info) > 0 {
+	switch r := toolhost.DecodeResult(result).(type) {
+	case string:
+		return []mcp.Content{&mcp.TextContent{Text: r}}
+	case *toolhost.ImageResult:
+		content := []mcp.Content{&mcp.ImageContent{Data: r.Data, MIMEType: r.MimeType}}
+		if info, err := json.Marshal(r.Info); err == nil && len(r.Info) > 0 {
 			content = append(content, &mcp.TextContent{Text: string(info)})
 		}
 		return content
-	}
-	var text string
-	if json.Unmarshal(result, &text) == nil {
-		return []mcp.Content{&mcp.TextContent{Text: text}}
 	}
 	return []mcp.Content{&mcp.TextContent{Text: string(result)}}
 }
