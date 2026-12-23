@@ -64,10 +64,7 @@ func (a *editorApp) fillChoices(e *ble.Expanded, i int) {
 	}
 	setColor := func(label string, color any) { edit(label, ble.SetPaintColor(value(), i, color)) }
 	color := func() any { return ble.PaintColor(paint()) }
-	unlink := func() {
-		col, _ := render.EvalColor(s.Doc, color(), s.Doc.ThemeAt(a.fresh(e)))
-		setColor("Unlink fill color", colorHex(col))
-	}
+	unlink := func() { setColor("Unlink fill color", s.detachedColor(color(), a.fresh(e))) }
 
 	ui.Column().Key("fill-detail-"+key).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		if otherPaintNames[kind] == "" {

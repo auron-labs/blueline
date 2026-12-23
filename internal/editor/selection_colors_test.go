@@ -187,3 +187,19 @@ func TestSelectionColorsSectionAppearsOnlyForSeveralColours(t *testing.T) {
 		t.Fatal("section shown for a single colour")
 	}
 }
+
+func TestDetachingAColourThatDoesNotResolveKeepsIt(t *testing.T) {
+	d, err := ble.Parse(strings.NewReader(`{"version":"1","variables":{"brand":{"type":"color","value":"#112233"}},
+ "children":[{"type":"rectangle","id":"r","x":0,"y":0,"width":10,"height":10,"fill":"$gone"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newCanvas(d)
+	e := s.FindPath("r")
+	if got := s.detachedColor("$gone", e); got != "$gone" {
+		t.Errorf("detaching a missing token gave %v, want it kept", got)
+	}
+	if got := s.detachedColor("$brand", e); got != "#112233" {
+		t.Errorf("detaching $brand gave %v, want #112233", got)
+	}
+}

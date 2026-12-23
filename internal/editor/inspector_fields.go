@@ -175,8 +175,9 @@ func (a *editorApp) colorRow(e *ble.Expanded, key, label string, raw func() any,
 	}
 	if unlink == nil {
 		unlink = func() {
-			_, col, _ := resolve()
-			set(colorHex(col))
+			if ce := cur(); ce != nil {
+				set(a.cv.detachedColor(raw(), ce))
+			}
 		}
 	}
 	opacity := func() {
