@@ -6,6 +6,7 @@ package toolhost
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/ble"
+	"blueline/internal/imagestore"
 	"blueline/internal/session"
 	"blueline/internal/webfetch"
 	"context"
@@ -149,7 +150,7 @@ func (c *toolCall) findImage() (any, error) {
 	var res any
 	c.env.OnMain(func() {
 		res, err = c.edit(p.FilePath, s, func() (any, error) {
-			src, _, err := s.StoreImage(data)
+			src, _, err := imagestore.Store(s.Doc.Dir(), data)
 			if err != nil {
 				return nil, fmt.Errorf("find_image: %w", err)
 			}

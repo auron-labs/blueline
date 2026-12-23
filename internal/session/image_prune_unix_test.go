@@ -5,6 +5,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/imagestore"
 	"blueline/internal/undostore"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 // until the save has indexed its step.
 func TestPruneImagesSeesAnIndexWrittenWhileItReadsDesigns(t *testing.T) {
 	s, dir := storeSession(t)
-	url, _, err := s.StoreImage(pngBytes(t, 5, 5))
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 5, 5))
 	if err != nil {
 		t.Fatal(err)
 	}

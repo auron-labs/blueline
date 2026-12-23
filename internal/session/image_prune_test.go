@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/imagestore"
 	"blueline/internal/undostore"
 	"os"
 	"path/filepath"
@@ -14,13 +15,13 @@ func TestPruneImagesKeepsWhatDesignsUse(t *testing.T) {
 	s, dir := storeSession(t)
 	urls := make([]string, 0, 4)
 	for _, w := range []int{1, 2, 3, 4} {
-		url, _, err := s.StoreImage(pngBytes(t, w, 1))
+		url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, w, 1))
 		if err != nil {
 			t.Fatal(err)
 		}
 		urls = append(urls, url)
 	}
-	userFile := filepath.Join(dir, imageStoreDir, "mine.png")
+	userFile := filepath.Join(dir, imagestore.Dir, "mine.png")
 	if err := os.WriteFile(userFile, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +58,7 @@ func TestPruneImagesWithoutAStoreIsANoOp(t *testing.T) {
 
 func TestUndoStoresAPrunedImageAgain(t *testing.T) {
 	store, dir := storeSession(t)
-	url, _, err := store.StoreImage(pngBytes(t, 5, 5))
+	url, _, err := imagestore.Store(store.Doc.Dir(), pngBytes(t, 5, 5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +106,11 @@ func TestUndoStoresAPrunedImageAgain(t *testing.T) {
 
 func TestPruneImagesKeepsWhatSavedUndoHistoryUses(t *testing.T) {
 	s, dir := storeSession(t)
-	url, _, err := s.StoreImage(pngBytes(t, 5, 5))
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 5, 5))
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _, err := s.StoreImage(pngBytes(t, 6, 6))
+	other, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 6, 6))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestPruneImagesKeepsWhatSavedUndoHistoryUses(t *testing.T) {
 
 func TestPruneImagesIgnoresAnUnreadableUndoIndex(t *testing.T) {
 	s, dir := storeSession(t)
-	url, _, err := s.StoreImage(pngBytes(t, 5, 5))
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 5, 5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func TestPruneImagesIgnoresAnUnreadableUndoIndex(t *testing.T) {
 
 func TestPruneImagesWithoutAHistoryFolderStillPrunes(t *testing.T) {
 	s, dir := storeSession(t)
-	if _, _, err := s.StoreImage(pngBytes(t, 5, 5)); err != nil {
+	if _, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 5, 5)); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
@@ -201,7 +202,7 @@ func TestImagesAcrossFolders(t *testing.T) {
 	project := filepath.Join(dir, ".blueline")
 	mobile := filepath.Join(project, "mobile")
 	s.Doc.SetDir(mobile)
-	url, _, err := s.StoreImage(pngBytes(t, 7, 7))
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 7, 7))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestPruneImagesThroughASymlinkedDesignFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Doc.SetDir(project)
-	url, _, err := s.StoreImage(pngBytes(t, 7, 7))
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngBytes(t, 7, 7))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,16 +9,15 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/fonts"
+	"blueline/internal/imagestore"
 	"blueline/internal/rgba"
 	"blueline/internal/webfetch"
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"math"
 	"net/url"
 	"slices"
@@ -232,12 +231,11 @@ func (s *Session) storeImages(c *DOMCapture) (files map[string]string, missing i
 			missing++
 			continue
 		}
-		_, format, decodeErr := image.DecodeConfig(bytes.NewReader(data))
-		if decodeErr != nil {
+		name, _, err := imagestore.Store(s.Doc.Dir(), data)
+		if errors.Is(err, imagestore.ErrNotImage) {
 			missing++
 			continue
 		}
-		name, err := s.storeImage(data, format)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -802,7 +800,7 @@ func splitTopLevel(s string, sep rune) []string {
 // layer, as one undoable edit, and selects it. A pageURL, the address the
 // screenshot was taken at, is recorded as the design's "url" metadata.
 func (s *Session) AddScreenshot(png []byte, width, height, x, y float64, pageURL string) (*ble.Node, error) {
-	file, err := s.storeImage(png, "png")
+	file, _, err := imagestore.Store(s.Doc.Dir(), png)
 	if err != nil {
 		return nil, err
 	}

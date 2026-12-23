@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/imagestore"
 	"blueline/internal/session"
 	"bytes"
 	"crypto/sha256"
@@ -249,7 +250,7 @@ func TestUndoHistoryBringsBackAnImage(t *testing.T) {
 	if err := png.Encode(&pngData, img); err != nil {
 		t.Fatal(err)
 	}
-	url, _, err := s.StoreImage(pngData.Bytes())
+	url, _, err := imagestore.Store(s.Doc.Dir(), pngData.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}

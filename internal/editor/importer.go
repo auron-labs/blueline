@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/imagestore"
 	"blueline/internal/render"
 	"blueline/internal/session"
 	"encoding/xml"
@@ -55,7 +56,7 @@ type imagePlacement struct {
 }
 
 func (s *canvas) importImage(src string, pl imagePlacement) error {
-	url, cfg, err := s.StoreImageFile(src)
+	url, cfg, err := imagestore.StoreFile(s.Doc.Dir(), src)
 	if err != nil {
 		return err
 	}
