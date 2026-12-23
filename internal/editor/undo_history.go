@@ -1,13 +1,13 @@
 package editor
 
 // undo_history.go keeps the undo history of open designs on disk
-// (internal/undostore), so that it survives closing a design and quitting.
+// (internal/history), so that it survives closing a design and quitting.
 // A saved state finds its history by the hash of the bytes written, so the
 // history is offered only while the file is as the app left it.
 
 import (
 	"blueline/internal/ble"
-	"blueline/internal/undostore"
+	"blueline/internal/history"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -110,16 +110,12 @@ func writeDesign(w io.Writer, d *ble.Document) error {
 	return nil
 }
 
-func undoStoreFor(path string) (*undostore.Store, error) {
+func undoStoreFor(path string) (*history.UndoStore, error) {
 	h, err := historyStore()
 	if err != nil {
 		return nil, err
 	}
-	dir, err := h.UndoDir(path)
-	if err != nil {
-		return nil, err
-	}
-	return undostore.Open(dir), nil
+	return h.Undo(path)
 }
 
 func reportUndoHistory(path string, err error) {
@@ -162,7 +158,7 @@ func loadUndoHistory(ws *ble.Workspace, path string) {
 // collectUndoHistory deletes what the store's saved states no longer need,
 // off the main thread. The store holds back a save in progress, so no step
 // is deleted between being written and being indexed.
-func collectUndoHistory(store *undostore.Store, path string) {
+func collectUndoHistory(store *history.UndoStore, path string) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("collectUndoHistory", "editor")
 		if err := store.Collect(); err != nil {

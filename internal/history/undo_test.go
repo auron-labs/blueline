@@ -1,4 +1,4 @@
-package undostore
+package history
 
 import (
 	"blueline/internal/ble"
@@ -36,25 +36,25 @@ func count(t *testing.T, dir, suffix string) int {
 
 // save writes the stack as the index named for hash, and dates the index so
 // that saves made within one clock tick still order.
-func save(t *testing.T, s *Store, hash string, steps []ble.SavedStep, at time.Time) {
+func save(t *testing.T, s *UndoStore, hash string, steps []ble.SavedStep, at time.Time) {
 	t.Helper()
 	if err := s.Save(hash, steps); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(filepath.Join(s.dir, hash+indexSuffix), at, at); err != nil {
+	if err := os.Chtimes(filepath.Join(s.dir, hash+undoIndexSuffix), at, at); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestSaveAndLoadRoundTrip(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 3)
 	want := ws.CommittedText()
 	if err := s.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
 	}
 
-	steps, err := Open(s.dir).Load("abc")
+	steps, err := openUndo(s.dir).Load("abc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,14 +79,14 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 }
 
 func TestLoadWithoutAnIndexHasNoHistory(t *testing.T) {
-	steps, err := Open(t.TempDir()).Load("missing")
+	steps, err := openUndo(t.TempDir()).Load("missing")
 	if err != nil || len(steps) != 0 {
 		t.Fatalf("Load = %v, %v", steps, err)
 	}
 }
 
 func TestLoadStopsAtAMissingStepFile(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 4)
 	steps := ws.ExportHistory()
 	if err := s.Save("abc", steps); err != nil {
@@ -102,7 +102,7 @@ func TestLoadStopsAtAMissingStepFile(t *testing.T) {
 }
 
 func TestSaveWritesAGrownStepAgain(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 0)
 	frame := ws.Doc.Find("frame")
 	ws.Coalesce("move")
@@ -124,7 +124,7 @@ func TestSaveWritesAGrownStepAgain(t *testing.T) {
 	if err := s.Save("two", second); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, s.dir, stepSuffix); got != 1 {
+	if got := count(t, s.dir, undoStepSuffix); got != 1 {
 		t.Fatalf("%d step files, want the one step", got)
 	}
 	steps, err := s.Load("two")
@@ -142,11 +142,11 @@ func TestSaveWritesAGrownStepAgain(t *testing.T) {
 }
 
 func TestRetentionKeepsRecentIndexesAndCollectsUnusedSteps(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 0)
 	frame := ws.Doc.Find("frame")
 	start := time.Now().Add(-time.Hour)
-	const saves = KeepIndexes + 5
+	const saves = keepUndoIndexes + 5
 	var first []ble.SavedStep
 	for i := range saves {
 		if err := ws.EditSimple(fmt.Sprintf("Move %d", i), func(*ble.Document) { frame.Set("x", float64(i+1)) }); err != nil {
@@ -160,17 +160,17 @@ func TestRetentionKeepsRecentIndexesAndCollectsUnusedSteps(t *testing.T) {
 		// states become unused as their indexes expire.
 		save(t, s, fmt.Sprintf("state%02d", i), steps[len(steps)-1:], start.Add(time.Duration(i)*time.Second))
 	}
-	if got := count(t, s.dir, indexSuffix); got != KeepIndexes {
-		t.Fatalf("%d indexes, want %d", got, KeepIndexes)
+	if got := count(t, s.dir, undoIndexSuffix); got != keepUndoIndexes {
+		t.Fatalf("%d indexes, want %d", got, keepUndoIndexes)
 	}
-	if got := count(t, s.dir, stepSuffix); got != saves {
+	if got := count(t, s.dir, undoStepSuffix); got != saves {
 		t.Fatalf("%d step files before collecting, want %d", got, saves)
 	}
 	if err := s.Collect(); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, s.dir, stepSuffix); got != KeepIndexes {
-		t.Fatalf("%d step files after collecting, want %d", got, KeepIndexes)
+	if got := count(t, s.dir, undoStepSuffix); got != keepUndoIndexes {
+		t.Fatalf("%d step files after collecting, want %d", got, keepUndoIndexes)
 	}
 	if _, err := os.Stat(s.stepPath(first[0].ID)); err == nil {
 		t.Fatal("the step of an expired state was kept")
@@ -184,13 +184,13 @@ func TestRetentionKeepsRecentIndexesAndCollectsUnusedSteps(t *testing.T) {
 }
 
 func TestCollectKeepsStepsWrittenAfterBeingCollected(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 1)
 	steps := ws.ExportHistory()
 	if err := s.Save("one", steps); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(s.dir, "one"+indexSuffix)); err != nil {
+	if err := os.Remove(filepath.Join(s.dir, "one"+undoIndexSuffix)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Collect(); err != nil {
@@ -216,18 +216,18 @@ func TestImagesListsWhatKeptStepsReferTo(t *testing.T) {
 	if err := ws.Delete(doc.Find("shot")); err != nil {
 		t.Fatal(err)
 	}
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	if err := s.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
 	}
-	names, err := Images(s.dir)
+	names, err := undoImages(s.dir)
 	if err != nil || !names[name] || len(names) != 1 {
 		t.Fatalf("Images = %v, %v; want %s", names, err, name)
 	}
 }
 
 func TestSaveWritesStepsLoadedFromAnotherFolder(t *testing.T) {
-	from := Open(t.TempDir())
+	from := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 3)
 	if err := from.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
@@ -239,11 +239,11 @@ func TestSaveWritesStepsLoadedFromAnotherFolder(t *testing.T) {
 
 	// A copy of the design: its store has written nothing, and the steps have no
 	// content in memory.
-	to := Open(t.TempDir())
+	to := openUndo(t.TempDir())
 	if err := to.Save("abc", loaded); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, to.folder(), stepSuffix); got != 3 {
+	if got := count(t, to.folder(), undoStepSuffix); got != 3 {
 		t.Fatalf("%d step files in the new folder, want 3", got)
 	}
 	if steps, err := to.Load("abc"); err != nil || len(steps) != 3 {
@@ -252,7 +252,7 @@ func TestSaveWritesStepsLoadedFromAnotherFolder(t *testing.T) {
 }
 
 func TestSaveKeepsAStepThatGrewWhenAnOlderCopyIsSavedLater(t *testing.T) {
-	s := Open(t.TempDir())
+	s := openUndo(t.TempDir())
 	ws := editedWorkspace(t, 0)
 	frame := ws.Doc.Find("frame")
 	ws.Coalesce("move")
@@ -285,24 +285,27 @@ func TestSaveKeepsAStepThatGrewWhenAnOlderCopyIsSavedLater(t *testing.T) {
 	}
 }
 
-func TestMovedStoreReadsStepsFromTheNewFolder(t *testing.T) {
-	parent := t.TempDir()
-	oldDir, newDir := filepath.Join(parent, "old"), filepath.Join(parent, "new")
-	s := Open(oldDir)
-	ws := editedWorkspace(t, 2)
-	if err := s.Save("abc", ws.ExportHistory()); err != nil {
-		t.Fatal(err)
-	}
-	steps, err := s.Load("abc")
+func TestMoveCarriesAnOpenUndoHistoryAlong(t *testing.T) {
+	store := NewStore(filepath.Join(t.TempDir(), "History"))
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "old.ble"), filepath.Join(dir, "new.ble")
+	u, err := store.Undo(from)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(oldDir, newDir); err != nil {
+	ws := editedWorkspace(t, 2)
+	if err := u.Save("abc", ws.ExportHistory()); err != nil {
 		t.Fatal(err)
 	}
-	Move(oldDir, newDir)
-	if Open(newDir) != s {
-		t.Fatal("the store did not follow the folder")
+	steps, err := u.Load("abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Move(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := store.Undo(to); err != nil || moved != u {
+		t.Fatalf("the undo history did not follow the design: %v", err)
 	}
 	doc := ble.NewDocument()
 	doc.AddChild(nil, ble.NewNode("frame", "frame", map[string]any{"x": 2., "y": 0., "width": 10., "height": 10.}))
@@ -315,10 +318,10 @@ func TestMovedStoreReadsStepsFromTheNewFolder(t *testing.T) {
 
 func TestImagesSkipsUnreadableIndexes(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "bad"+indexSuffix), []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "bad"+undoIndexSuffix), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	names, err := Images(dir)
+	names, err := undoImages(dir)
 	if err != nil || len(names) != 0 {
 		t.Fatalf("Images = %v, %v", names, err)
 	}
