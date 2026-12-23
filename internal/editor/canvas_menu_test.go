@@ -2,10 +2,14 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"image"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/auron-labs/mygo/apptest"
 	"github.com/auron-labs/mygo/ui"
 )
 
@@ -112,14 +116,35 @@ func TestRightDragStillPansWithoutOpeningTheMenu(t *testing.T) {
 
 func TestExportFromAFramesMenuTargetsThatFrame(t *testing.T) {
 	tt, a, r := canvasMenuTester(t)
-	var got []string
-	a.onExportLayer = func(e *ble.Expanded) { got = append(got, e.Path()) }
+	apptest.Reset()
+	out := filepath.Join(t.TempDir(), "frame.png")
+	apptest.AnswerSave(out)
+	posted := make(chan func(), 1)
+	a.cv.runOnMain = func(f func()) { posted <- f }
 	tt.RightClickAt(pt(r.X+150, r.Y+50))
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Click("Export…"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got, []string{"one"}) || !slices.Equal(a.cv.Sel, []string{"one"}) {
-		t.Fatalf("exported %v with selection %v, want the frame one", got, a.cv.Sel)
+	if !slices.Equal(a.cv.Sel, []string{"one"}) {
+		t.Fatalf("selection %v, want the frame one", a.cv.Sel)
+	}
+	select {
+	case write := <-posted:
+		write()
+	case <-time.After(5 * time.Second):
+		t.Fatalf("nothing to export; dialogs %+v", apptest.Dialogs())
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	size, _, err := image.DecodeConfig(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size.Width != 800 || size.Height != 600 {
+		t.Fatalf("exported %dx%d, want the 400x300 frame one at 2x", size.Width, size.Height)
 	}
 }

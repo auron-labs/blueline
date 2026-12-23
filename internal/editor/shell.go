@@ -37,13 +37,8 @@ type shell struct {
 	notice string
 }
 
-// newShell is an app with the default preferences, kept in memory, that does
-// not run: there is no Dock to badge.
-func newShell() *shell {
-	sh := newShellWith(loadPrefs(""))
-	sh.desktop.setBadge = func(int) {}
-	return sh
-}
+// newShell is an app with the default preferences, kept in memory.
+func newShell() *shell { return newShellWith(loadPrefs("")) }
 
 func newShellWith(prefs *prefs) *shell {
 	sh := &shell{prefs: prefs, desktop: systemDesktop(), folded: map[string]bool{"Selection colours": true}}

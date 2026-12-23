@@ -29,8 +29,6 @@ type desktop struct {
 	inBackground func() bool
 	// notify shows a notification without blocking the caller.
 	notify func(id, title, body string)
-	// setBadge shows a count on the app icon.
-	setBadge func(int)
 	// raise brings the app window to the front.
 	raise func(*editorWindow)
 	// writeText puts text on the clipboard. Not c.WriteClipboard: on X11 that
@@ -51,7 +49,6 @@ func systemDesktop() desktop {
 				return nil
 			})
 		},
-		setBadge:  mygo.App.SetBadgeCount,
 		raise:     func(w *editorWindow) { w.win.Show(); w.win.Focus() },
 		writeText: mygo.Clipboard.WriteText,
 	}
@@ -63,7 +60,7 @@ func (sh *shell) clearAgentBadge() {
 		return
 	}
 	sh.unseenAlerts = 0
-	sh.desktop.setBadge(0)
+	mygo.App.SetBadgeCount(0)
 }
 
 // markUnseenReply flags the project for the sidebar when the person is not
@@ -109,7 +106,7 @@ func (a *editorApp) notifyAgent(title, body string) {
 		return
 	}
 	sh.unseenAlerts++
-	sh.desktop.setBadge(sh.unseenAlerts)
+	mygo.App.SetBadgeCount(sh.unseenAlerts)
 	const maxBody = 160
 	body = textfmt.Truncate(strings.Join(strings.Fields(body), " "), maxBody-1)
 	sh.desktop.notify(a.notificationID(), title, body)

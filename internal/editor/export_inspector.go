@@ -66,10 +66,6 @@ func (a *editorApp) exportLayer(e *ble.Expanded) {
 	if a.exportFormat == "" {
 		a.exportFormat, a.exportScale = "PNG", "2x"
 	}
-	if a.onExportLayer != nil {
-		a.onExportLayer(e)
-		return
-	}
 	a.exportSelection([]*ble.Expanded{e})
 }
 
@@ -83,7 +79,7 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 	if len(sel) == 0 {
 		def = session.SafeFileName(a.designName()) + "." + exportExtensions[format]
 	}
-	inBackground(onWindow(a.win), "editorApp.exportSelection", func() func() {
+	inBackground(s.runOnMain, "editorApp.exportSelection", func() func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export " + format, DefaultPath: def})
 		if err != nil || path == "" {
 			reportError(err)
