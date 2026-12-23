@@ -472,7 +472,7 @@ func loadForTest(t *testing.T, path string) *ble.Document {
 func TestATurnMayEditALibraryItCreatedButNotOthers(t *testing.T) {
 	f := newLibraryFixture(t)
 	project := projects.Project{Name: "Example", Path: f.root}
-	token, err := f.h.beginTurn(&project, filepath.Join(f.root, ".blueline", "Home.ble"))
+	token, err := f.h.beginTurnAs("", &project, filepath.Join(f.root, ".blueline", "Home.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}

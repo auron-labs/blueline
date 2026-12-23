@@ -43,15 +43,15 @@ func TestAgentTurnsSeeAndReachOnlyTheirOwnProject(t *testing.T) {
 	alone := filepath.Join(t.TempDir(), "loose.ble")
 	h.RegisterSession("", alone, session.New(ble.NewDocument()))
 
-	tokenOne, err := h.beginTurn(&one.project, one.designs[0])
+	tokenOne, err := h.beginTurnAs("", &one.project, one.designs[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokenTwo, err := h.beginTurn(&two.project, two.designs[0])
+	tokenTwo, err := h.beginTurnAs("", &two.project, two.designs[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokenLoose, err := h.beginTurn(nil, alone)
+	tokenLoose, err := h.beginTurnAs("", nil, alone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestOneAgentTurnPerProject(t *testing.T) {
 	two := newScopedProject(t, h, "Two", "profile")
 	alone := filepath.Join(t.TempDir(), "loose.ble")
 
-	token, err := h.beginTurn(&one.project, one.designs[0])
+	token, err := h.beginTurnAs("", &one.project, one.designs[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,21 +139,21 @@ func TestOneAgentTurnPerProject(t *testing.T) {
 	}
 	// The same project is refused, however the second window reaches it.
 	for _, design := range []string{one.designs[0], "other-window.ble"} {
-		if _, err := h.beginTurn(&one.project, design); err == nil || !strings.Contains(err.Error(), "already working in project One") {
+		if _, err := h.beginTurnAs("", &one.project, design); err == nil || !strings.Contains(err.Error(), "already working in project One") {
 			t.Errorf("second turn in project One from %s: %v", design, err)
 		}
 	}
-	if _, err := h.beginTurn(&two.project, two.designs[0]); err != nil {
+	if _, err := h.beginTurnAs("", &two.project, two.designs[0]); err != nil {
 		t.Errorf("another project was refused: %v", err)
 	}
-	if _, err := h.beginTurn(nil, alone); err != nil {
+	if _, err := h.beginTurnAs("", nil, alone); err != nil {
 		t.Errorf("a loose design was refused: %v", err)
 	}
-	if _, err := h.beginTurn(nil, alone); err == nil {
+	if _, err := h.beginTurnAs("", nil, alone); err == nil {
 		t.Error("two turns on one loose design")
 	}
 	h.EndTurn(token)
-	if _, err := h.beginTurn(&one.project, one.designs[0]); err != nil {
+	if _, err := h.beginTurnAs("", &one.project, one.designs[0]); err != nil {
 		t.Errorf("project One stayed busy after its turn ended: %v", err)
 	}
 }

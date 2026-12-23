@@ -288,7 +288,7 @@ func TestBrowserToolImportsWithinAnAgentTurn(t *testing.T) {
 	path := h.pathOfSession(s)
 	project := projects.Project{Name: "P", Path: filepath.Dir(filepath.Dir(path))}
 	versions := recordVersions(h)
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -192,7 +192,7 @@ func TestProjectToolsNeedAProject(t *testing.T) {
 	}
 	// An Agent panel turn acts on its own project, whatever else is focused.
 	other := projects.Project{Name: "Other", Path: t.TempDir()}
-	token, err := h.beginTurn(&other, "")
+	token, err := h.beginTurnAs("", &other, "")
 	if err != nil {
 		t.Fatal(err)
 	}

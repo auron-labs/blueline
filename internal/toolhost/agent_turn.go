@@ -180,10 +180,6 @@ func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Reques
 	}, nil
 }
 
-func (h *Host) beginTurn(project *projects.Project, design string) (string, error) {
-	return h.beginTurnAs("", project, design)
-}
-
 // beginTurnAs begins a turn under token, a conversation's, or under a new one
 // when token is empty. A token returns to use when its next turn begins.
 func (h *Host) beginTurnAs(token string, project *projects.Project, design string) (string, error) {

@@ -240,7 +240,7 @@ func TestRenameTokenInAnAgentTurnKeepsOneVersionAndUndoStepPerDesign(t *testing.
 	home := f.h.sessions[f.home]
 	homeBefore, homeDepth := docBytes(t, home), home.WS.UndoDepth()
 	settingsBefore := f.diskBytes(f.settings)
-	token, err := f.h.beginTurn(&projects.Project{Name: "Example", Path: filepath.Dir(filepath.Dir(f.path))}, "")
+	token, err := f.h.beginTurnAs("", &projects.Project{Name: "Example", Path: filepath.Dir(filepath.Dir(f.path))}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

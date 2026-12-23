@@ -10,7 +10,6 @@ import (
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
-	clist "container/list"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -19,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/jellydator/ttlcache/v3"
 )
 
 const (
@@ -36,9 +37,11 @@ const (
 	componentScanNodeCostBytes = 640
 )
 
-var (
-	componentScanCacheBudgetBytes int64 = 32 << 20
-	componentScanCacheMaxFiles          = 64
+// The component scan cache keeps at most this many files and this much
+// estimated memory.
+const (
+	componentScanCacheBudgetBytes = 32 << 20
+	componentScanCacheMaxFiles    = 64
 )
 
 type componentScanKey struct {
@@ -57,66 +60,37 @@ type componentScanEntry struct {
 }
 
 // componentScanCache is a small bounded LRU of immutable parsed-document
-// indexes. The scan keeps local references for the files in the current run,
-// so eviction can only cost a later run work, never correctness.
+// indexes, by canonical path. The scan keeps local references for the files in
+// the current run, so eviction can only cost a later run work, never
+// correctness.
 type componentScanCache struct {
-	mu      sync.Mutex
-	entries map[string]*clist.Element
-	lru     *clist.List
-	cost    int64
+	once  sync.Once
+	cache *ttlcache.Cache[string, *componentScanEntry]
 }
 
+func (c *componentScanCache) entries() *ttlcache.Cache[string, *componentScanEntry] {
+	c.once.Do(func() {
+		c.cache = ttlcache.New(
+			ttlcache.WithCapacity[string, *componentScanEntry](componentScanCacheMaxFiles),
+			ttlcache.WithMaxCost(componentScanCacheBudgetBytes, func(item ttlcache.CostItem[string, *componentScanEntry]) uint64 {
+				return uint64(item.Value.cost) //nolint:gosec // G115: put keeps every cost at least 1
+			}),
+		)
+	})
+	return c.cache
+}
+
+// get is the entry for path when it was made from the same revision, key.
 func (c *componentScanCache) get(path string, key componentScanKey) (*componentScanEntry, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
+	item := c.entries().Get(path)
+	if item == nil || item.Value().key != key {
 		return nil, false
 	}
-	element, ok := c.entries[path]
-	if !ok {
-		return nil, false
-	}
-	entry := element.Value.(*componentScanEntry)
-	if entry.key != key {
-		return nil, false
-	}
-	c.lru.MoveToFront(element)
-	return entry, true
+	return item.Value(), true
 }
 
 func (c *componentScanCache) put(path string, key componentScanKey, index *ble.SubtreeIndex, err error, cost int64) {
-	if cost < 1 {
-		cost = 1
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = map[string]*clist.Element{}
-		c.lru = clist.New()
-	}
-	if old, ok := c.entries[path]; ok {
-		c.cost -= old.Value.(*componentScanEntry).cost
-		c.lru.Remove(old)
-	}
-	entry := &componentScanEntry{key: key, index: index, err: err, cost: cost}
-	element := c.lru.PushFront(entry)
-	c.entries[path] = element
-	c.cost += cost
-	for c.cost > componentScanCacheBudgetBytes || len(c.entries) > componentScanCacheMaxFiles {
-		back := c.lru.Back()
-		if back == nil {
-			break
-		}
-		victim := back.Value.(*componentScanEntry)
-		c.cost -= victim.cost
-		for path, element := range c.entries {
-			if element == back {
-				delete(c.entries, path)
-				break
-			}
-		}
-		c.lru.Remove(back)
-	}
+	c.entries().Set(path, &componentScanEntry{key: key, index: index, err: err, cost: max(cost, 1)}, ttlcache.NoTTL)
 }
 
 type componentOpenSnapshot struct {
@@ -299,16 +273,13 @@ func componentScanCost(jsonBytes int, index *ble.SubtreeIndex) int64 {
 	return max(cost, 1)
 }
 
-// capComponentCandidate bounds the wire payload without hiding the match's
-// total shape: count, files and the omitted counts still describe everything,
-// while the occurrence and override samples give the agent enough locations
-// and example values to inspect the design itself. Occurrences are chosen
-// across files first so a multi-file candidate does not sample only the
-// checked file. Override values keep aligning with the returned occurrences.
-func capComponentCandidate(candidate ble.ComponentCandidate) ble.ComponentCandidate {
-	return capComponentCandidateWithin(candidate, componentCandidatePayloadBytes)
-}
-
+// capComponentCandidateWithin bounds the wire payload to payloadBytes without
+// hiding the match's total shape: count, files and the omitted counts still
+// describe everything, while the occurrence and override samples give the agent
+// enough locations and example values to inspect the design itself.
+// Occurrences are chosen across files first so a multi-file candidate does not
+// sample only the checked file. Override values keep aligning with the
+// returned occurrences.
 func capComponentCandidateWithin(candidate ble.ComponentCandidate, payloadBytes int) ble.ComponentCandidate {
 	if len(candidate.Occurrences) == 0 {
 		return candidate

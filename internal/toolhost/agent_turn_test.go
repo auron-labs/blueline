@@ -27,7 +27,7 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	cs := connectMCP(t, h)
 
 	// The MCP server identifies itself with the turn token it was launched with.
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if _, err := create("", "Sign in", "Romlin"); err == nil {
 		t.Fatal("create_design worked outside an agent turn")
 	}
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestTurnReportsTouchedScreens(t *testing.T) {
 	}
 	s := session.New(doc)
 	h := newTestHost(map[string]*session.Session{"/p/a.ble": s})
-	token, err := h.beginTurn(nil, "/p/a.ble")
+	token, err := h.beginTurnAs("", nil, "/p/a.ble")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,7 @@ func helperTurn(t *testing.T) (*Host, string, func(string) (any, error)) {
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, commentSession(t))
-	token, err := h.beginTurn(&projects.Project{Name: "P", Path: root}, path)
+	token, err := h.beginTurnAs("", &projects.Project{Name: "P", Path: root}, path)
 	if err != nil {
 		t.Fatal(err)
 	}
