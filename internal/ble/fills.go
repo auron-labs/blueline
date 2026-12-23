@@ -53,7 +53,8 @@ func SetPaintBlendMode(value any, i int, mode string) any {
 	})
 }
 
-// FillList returns value as a list of paints.
+// FillList returns value as a list of paints: none for nil, one entry for a
+// lone paint. A list value is returned itself, not a copy.
 func FillList(value any) []any {
 	switch value := value.(type) {
 	case nil:
@@ -96,7 +97,7 @@ func paintObject(paint any) map[string]any {
 	return map[string]any{"type": PaintColorType, "color": paint}
 }
 
-// AddFill appends a paint to a fill value.
+// AddFill appends a paint to a fill value; a lone paint becomes a list of two.
 func AddFill(value, paint any) any {
 	switch value := CloneValue(value).(type) {
 	case nil:
@@ -124,7 +125,8 @@ func RemoveFill(value any, i int) any {
 	return list
 }
 
-// MoveFill moves paint i to position to.
+// MoveFill moves paint i to position to. An index out of range leaves the
+// value as it is.
 func MoveFill(value any, i, to int) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) || to < 0 || to >= len(list) || i == to {
@@ -134,7 +136,8 @@ func MoveFill(value any, i, to int) any {
 	return slices.Insert(slices.Delete(list, i, i+1), to, paint)
 }
 
-// ReplaceFill replaces paint i with paint.
+// ReplaceFill replaces paint i with paint, keeping a lone paint lone. An index
+// out of range leaves the value as it is.
 func ReplaceFill(value any, i int, paint any) any {
 	list := FillList(CloneValue(value))
 	if i < 0 || i >= len(list) {

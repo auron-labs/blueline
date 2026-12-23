@@ -54,7 +54,8 @@ func (r Rect) Intersect(o Rect) Rect {
 	return Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
 }
 
-// Union returns the smallest rect containing both r and o.
+// Union is the smallest rect containing both r and o. An empty rect still
+// counts at its position.
 func (r Rect) Union(o Rect) Rect {
 	x, y := min(r.X, o.X), min(r.Y, o.Y)
 	return Rect{X: x, Y: y, W: max(r.X+r.W, o.X+o.W) - x, H: max(r.Y+r.H, o.Y+o.H) - y}

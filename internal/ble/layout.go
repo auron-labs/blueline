@@ -1,7 +1,7 @@
 package ble
 
 // layout.go implements the .ble flexbox-style layout: horizontal and
-// vertical directions, Padding, gap, justifyContent, alignItems,
+// vertical directions, padding, gap, justifyContent, alignItems,
 // fixed/fit_content/fill_container sizing (with fallbacks), absolute
 // children, and frame clipping flags.
 
@@ -289,7 +289,8 @@ func (e *Expanded) Name() string {
 	return e.Node.ID
 }
 
-// ByPath returns the expanded node at path, or nil.
+// ByPath returns the expanded node whose Path is path, or nil. Unlike Find it
+// does not accept a bare id or an instance's descendant key.
 func (l *LaidOut) ByPath(path string) *Expanded { return l.byPath[path] }
 
 // Screen reports whether e is a screen of the design: a top-level frame, or
@@ -509,9 +510,8 @@ func (ctx *layoutCtx) resolveSize(e *Expanded, t Theme, availW, availH float64) 
 			// Text and notes without an explicit size take their measured size.
 			wAuto, hAuto = "fit", "fit"
 		}
-		// Shapes with no natural size default to 100 like design tools'
-		// default dragged size when nothing constrains them; but absent
-		// width/height on a raw rectangle means 0 per schema literalness.
+		// Text that measures nothing is sized like a shape: an absent width
+		// or height is 0, as the file says it literally.
 		if natural.W == 0 && natural.H == 0 {
 			wAuto, hAuto = "fixed", "fixed"
 		}
@@ -910,7 +910,8 @@ func rawOf(n *Node, key string) any {
 // and content length, for contexts without a text engine.
 type EstimateMeasurer struct{}
 
-// MeasureText estimates text extents; see EstimateMeasurer.
+// MeasureText takes each character as 0.55 em wide and each line as 1.2 em
+// tall, wrapping at wrap when growth wraps.
 func (EstimateMeasurer) MeasureText(n *Node, d *Document, t Theme, content string, wrap float64, growth string) (w, h float64) {
 	fs := d.FontSize(n, t)
 	pad := 0.0
