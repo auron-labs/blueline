@@ -6,7 +6,7 @@ package ble
 // longer instances.
 
 import (
-	"encoding/json"
+	"blueline/internal/rgba"
 	"fmt"
 	"maps"
 	"math"
@@ -374,8 +374,8 @@ func isOnColor(ref string) bool {
 func comparableValue(kind string, value any) (string, bool) {
 	switch kind {
 	case "color":
-		color, ok := value.(string)
-		return normalizeColor(color), ok && normalizeColor(color) != ""
+		color, _ := value.(string)
+		return rgba.NormalizeHex(strings.TrimSpace(color))
 	case "number":
 		if f, ok := Number(value); ok {
 			return strconv.FormatFloat(f, 'g', -1, 64), true
@@ -390,23 +390,6 @@ func comparableValue(kind string, value any) (string, bool) {
 		return s, ok && s != ""
 	}
 	return "", false
-}
-
-// normalizeColor returns lower-case #rrggbb[aa] with an opaque alpha dropped,
-// or "" for anything that is not a hex colour.
-func normalizeColor(s string) string {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "#") {
-		return ""
-	}
-	r, g, b, a, ok := ParseHexColor(s)
-	if !ok {
-		return ""
-	}
-	if a == 255 {
-		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
-	}
-	return fmt.Sprintf("#%02x%02x%02x%02x", r, g, b, a)
 }
 
 func (c *bindingChecker) missingTokens(n *Node) []BindingFinding {
@@ -534,8 +517,7 @@ func comparableProps(n *Node, root bool) string {
 			delete(props, key)
 		}
 	}
-	raw, _ := json.Marshal(props)
-	return string(raw)
+	return string(canonicalJSON(props))
 }
 
 // BindToken binds one checked property of a node to a token as a single undo
@@ -790,12 +772,11 @@ func (l *LaidOut) OverlapFindings() []BindingFinding {
 	var findings []BindingFinding
 	for i, a := range l.Roots {
 		for _, b := range l.Roots[i+1:] {
-			ra, rb := l.Boxes[a], l.Boxes[b]
-			x, y := max(ra.X, rb.X), max(ra.Y, rb.Y)
-			w, h := min(ra.X+ra.W, rb.X+rb.W)-x, min(ra.Y+ra.H, rb.Y+rb.H)-y
-			if w <= 0 || h <= 0 {
+			shared := l.Boxes[a].Intersect(l.Boxes[b])
+			if shared.Empty() {
 				continue
 			}
+			x, y, w, h := shared.X, shared.Y, shared.W, shared.H
 			findings = append(findings, BindingFinding{NodeID: a.Node.ID, Kind: FindingOverlap, With: b.Node.ID, Problem: fmt.Sprintf(
 				"%q (%s) overlaps %q (%s) at x=%g y=%g width=%g height=%g; move one clear",
 				a.Node.Name(), a.Node.ID, b.Node.Name(), b.Node.ID, x, y, w, h)})

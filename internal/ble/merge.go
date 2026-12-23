@@ -39,24 +39,18 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 	if from == nil {
 		return renamed, notes, d.Validate()
 	}
-	if d.Blueline == nil {
-		d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-	}
-	to := d.Blueline
+	to := d.EnsureBlueline()
 	for _, font := range from.Fonts {
 		if !slices.Contains(to.Fonts, font) {
 			to.Fonts = append(to.Fonts, font)
 		}
 	}
-	used := map[string]bool{}
-	for _, c := range to.Comments {
-		used[c.ID] = true
-	}
+	names := newUniqueNames(usedCommentIDs(to.Comments))
 	for _, c := range from.Comments {
-		for i := len(to.Comments) + 1; used[c.ID]; i++ {
-			c.ID = fmt.Sprintf("c%d", i)
+		if names.used[c.ID] {
+			c.ID = names.take("c", len(to.Comments)+1, commentID)
 		}
-		used[c.ID] = true
+		names.used[c.ID] = true
 		to.Comments = append(to.Comments, c)
 	}
 	for _, key := range sortedKeys(from.Metadata) {
@@ -81,20 +75,15 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 // renameTaken renames the layers of d whose ids other uses, along with
 // everything in d that names them, and returns the old and new ids.
 func (d *Document) renameTaken(other *Document) map[string]string {
-	used := map[string]bool{}
-	other.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
-	own := map[string]bool{}
-	d.EachNode(func(n *Node) bool { own[n.ID] = true; return true })
+	used := other.usedIDs()
+	taken := d.usedIDs()
+	maps.Copy(taken, used)
+	names := newUniqueNames(taken)
 	renamed := map[string]string{}
 	d.EachNode(func(n *Node) bool {
-		if !used[n.ID] {
-			return true
+		if used[n.ID] {
+			renamed[n.ID] = names.take(n.ID, 2, func(i int) string { return nodeID(n.ID, i) })
 		}
-		id := n.ID
-		for i := 2; used[id] || own[id]; i++ {
-			id = fmt.Sprintf("%s-%d", n.ID, i)
-		}
-		renamed[n.ID], own[id] = id, true
 		return true
 	})
 	if len(renamed) == 0 {

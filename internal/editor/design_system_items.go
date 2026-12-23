@@ -456,7 +456,7 @@ func (a *editorApp) componentInspector(id string) {
 	sel := catalogueSelection{kindComponent, id}
 	label := func() string {
 		if component := a.cv.Doc.Reusable(id); component != nil {
-			return component.Label()
+			return component.Name()
 		}
 		return ""
 	}

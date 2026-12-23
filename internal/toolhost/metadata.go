@@ -45,7 +45,7 @@ func (c *toolCall) setMetadata() (any, error) {
 				case p.NodeID != "" && value == nil:
 					d.RemoveLayerMetadata(p.NodeID, key)
 				case p.NodeID != "":
-					d.SetLayerMetadata(p.NodeID, key, *value, ble.MetadataByAgent)
+					d.SetLayerMetadata(p.NodeID, key, *value, ble.ByAgent)
 				case value == nil:
 					d.RemoveMetadata(key)
 				default:

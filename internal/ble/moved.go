@@ -67,10 +67,8 @@ func headProps(head []byte) (map[string]any, bool) {
 		// A copy: head is the committed text, which must not change.
 		head = append(slices.Clip(open), '}')
 	}
-	dec := json.NewDecoder(bytes.NewReader(head))
-	dec.UseNumber()
 	var props map[string]any
-	if err := dec.Decode(&props); err != nil || dec.More() {
+	if err := decodeJSON(head, &props); err != nil {
 		return nil, false
 	}
 	return props, true

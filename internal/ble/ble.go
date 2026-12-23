@@ -1,10 +1,7 @@
-// Package ble implements the .ble document model: a typed node tree that
-// preserves absent-versus-explicit properties by keeping every serialized
-// field in a raw property map.
+// Package ble implements the .ble document model (format version 1): a typed
+// node tree that preserves absent-versus-explicit properties by keeping every
+// serialized field in a raw property map.
 package ble
-
-// ble.go implements the .ble document model (format version 1): a typed node tree that preserves absent-versus-explicit properties by
-// keeping every serialized field in a raw property map.
 
 import (
 	"blueline/internal/docpath"
@@ -34,8 +31,8 @@ const (
 	PenDevVersion = "2.22"
 )
 
-// NodeTypes is the set of node type names a .ble document accepts.
-var NodeTypes = map[string]bool{
+// nodeTypes is the set of node type names a .ble document accepts.
+var nodeTypes = map[string]bool{
 	"frame": true, "group": true, "rectangle": true, "ellipse": true,
 	"polygon": true, "path": true, "text": true, "note": true,
 	"icon": true, "script": true, "browser": true, "ref": true,
@@ -96,9 +93,6 @@ func (n *Node) Value(key string) any {
 }
 
 func (n *Node) get(key string) (any, bool) {
-	if n.props == nil {
-		return nil, false
-	}
 	v, ok := n.props[key]
 	return v, ok
 }
@@ -106,9 +100,9 @@ func (n *Node) get(key string) (any, bool) {
 // Revision returns a value that differs after any node mutation, library
 // load or committed workspace change of this document, so a view can tell
 // that something may have changed without comparing documents.
-func (d *Document) Revision() uint64 { return atomic.LoadUint64(&d.rev) }
+func (d *Document) Revision() uint64 { return d.rev.Load() }
 
-var documentInstanceSeq uint64
+var documentInstanceSeq atomic.Uint64
 
 // InstanceID returns a process-unique identity for this document object. It
 // is not serialized, survives ReplaceWith, and differs for every newly
@@ -116,12 +110,12 @@ var documentInstanceSeq uint64
 // documents apart even when their revision counters happen to agree.
 func (d *Document) InstanceID() uint64 {
 	for {
-		id := atomic.LoadUint64(&d.instance)
+		id := d.instance.Load()
 		if id != 0 {
 			return id
 		}
-		next := atomic.AddUint64(&documentInstanceSeq, 1)
-		if atomic.CompareAndSwapUint64(&d.instance, 0, next) {
+		next := documentInstanceSeq.Add(1)
+		if d.instance.CompareAndSwap(0, next) {
 			return next
 		}
 	}
@@ -130,7 +124,7 @@ func (d *Document) InstanceID() uint64 {
 // touch advances the revision; a detached node has no document to advance.
 func (d *Document) touch() {
 	if d != nil {
-		atomic.AddUint64(&d.rev, 1)
+		d.rev.Add(1)
 	}
 }
 
@@ -180,12 +174,7 @@ func (n *Node) Num(key string) (float64, bool) {
 
 // NumOr returns property key as a number, or d when it is absent or not a
 // number.
-func (n *Node) NumOr(key string, d float64) float64 {
-	if v, ok := n.Num(key); ok {
-		return v
-	}
-	return d
-}
+func (n *Node) NumOr(key string, d float64) float64 { return numberOr(n.props[key], d) }
 
 func (n *Node) boolean(key string) (bool, bool) {
 	if v, ok := n.get(key); ok {
@@ -273,20 +262,13 @@ func (n *Node) Name() string {
 	return strings.ToUpper(n.Type[:1]) + n.Type[1:]
 }
 
-// Label returns the node's Name, or "<type> <id>" when it has none.
-func (n *Node) Label() string {
-	if name := n.Name(); name != "" {
-		return name
-	}
-	return n.Type + " " + n.ID
-}
-
 // Path returns the node's id path from the top level, e.g. "a/b/c".
 func (n *Node) Path() string {
-	parts := []string{n.ID}
-	for p := n.parent; p != nil; p = p.parent {
-		parts = append([]string{p.ID}, parts...)
+	var parts []string
+	for p := n; p != nil; p = p.parent {
+		parts = append(parts, p.ID)
 	}
+	slices.Reverse(parts)
 	return strings.Join(parts, "/")
 }
 
@@ -314,27 +296,6 @@ func (n *Node) ReID(newID func(prefix string) string) {
 	n.ID = newID(n.Type)
 	for _, k := range n.children {
 		k.ReID(newID)
-	}
-}
-
-// CloneValue deep-copies a property value's maps and slices; scalars are
-// returned unchanged.
-func CloneValue(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		m := map[string]any{}
-		for k, x := range t {
-			m[k] = CloneValue(x)
-		}
-		return m
-	case []any:
-		s := make([]any, len(t))
-		for i, x := range t {
-			s[i] = CloneValue(x)
-		}
-		return s
-	default:
-		return v
 	}
 }
 
@@ -402,8 +363,8 @@ type Document struct {
 
 	dir      string
 	libs     map[string]*Document
-	rev      uint64
-	instance uint64
+	rev      atomic.Uint64
+	instance atomic.Uint64
 	libErrs  map[string]error
 	// ThemeOverride is the app's active theme selection per axis
 	// (session-level, not serialized).
@@ -421,11 +382,13 @@ func (d *Document) ReplaceWith(other *Document) {
 	if rec != nil {
 		rec.recordReplaced(d)
 	}
-	rev := d.Revision()
-	instance := atomic.LoadUint64(&d.instance)
-	*d = *other
-	atomic.StoreUint64(&d.rev, rev+1)
-	atomic.StoreUint64(&d.instance, instance)
+	d.Version, d.Themes, d.Imports, d.Variables = other.Version, other.Themes, other.Imports, other.Variables
+	d.Children, d.Blueline = other.Children, other.Blueline
+	d.scripts, d.frozen, d.prepared = other.scripts, other.frozen, other.prepared
+	d.source, d.hasSource = other.source, other.hasSource
+	d.dir, d.libs, d.libErrs = other.dir, other.libs, other.libErrs
+	d.ThemeOverride, d.FrameThemes = other.ThemeOverride, other.FrameThemes
+	d.touch()
 	d.attach()
 	d.changes = changes{all: true, rec: rec}
 	if rec != nil {
@@ -485,8 +448,8 @@ func (d *Document) Library(alias string) *Document {
 	return d.libs[alias]
 }
 
-// DropLibrary removes a loaded library, simulating an unavailable dependency.
-func (d *Document) DropLibrary(alias string) { delete(d.libs, alias) }
+// dropLibrary removes a loaded library, simulating an unavailable dependency.
+func (d *Document) dropLibrary(alias string) { delete(d.libs, alias) }
 
 // ImportPath resolves alias's import path against the document's directory.
 func (d *Document) ImportPath(alias string) string {
@@ -506,12 +469,7 @@ func (d *Document) Find(id string) *Node {
 		}
 		return nil
 	}
-	for _, c := range d.Children {
-		if f := c.Find(id); f != nil {
-			return f
-		}
-	}
-	return nil
+	return d.FindLocal(id)
 }
 
 // FindLocal finds id among this document's own nodes, without following
@@ -638,10 +596,8 @@ type rawDocument struct {
 
 // decodeDocument decodes a .ble document and checks its version.
 func decodeDocument(data []byte) (*rawDocument, error) {
-	dec := json.NewDecoder(bytes.NewReader(StripJSONC(data)))
-	dec.UseNumber()
 	var raw rawDocument
-	if err := dec.Decode(&raw); err != nil {
+	if err := decodeJSON(StripJSONC(data), &raw); err != nil {
 		return nil, fmt.Errorf("not a .ble document: %w", err)
 	}
 	if raw.Version != FormatVersion {
@@ -767,9 +723,7 @@ type nodeJSON struct {
 
 func (n *nodeJSON) UnmarshalJSON(data []byte) error {
 	var all map[string]any
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	if err := dec.Decode(&all); err != nil {
+	if err := decodeJSON(data, &all); err != nil {
 		return fmt.Errorf("decode node: %w", err)
 	}
 	return n.fromMap(all)
@@ -828,9 +782,7 @@ func nodeFromJSON(cj *nodeJSON) (*Node, error) {
 // MarshalJSON serializes the node for encoding/json.
 func (n *Node) MarshalJSON() ([]byte, error) {
 	m := map[string]any{}
-	for k, v := range n.props {
-		m[k] = v
-	}
+	maps.Copy(m, n.props)
 	m["id"] = n.ID
 	m["type"] = n.Type
 	if len(n.children) > 0 {
@@ -923,12 +875,7 @@ func (t *docText) bytes() []byte {
 }
 
 // sameText reports whether two chunks are one slice or have equal bytes.
-func sameText(a, b []byte) bool {
-	if len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0]) {
-		return true
-	}
-	return bytes.Equal(a, b)
-}
+func sameText(a, b []byte) bool { return sameChunk(a, b) || bytes.Equal(a, b) }
 
 // equal reports whether two texts are the same bytes. Replacing a layer with
 // an identical one leaves the text equal.
@@ -971,7 +918,7 @@ func (d *Document) writeTail(b *bytes.Buffer) error {
 	b.WriteString("]")
 	if d.Blueline != nil {
 		var meta bytes.Buffer
-		if err := writeCompactJSON(&meta, d.Blueline); err != nil {
+		if err := newJSONWriter(&meta).value(d.Blueline); err != nil {
 			return err
 		}
 		b.WriteString(",\n  \"blueline\": ")
@@ -1068,10 +1015,6 @@ func (d *Document) textFrom(prev *docText, touched map[*Node]bool) (*docText, er
 		t.chunks[i] = bytes.Clone(layer.Bytes())
 	}
 	return t, nil
-}
-
-func writeCompactJSON(b *bytes.Buffer, v any) error {
-	return newJSONWriter(b).value(v)
 }
 
 // jsonWriter writes compact JSON values into one buffer with a single encoder,
@@ -1335,10 +1278,10 @@ func (d *Document) Clone() *Document {
 		libs:          d.libs,
 		libErrs:       d.libErrs,
 		Themes:        cloneStringSlices(d.Themes),
-		Imports:       cloneStringMap(d.Imports),
+		Imports:       maps.Clone(d.Imports),
 		Variables:     map[string]*Variable{},
 		Blueline:      d.Blueline.Clone(),
-		ThemeOverride: Theme(cloneStringMap(d.ThemeOverride)),
+		ThemeOverride: maps.Clone(d.ThemeOverride),
 	}
 	for id, theme := range d.FrameThemes {
 		c.SetFrameTheme(id, theme)
@@ -1353,17 +1296,6 @@ func (d *Document) Clone() *Document {
 		c.Children = append(c.Children, ch.Clone())
 	}
 	c.attach()
-	return c
-}
-
-func cloneStringMap(m map[string]string) map[string]string {
-	if m == nil {
-		return nil
-	}
-	c := map[string]string{}
-	for k, v := range m {
-		c[k] = v
-	}
 	return c
 }
 
@@ -1424,22 +1356,11 @@ func (n *Node) Remove() {
 	n.doc.touch()
 	// Record while the node still has its layer.
 	n.doc.recordRemoval(n)
-	if n.parent == nil {
-		d := n.doc
-		for i, c := range d.Children {
-			if c == n {
-				d.Children = append(d.Children[:i], d.Children[i+1:]...)
-				break
-			}
-		}
-	} else {
-		p := n.parent
-		for i, c := range p.children {
-			if c == n {
-				p.children = append(p.children[:i], p.children[i+1:]...)
-				break
-			}
-		}
+	// Not slices.Delete: it would nil the vacated tail slot, which a caller
+	// still ranging over the old child slice would then visit.
+	sibs := n.doc.childSlot(n.parent)
+	if i := slices.Index(*sibs, n); i >= 0 {
+		*sibs = append((*sibs)[:i], (*sibs)[i+1:]...)
 	}
 	n.parent = nil
 }
@@ -1461,14 +1382,8 @@ func (d *Document) Insert(parent *Node, index int, n *Node) {
 	}
 	d.recordAttach(parent, n)
 	n.attachTo(d, parent)
-	sibs := &d.Children
-	if parent != nil {
-		sibs = &parent.children
-	}
-	index = max(0, min(index, len(*sibs)))
-	*sibs = append(*sibs, nil)
-	copy((*sibs)[index+1:], (*sibs)[index:])
-	(*sibs)[index] = n
+	sibs := d.childSlot(parent)
+	*sibs = slices.Insert(*sibs, max(0, min(index, len(*sibs))), n)
 	d.recordInsert(n)
 }
 
@@ -1477,60 +1392,11 @@ func (n *Node) siblings() []*Node {
 	if n == nil {
 		return nil
 	}
-	if n.parent == nil {
-		return n.doc.Children
-	}
-	return n.parent.children
+	return n.doc.childList(n.parent)
 }
 
 // Index returns n's position among its siblings, or -1 when it has none.
-func (n *Node) Index() int {
-	for i, c := range n.siblings() {
-		if c == n {
-			return i
-		}
-	}
-	return -1
-}
-
-// NewID returns a fresh "<prefix>-<n>" id that is unused in the document.
-func (d *Document) NewID(prefix string) string {
-	if prefix == "" {
-		prefix = "node"
-	}
-	used := map[string]bool{}
-	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
-	for i := 1; ; i++ {
-		id := fmt.Sprintf("%s-%d", prefix, i)
-		if !used[id] {
-			return id
-		}
-	}
-}
-
-// IDAllocator returns a generator of ids that are unused in the document and
-// never repeat, so a batch of nodes can be built before any is added.
-// NewID alone repeats an id until its node is in the tree.
-func (d *Document) IDAllocator() func(prefix string) string {
-	used := map[string]bool{}
-	d.EachNode(func(n *Node) bool { used[n.ID] = true; return true })
-	// next resumes each prefix where its last search stopped; probing from 1
-	// on every call makes building N nodes quadratic.
-	next := map[string]int{}
-	return func(prefix string) string {
-		if prefix == "" {
-			prefix = "node"
-		}
-		for i := max(next[prefix], 1); ; i++ {
-			id := prefix + "-" + strconv.Itoa(i)
-			if !used[id] {
-				used[id] = true
-				next[prefix] = i + 1
-				return id
-			}
-		}
-	}
-}
+func (n *Node) Index() int { return slices.Index(n.siblings(), n) }
 
 func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))

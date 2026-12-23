@@ -11,7 +11,6 @@ import (
 	"blueline/internal/render"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,7 +73,7 @@ func (c *pathContext) shape(id string) (layer, error) {
 		if e.Node.Type == "text" {
 			return layer{}, errors.New("text has no outline to combine. Use rectangles, ellipses, polygons or paths")
 		}
-		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Label())
+		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Name())
 	}
 	return layer{e: e, chain: c.d.ChainOf(c.laid, e), box: c.laid.Boxes[e]}, nil
 }
@@ -203,7 +202,7 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 	}
 	n, t := l.e.Node, c.d.ThemeAt(l.e)
 	if !hasPaint(n.Value("stroke")) {
-		return nil, fmt.Errorf("%s has no stroke to outline", n.Label())
+		return nil, fmt.Errorf("%s has no stroke to outline", n.Name())
 	}
 	width := c.d.StrokeWidth(n, t)
 	lineCap, join := strokeEnds(c.d, n, t)
@@ -225,12 +224,12 @@ func OutlineStroke(d *ble.Document, meas ble.Measurer, id string) (*ble.Node, er
 		ring = base.Stroke(2*width, lineCap, join, vec.Tolerance).Not(closed(base))
 	}
 	if ring.Empty() {
-		return nil, fmt.Errorf("%s has no visible stroke to outline", n.Label())
+		return nil, fmt.Errorf("%s has no visible stroke to outline", n.Name())
 	}
 	mapPoint := c.toParent(l, l.e.Parent)
 	ring = ring.TransformFunc(mapPoint)
 
-	result, err := c.pathLayer(n.Label()+" outline", ring, l.e.Parent)
+	result, err := c.pathLayer(n.Name()+" outline", ring, l.e.Parent)
 	if err != nil {
 		return nil, err
 	}
@@ -284,8 +283,8 @@ func (c *pathContext) pathLayer(name string, p *vec.Path, parent *ble.Expanded) 
 		return nil, errors.New("the result has no area")
 	}
 	props := map[string]any{
-		"name": name, "x": round3(b.X0), "y": round3(b.Y0),
-		"width": round3(b.W()), "height": round3(b.H()),
+		"name": name, "x": ble.RoundTo(b.X0, 3), "y": ble.RoundTo(b.Y0, 3),
+		"width": ble.RoundTo(b.W(), 3), "height": ble.RoundTo(b.H(), 3),
 		"geometry": pathData(p.Translate(-b.X0, -b.Y0)),
 	}
 	if parent != nil && parent.Node.Type == "frame" {
@@ -296,12 +295,10 @@ func (c *pathContext) pathLayer(name string, p *vec.Path, parent *ble.Expanded) 
 	return ble.NewNode(c.d.NewID("path"), "path", props), nil
 }
 
-func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
-
 // pathData writes p as SVG path data with millesimal precision.
 func pathData(p *vec.Path) string {
 	var sb strings.Builder
-	num := func(v float64) string { return strconv.FormatFloat(round3(v), 'f', -1, 64) }
+	num := func(v float64) string { return strconv.FormatFloat(ble.RoundTo(v, 3), 'f', -1, 64) }
 	pt := func(q vec.Point) string { return num(q.X) + " " + num(q.Y) }
 	for s := p.ReplaceArcs().Scanner(); s.Scan(); {
 		switch s.Cmd() {

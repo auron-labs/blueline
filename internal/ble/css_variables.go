@@ -5,6 +5,7 @@ package ble
 // Tokens go through the same plan and apply path as the token JSON import.
 
 import (
+	"blueline/internal/rgba"
 	"errors"
 	"fmt"
 	"maps"
@@ -222,8 +223,8 @@ func (t *cssTokens) convertReference(name, raw, target, fallback string) (Interc
 
 func cssLiteralToken(name, raw string) InterchangeToken {
 	entry := InterchangeToken{Name: name, Path: "--" + name}
-	if color, ok := ParseCSSColor(raw); ok {
-		entry.Value, entry.NativeType, entry.DTCGType, entry.Group = color, "color", "color", "Colors"
+	if color, ok := rgba.ParseCSS(raw); ok {
+		entry.Value, entry.NativeType, entry.DTCGType, entry.Group = color.Hex(), "color", "color", "Colors"
 	} else if m := cssDimension.FindStringSubmatch(raw); m != nil {
 		v, _ := strconv.ParseFloat(m[1], 64)
 		if m[2] == "rem" {

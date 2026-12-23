@@ -8,11 +8,11 @@ import (
 
 func TestCommentsAreUndoableAndSurviveSaveAndLoad(t *testing.T) {
 	ws, _ := historyDoc(t)
-	first, err := ws.AddComment(CommentByPerson, "  Tighten this up ", "a", nil)
+	first, err := ws.AddComment(ByPerson, "  Tighten this up ", "a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := ws.AddComment(CommentByAgent, "Loose note", "", &CommentPoint{X: 40, Y: 12})
+	second, err := ws.AddComment(ByAgent, "Loose note", "", &CommentPoint{X: 40, Y: 12})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestCommentsAreUndoableAndSurviveSaveAndLoad(t *testing.T) {
 
 func TestCommentOnDeletedLayerStaysInTheFile(t *testing.T) {
 	ws, _ := historyDoc(t)
-	c, err := ws.AddComment(CommentByPerson, "Align with b", "a", nil)
+	c, err := ws.AddComment(ByPerson, "Align with b", "a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

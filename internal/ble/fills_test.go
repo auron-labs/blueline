@@ -96,14 +96,17 @@ func TestPaintOpacity(t *testing.T) {
 	if got := fillJSON(t, SetPaintOpacity("#112233", 0, 0.5)); got != `"#11223380"` {
 		t.Errorf("set solid opacity = %s", got)
 	}
-	grad := NewGradient("#112233")
+	grad := newGradient("#112233")
 	if got := SetPaintOpacity(grad, 0, 0.25).(map[string]any)["opacity"]; got != 0.25 {
 		t.Errorf("gradient opacity = %v", got)
 	}
 	if o, ok := PaintOpacity(grad); !ok || o != 1 {
 		t.Errorf("default gradient opacity = %v, %v", o, ok)
 	}
-	if got, ok := WithColorAlpha("#abc", 1); !ok || got != "#AABBCC" {
+	if got, ok := withColorAlpha("#abc", 1); !ok || got != "#AABBCC" {
 		t.Errorf("full alpha = %q", got)
+	}
+	if got := fillJSON(t, SetPaintOpacity("#abcd", 0, 0.5)); got != `"#AABBCC80"` {
+		t.Errorf("#RGBA opacity = %s", got)
 	}
 }

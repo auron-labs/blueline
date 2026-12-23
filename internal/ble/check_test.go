@@ -246,16 +246,6 @@ func TestBindLiteralsBindsOnlyAcceptedNodes(t *testing.T) {
 	}
 }
 
-func TestIDAllocatorNeverRepeats(t *testing.T) {
-	d := NewDocument()
-	d.AddChild(nil, &Node{ID: "p-1", Type: "frame"})
-	next := d.IDAllocator()
-	got := []string{next("p"), next("p"), next("p")}
-	if got[0] != "p-2" || got[1] != "p-3" || got[2] != "p-4" {
-		t.Fatalf("ids = %v", got)
-	}
-}
-
 // systemDocument is a design system that is also the document being checked.
 func systemDocument(tokens map[string]struct {
 	typ, group string

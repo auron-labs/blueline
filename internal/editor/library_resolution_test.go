@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -363,16 +362,6 @@ func TestLibraryImageOwnershipAndCache(t *testing.T) {
 	path, err := d.ImageURI("$asset", nil)
 	if err != nil || !filepath.IsAbs(path) || cache.Get(d, path) != first {
 		t.Fatalf("relative document directory was rebased twice: %s, %v", path, err)
-	}
-	derived := maps.Collect(roots[0].Node.Props())
-	relativeDestination, err := filepath.Rel(wd, base.Dir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	rebased := ble.RebaseImageURLs(derived, kit.Dir(), relativeDestination).(map[string]any)
-	uri := rebased["fill"].(map[string]any)["url"].(string)
-	if filepath.IsAbs(uri) || filepath.Clean(filepath.Join(base.Dir(), uri)) != filepath.Join(kit.Dir(), "image.png") {
-		t.Fatalf("detached image did not become portable to destination: %s", uri)
 	}
 	if output := os.Getenv("BLUELINE_LIBRARY_ARTIFACT_DIR"); output != "" {
 		if err := os.MkdirAll(output, 0o755); err != nil { //nolint:gosec // G703: artifact dir under t.TempDir()

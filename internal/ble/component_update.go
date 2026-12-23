@@ -7,8 +7,6 @@ package ble
 
 import (
 	"blueline/internal/docpath"
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -49,12 +47,6 @@ func componentIndex(d *Document) map[string]*Node {
 	return out
 }
 
-func sameJSON(a, b any) bool {
-	x, errA := json.Marshal(a)
-	y, errB := json.Marshal(b)
-	return errA == nil && errB == nil && bytes.Equal(x, y)
-}
-
 // libraryDefault is the library's own value for a contract token: the
 // recorded default while it is bound, else the variable's value.
 func (d *Document) libraryDefault(name string) any {
@@ -77,7 +69,7 @@ func DiffComponentLibraries(vendored, next *Document) LibraryDiff {
 		switch {
 		case !ok:
 			diff.ComponentsAdded = append(diff.ComponentsAdded, ComponentChange{id, newComps[id].Str("name")})
-		case !sameJSON(old, newComps[id]):
+		case !sameValue(old, newComps[id]):
 			diff.ComponentsChanged = append(diff.ComponentsChanged, ComponentChange{id, newComps[id].Str("name")})
 		}
 	}
@@ -96,7 +88,7 @@ func DiffComponentLibraries(vendored, next *Document) LibraryDiff {
 			diff.TokensRetyped = append(diff.TokensRetyped, TokenRetype{token.Name, oldLib.Contract[i].Type, token.Type})
 		default:
 			from, to := vendored.libraryDefault(token.Name), next.libraryDefault(token.Name)
-			if !sameJSON(from, to) {
+			if !sameValue(from, to) {
 				diff.TokensDefaultChanged = append(diff.TokensDefaultChanged, TokenDefault{token.Name, token.Type, from, to})
 			}
 		}

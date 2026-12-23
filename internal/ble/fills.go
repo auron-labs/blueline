@@ -7,9 +7,8 @@ package ble
 // is added.
 
 import (
-	"fmt"
+	"blueline/internal/rgba"
 	"slices"
-	"strings"
 )
 
 // Paint type names.
@@ -17,6 +16,7 @@ const (
 	PaintColorType    = "color"
 	PaintGradientType = "gradient"
 	PaintImageType    = "image"
+	PaintShaderType   = "shader"
 )
 
 // BlendModes are the format's blend modes in the order a menu lists them; the
@@ -113,7 +113,7 @@ func RemoveFill(value any, i int) any {
 	if i < 0 || i >= len(list) {
 		return value
 	}
-	list = append(list[:i], list[i+1:]...)
+	list = slices.Delete(list, i, i+1)
 	if len(list) == 0 {
 		return nil
 	}
@@ -130,9 +130,7 @@ func MoveFill(value any, i, to int) any {
 		return value
 	}
 	paint := list[i]
-	list = append(list[:i], list[i+1:]...)
-	list = append(list[:to], append([]any{paint}, list[to:]...)...)
-	return list
+	return slices.Insert(slices.Delete(list, i, i+1), to, paint)
 }
 
 // ReplaceFill replaces paint i with paint.
@@ -171,16 +169,16 @@ func SetPaintEnabled(value any, i int, enabled bool) any {
 	})
 }
 
-// NewGradient is a top-to-bottom linear gradient from color to transparent.
-func NewGradient(color any) map[string]any {
+// newGradient is a top-to-bottom linear gradient from color to transparent.
+func newGradient(color any) map[string]any {
 	end := any("#FFFFFF00")
 	if s, ok := color.(string); ok {
-		if rgb, ok := hexRGB(s); ok {
-			end = "#" + rgb + "00"
+		if c, ok := rgba.ParseHex(s); ok {
+			end = c.WithAlpha(0).Hex()
 		}
 	}
 	if color == nil {
-		color = "#D9D9D9"
+		color = DefaultFillColor
 	}
 	return map[string]any{
 		"type": PaintGradientType, "gradientType": "linear", "rotation": 180.0,
@@ -200,15 +198,15 @@ func ConvertPaint(paint any, to string) any {
 	var out map[string]any
 	switch to {
 	case PaintGradientType:
-		out = NewGradient(paintColorOf(paint))
+		out = newGradient(paintColorOf(paint))
 	case PaintImageType:
 		out = map[string]any{"type": PaintImageType, "mode": "cover"}
 	case PaintMeshGradientType:
-		out = NewMeshGradient(paintColorOf(paint))
+		out = newMeshGradient(paintColorOf(paint))
 	default:
 		color := paintColorOf(paint)
 		if color == nil {
-			color = "#D9D9D9"
+			color = DefaultFillColor
 		}
 		out = map[string]any{"type": PaintColorType, "color": color}
 	}
@@ -248,10 +246,11 @@ func paintColorOf(paint any) any {
 func PaintOpacity(paint any) (opacity float64, ok bool) {
 	if PaintType(paint) == PaintColorType {
 		color, isString := PaintColor(paint).(string)
-		if !isString {
+		c, ok := rgba.ParseHex(color)
+		if !isString || !ok {
 			return 1, false
 		}
-		return colorAlpha(color)
+		return RoundTo(float64(c.A)/255, 4), true
 	}
 	raw := paint.(map[string]any)["opacity"]
 	if raw == nil {
@@ -279,7 +278,7 @@ func SetPaintOpacity(value any, i int, opacity float64) any {
 	opacity = max(0, min(1, opacity))
 	if list := FillList(value); i >= 0 && i < len(list) {
 		if color, bare := list[i].(string); bare {
-			if c, ok := WithColorAlpha(color, opacity); ok {
+			if c, ok := withColorAlpha(color, opacity); ok {
 				return ReplaceFill(value, i, c)
 			}
 			return value
@@ -287,47 +286,23 @@ func SetPaintOpacity(value any, i int, opacity float64) any {
 	}
 	return UpdateFill(value, i, func(paint map[string]any) {
 		if PaintType(paint) != PaintColorType {
-			paint["opacity"] = round4(opacity)
+			paint["opacity"] = RoundTo(opacity, 4)
 			return
 		}
 		if color, ok := paint["color"].(string); ok {
-			if c, ok := WithColorAlpha(color, opacity); ok {
+			if c, ok := withColorAlpha(color, opacity); ok {
 				paint["color"] = c
 			}
 		}
 	})
 }
 
-// hexRGB returns the six hex digits of #RGB, #RRGGBB or #RRGGBBAA.
-func hexRGB(s string) (string, bool) {
-	if len(strings.TrimPrefix(s, "#")) == 4 {
-		return "", false
-	}
-	r, g, b, _, ok := ParseHexColor(s)
-	if !ok {
-		return "", false
-	}
-	return fmt.Sprintf("%02X%02X%02X", r, g, b), true
-}
-
-func colorAlpha(color string) (float64, bool) {
-	if _, ok := hexRGB(color); !ok {
-		return 0, false
-	}
-	_, _, _, a, _ := ParseHexColor(color)
-	return round4(float64(a) / 255), true
-}
-
-// WithColorAlpha sets the alpha of a literal hex colour; ok is false for
+// withColorAlpha sets the alpha of a literal hex colour; ok is false for
 // anything else, such as a token reference.
-func WithColorAlpha(color string, alpha float64) (string, bool) {
-	rgb, ok := hexRGB(color)
+func withColorAlpha(color string, alpha float64) (string, bool) {
+	c, ok := rgba.ParseHex(color)
 	if !ok {
 		return color, false
 	}
-	alpha = max(0, min(1, alpha))
-	if alpha == 1 {
-		return "#" + rgb, true
-	}
-	return fmt.Sprintf("#%s%02X", rgb, int(alpha*255+0.5)), true
+	return c.WithAlpha(alpha).Hex(), true
 }

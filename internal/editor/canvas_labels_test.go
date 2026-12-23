@@ -121,6 +121,6 @@ func TestPressesGoToTheSectionTitleAsDrawn(t *testing.T) {
 		t.Fatalf("left-out title %v not wider than %v", long.W, title.W)
 	}
 	if n := cv.titleAt(P{float64(long.X+long.W) - 1, float64(long.Y) + 4}); n != nil {
-		t.Errorf("a title left out takes presses: %q", n.Label())
+		t.Errorf("a title left out takes presses: %q", n.Name())
 	}
 }

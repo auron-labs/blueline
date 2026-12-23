@@ -105,7 +105,7 @@ func (s *canvas) toggleSlotSuggestion(e *ble.Expanded, id string) {
 func (s *canvas) slotChoices() []slotChoice {
 	var out []slotChoice
 	for _, c := range s.Doc.Components() {
-		out = append(out, slotChoice{c.ID, c.Label()})
+		out = append(out, slotChoice{c.ID, c.Name()})
 	}
 	for _, alias := range slices.Sorted(maps.Keys(s.Doc.Imports)) {
 		lib := s.Doc.Library(alias)
@@ -113,7 +113,7 @@ func (s *canvas) slotChoices() []slotChoice {
 			continue
 		}
 		for _, c := range lib.Components() {
-			out = append(out, slotChoice{alias + ":" + c.ID, c.Label()})
+			out = append(out, slotChoice{alias + ":" + c.ID, c.Name()})
 		}
 	}
 	return out

@@ -1,8 +1,8 @@
 package ble
 
 import (
+	"blueline/internal/rgba"
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -327,8 +327,11 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 	switch typ {
 	case "color":
 		if legacy, ok := value.(string); ok {
-			color, err := TokenHex(legacy)
-			return color, "$value", err
+			color, ok := rgba.NormalizeHex(legacy)
+			if !ok {
+				return unsupported("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color")
+			}
+			return color, "$value", nil
 		}
 		object, ok := value.(map[string]any)
 		if !ok {
@@ -341,33 +344,29 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 		if !ok || len(components) != 3 {
 			return at("components", "sRGB needs exactly three numeric components")
 		}
-		channels := make([]byte, 4)
-		channels[3] = 255
+		channels := [4]uint8{3: 255}
 		for i, component := range components {
 			number, valid := Number(component)
 			if !valid || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number > 1 {
 				return at(fmt.Sprintf("components/%d", i), "sRGB component must be a number in [0,1]; none is unsupported")
 			}
 			// Native color channels are 8-bit: maximum normalized error is 1/510.
-			channels[i] = byte(math.Round(number * 255))
+			channels[i] = rgba.Channel(number)
 		}
 		if alpha, present := object["alpha"]; present {
 			number, valid := Number(alpha)
 			if !valid || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number > 1 {
 				return at("alpha", "Alpha must be a number in [0,1]")
 			}
-			channels[3] = byte(math.Round(number * 255))
+			channels[3] = rgba.Channel(number)
 		}
 		if fallback, present := object["hex"]; present {
 			text, valid := fallback.(string)
-			if _, err := TokenHex(text); !valid || err != nil || len(text) != 7 {
+			if _, ok := rgba.NormalizeHex(text); !valid || !ok || len(text) != 7 {
 				return at("hex", "Color hex fallback must contain six hex digits")
 			}
 		}
-		if channels[3] == 255 {
-			channels = channels[:3]
-		}
-		return "#" + strings.ToUpper(hex.EncodeToString(channels)), "", nil
+		return rgba.Color{R: channels[0], G: channels[1], B: channels[2], A: channels[3]}.Hex(), "", nil
 	case "dimension":
 		object, ok := value.(map[string]any)
 		if !ok {
@@ -398,21 +397,6 @@ func ImportTokenValue(typ string, value any) (any, string, error) {
 	default:
 		return nil, "$type", fmt.Errorf("unsupported or missing DTCG type %q; token skipped", typ)
 	}
-}
-
-// TokenHex normalizes a legacy hex color string to #RRGGBB or #RRGGBBAA.
-func TokenHex(text string) (string, error) {
-	if !strings.HasPrefix(text, "#") || !slices.Contains([]int{4, 5, 7, 9}, len(text)) {
-		return "", errors.New("expected legacy #RGB, #RGBA, #RRGGBB, or #RRGGBBAA color; token skipped")
-	}
-	r, g, b, a, ok := ParseHexColor(text)
-	if !ok {
-		return "", errors.New("invalid legacy hex color; token skipped")
-	}
-	if a == 255 {
-		return fmt.Sprintf("#%02X%02X%02X", r, g, b), nil
-	}
-	return fmt.Sprintf("#%02X%02X%02X%02X", r, g, b, a), nil
 }
 
 // PlanTokenImport validates a parsed token import against the destination
@@ -591,7 +575,7 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 	for _, name := range sortedKeys(result.Tokens) {
 		entry := result.Tokens[name]
 		if target, alias := VarName(entry.Value); alias {
-			if _, err := d.eval("$"+name, theme); err != nil || result.Tokens[target].DTCGType != entry.DTCGType {
+			if _, err := d.Eval("$"+name, theme); err != nil || result.Tokens[target].DTCGType != entry.DTCGType {
 				result.reject(name, "$value", "Alias is cyclic or has an incompatible target type; omitted.")
 			}
 		}
@@ -626,13 +610,12 @@ func ExportDesignTokens(d *Document, theme Theme) ([]byte, *TokenImport, error) 
 func ExportTokenValue(typ string, value any) (any, error) {
 	switch typ {
 	case "color":
-		text, ok := value.(string)
-		color, err := TokenHex(text)
-		if !ok || err != nil {
+		text, _ := value.(string)
+		c, ok := rgba.ParseHex(text)
+		if !ok || !strings.HasPrefix(text, "#") {
 			return nil, errors.New("color is not a supported native hex value; omitted")
 		}
-		r, g, b, a, _ := ParseHexColor(color)
-		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(r) / 255, float64(g) / 255, float64(b) / 255}, "alpha": float64(a) / 255}, nil
+		return map[string]any{"colorSpace": "srgb", "components": []float64{float64(c.R) / 255, float64(c.G) / 255, float64(c.B) / 255}, "alpha": float64(c.A) / 255}, nil
 	case "dimension":
 		if _, _, err := ImportTokenValue("number", value); err != nil {
 			return nil, err

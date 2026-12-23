@@ -9,11 +9,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
-	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -175,96 +172,6 @@ func canonicalShapeProps(n *Node) []byte {
 		props["scriptUri"] = uri
 	}
 	return canonicalJSON(props)
-}
-
-// canonicalJSON is v in the JSON form hashing compares: object keys sorted
-// and every numeric representation reduced to float64, so 1, 1.0 and
-// json.Number("1.00") hash alike while absence, null, strings and booleans
-// remain distinct.
-func canonicalJSON(v any) []byte {
-	return appendCanonicalJSON(nil, v)
-}
-
-func appendCanonicalJSON(dst []byte, v any) []byte {
-	switch value := v.(type) {
-	case nil:
-		return append(dst, "null"...)
-	case bool:
-		if value {
-			return append(dst, "true"...)
-		}
-		return append(dst, "false"...)
-	case string:
-		return appendJSONString(dst, value)
-	case json.Number:
-		if f, err := value.Float64(); err == nil {
-			return strconv.AppendFloat(dst, f, 'g', -1, 64)
-		}
-		return appendJSONString(dst, value.String())
-	case float32:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case float64:
-		return strconv.AppendFloat(dst, value, 'g', -1, 64)
-	case int:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case int8:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case int16:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case int32:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case int64:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case uint:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case uint8:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case uint16:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case uint32:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case uint64:
-		return strconv.AppendFloat(dst, float64(value), 'g', -1, 64)
-	case map[string]any:
-		keys := make([]string, 0, len(value))
-		for key := range value {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		dst = append(dst, '{')
-		for i, key := range keys {
-			if i > 0 {
-				dst = append(dst, ',')
-			}
-			dst = appendJSONString(dst, key)
-			dst = append(dst, ':')
-			dst = appendCanonicalJSON(dst, value[key])
-		}
-		return append(dst, '}')
-	case []any:
-		dst = append(dst, '[')
-		for i, item := range value {
-			if i > 0 {
-				dst = append(dst, ',')
-			}
-			dst = appendCanonicalJSON(dst, item)
-		}
-		return append(dst, ']')
-	default:
-		// Documents parsed from JSON contain only the cases above. Typed slices
-		// or maps from programmatic edits become generic JSON values here.
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return appendJSONString(dst, fmt.Sprintf("unserializable:%T:%v", v, v))
-		}
-		var decoded any
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&decoded); err != nil {
-			return appendJSONString(dst, fmt.Sprint(v))
-		}
-		return appendCanonicalJSON(dst, decoded)
-	}
 }
 
 func makeSubtreeHash(typ string, props []byte, children []subtreeHash) subtreeHash {

@@ -3,6 +3,7 @@ package ble
 // Taste checks surface common visual patterns for review in context.
 
 import (
+	"blueline/internal/rgba"
 	"fmt"
 	"maps"
 	"math"
@@ -102,7 +103,7 @@ func wordPattern(words []string) *regexp.Regexp {
 // at each instance, but count towards their screen's colour and type.
 func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 	d := l.doc
-	t := tasteWalk{l: l, d: d, sizes: map[float64]bool{}, colours: map[rgb]int{}}
+	t := tasteWalk{l: l, d: d, sizes: map[float64]bool{}, colours: map[rgba.Color]int{}}
 	// A design with a system attached takes its fonts from the system; the
 	// system itself, or a design without one, chose them here.
 	t.fontsChosenHere = d.DesignSystem() != nil || d.Blueline == nil || d.Blueline.DesignSystemAlias == ""
@@ -117,15 +118,16 @@ func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 	if sizes := slices.Sorted(maps.Keys(t.sizes)); len(sizes) > 1 && !hasTypeStep(sizes) {
 		t.add(BindingFinding{NodeID: id, Kind: FindingFlatType, Value: sizeList(t.sizes), Problem: fmt.Sprintf("Adjacent font sizes in %s differ by less than %g times", sizeList(t.sizes), typeStepRatio)})
 	}
-	if page, _, ok := d.solidFill(root.Node, d.ThemeAt(root)); ok {
-		pl, pc, ph := oklchOf(page)
-		accent, uses := rgb{}, 0
+	if page, ok := d.solidFill(root.Node, d.ThemeAt(root)); ok {
+		page = page.Opaque()
+		pl, pc, ph := page.OKLCH()
+		accent, uses := rgba.Color{}, 0
 		for c, n := range t.colours {
-			if n > uses || n == uses && hexOf(c) < hexOf(accent) {
+			if n > uses || n == uses && c.Hex() < accent.Hex() {
 				accent, uses = c, n
 			}
 		}
-		_, _, ah := oklchOf(accent)
+		_, _, ah := accent.OKLCH()
 		tone := ""
 		switch {
 		case pl > warmPageLightness:
@@ -134,7 +136,7 @@ func (l *LaidOut) LayerTaste(root *Expanded) []BindingFinding {
 			tone = "near-black"
 		}
 		if tone != "" && pc >= warmPageMinChroma && ph >= warmPageHueMin && ph <= warmPageHueMax && uses > 0 && ah >= warmAccentHueMin && ah <= warmAccentHueMax {
-			t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: hexOf(page), Problem: fmt.Sprintf("Warm %s page (%s) with a warm accent (%s)", tone, hexOf(page), hexOf(accent))})
+			t.add(BindingFinding{NodeID: id, Property: "fill", Kind: FindingWarmDefault, Value: page.Hex(), Problem: fmt.Sprintf("Warm %s page (%s) with a warm accent (%s)", tone, page.Hex(), accent.Hex())})
 		}
 	}
 	return t.findings
@@ -145,8 +147,8 @@ type tasteWalk struct {
 	d               *Document
 	fontsChosenHere bool
 	findings        []BindingFinding
-	sizes           map[float64]bool // font sizes in the layer
-	colours         map[rgb]int      // saturated solid colours in the layer, by use
+	sizes           map[float64]bool   // font sizes in the layer
+	colours         map[rgba.Color]int // saturated solid colours in the layer, by use
 }
 
 func (t *tasteWalk) add(f BindingFinding) {
@@ -165,7 +167,7 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 	strokes := ResolvePaints(nil, d, n.Value("stroke"), theme)
 	for _, p := range append(slices.Clone(fills), strokes...) {
 		if p.Kind == SolidPaint && p.HasColor {
-			if c := (rgb{float64(p.Color.R), float64(p.Color.G), float64(p.Color.B)}); saturated(c) {
+			if c := p.Color.Opaque(); saturated(c) {
 				t.colours[c]++
 			}
 		}
@@ -173,7 +175,7 @@ func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
 	if n.Type == "text" {
 		size, ok := d.EvalNum(n, "fontSize", theme)
 		if !ok || size == 0 {
-			size = defaultFontSize
+			size = DefaultFontSize
 		}
 		t.sizes[math.Round(size*100)/100] = true
 	}
@@ -206,9 +208,9 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 			if p.Kind != SolidPaint || !p.HasColor {
 				continue
 			}
-			c := rgb{float64(p.Color.R), float64(p.Color.G), float64(p.Color.B)}
-			if _, _, h := oklchOf(c); saturated(c) && h >= stockHueMin && h <= stockHueMax {
-				t.add(BindingFinding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: hexOf(c), Problem: hexOf(c) + " is in the common indigo to purple accent range"})
+			c := p.Color.Opaque()
+			if _, _, h := c.OKLCH(); saturated(c) && h >= stockHueMin && h <= stockHueMax {
+				t.add(BindingFinding{NodeID: id, Property: prop, Kind: FindingStockAccent, Value: c.Hex(), Problem: c.Hex() + " is in the common indigo to purple accent range"})
 				break
 			}
 		}
@@ -308,7 +310,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 	}
 	size, ok := d.EvalNum(n, "fontSize", theme)
 	if !ok || size == 0 {
-		size = defaultFontSize
+		size = DefaultFontSize
 	}
 	spacing, _ := d.EvalNum(n, "letterSpacing", theme)
 	if size <= trackedCapsMaxSize && spacing > trackedCapsSpacing*size && strings.ToUpper(content) == content && strings.ToLower(content) != content {
@@ -343,13 +345,9 @@ func hasTypeStep(sorted []float64) bool {
 	return false
 }
 
-func saturated(c rgb) bool {
-	_, chroma, _ := oklchOf(c)
+func saturated(c rgba.Color) bool {
+	_, chroma, _ := c.OKLCH()
 	return chroma >= saturatedChroma
-}
-
-func oklchOf(c rgb) (l, chroma, h float64) {
-	return OKLCH(uint8(math.Round(c.r)), uint8(math.Round(c.g)), uint8(math.Round(c.b)))
 }
 
 // onlyEmoji reports whether s holds an emoji and nothing but emoji and the

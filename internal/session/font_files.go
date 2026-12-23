@@ -147,9 +147,7 @@ func (s *Session) AddFontFile(src string) (string, error) {
 		return "", err
 	}
 	err = s.WS.EditSimple("Add font", func(d *ble.Document) {
-		if d.Blueline == nil {
-			d.Blueline = &ble.BluelineMetadata{SchemaVersion: 1}
-		}
+		d.EnsureBlueline()
 		if slices.Contains(d.Blueline.Fonts, file) {
 			return
 		}

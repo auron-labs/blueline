@@ -13,8 +13,8 @@ const PaintMeshGradientType = "mesh_gradient"
 // MeshPoint is one vertex: its position and the handles the file gives for it.
 // A nil handle is generated.
 type MeshPoint struct {
-	Pos                      Pt
-	Left, Right, Top, Bottom *Pt
+	Pos                      Point
+	Left, Right, Top, Bottom *Point
 }
 
 // MeshSpec is a mesh gradient's vertex grid: Columns x Rows points,
@@ -50,7 +50,7 @@ func ReadMesh(paint map[string]any) MeshSpec {
 				continue
 			}
 		}
-		m.Points[i] = MeshPoint{Pos: m.DefaultPosition(i)}
+		m.Points[i] = MeshPoint{Pos: m.defaultPosition(i)}
 	}
 	return m
 }
@@ -76,7 +76,7 @@ func readMeshPoint(v any) (MeshPoint, bool) {
 		return MeshPoint{}, false
 	}
 	p := MeshPoint{Pos: pos}
-	for key, dst := range map[string]**Pt{"leftHandle": &p.Left, "rightHandle": &p.Right, "topHandle": &p.Top, "bottomHandle": &p.Bottom} {
+	for key, dst := range map[string]**Point{"leftHandle": &p.Left, "rightHandle": &p.Right, "topHandle": &p.Top, "bottomHandle": &p.Bottom} {
 		if h, ok := readPt(m[key]); ok {
 			*dst = &h
 		}
@@ -84,19 +84,19 @@ func readMeshPoint(v any) (MeshPoint, bool) {
 	return p, true
 }
 
-func readPt(v any) (Pt, bool) {
+func readPt(v any) (Point, bool) {
 	list, ok := v.([]any)
 	if !ok || len(list) != 2 {
-		return Pt{}, false
+		return Point{}, false
 	}
 	x, okX := Number(list[0])
 	y, okY := Number(list[1])
-	return Pt{x, y}, okX && okY
+	return Point{x, y}, okX && okY
 }
 
-// DefaultPosition returns the regular-grid position of vertex i.
-func (m MeshSpec) DefaultPosition(i int) Pt {
-	return Pt{X: float64(i%m.Columns) / float64(m.Columns-1), Y: float64(i/m.Columns) / float64(m.Rows-1)}
+// defaultPosition returns the regular-grid position of vertex i.
+func (m MeshSpec) defaultPosition(i int) Point {
+	return Point{X: float64(i%m.Columns) / float64(m.Columns-1), Y: float64(i/m.Columns) / float64(m.Rows-1)}
 }
 
 // IsEdge reports whether vertex i lies on the grid's border.
@@ -119,12 +119,12 @@ func MeshColors(paint map[string]any, m MeshSpec) []any {
 	return colors
 }
 
-func (m MeshSpec) handles(col, row int) (left, right, top, bottom Pt) {
-	at := func(c, r int) Pt { return m.Points[r*m.Columns+c].Pos }
+func (m MeshSpec) handles(col, row int) (left, right, top, bottom Point) {
+	at := func(c, r int) Point { return m.Points[r*m.Columns+c].Pos }
 	// A tangent runs between the neighbours either side of the vertex, a sixth
 	// of that span for an inner vertex and a third of the way to the single
 	// neighbour of an edge one.
-	tangent := func(prev, next Pt, edge bool) Pt {
+	tangent := func(prev, next Point, edge bool) Point {
 		if edge {
 			return next.sub(prev).scale(1.0 / 3)
 		}
@@ -135,7 +135,7 @@ func (m MeshSpec) handles(col, row int) (left, right, top, bottom Pt) {
 	r0, r1 := max(row-1, 0), min(row+1, m.Rows-1)
 	along := tangent(at(c0, row), at(c1, row), c1-c0 < 2)
 	down := tangent(at(col, r0), at(col, r1), r1-r0 < 2)
-	pick := func(given *Pt, generated Pt) Pt {
+	pick := func(given *Point, generated Point) Point {
 		if given != nil {
 			return *given
 		}
@@ -144,16 +144,16 @@ func (m MeshSpec) handles(col, row int) (left, right, top, bottom Pt) {
 	return pick(p.Left, along.scale(-1)), pick(p.Right, along), pick(p.Top, down.scale(-1)), pick(p.Bottom, down)
 }
 
-func bezier(a, b, c, d Pt, t float64) Pt {
+func bezier(a, b, c, d Point, t float64) Point {
 	u := 1 - t
 	return a.scale(u * u * u).add(b.scale(3 * u * u * t)).add(c.scale(3 * u * t * t)).add(d.scale(t * t * t))
 }
 
 // MeshCell is one quad of a mesh grid with its four bezier edges.
 type MeshCell struct {
-	a, b, c, d  Pt // top-left, top-right, bottom-right, bottom-left
-	top, bot    [4]Pt
-	left, right [4]Pt
+	a, b, c, d  Point // top-left, top-right, bottom-right, bottom-left
+	top, bot    [4]Point
+	left, right [4]Point
 	idx         [4]int
 }
 
@@ -168,10 +168,10 @@ func (m MeshSpec) Cell(col, row int) MeshCell {
 	lc, _, tc, _ := m.handles(col+1, row+1)
 	return MeshCell{
 		a: pa, b: pb, c: pc, d: pd,
-		top:   [4]Pt{pa, pa.add(ra), pb.add(lb), pb},
-		bot:   [4]Pt{pd, pd.add(rd), pc.add(lc), pc},
-		left:  [4]Pt{pa, pa.add(ba), pd.add(td), pd},
-		right: [4]Pt{pb, pb.add(bb), pc.add(tc), pc},
+		top:   [4]Point{pa, pa.add(ra), pb.add(lb), pb},
+		bot:   [4]Point{pd, pd.add(rd), pc.add(lc), pc},
+		left:  [4]Point{pa, pa.add(ba), pd.add(td), pd},
+		right: [4]Point{pb, pb.add(bb), pc.add(tc), pc},
 		idx:   [4]int{ia, ib, ic, id},
 	}
 }
@@ -182,7 +182,7 @@ func (c MeshCell) Vertices() [4]int { return c.idx }
 
 // At is the point of the patch at u across and v down, both 0..1: a Coons
 // patch over the four bezier edges.
-func (c MeshCell) At(u, v float64) Pt {
+func (c MeshCell) At(u, v float64) Point {
 	top := bezier(c.top[0], c.top[1], c.top[2], c.top[3], u)
 	bot := bezier(c.bot[0], c.bot[1], c.bot[2], c.bot[3], u)
 	left := bezier(c.left[0], c.left[1], c.left[2], c.left[3], v)
@@ -191,9 +191,9 @@ func (c MeshCell) At(u, v float64) Pt {
 	return top.scale(1 - v).add(bot.scale(v)).add(left.scale(1 - u)).add(right.scale(u)).sub(corners)
 }
 
-// NewMeshGradient is a mesh gradient with a regular three by three grid.
+// newMeshGradient is a mesh gradient with a regular three by three grid.
 // color, when given, colours the top-left vertex.
-func NewMeshGradient(color any) map[string]any {
+func newMeshGradient(color any) map[string]any {
 	palette := []any{
 		"#FF8A5B", "#E5446D", "#7A5AF8",
 		"#FFC857", "#F06292", "#5B8DEF",
@@ -205,12 +205,12 @@ func NewMeshGradient(color any) map[string]any {
 	m := MeshSpec{Columns: defaultMeshSize, Rows: defaultMeshSize}
 	points := make([]any, len(palette))
 	for i := range points {
-		points[i] = ptValue(m.DefaultPosition(i))
+		points[i] = ptValue(m.defaultPosition(i))
 	}
 	return map[string]any{"type": PaintMeshGradientType, "columns": float64(m.Columns), "rows": float64(m.Rows), "colors": palette, "points": points}
 }
 
-func ptValue(p Pt) []any { return []any{round4(p.X), round4(p.Y)} }
+func ptValue(p Point) []any { return []any{RoundTo(p.X, 4), RoundTo(p.Y, 4)} }
 
 // ResizeMesh changes the grid to columns x rows on the regular layout. Each
 // new vertex takes the colour of the old vertex at the same place in the grid,
@@ -223,7 +223,7 @@ func ResizeMesh(paint map[string]any, columns, rows int) {
 	nextColors := make([]any, columns*rows)
 	points := make([]any, columns*rows)
 	for i := range nextColors {
-		pos := next.DefaultPosition(i)
+		pos := next.defaultPosition(i)
 		col := int(pos.X*float64(old.Columns-1) + 0.5)
 		row := int(pos.Y*float64(old.Rows-1) + 0.5)
 		nextColors[i] = colors[row*old.Columns+col]
@@ -235,7 +235,7 @@ func ResizeMesh(paint map[string]any, columns, rows int) {
 
 // SetMeshPoint moves vertex i to pos (normalised, kept in the box), keeping
 // its handles. Edge vertices keep their place.
-func SetMeshPoint(paint map[string]any, i int, pos Pt) {
+func SetMeshPoint(paint map[string]any, i int, pos Point) {
 	m := ReadMesh(paint)
 	if i < 0 || i >= len(m.Points) || m.IsEdge(i) {
 		return
@@ -244,7 +244,7 @@ func SetMeshPoint(paint map[string]any, i int, pos Pt) {
 	for k := range points {
 		points[k] = meshPointValue(paint, m, k)
 	}
-	pos = Pt{max(0, min(1, pos.X)), max(0, min(1, pos.Y))}
+	pos = Point{max(0, min(1, pos.X)), max(0, min(1, pos.Y))}
 	if obj, ok := points[i].(map[string]any); ok {
 		obj["position"] = ptValue(pos)
 	} else {

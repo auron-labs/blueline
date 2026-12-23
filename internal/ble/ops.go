@@ -10,11 +10,11 @@ package ble
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -82,9 +82,7 @@ type changes struct {
 
 // markLayerOf records n's top-level layer and returns it.
 func (c *changes) markLayerOf(n *Node) *Node {
-	for n.parent != nil {
-		n = n.parent
-	}
+	n = n.layer()
 	if c.layers == nil {
 		c.layers = map[*Node]bool{}
 	}
@@ -365,24 +363,11 @@ func withUsers(layers, edited []*Node, changed [][]byte) []*Node {
 // refersTo reports whether a descendants override puts in an instance of one
 // of ids.
 func refersTo(value any, ids map[string]bool) bool {
-	switch value := value.(type) {
-	case map[string]any:
-		if ref, ok := value["ref"].(string); ok && ids[ref] {
-			return true
-		}
-		for _, item := range value {
-			if refersTo(item, ids) {
-				return true
-			}
-		}
-	case []any:
-		for _, item := range value {
-			if refersTo(item, ids) {
-				return true
-			}
-		}
-	}
-	return false
+	return anyValue(value, func(v any) bool {
+		m, _ := v.(map[string]any)
+		ref, ok := m["ref"].(string)
+		return ok && ids[ref]
+	})
 }
 
 // nodeIDs adds to ids the id of every node in a layer's text.
@@ -431,7 +416,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded bool) (st *step, changed bool, err error) {
 	w.moved = nil
 	before := w.committed()
-	dependencies := &Document{dir: w.Doc.dir, Imports: cloneStringMap(w.Doc.Imports), libs: w.Doc.libs}
+	dependencies := &Document{dir: w.Doc.dir, Imports: maps.Clone(w.Doc.Imports), libs: w.Doc.libs}
 	w.Doc.changes.rec = newRecording()
 	err = fn(w.Doc)
 	c := w.Doc.takeChanges()
@@ -790,7 +775,7 @@ func (w *Workspace) travel(from, to *[]*step, verb string) bool {
 		return false
 	}
 	if !changed {
-		reverse = &step{id: rand.Text(), nodes: map[string][]byte{}, lists: map[string][]string{}}
+		reverse = newStep(s.label, map[string][]byte{}, map[string][]string{})
 	}
 	reverse.label, reverse.key = s.label, s.key
 	*from = slices.Delete(*from, len(*from)-1, len(*from))
@@ -844,52 +829,38 @@ func (w *Workspace) Delete(nodes ...*Node) error {
 
 // Group wraps sibling nodes in a new group node and returns it.
 func (w *Workspace) Group(nodes []*Node, label string) (*Node, error) {
+	return w.wrap(label, "group", nodes, &Node{Type: "group", props: map[string]any{}})
+}
+
+// WrapInFrame wraps sibling nodes in a new frame node and returns it.
+func (w *Workspace) WrapInFrame(nodes []*Node) (*Node, error) {
+	return w.wrap("Wrap in frame", "wrap", nodes, &Node{Type: "frame", props: map[string]any{"layout": "none"}})
+}
+
+// wrap moves sibling nodes, in order, into container, which takes the first
+// one's place.
+func (w *Workspace) wrap(label, verb string, nodes []*Node, container *Node) (*Node, error) {
 	if len(nodes) == 0 {
-		return nil, errors.New("nothing to group")
+		return nil, errors.New("nothing to " + verb)
 	}
-	var g *Node
 	err := w.Edit(label, func(d *Document) error {
 		parent := nodes[0].parent
 		index := nodes[0].Index()
 		for _, n := range nodes {
 			if n.parent != parent {
-				return errors.New("can only group siblings")
+				return fmt.Errorf("can only %s siblings", verb)
 			}
 		}
-		g = &Node{Type: "group", props: map[string]any{}}
-		g.ID = d.NewID("group")
-		d.Insert(parent, index, g)
+		d.Insert(parent, index, container)
 		for _, n := range nodes {
-			d.Move(n, g, len(g.children))
+			d.Move(n, container, len(container.children))
 		}
 		return nil
 	})
-	return g, err
-}
-
-// WrapInFrame wraps sibling nodes in a new frame node and returns it.
-func (w *Workspace) WrapInFrame(nodes []*Node) (*Node, error) {
-	if len(nodes) == 0 {
-		return nil, errors.New("nothing to wrap")
+	if err != nil {
+		return nil, err
 	}
-	var f *Node
-	err := w.Edit("Wrap in frame", func(d *Document) error {
-		parent := nodes[0].parent
-		index := nodes[0].Index()
-		for _, n := range nodes {
-			if n.parent != parent {
-				return errors.New("can only wrap siblings")
-			}
-		}
-		f = &Node{Type: "frame", props: map[string]any{"layout": "none"}}
-		f.ID = d.NewID("frame")
-		d.Insert(parent, index, f)
-		for _, n := range nodes {
-			d.Move(n, f, len(f.children))
-		}
-		return nil
-	})
-	return f, err
+	return container, nil
 }
 
 // Ungroup dissolves container nodes, lifting children into the parent
@@ -902,16 +873,28 @@ func (w *Workspace) Ungroup(nodes ...*Node) error {
 			}
 		}
 		for _, n := range nodes {
-			parent := n.parent
-			idx := n.Index()
-			kids := append([]*Node(nil), n.children...)
-			n.Remove()
-			for i, c := range kids {
-				d.Move(c, parent, idx+i)
-			}
+			d.dissolve(n)
 		}
 		return nil
 	})
+}
+
+// dissolve takes n out of the document, putting its children in its place,
+// and returns a func that puts it back as it was. Undo removals in the reverse
+// order of making them.
+func (d *Document) dissolve(n *Node) (restore func()) {
+	parent, at := n.parent, n.Index()
+	kids := slices.Clone(n.children)
+	n.Remove()
+	for i, k := range kids {
+		d.Move(k, parent, at+i)
+	}
+	return func() {
+		d.Insert(parent, at, n)
+		for i, k := range kids {
+			d.Move(k, n, i)
+		}
+	}
 }
 
 // Instantiate inserts a ref instance of the reusable component originID
@@ -946,25 +929,18 @@ func (w *Workspace) Detach(n *Node) error {
 		clone := e.Node.Clone()
 		clone.Each(func(c *Node) bool {
 			if c.props != nil {
-				c.SetProps(RebaseImageURLs(c.props, d.dir, d.dir).(map[string]any))
+				c.SetProps(rebaseImageURLs(c.props, d.dir, d.dir).(map[string]any))
 			}
 			return true
 		})
 		// Detached nodes must not keep reusable markers or slot flags
 		// that would re-link them to the source, and every descendant
 		// needs a fresh id (clone ids collide with the origin's).
-		used := map[string]bool{}
-		d.EachNode(func(x *Node) bool { used[x.ID] = true; return true })
-		i := 1
+		newID := d.IDAllocator()
 		clone.Each(func(c *Node) bool {
 			if c != clone {
 				c.Set("reusable", nil)
-				for used[fmt.Sprintf("%s-%d", c.Type, i)] {
-					i++
-				}
-				c.ID = fmt.Sprintf("%s-%d", c.Type, i)
-				used[c.ID] = true
-				i++
+				c.ID = newID(c.Type)
 			}
 			return true
 		})

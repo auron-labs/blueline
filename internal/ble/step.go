@@ -90,6 +90,10 @@ func textID(text []byte) string {
 	return id
 }
 
+func newStep(label string, nodes map[string][]byte, lists map[string][]string) *step {
+	return &step{id: rand.Text(), label: label, nodes: nodes, lists: lists}
+}
+
 // recording is what the tracked operations touched during one edit, with
 // what the step needs of it. It lives until the edit commits.
 type recording struct {
@@ -153,7 +157,7 @@ func (r *recording) recordReplaced(d *Document) {
 
 // step builds the step for an edit that turned before into after.
 func (r *recording) step(d *Document, label string, before, after *docText, trackAdded bool) (*step, error) {
-	s := &step{id: rand.Text(), label: label, nodes: r.beforeLines(before), lists: make(map[string][]string, len(r.lists))}
+	s := newStep(label, r.beforeLines(before), make(map[string][]string, len(r.lists)))
 	for parent, ids := range r.lists {
 		id := ""
 		if parent != nil {
@@ -189,10 +193,7 @@ func (r *recording) step(d *Document, label string, before, after *docText, trac
 
 // attached reports whether n is in d's layer tree.
 func (d *Document) attached(n *Node) bool {
-	for n.parent != nil {
-		n = n.parent
-	}
-	return slices.Contains(d.Children, n)
+	return slices.Contains(d.Children, n.layer())
 }
 
 // beforeLines returns the line of each touched node that exists in the text
@@ -436,17 +437,25 @@ func (d *Document) detachMoved(parent *Node, kids []*Node) {
 		}
 	}
 	for _, k := range kids {
-		if k.parent != parent && (k.parent != nil || slices.Contains(d.Children, k)) {
+		if k.parent != parent && d.listed(k) {
 			k.Remove()
 		}
 	}
 }
 
-func (d *Document) childList(parent *Node) []*Node {
+func (d *Document) childList(parent *Node) []*Node { return *d.childSlot(parent) }
+
+// listed reports whether n is in one of the document's child lists.
+func (d *Document) listed(n *Node) bool {
+	return n.parent != nil || slices.Contains(d.Children, n)
+}
+
+// childSlot is the child list of parent (nil is the document's top level).
+func (d *Document) childSlot(parent *Node) *[]*Node {
 	if parent == nil {
-		return d.Children
+		return &d.Children
 	}
-	return parent.children
+	return &parent.children
 }
 
 // setChildren makes kids the child list of parent (nil is the document), once
@@ -456,7 +465,7 @@ func (d *Document) setChildren(parent *Node, kids []*Node) {
 		if cur := d.childList(parent); i < len(cur) && cur[i] == k {
 			continue
 		}
-		if k.parent == parent && (parent != nil || slices.Contains(d.Children, k)) {
+		if k.parent == parent && d.listed(k) {
 			k.Remove() // in the list at another position
 		}
 		d.Insert(parent, i, k)

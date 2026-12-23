@@ -630,7 +630,7 @@ func (cv *canvas) enterNode(e *ble.Expanded) {
 	}
 	cv.Enter = e.Path()
 	cv.Sel = []string{cv.Enter}
-	cv.Status = "Entered " + e.Node.Label() + " — Esc to exit"
+	cv.Status = "Entered " + e.Node.Name() + " — Esc to exit"
 }
 
 func (cv *canvas) exitEnter() {
@@ -1300,14 +1300,14 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
+		return mk("rectangle", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
 	case session.ToolEllipse:
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9"})
+		return mk("ellipse", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor})
 	case session.ToolText:
-		return mk("text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": 16.0, "fill": "#202430"})
+		return mk("text", map[string]any{"x": x, "y": y, "width": "fit_content", "height": "fit_content", "content": "Text", "fontSize": ble.DefaultFontSize, "fill": "#202430"})
 	case session.ToolNote:
 		return mk("note", map[string]any{"x": x, "y": y, "width": 160.0, "height": 120.0, "content": "Note"})
 	case session.ToolLine:
@@ -1322,7 +1322,7 @@ func (cv *canvas) newShape(d *ble.Document, r ble.Rect, clicked bool) *ble.Node 
 		if clicked {
 			w, h = 100, 100
 		}
-		return mk("polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": "#D9D9D9", "polygonCount": 5.0})
+		return mk("polygon", map[string]any{"x": x, "y": y, "width": w, "height": h, "fill": ble.DefaultFillColor, "polygonCount": 5.0})
 	case session.ToolIcon:
 		if clicked {
 			w, h = 24, 24

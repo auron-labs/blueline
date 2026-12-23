@@ -11,29 +11,23 @@ package ble
 
 import "math"
 
-// Affine is an image crop's 2D transform [a b c d tx ty].
-type Affine [6]float64
-
-// IdentityCrop is the transform that crops nothing.
-var IdentityCrop = Affine{1, 0, 0, 1, 0, 0}
-
 // ReadCrop reads an image fill's `transform`, or the identity when it is
 // absent or malformed.
 func ReadCrop(v any) Affine {
 	list, ok := v.([]any)
 	if !ok || len(list) != 6 {
-		return IdentityCrop
+		return IdentityAffine
 	}
 	var t Affine
 	for i, item := range list {
 		f, ok := Number(item)
 		if !ok {
-			return IdentityCrop
+			return IdentityAffine
 		}
 		t[i] = f
 	}
 	if t[0] <= 0 || t[3] <= 0 {
-		return IdentityCrop
+		return IdentityAffine
 	}
 	return t
 }
@@ -42,7 +36,7 @@ func ReadCrop(v any) Affine {
 func (t Affine) Value() []any {
 	out := make([]any, len(t))
 	for i, f := range t {
-		out[i] = math.Round(f*1e6) / 1e6
+		out[i] = RoundTo(f, 6)
 	}
 	return out
 }
@@ -110,12 +104,11 @@ func ConstrainCover(r Rect, w, h float64) Rect {
 // ScaleImageRect resizes r by dragging one of its corners (0 top-left, 1
 // top-right, 2 bottom-right, 3 bottom-left) to a point, keeping the opposite
 // corner fixed and the proportions.
-func ScaleImageRect(r Rect, corner int, to Pt) Rect {
-	corners := [4]Pt{{r.X, r.Y}, {r.X + r.W, r.Y}, {r.X + r.W, r.Y + r.H}, {r.X, r.Y + r.H}}
+func ScaleImageRect(r Rect, corner int, to Point) Rect {
+	corners := r.Corners()
 	moving, fixed := corners[corner], corners[(corner+2)%4]
 	diagonal := moving.sub(fixed)
 	factor := to.sub(fixed).dot(diagonal) / diagonal.dot(diagonal)
 	factor = math.Max(factor, 0.05)
-	moved := fixed.add(diagonal.scale(factor))
-	return Rect{X: math.Min(fixed.X, moved.X), Y: math.Min(fixed.Y, moved.Y), W: math.Abs(moved.X - fixed.X), H: math.Abs(moved.Y - fixed.Y)}
+	return BoundsOf(fixed, fixed.add(diagonal.scale(factor)))
 }

@@ -6,7 +6,6 @@ package ble
 
 import (
 	"blueline/internal/docpath"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -230,7 +229,7 @@ func (d *Document) bindingErrorReporter(out *[]string) func(value any, context s
 	seen := map[string]bool{}
 	return func(value any, context string, theme Theme) {
 		MapVariableRefs(value, func(name string) string {
-			if _, err := d.eval("$"+name, theme); err != nil {
+			if _, err := d.Eval("$"+name, theme); err != nil {
 				message := fmt.Sprintf("%s: $%s: %v", context, name, err)
 				if !seen[message] {
 					seen[message] = true
@@ -475,9 +474,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 			if rewrite[name] != "" || d.Variables[name] == nil {
 				continue
 			}
-			incoming, _ := json.Marshal(&Variable{Type: vars[name].Type, Value: MapVariableRefs(vars[name].Value, renameVariable)})
-			existing, _ := json.Marshal(d.Variables[name])
-			if string(incoming) == string(existing) {
+			if vars[name].Type == d.Variables[name].Type && sameValue(MapVariableRefs(vars[name].Value, renameVariable), d.Variables[name].Value) {
 				continue
 			}
 			fresh := name + "-copy"
@@ -501,7 +498,7 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		if n.props != nil {
 			props := MapVariableRefs(n.props, renameVariable)
 			props = mapComponentRefs(props, rebaseAlias)
-			n.SetProps(RebaseImageURLs(props, sourceDir, d.dir).(map[string]any))
+			n.SetProps(rebaseImageURLs(props, sourceDir, d.dir).(map[string]any))
 			rebaseScript(n, sourceDir, d.dir)
 		}
 		return true

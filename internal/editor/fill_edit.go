@@ -36,7 +36,7 @@ type fillDrag struct {
 	spec      ble.GradientSpec
 	rect      ble.Rect // crop: the image's rectangle when the drag began
 	corner    int
-	grab      ble.Pt
+	grab      ble.Point
 }
 
 // fillFocusFor points the focus at e: its top-most fill, unless e is already
@@ -88,13 +88,13 @@ func (cv *canvas) fillFrameOf(e *ble.Expanded) (fillFrame, bool) {
 	return fillFrame{s: cv, box: box, chain: cv.xchainOf(e)}, true
 }
 
-func (f fillFrame) screen(p ble.Pt) P {
+func (f fillFrame) screen(p ble.Point) P {
 	return f.s.toScreen(f.chain.toDoc(P{f.box.X + p.X, f.box.Y + p.Y}))
 }
 
-func (f fillFrame) local(pt P) ble.Pt {
+func (f fillFrame) local(pt P) ble.Point {
 	p := f.chain.toLayout(f.s.toDoc(pt))
-	return ble.Pt{X: p.X - f.box.X, Y: p.Y - f.box.Y}
+	return ble.Point{X: p.X - f.box.X, Y: p.Y - f.box.Y}
 }
 
 type fillHandle struct {
@@ -196,7 +196,7 @@ func (cv *canvas) meshHandles() (handles []meshVertexHandle, ok bool) {
 		return nil, false
 	}
 	for i, v := range spec.Points {
-		at := frame.screen(ble.Pt{X: v.Pos.X * frame.box.W, Y: v.Pos.Y * frame.box.H})
+		at := frame.screen(ble.Point{X: v.Pos.X * frame.box.W, Y: v.Pos.Y * frame.box.H})
 		handles = append(handles, meshVertexHandle{index: i, at: at, fixed: spec.IsEdge(i)})
 	}
 	return handles, true
@@ -243,8 +243,8 @@ func (cv *canvas) imageRectAndBitmap(e *ble.Expanded, paint map[string]any, box 
 // top-left.
 func cropCorners(frame fillFrame, r ble.Rect) [4]P {
 	return [4]P{
-		frame.screen(ble.Pt{X: r.X, Y: r.Y}), frame.screen(ble.Pt{X: r.X + r.W, Y: r.Y}),
-		frame.screen(ble.Pt{X: r.X + r.W, Y: r.Y + r.H}), frame.screen(ble.Pt{X: r.X, Y: r.Y + r.H}),
+		frame.screen(ble.Point{X: r.X, Y: r.Y}), frame.screen(ble.Point{X: r.X + r.W, Y: r.Y}),
+		frame.screen(ble.Point{X: r.X + r.W, Y: r.Y + r.H}), frame.screen(ble.Point{X: r.X, Y: r.Y + r.H}),
 	}
 }
 
@@ -315,7 +315,7 @@ func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
 	case "crop-move", "crop-scale":
 		cropPaint(d, paint, frame.box, local)
 	case fillDragMeshVertex:
-		ble.SetMeshPoint(paint, d.stop, ble.Pt{X: local.X / frame.box.W, Y: local.Y / frame.box.H})
+		ble.SetMeshPoint(paint, d.stop, ble.Point{X: local.X / frame.box.W, Y: local.Y / frame.box.H})
 	case ble.HandleStop:
 		stops, _ := paint["colors"].([]any)
 		if stop, ok := stops[d.stop].(map[string]any); ok {
@@ -331,7 +331,7 @@ func (cv *canvas) applyFillDrag(d *fillDrag, pt P) {
 
 // cropPaint moves or scales the image to the pointer and stores the matching
 // crop transform on the paint.
-func cropPaint(d *fillDrag, paint map[string]any, box ble.Rect, local ble.Pt) {
+func cropPaint(d *fillDrag, paint map[string]any, box ble.Rect, local ble.Point) {
 	r := d.rect
 	if d.kind == "crop-move" {
 		r.X += local.X - d.grab.X

@@ -9,11 +9,11 @@ package ble
 
 import (
 	"blueline/internal/docpath"
+	"blueline/internal/rgba"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,15 +40,13 @@ type BindingTarget struct {
 	Literal any
 }
 
-var hexColor = regexp.MustCompile(`^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$`)
-
 // ParseLiteral reads text as a literal of the variable type vtype.
 func ParseLiteral(vtype, text string) (any, error) {
 	text = strings.TrimSpace(text)
 	switch vtype {
 	case "color":
-		if hexColor.MatchString(text) {
-			return text, nil
+		if color, ok := rgba.NormalizeHex(text); ok {
+			return color, nil
 		}
 		return nil, fmt.Errorf("%q is not a hex colour like #2563EB", text)
 	case "number":

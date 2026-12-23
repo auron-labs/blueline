@@ -8,7 +8,6 @@ package ble
 // its members after every edit and on load; an empty section keeps its box.
 
 import (
-	"maps"
 	"math"
 	"slices"
 )
@@ -49,8 +48,7 @@ func (d *Document) Section(id string) *Node {
 
 // SectionMembers returns the ids of the layers in a section.
 func (n *Node) SectionMembers() []string {
-	data, _ := n.Value("blueline").(map[string]any)
-	list, _ := data["members"].([]any)
+	list, _ := n.bluelineData()["members"].([]any)
 	var ids []string
 	for _, v := range list {
 		if id, ok := v.(string); ok {
@@ -61,19 +59,15 @@ func (n *Node) SectionMembers() []string {
 }
 
 func (n *Node) setSectionMembers(ids []string) {
-	data, _ := n.Value("blueline").(map[string]any)
-	data = maps.Clone(data)
-	if data == nil {
-		data = map[string]any{}
-	}
-	delete(data, "members")
+	var list any
 	if len(ids) > 0 {
-		list := make([]any, len(ids))
+		members := make([]any, len(ids))
 		for i, id := range ids {
-			list[i] = id
+			members[i] = id
 		}
-		data["members"] = list
+		list = members
 	}
+	data := n.WithBlueline("members", list)
 	if len(data) == 0 {
 		n.Set("blueline", nil)
 		return
@@ -120,10 +114,7 @@ func (d *Document) fitSections(meas Measurer, edited map[*Node]bool) {
 	if len(sections) == 0 {
 		return
 	}
-	if meas == nil {
-		meas = EstimateMeasurer{}
-	}
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), boxes: map[*Expanded]Rect{}, naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}}
+	ctx := d.newLayoutCtx(meas)
 	free := make(map[string]*Node, len(d.Children))
 	for _, n := range d.Children {
 		if n.Type != SectionType {

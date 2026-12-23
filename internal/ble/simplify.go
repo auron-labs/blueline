@@ -27,9 +27,6 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			return nil, fmt.Errorf("%q is part of component %q; simplify only works on layers outside components", root.ID, p.ID)
 		}
 	}
-	if meas == nil {
-		meas = EstimateMeasurer{}
-	}
 	keep := map[string]bool{}
 	for _, c := range d.Comments() {
 		for id := range strings.SplitSeq(c.NodeID, "/") {
@@ -41,10 +38,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			keep[id] = true
 		}
 	}
-	layer := root
-	for layer.parent != nil {
-		layer = layer.parent
-	}
+	layer := root.layer()
 	saved, frames := d.ThemeOverride, d.FrameThemes
 	// A frame pinned to one mode would go unchecked in the others.
 	d.FrameThemes = nil
@@ -93,7 +87,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 		try = func(batch []*Node) {
 			restores := make([]func(), len(batch))
 			for i, c := range batch {
-				restores[i] = d.removeLayer(c)
+				restores[i] = d.dissolve(c)
 			}
 			if d.layoutKept(p, meas, themes, natural, want) {
 				for _, c := range batch {
@@ -113,24 +107,6 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 	}
 	visit(root)
 	return removed, nil
-}
-
-// removeLayer takes n out of the document, putting its children in its place,
-// and returns a func that puts it back as it was. Undo removals in the reverse
-// order of making them.
-func (d *Document) removeLayer(n *Node) (restore func()) {
-	parent, at := n.parent, n.Index()
-	kids := slices.Clone(n.children)
-	n.Remove()
-	for i, k := range kids {
-		d.Move(k, parent, at+i)
-	}
-	return func() {
-		d.Insert(parent, at, n)
-		for i, k := range kids {
-			d.Move(k, n, i)
-		}
-	}
 }
 
 // paintsNothing reports whether n draws nothing itself and does not change how
@@ -201,7 +177,7 @@ func (d *Document) modeThemes() []Theme {
 // layoutAlone expands the local layer n on its own, in the theme it has in
 // the document, ready to measure or lay out.
 func (d *Document) layoutAlone(n *Node, meas Measurer) (*layoutCtx, *Expanded) {
-	ctx := &layoutCtx{d: d, meas: meas, themes: d.NewThemeCache(), naturals: map[*Expanded]Rect{}, heights: map[sizedNode]float64{}, boxes: map[*Expanded]Rect{}}
+	ctx := d.newLayoutCtx(meas)
 	e := ctx.expand(n)
 	ctx.themes.themes[e] = d.NodeTheme(n)
 	return ctx, e

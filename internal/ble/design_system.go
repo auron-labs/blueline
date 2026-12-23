@@ -88,7 +88,7 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 		if s.TextStyles != nil {
 			s.TextStyles = map[string]TextStyleMetadata{}
 			for name, style := range p.DesignSystem.TextStyles {
-				style.Properties = cloneStringMap(style.Properties)
+				style.Properties = maps.Clone(style.Properties)
 				s.TextStyles[name] = style
 			}
 		}
@@ -117,7 +117,7 @@ func (d *Document) DesignSystem() *DesignSystemMetadata {
 // given title.
 func NewDesignSystem(title string) *Document {
 	d := NewDocument()
-	d.Blueline = &BluelineMetadata{SchemaVersion: 1, DesignSystem: &DesignSystemMetadata{Title: title}}
+	d.Blueline = &BluelineMetadata{SchemaVersion: BluelineSchemaVersion, DesignSystem: &DesignSystemMetadata{Title: title}}
 	return d
 }
 
@@ -276,9 +276,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 		}
 		alias := d.importAlias(path, "system")
 		d.Imports[alias] = filepath.ToSlash(rel)
-		if d.Blueline == nil {
-			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-		}
+		d.EnsureBlueline()
 		previous := d.Blueline.DesignSystemAlias
 		d.Blueline.DesignSystemAlias = alias
 		if err := d.loadLibraries(map[string]bool{}); err != nil {
@@ -487,16 +485,17 @@ func CatalogueTextTokenMetadata(property string) TokenMetadata {
 // PreviewDocument derives a specimen document that retains origin lookup while
 // rendering only the temporary specimen node.
 func PreviewDocument(source *Document, node *Node, theme Theme) *Document {
-	d := *source
-	d.ThemeOverride = Theme(cloneStringMap(theme))
-	d.scripts = nil
 	node = node.Clone()
 	node.ID = "__catalogue_preview"
 	for source.FindLocal(node.ID) != nil {
 		node.ID += "_"
 	}
-	d.Children = append(slices.Clone(source.Children), node)
-	return &d
+	return &Document{
+		Version: source.Version, Themes: source.Themes, Imports: source.Imports, Variables: source.Variables,
+		Children: append(slices.Clone(source.Children), node), Blueline: source.Blueline,
+		dir: source.dir, libs: source.libs, libErrs: source.libErrs,
+		ThemeOverride: maps.Clone(theme), FrameThemes: source.FrameThemes,
+	}
 }
 
 // libraryUsers names the nodes that use the library imported as alias: its

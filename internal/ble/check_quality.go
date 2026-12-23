@@ -5,10 +5,9 @@ package ble
 // its background.
 
 import (
+	"blueline/internal/rgba"
 	"fmt"
-	"math"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -27,19 +26,7 @@ const (
 
 // canvasColor is what an unfilled top-level layer sits on in a screenshot or
 // export: both flatten the design on white.
-var canvasColor = rgb{255, 255, 255}
-
-type rgb struct{ r, g, b float64 }
-
-// generatedID matches the ids the editor and doc.create assign: a node type,
-// a dash and a counter.
-var generatedID = func() *regexp.Regexp {
-	types := make([]string, 0, len(NodeTypes))
-	for t := range NodeTypes {
-		types = append(types, t)
-	}
-	return regexp.MustCompile(`^(` + strings.Join(types, "|") + `)-\d+$`)
-}()
+var canvasColor = rgba.Color{R: 255, G: 255, B: 255, A: 255}
 
 // CheckQuality reports generated ids inside reusable components and
 // low-contrast text, judged in the document's current mode.
@@ -61,7 +48,7 @@ func (d *Document) LayerQuality(root *Node) []BindingFinding {
 // checkQuality walks n; backdrop is the nearest filled ancestor's colour (the
 // canvas for none), nil when unknown: inside a component with no filled
 // ancestor, or under a fill that is not one opaque colour.
-func (d *Document) checkQuality(n *Node, backdrop *rgb, inComponent bool, out *[]BindingFinding) {
+func (d *Document) checkQuality(n *Node, backdrop *rgba.Color, inComponent bool, out *[]BindingFinding) {
 	if n.Reusable() {
 		inComponent, backdrop = true, nil // where a component sits is not known
 	}
@@ -109,20 +96,18 @@ func suggestID(n *Node) string {
 	return `"` + slug + `"`
 }
 
-func (d *Document) contrastFinding(n *Node, backdrop rgb) (BindingFinding, bool) {
+func (d *Document) contrastFinding(n *Node, backdrop rgba.Color) (BindingFinding, bool) {
 	theme := d.NodeTheme(n)
-	fg, alpha, ok := d.solidFill(n, theme)
+	fg, ok := d.solidFill(n, theme)
 	if !ok {
 		return BindingFinding{}, false
 	}
-	if alpha < 1 {
-		fg = rgb{fg.r*alpha + backdrop.r*(1-alpha), fg.g*alpha + backdrop.g*(1-alpha), fg.b*alpha + backdrop.b*(1-alpha)}
-	}
-	ratio := contrastRatio(fg, backdrop)
+	fg = fg.Over(backdrop)
+	ratio := rgba.Contrast(fg, backdrop)
 	need := minContrastSmall
 	size, _ := d.EvalNum(n, "fontSize", theme)
 	if size == 0 {
-		size = defaultFontSize
+		size = DefaultFontSize
 	}
 	if weight, _ := d.EvalNum(n, "fontWeight", theme); size >= 24 || size >= 18.66 && weight >= 700 {
 		need = minContrastLarge
@@ -131,70 +116,43 @@ func (d *Document) contrastFinding(n *Node, backdrop rgb) (BindingFinding, bool)
 		return BindingFinding{}, false
 	}
 	return BindingFinding{
-		NodeID: n.ID, Property: "fill", Kind: FindingLowContrast, Value: hexOf(fg),
-		Problem: fmt.Sprintf("text colour %s on %s has contrast %.1f:1, below the %.1f:1 needed; use a colour that contrasts with its background", hexOf(fg), hexOf(backdrop), ratio, need),
+		NodeID: n.ID, Property: "fill", Kind: FindingLowContrast, Value: fg.Hex(),
+		Problem: fmt.Sprintf("text colour %s on %s has contrast %.1f:1, below the %.1f:1 needed; use a colour that contrasts with its background", fg.Hex(), backdrop.Hex(), ratio, need),
 	}, true
 }
 
 // opaqueFill is the colour of n's fill when it is one opaque solid paint.
-func (d *Document) opaqueFill(n *Node) (rgb, bool) {
-	c, alpha, ok := d.solidFill(n, d.NodeTheme(n))
-	return c, ok && alpha == 1
+func (d *Document) opaqueFill(n *Node) (rgba.Color, bool) {
+	c, ok := d.solidFill(n, d.NodeTheme(n))
+	return c, ok && c.A == 255
 }
 
 // solidFill resolves n's fill in theme when it is a single enabled colour
 // paint; gradients, images, meshes and stacks of paints are not judged.
-func (d *Document) solidFill(n *Node, theme Theme) (c rgb, alpha float64, ok bool) {
+func (d *Document) solidFill(n *Node, theme Theme) (rgba.Color, bool) {
 	raw, has := n.get("fill")
 	if !has {
-		return rgb{}, 0, false
+		return rgba.Color{}, false
 	}
 	if list, isList := raw.([]any); isList {
 		if len(list) != 1 {
-			return rgb{}, 0, false
+			return rgba.Color{}, false
 		}
 		raw = list[0]
 	}
 	if m, isMap := raw.(map[string]any); isMap {
 		if PaintType(m) != PaintColorType || !PaintEnabled(m) {
-			return rgb{}, 0, false
+			return rgba.Color{}, false
 		}
 		raw = m["color"]
 	}
 	value, err := d.Eval(raw, theme)
 	if err != nil {
-		return rgb{}, 0, false
+		return rgba.Color{}, false
 	}
 	s, isStr := value.(string)
-	if !isStr {
-		return rgb{}, 0, false
+	if !isStr || !strings.HasPrefix(strings.TrimSpace(s), "#") {
+		return rgba.Color{}, false
 	}
-	r, g, b, a, parsed := ParseHexColor(strings.TrimSpace(s))
-	if !parsed || !strings.HasPrefix(strings.TrimSpace(s), "#") {
-		return rgb{}, 0, false
-	}
-	return rgb{float64(r), float64(g), float64(b)}, float64(a) / 255, true
-}
-
-func luminance(c rgb) float64 {
-	lin := func(v float64) float64 {
-		v /= 255
-		if v <= 0.03928 {
-			return v / 12.92
-		}
-		return math.Pow((v+0.055)/1.055, 2.4)
-	}
-	return 0.2126*lin(c.r) + 0.7152*lin(c.g) + 0.0722*lin(c.b)
-}
-
-func contrastRatio(a, b rgb) float64 {
-	la, lb := luminance(a), luminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
-}
-
-func hexOf(c rgb) string {
-	return "#" + strconv.FormatInt(int64(1<<24|int(math.Round(c.r))<<16|int(math.Round(c.g))<<8|int(math.Round(c.b))), 16)[1:]
+	return rgba.ParseHex(strings.TrimSpace(s))
 }

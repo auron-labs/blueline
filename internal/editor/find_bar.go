@@ -50,11 +50,11 @@ func findRows(matches []findMatch) []findRow {
 	for i, m := range matches {
 		if i == 0 || m.screen != matches[i-1].screen {
 			heading = len(rows)
-			rows = append(rows, findRow{match: -1, screen: m.screen.Node.Label()})
+			rows = append(rows, findRow{match: -1, screen: m.screen.Node.Name()})
 		}
 		rows[heading].count++
 		before, found, after := matchLine(m.content, m.start, m.end)
-		r := findRow{match: i, before: before, found: found, after: after, layer: m.layer.Node.Label()}
+		r := findRow{match: i, before: before, found: found, after: after, layer: m.layer.Node.Name()}
 		r.key = strings.Join([]string{strconv.Itoa(i), m.layer.Path(), before, found, after, r.layer}, "\x00")
 		rows = append(rows, r)
 	}

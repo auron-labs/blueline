@@ -134,8 +134,8 @@ func (d *Document) validateHead() error {
 	if d.Blueline == nil {
 		return nil
 	}
-	if d.Blueline.SchemaVersion != 1 {
-		return fmt.Errorf("unsupported blueline schema version %d (supported: 1)", d.Blueline.SchemaVersion)
+	if d.Blueline.SchemaVersion != BluelineSchemaVersion {
+		return fmt.Errorf("unsupported blueline schema version %d (supported: %d)", d.Blueline.SchemaVersion, BluelineSchemaVersion)
 	}
 	if err := validateComments(d.Blueline.Comments); err != nil {
 		return err
@@ -183,7 +183,7 @@ func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geo
 		}
 		ids[n.ID] = n
 		li.nodes, li.ids, li.types = append(li.nodes, n), append(li.ids, n.ID), append(li.types, n.Type)
-		if !NodeTypes[n.Type] {
+		if !nodeTypes[n.Type] {
 			verr = fmt.Errorf("node %q has unknown type %q", n.ID, n.Type)
 			return false
 		}

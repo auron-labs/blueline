@@ -19,11 +19,6 @@ import (
 	"strings"
 )
 
-// Point is a position in document coordinates.
-type Point struct{ X, Y float64 }
-
-const defaultFontSize = 16
-
 // ScaleNodes scales the subtrees of the nodes with the given ids by
 // factor about anchor (document coordinates). Nodes placed by a layout
 // keep their slot; only their size and contents scale. Instances scale
@@ -135,11 +130,7 @@ func (d *Document) freelyPositioned(e *Expanded) bool {
 	if e.Parent == nil {
 		return true
 	}
-	parent := e.Parent.Node
-	if parent.Type == "group" || parent.Type == "script" {
-		return true
-	}
-	if layout, _ := d.EvalStr(parent, "layout", d.ThemeAt(e.Parent)); layout == "none" {
+	if d.childLayout(e.Parent.Node, d.ThemeAt(e.Parent)) == "none" {
 		return true
 	}
 	return isAbsolute(e.Node, d, d.ThemeAt(e))
@@ -151,7 +142,7 @@ func setScaledPosition(n *Node, key string, v float64) {
 			return
 		}
 	}
-	n.Set(key, roundScaled(v))
+	n.Set(key, RoundTo(v, 3))
 }
 
 func (d *Document) scaleSubtree(n *Node, factor float64) error {
@@ -237,14 +228,14 @@ func scaledProps(nodeType string, props map[string]any, f float64) map[string]an
 		if v, ok := props["fontSize"]; ok {
 			setIfChanged(out, "fontSize", v, scaleLengths(v, f))
 		} else {
-			out["fontSize"] = roundScaled(defaultFontSize * f)
+			out["fontSize"] = RoundTo(DefaultFontSize*f, 3)
 		}
 	}
 	return out
 }
 
 func setIfChanged(out map[string]any, key string, old, scaled any) {
-	if fmt.Sprint(old) != fmt.Sprint(scaled) {
+	if !sameValue(old, scaled) {
 		out[key] = scaled
 	}
 }
@@ -253,7 +244,7 @@ func setIfChanged(out map[string]any, key string, old, scaled any) {
 // (per-side stroke widths). Variable bindings and other values are kept.
 func scaleLengths(v any, f float64) any {
 	if n, ok := Number(v); ok {
-		return roundScaled(n * f)
+		return RoundTo(n*f, 3)
 	}
 	switch t := v.(type) {
 	case []any:
@@ -279,15 +270,12 @@ func scaleSize(v any, f float64) any {
 	if !ok {
 		return scaleLengths(v, f)
 	}
-	name, arg, found := strings.Cut(s, "(")
-	if !found || (name != "fit_content" && name != "fill_container") {
+	kw, ok := sizingKeyword(s)
+	if !ok || !kw.hasFB {
 		return v
 	}
-	fallback, err := strconv.ParseFloat(strings.TrimSuffix(arg, ")"), 64)
-	if err != nil {
-		return v
-	}
-	return name + "(" + strconv.FormatFloat(roundScaled(fallback*f), 'f', -1, 64) + ")"
+	name, _, _ := strings.Cut(s, "(")
+	return name + "(" + strconv.FormatFloat(RoundTo(kw.fallback*f, 3), 'f', -1, 64) + ")"
 }
 
 func scaleEffects(v any, f float64) any {
@@ -309,5 +297,3 @@ func scaleEffects(v any, f float64) any {
 	}
 	return v
 }
-
-func roundScaled(v float64) float64 { return math.Round(v*1000) / 1000 }

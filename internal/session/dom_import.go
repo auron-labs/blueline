@@ -8,6 +8,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/rgba"
 	"bytes"
 	"cmp"
 	"context"
@@ -375,8 +376,8 @@ func (b *domBuilder) place(n *ble.Node, el *domElement, flex *domFlex) {
 		n.Set("height", el.sizing.height)
 		return
 	}
-	n.Set("width", roundPx(el.W))
-	n.Set("height", roundPx(el.H))
+	n.Set("width", ble.RoundTo(el.W, 2))
+	n.Set("height", ble.RoundTo(el.H, 2))
 	if !position(n, el, flex) {
 		return
 	}
@@ -397,8 +398,8 @@ func position(n *ble.Node, el *domElement, flex *domFlex) (inFlow bool) {
 	if flex != nil {
 		n.Set("layoutPosition", "absolute")
 	}
-	n.Set("x", roundPx(el.X))
-	n.Set("y", roundPx(el.Y))
+	n.Set("x", ble.RoundTo(el.X, 2))
+	n.Set("y", ble.RoundTo(el.Y, 2))
 	return false
 }
 
@@ -428,7 +429,7 @@ func (b *domBuilder) paint(n *ble.Node, el *domElement) {
 		n.Set("effect", effects)
 	}
 	if el.Opacity > 0 && el.Opacity < 1 {
-		n.Set("opacity", roundPx(el.Opacity))
+		n.Set("opacity", ble.RoundTo(el.Opacity, 2))
 	}
 	if el.Clip {
 		n.Set("clip", true)
@@ -451,9 +452,9 @@ func cornerRadius(radii []float64) any {
 		return nil
 	}
 	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
-		return roundPx(radii[0])
+		return ble.RoundTo(radii[0], 2)
 	}
-	return []any{roundPx(radii[0]), roundPx(radii[1]), roundPx(radii[2]), roundPx(radii[3])}
+	return []any{ble.RoundTo(radii[0], 2), ble.RoundTo(radii[1], 2), ble.RoundTo(radii[2], 2), ble.RoundTo(radii[3], 2)}
 }
 
 // stroke maps borders onto the node's stroke. The model has one stroke
@@ -472,7 +473,7 @@ func (b *domBuilder) stroke(n *ble.Node, border *domBorder) {
 		if !ok {
 			continue
 		}
-		widths[i] = roundPx(w)
+		widths[i] = ble.RoundTo(w, 2)
 		if color == "" {
 			color = c
 		}
@@ -495,7 +496,7 @@ func (b *domBuilder) flexLayout(n *ble.Node, el *domElement) {
 	f := el.Flex
 	n.Set("layout", map[string]string{"row": "horizontal", "column": "vertical"}[f.Dir])
 	if gap := measuredGap(el); gap > 0 {
-		n.Set("gap", roundPx(gap))
+		n.Set("gap", ble.RoundTo(gap, 2))
 	}
 	padding := f.Padding
 	if el.Border != nil {
@@ -505,9 +506,9 @@ func (b *domBuilder) flexLayout(n *ble.Node, el *domElement) {
 	}
 	if padding != [4]float64{} {
 		if padding[0] == padding[1] && padding[1] == padding[2] && padding[2] == padding[3] {
-			n.Set("padding", roundPx(padding[0]))
+			n.Set("padding", ble.RoundTo(padding[0], 2))
 		} else {
-			n.Set("padding", []any{roundPx(padding[0]), roundPx(padding[1]), roundPx(padding[2]), roundPx(padding[3])})
+			n.Set("padding", []any{ble.RoundTo(padding[0], 2), ble.RoundTo(padding[1], 2), ble.RoundTo(padding[2], 2), ble.RoundTo(padding[3], 2)})
 		}
 	}
 	if justify := flexJustify(f.Justify, f.Reverse); justify != "" {
@@ -596,7 +597,7 @@ func (b *domBuilder) text(el *domElement, flex *domFlex) *ble.Node {
 	n.Set("height", "fit_content")
 	if el.Lines > 1 {
 		n.Set("textGrowth", "fixed-width")
-		n.Set("width", roundPx(el.W))
+		n.Set("width", ble.RoundTo(el.W, 2))
 	} else {
 		n.Set("width", "fit_content")
 	}
@@ -614,19 +615,19 @@ func (b *domBuilder) font(n *ble.Node, f *domFont) {
 		n.Set("fontFamily", family)
 	}
 	if f.Size > 0 {
-		n.Set("fontSize", roundPx(f.Size))
+		n.Set("fontSize", ble.RoundTo(f.Size, 2))
 		if f.LineHeight > 0 {
 			n.Set("lineHeight", math.Round(f.LineHeight/f.Size*1000)/1000)
 		}
 	}
-	if weight := fontWeight(f.Weight); weight > 0 {
+	if weight, _ := ble.ParseFontWeight(f.Weight); weight > 0 {
 		n.Set("fontWeight", weight)
 	}
 	if f.Style == "italic" || f.Style == "oblique" {
 		n.Set("fontStyle", "italic")
 	}
 	if f.LetterSpacing != 0 {
-		n.Set("letterSpacing", roundPx(f.LetterSpacing))
+		n.Set("letterSpacing", ble.RoundTo(f.LetterSpacing, 2))
 	}
 	switch f.Align {
 	case "center", "right", "justify":
@@ -683,17 +684,6 @@ func importedFontFamily(css string, installed func(string) bool) string {
 	return stack[0]
 }
 
-func fontWeight(css string) float64 {
-	switch css {
-	case "normal":
-		return 400
-	case "bold":
-		return 700
-	}
-	w, _ := strconv.ParseFloat(css, 64)
-	return w
-}
-
 // svg turns inline SVG into one path layer per shape, each mapped from the
 // SVG's view box onto the element's box.
 func (b *domBuilder) svg(n *ble.Node, el *domElement) {
@@ -706,7 +696,7 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 	}
 	for _, shape := range el.SVG.Shapes {
 		p := ble.NewNode(b.newID("path"), "path", map[string]any{
-			"name": "path", "x": 0.0, "y": 0.0, "width": roundPx(el.W), "height": roundPx(el.H),
+			"name": "path", "x": 0.0, "y": 0.0, "width": ble.RoundTo(el.W, 2), "height": ble.RoundTo(el.H, 2),
 			"geometry": shape.D, "viewBox": []any{vb[0], vb[1], vb[2], vb[3]},
 		})
 		if color, ok := captureColor(shape.Fill); ok {
@@ -714,7 +704,7 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 		}
 		if color, ok := captureColor(shape.Stroke); ok && shape.StrokeWidth > 0 {
 			p.Set("stroke", color)
-			p.Set("strokeWidth", roundPx(shape.StrokeWidth*scale))
+			p.Set("strokeWidth", ble.RoundTo(shape.StrokeWidth*scale, 2))
 			if shape.Cap == "round" || shape.Cap == "square" {
 				p.Set("strokeLinecap", shape.Cap)
 			}
@@ -723,7 +713,7 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 			}
 		}
 		if shape.Opacity > 0 && shape.Opacity < 1 {
-			p.Set("opacity", roundPx(shape.Opacity))
+			p.Set("opacity", ble.RoundTo(shape.Opacity, 2))
 		}
 		n.AppendChild(p)
 	}
@@ -732,14 +722,12 @@ func (b *domBuilder) svg(n *ble.Node, el *domElement) {
 // captureColor converts a CSS colour to the document's #RRGGBB[AA] form,
 // reporting false for anything invisible or not a colour.
 func captureColor(css string) (string, bool) {
-	hex, ok := ble.ParseCSSColor(css)
-	if !ok || len(hex) == 9 && strings.HasSuffix(hex, "00") {
+	c, ok := rgba.ParseCSS(css)
+	if !ok || c.A == 0 {
 		return "", false
 	}
-	return strings.ToUpper(hex), true
+	return c.Hex(), true
 }
-
-func roundPx(v float64) float64 { return math.Round(v*100) / 100 }
 
 // Truncate shortens s to at most limit runes, adding an ellipsis when it had
 // to cut something.
@@ -778,8 +766,8 @@ func boxShadows(css string) []any {
 		}
 		effects = append(effects, map[string]any{
 			"type": "shadow", "shadowType": shadowType,
-			"offset": map[string]any{"x": roundPx(lengths[0]), "y": roundPx(lengths[1])},
-			"blur":   roundPx(lengths[2]), "spread": roundPx(lengths[3]), "color": color,
+			"offset": map[string]any{"x": ble.RoundTo(lengths[0], 2), "y": ble.RoundTo(lengths[1], 2)},
+			"blur":   ble.RoundTo(lengths[2], 2), "spread": ble.RoundTo(lengths[3], 2), "color": color,
 		})
 	}
 	return effects
@@ -820,7 +808,7 @@ func (s *Session) AddScreenshot(png []byte, width, height, x, y float64, pageURL
 	err = s.WS.Edit("Add screenshot", func(d *ble.Document) error {
 		node = ble.NewNode(d.NewID("screenshot"), "rectangle", map[string]any{
 			"name": "Screenshot", "x": x, "y": y,
-			"width": roundPx(width), "height": roundPx(height),
+			"width": ble.RoundTo(width, 2), "height": ble.RoundTo(height, 2),
 			"fill": []any{imageFill(file, "cover")},
 		})
 		d.AddChild(s.DrawParent(), node)

@@ -153,7 +153,7 @@ func nestedOverrides(source, layer *Node, path string, override func(path, key s
 		properties, _ := spec.(map[string]any)
 		before, _ := was[inner].(map[string]any)
 		for key, value := range properties {
-			if old, had := before[key]; had && string(canonicalJSON(old)) == string(canonicalJSON(value)) {
+			if old, had := before[key]; had && sameValue(old, value) {
 				continue
 			}
 			// A replacement of the layer or its children is not a property.

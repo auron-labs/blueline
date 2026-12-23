@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -234,9 +235,7 @@ func (env *scriptEnv) contextJSON(w, h float64, given any, varsRaw []byte) []byt
 		merged[in.Name] = in.Def
 	}
 	if m, ok := given.(map[string]any); ok {
-		for k, v := range m {
-			merged[k] = v
-		}
+		maps.Copy(merged, m)
 	}
 	b, _ := json.Marshal(map[string]any{"inputs": merged, "width": w, "height": h, "variables": json.RawMessage(varsRaw)})
 	return b
@@ -344,7 +343,7 @@ func (env *scriptEnv) describe(err error) error {
 		if trace == "" {
 			trace = exc.Stack // a thrown value that is not an Error
 		}
-		for _, line := range strings.Split(trace, "\n") {
+		for line := range strings.SplitSeq(trace, "\n") {
 			m := stackFrame.FindStringSubmatch(strings.TrimSpace(line))
 			if m != nil && env.loader.names[m[1]] {
 				return fmt.Errorf("%s:%s:%s: %s", m[1], m[2], m[3], msg)

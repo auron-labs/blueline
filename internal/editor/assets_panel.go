@@ -419,7 +419,7 @@ func (a *editorApp) componentGroups() []componentGroup {
 func componentItems(prefix string, nodes []*ble.Node) []componentItem {
 	items := make([]componentItem, len(nodes))
 	for i, n := range nodes {
-		items[i] = componentItem{id: prefix + n.ID, name: n.Label()}
+		items[i] = componentItem{id: prefix + n.ID, name: n.Name()}
 	}
 	return items
 }

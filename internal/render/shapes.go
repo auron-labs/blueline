@@ -23,7 +23,7 @@ import (
 func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span {
 	fs, _ := st.d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
-		fs = 16
+		fs = ble.DefaultFontSize
 	}
 	family, _ := st.d.EvalStr(n, "fontFamily", t)
 	weight, italic := st.d.FontFace(n, t)
@@ -118,7 +118,7 @@ func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.S
 	align, _ := st.d.EvalStr(n, "textAlign", t)
 	valign, _ := st.d.EvalStr(n, "textAlignVertical", t)
 	var wrap float32
-	if growth == "fixed-width" || growth == "fixed-width-height" {
+	if ble.TextWraps(growth) {
 		wrap = float32(box.W)
 	}
 	w, h, lines := st.measureSpan(n, t, span, wrap)
@@ -491,7 +491,7 @@ func Outline(b PathBuilder, d *ble.Document, n *ble.Node, t ble.Theme, box ble.R
 	case "path":
 		g, vb, err := nodeGeometry(d, n, t)
 		if err != nil {
-			return fmt.Errorf("%s has no usable geometry: %w", n.Label(), err)
+			return fmt.Errorf("%s has no usable geometry: %w", n.Name(), err)
 		}
 		sx, sy := scaleOf(vb.W, vb.H, float32(box.W), float32(box.H))
 		g.emit(b, box.X-float64(vb.X*sx), box.Y-float64(vb.Y*sy), float64(sx), float64(sy))

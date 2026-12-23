@@ -355,7 +355,7 @@ func TestCropDragScalesFromTheOppositeCorner(t *testing.T) {
 	s := fillsSession(t)
 	focusCrop(s)
 	frame, _ := s.fillFrameOf(s.FindPath("pic"))
-	corner := frame.screen(ble.Pt{X: 150, Y: 100}) // bottom-right of the image frame
+	corner := frame.screen(ble.Point{X: 150, Y: 100}) // bottom-right of the image frame
 	to := s.toDoc(P{corner.X + 100, corner.Y + 50})
 	s.press(corner, ui.InputEvent{})
 	if s.drag == nil || s.drag.fill.kind != "crop-scale" {

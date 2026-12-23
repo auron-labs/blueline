@@ -4,6 +4,7 @@ package icons
 // lookup here are synchronous and network-free; fetching lives in internal/session.
 
 import (
+	"blueline/internal/rgba"
 	"bytes"
 	"encoding/xml"
 	"errors"
@@ -212,7 +213,7 @@ func (r Ref) PaletteSVG(current style.Color, opacity float64) *ui.SVG {
 
 func iconifySVGColor(c style.Color) string {
 	if c.A == 255 {
-		return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+		return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
 	}
 	return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
 }

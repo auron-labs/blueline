@@ -51,19 +51,19 @@ func TestExportForAgentsWritesFramesAndManifest(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, ".blueline", "home.ble")
 	s := commentSession(t)
-	if _, err := s.WS.AddComment(ble.CommentByPerson, "Shrink the hero", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.ByPerson, "Shrink the hero", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(ble.CommentByPerson, "Already done", "hero", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.ByPerson, "Already done", "hero", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.WS.SetCommentResolved("c2", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(ble.CommentByAgent, "Point in settings", "", &ble.CommentPoint{X: 320, Y: 20}); err != nil {
+	if _, err := s.WS.AddComment(ble.ByAgent, "Point in settings", "", &ble.CommentPoint{X: 320, Y: 20}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.WS.AddComment(ble.CommentByPerson, "Gone layer", "ghost-layer", nil); err != nil {
+	if _, err := s.WS.AddComment(ble.ByPerson, "Gone layer", "ghost-layer", nil); err != nil {
 		t.Fatal(err)
 	}
 

@@ -4,7 +4,6 @@ package ble
 // value, which the design check then leaves alone.
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 )
@@ -16,16 +15,14 @@ func (d *Document) keptValue(id, property string, value any) bool {
 		return false
 	}
 	kept, ok := d.Blueline.KeptValues[id][property]
-	return ok && bytes.Equal(canonicalJSON(kept), canonicalJSON(value))
+	return ok && sameValue(kept, value)
 }
 
 // KeepValues keeps the literals the findings report as they are, as one undo
 // step.
 func (w *Workspace) KeepValues(findings ...BindingFinding) error {
 	return w.Edit("Keep as is", func(d *Document) error {
-		if d.Blueline == nil {
-			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-		}
+		d.EnsureBlueline()
 		all := maps.Clone(d.Blueline.KeptValues)
 		if all == nil {
 			all = map[string]map[string]any{}

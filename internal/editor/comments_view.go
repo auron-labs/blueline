@@ -259,7 +259,7 @@ func (a *editorApp) commentRow(cm ble.Comment, now time.Time) {
 	}
 	ui.Column().Key("comment-"+cm.ID).Style(style.Width(style.Fill), style.Gap(8), style.Padding(8), style.Radius(6), style.BorderWidth(1), style.BorderColor(border)).Children(func() {
 		who := "Person"
-		if cm.Author == ble.CommentByAgent {
+		if cm.Author == ble.ByAgent {
 			who = "Agent"
 		}
 		when := ""

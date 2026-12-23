@@ -294,7 +294,7 @@ func issueName(n *ble.Node) string {
 	if content := n.Str("content"); n.Type == "text" && n.Str("name") == "" && content != "" {
 		return content
 	}
-	return n.Label()
+	return n.Name()
 }
 
 // layerTrail is the names from the screen down to the layer.

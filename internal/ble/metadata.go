@@ -7,17 +7,24 @@ import (
 	"strings"
 )
 
-// Who last set a layer's metadata entry.
-const (
-	MetadataByPerson = "person"
-	MetadataByAgent  = "agent"
-)
-
 // MetadataEntry is one entry of a layer's metadata: its text and who set it
 // last.
 type MetadataEntry struct {
 	Value string `json:"value"`
 	By    string `json:"by"`
+}
+
+// BluelineSchemaVersion is the version of the blueline section this package
+// reads and writes.
+const BluelineSchemaVersion = 1
+
+// EnsureBlueline returns the document's blueline section, adding an empty one
+// when it has none.
+func (d *Document) EnsureBlueline() *BluelineMetadata {
+	if d.Blueline == nil {
+		d.Blueline = &BluelineMetadata{SchemaVersion: BluelineSchemaVersion}
+	}
+	return d.Blueline
 }
 
 // NormalizeMetadataKey is the form a layer's metadata key is kept in: keys
@@ -73,9 +80,7 @@ func (d *Document) dropLayerMetadata(n *Node) {
 }
 
 func (d *Document) editLayerMetadata(id string, change func(map[string]MetadataEntry)) {
-	if d.Blueline == nil {
-		d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-	}
+	d.EnsureBlueline()
 	all := maps.Clone(d.Blueline.LayerMetadata)
 	if all == nil {
 		all = map[string]map[string]MetadataEntry{}
@@ -102,7 +107,7 @@ func validateLayerMetadata(all map[string]map[string]MetadataEntry) error {
 			if key == "" || key != NormalizeMetadataKey(key) {
 				return fmt.Errorf("layer %q: metadata key %q must be lowercase and not empty", id, key)
 			}
-			if entry.By != MetadataByPerson && entry.By != MetadataByAgent {
+			if !knownAuthor(entry.By) {
 				return fmt.Errorf("layer %q: metadata %q has an unknown author %q", id, key, entry.By)
 			}
 		}
@@ -132,9 +137,7 @@ func (d *Document) RemoveMetadata(key string) {
 }
 
 func (d *Document) editMetadata(change func(map[string]string)) {
-	if d.Blueline == nil {
-		d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-	}
+	d.EnsureBlueline()
 	next := maps.Clone(d.Blueline.Metadata)
 	if next == nil {
 		next = map[string]string{}

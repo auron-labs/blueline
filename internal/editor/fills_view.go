@@ -36,7 +36,7 @@ var paintChoices = []struct{ kind, label, short string }{
 	{ble.PaintColorType, "Solid", "Solid"}, {ble.PaintGradientType, "Gradient", "Gradient"}, {ble.PaintImageType, "Image", "Image"}, {ble.PaintMeshGradientType, "Mesh gradient", "Mesh"},
 }
 
-var otherPaintNames = map[string]string{"shader": "Shader"}
+var otherPaintNames = map[string]string{ble.PaintShaderType: "Shader"}
 
 func paintLabel(paint any) string {
 	t := ble.PaintType(paint)
@@ -165,7 +165,7 @@ func (a *editorApp) addFillButton(e *ble.Expanded) {
 	components.IconButton(lucide.Plus(), "Add fill", components.IconButtonCompact).Style(style.TextColor(appPalette().tertiary)).OnClick(func() {
 		e := a.fresh(e)
 		s.fillFocus.index = len(ble.FillList(e.Node.Value("fill")))
-		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), "#D9D9D9"))
+		s.setFill(e, "Add fill", ble.AddFill(e.Node.Value("fill"), ble.DefaultFillColor))
 	})
 }
 

@@ -24,13 +24,7 @@ func (d *Document) CornerRadii(n *Node, t Theme) (float64, [4]float64, bool) {
 			f, _ := Number(value)
 			r[i] = f
 		}
-		m := r[0]
-		for _, x := range r[1:] {
-			if x > m {
-				m = x
-			}
-		}
-		return m, r, true
+		return max(r[0], r[1], r[2], r[3]), r, true
 	}
 	return 0, [4]float64{}, false
 }

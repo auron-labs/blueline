@@ -8,11 +8,13 @@ import (
 	"time"
 )
 
-// Comment authors.
+// Who wrote a comment or last set a layer's metadata entry.
 const (
-	CommentByPerson = "person"
-	CommentByAgent  = "agent"
+	ByPerson = "person"
+	ByAgent  = "agent"
 )
+
+func knownAuthor(by string) bool { return by == ByPerson || by == ByAgent }
 
 // CommentPoint is a canvas position for a comment that is not attached to a layer.
 type CommentPoint struct {
@@ -44,10 +46,9 @@ func (d *Document) Comments() []Comment {
 
 // Comment returns the comment with id.
 func (d *Document) Comment(id string) (Comment, bool) {
-	for _, c := range d.Comments() {
-		if c.ID == id {
-			return c, true
-		}
+	comments := d.Comments()
+	if i := slices.IndexFunc(comments, func(c Comment) bool { return c.ID == id }); i >= 0 {
+		return comments[i], true
 	}
 	return Comment{}, false
 }
@@ -69,8 +70,8 @@ func (c Comment) validate() error {
 		return errors.New("comment needs an id")
 	case strings.TrimSpace(c.Text) == "":
 		return fmt.Errorf("comment %s has no text", c.ID)
-	case c.Author != CommentByPerson && c.Author != CommentByAgent:
-		return fmt.Errorf("comment %s has author %q; expected %s or %s", c.ID, c.Author, CommentByPerson, CommentByAgent)
+	case !knownAuthor(c.Author):
+		return fmt.Errorf("comment %s has author %q; expected %s or %s", c.ID, c.Author, ByPerson, ByAgent)
 	case c.NodeID != "" && c.Point != nil:
 		return fmt.Errorf("comment %s is anchored to both a layer and a point", c.ID)
 	}
@@ -99,17 +100,8 @@ func validateComments(list []Comment) error {
 func (w *Workspace) AddComment(author, text, nodeID string, point *CommentPoint) (Comment, error) {
 	var added Comment
 	err := w.Edit("Add comment", func(d *Document) error {
-		if d.Blueline == nil {
-			d.Blueline = &BluelineMetadata{SchemaVersion: 1}
-		}
-		used := map[string]bool{}
-		for _, c := range d.Blueline.Comments {
-			used[c.ID] = true
-		}
-		id := ""
-		for i := len(used) + 1; id == "" || used[id]; i++ {
-			id = fmt.Sprintf("c%d", i)
-		}
+		d.EnsureBlueline()
+		id := newUniqueNames(usedCommentIDs(d.Blueline.Comments)).take("c", len(d.Blueline.Comments)+1, commentID)
 		added = Comment{
 			ID: id, Text: strings.TrimSpace(text), Author: author,
 			Created: time.Now().UTC().Format(time.RFC3339), NodeID: nodeID, Point: point,

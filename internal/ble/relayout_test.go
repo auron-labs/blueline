@@ -87,3 +87,18 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 		t.Fatalf("delete a middle layer: edited %d layers, all = %v", len(layers), all)
 	}
 }
+
+func TestEstimateMeasurerCountsCharactersAndLines(t *testing.T) {
+	d := NewDocument()
+	n := &Node{ID: "t", Type: "text", doc: d}
+	ascii, _ := EstimateMeasurer{}.MeasureText(n, d, nil, "abcd", -1, "auto")
+	cjk, _ := EstimateMeasurer{}.MeasureText(n, d, nil, "日本語字", -1, "auto")
+	if cjk != ascii {
+		t.Errorf("four CJK characters are %v wide, four ASCII ones %v", cjk, ascii)
+	}
+	_, one := EstimateMeasurer{}.MeasureText(n, d, nil, "abcd", -1, "auto")
+	w, two := EstimateMeasurer{}.MeasureText(n, d, nil, "ab\ncd", -1, "auto")
+	if two != 2*one || w >= ascii {
+		t.Errorf("two lines measure %v by %v; one line of both is %v by %v", w, two, ascii, one)
+	}
+}

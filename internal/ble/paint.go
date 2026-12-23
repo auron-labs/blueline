@@ -4,30 +4,27 @@ package ble
 // renderer or exporter draws.
 
 import (
+	"blueline/internal/rgba"
 	"cmp"
 	"slices"
 )
 
-// Color is an RGBA colour with 8-bit channels.
-type Color struct{ R, G, B, A uint8 }
-
 // EvalColor resolves a colour value: a hex string, a variable reference, or a
 // {type: "color"} paint holding either.
-func EvalColor(d *Document, v any, t Theme) (Color, bool) {
+func EvalColor(d *Document, v any, t Theme) (rgba.Color, bool) {
 	v, err := d.Eval(v, t)
 	if err != nil {
-		return Color{}, false
+		return rgba.Color{}, false
 	}
 	switch v := v.(type) {
 	case string:
-		r, g, b, a, ok := ParseHexColor(v)
-		return Color{r, g, b, a}, ok
+		return rgba.ParseHex(v)
 	case map[string]any:
 		if v["type"] == PaintColorType {
 			return EvalColor(d, v["color"], t)
 		}
 	}
-	return Color{}, false
+	return rgba.Color{}, false
 }
 
 // PaintKind identifies which kind of paint a Paint holds.
@@ -44,7 +41,7 @@ const (
 
 // GradientStop is one colour stop of a gradient.
 type GradientStop struct {
-	Color Color
+	Color rgba.Color
 	At    float64
 }
 
@@ -63,14 +60,14 @@ type Paint struct {
 	// Color is a solid paint's colour. For a gradient it is the first stop as
 	// listed, which is what strokes and text use in its place. HasColor is
 	// false when there is none or it does not resolve.
-	Color    Color
+	Color    rgba.Color
 	HasColor bool
 
 	Gradient GradientSpec
 	Stops    []GradientStop // evaluated, in position order
 
 	Mesh       MeshSpec
-	MeshColors []Color // evaluated, row-major; set when the grid is valid
+	MeshColors []rgba.Color // evaluated, row-major; set when the grid is valid
 }
 
 // Object returns the paint as an object: a bare colour becomes
@@ -126,12 +123,12 @@ func appendPaint(dst []Paint, d *Document, index int, entry any, t Theme) []Pain
 		p.Mesh = ReadMesh(m)
 		if p.Mesh.Valid() {
 			raw := MeshColors(m, p.Mesh)
-			p.MeshColors = make([]Color, len(raw))
+			p.MeshColors = make([]rgba.Color, len(raw))
 			for i, c := range raw {
 				p.MeshColors[i], _ = EvalColor(d, c, t)
 			}
 		}
-	case "shader":
+	case PaintShaderType:
 		p.Kind = ShaderPaint
 	default:
 		return dst

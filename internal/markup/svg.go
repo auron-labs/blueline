@@ -10,6 +10,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
 	"blueline/internal/render"
+	"blueline/internal/rgba"
 	"fmt"
 	"math"
 	"slices"
@@ -250,7 +251,7 @@ func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 	id := w.newID("gradient")
 	g := p.Gradient
 	if g.Type == "radial" {
-		centre := ble.Pt{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
+		centre := ble.Point{X: r.X + g.CenterX*r.W, Y: r.Y + g.CenterY*r.H}
 		ex := g.EllipsePoint(0, r.W, r.H)
 		ey := g.EllipsePoint(math.Pi/2, r.W, r.H)
 		// The unit circle, mapped onto the gradient's ellipse.
@@ -262,10 +263,9 @@ func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 			id, fmtNum(r.X+start.X), fmtNum(r.Y+start.Y), fmtNum(r.X+end.X), fmtNum(r.Y+end.Y))
 	}
 	for _, stop := range p.Stops {
-		c := render.UIColor(stop.Color)
-		alpha := float64(c.A) / 255 * p.Opacity
-		fmt.Fprintf(&w.defs, `<stop offset="%g" stop-color="#%02X%02X%02X" stop-opacity="%g"/>`,
-			max(0, min(1, stop.At)), c.R, c.G, c.B, max(0, min(1, alpha)))
+		alpha := float64(stop.Color.A) / 255 * p.Opacity
+		fmt.Fprintf(&w.defs, `<stop offset="%g" stop-color="%s" stop-opacity="%g"/>`,
+			max(0, min(1, stop.At)), stop.Color.Opaque().Hex(), max(0, min(1, alpha)))
 	}
 	if g.Type == "radial" {
 		w.defs.WriteString("</radialGradient>\n")
@@ -285,7 +285,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rec
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
-	if crop == ble.IdentityCrop || iw == 0 || ih == 0 {
+	if crop == ble.IdentityAffine || iw == 0 || ih == 0 {
 		fit := map[string]string{"contain": "xMidYMid meet", "stretch": "none"}[mode]
 		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, orDefault(fit, "xMidYMid slice"), p.Opacity, blend)
 	}
@@ -324,7 +324,7 @@ func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	content, _ := d.EvalStr(n, "content", t)
 	fs, _ := d.EvalNum(n, "fontSize", t)
 	if fs <= 0 {
-		fs = 16
+		fs = ble.DefaultFontSize
 	}
 	if n.Type == "note" {
 		background := "#FEE484"
@@ -379,7 +379,7 @@ func svgColor(c style.Color) string {
 	if c.A < 255 {
 		return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", c.R, c.G, c.B, float64(c.A)/255)
 	}
-	return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+	return rgba.Color{R: c.R, G: c.G, B: c.B, A: 255}.Hex()
 }
 
 func xmlEscape(s string) string {
