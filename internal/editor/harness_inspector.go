@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded inspector, settings and shortcut views for the mygo-mcp development
@@ -9,13 +11,13 @@ import (
 	"path/filepath"
 )
 
-// HarnessInspector builds the editor with the right panel on one of its states:
+// harnessInspector builds the editor with the right panel on one of its states:
 // "design" is the Properties tab with a frame selected, "instance" the same tab
 // with a component instance that overrides its layers, "issues" the Design tab,
 // "project" the Project tab and "settings" the editor settings. "nothing" is the
 // Properties tab with nothing selected, "unlinked" the same with no design
 // system and "switch" with a change of system awaiting confirmation.
-func HarnessInspector(state string) func(fixtures string) (view func(), cleanup func(), err error) {
+func harnessInspector(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {
@@ -68,9 +70,9 @@ func seedInstance(doc *ble.Document) {
 	doc.AddChild(nil, list)
 }
 
-// HarnessSettings builds the Settings page with a discovered agent
+// harnessSettings builds the Settings page with a discovered agent
 // and a command line tool that needs updating.
-func HarnessSettings() (view func(), cleanup func(), err error) {
+func harnessSettings(string) (view func(), cleanup func(), err error) {
 	sh := harnessShell()
 	w := &editorWindow{sh: sh, dash: &dashboard{sh: sh}, home: true, settings: true, shown: func() documentHandle { return nil }}
 	w.prefs.agent.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
@@ -81,8 +83,8 @@ func HarnessSettings() (view func(), cleanup func(), err error) {
 	return w.view, func() {}, nil
 }
 
-// HarnessProjectSettings builds Home with a project's settings open.
-func HarnessProjectSettings() (view func(), cleanup func(), err error) {
+// harnessProjectSettings builds Home with a project's settings open.
+func harnessProjectSettings(string) (view func(), cleanup func(), err error) {
 	sh := harnessShell()
 	d := &dashboard{
 		sh: sh, settings: true, settingsPath: filepath.Join(string(filepath.Separator), "Users", "you", "Code", "budgetfly"),
@@ -93,8 +95,8 @@ func HarnessProjectSettings() (view func(), cleanup func(), err error) {
 	return w.view, func() {}, nil
 }
 
-// HarnessShortcuts builds the keyboard shortcut window's content.
-func HarnessShortcuts() (view func(), cleanup func(), err error) {
+// harnessShortcuts builds the keyboard shortcut window's content.
+func harnessShortcuts(string) (view func(), cleanup func(), err error) {
 	sh := harnessShell()
 	rows := shortcutRows(sh.prefs.shortcutReference())
 	return func() { shortcutsView(sh.prefs.Appearance, rows, func() {}) }, func() {}, nil

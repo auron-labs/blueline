@@ -1,8 +1,11 @@
+//go:build harness
+
 package editor
 
-// Seeded views for the mygo-mcp development harness (cmd/harness). They run
-// without a window, a mygo document or the app lifecycle, so anything that
-// needs a native window, system dialog or webview is inert here.
+// Seeded views for the mygo-mcp development harness (cmd/harness), listed in
+// harness_fixtures.go. They run without a window, a mygo document or the app
+// lifecycle, so anything that needs a native window, system dialog or webview
+// is inert here.
 
 import (
 	"blueline/internal/agent"
@@ -33,23 +36,6 @@ func harnessShell() *shell {
 	sh.prefs.Appearance = "dark"
 	return sh
 }
-
-type harnessDocument struct {
-	state    mygo.DocumentState
-	onSelect func()
-}
-
-func (d *harnessDocument) Path() string              { return d.state.Path }
-func (d *harnessDocument) State() mygo.DocumentState { return d.state }
-func (d *harnessDocument) Close()                    {}
-func (d *harnessDocument) Select() {
-	if d.onSelect != nil {
-		d.onSelect()
-	}
-}
-func (d *harnessDocument) Rename(string) error                           { return nil }
-func (d *harnessDocument) Window() *mygo.Window                          { return nil }
-func (d *harnessDocument) OnStateChange(func(mygo.DocumentState)) func() { return func() {} }
 
 type harnessProject struct {
 	project projects.Project
@@ -94,10 +80,10 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 	return &harnessProject{project: project, designs: designs, design: filepath.Join(root, ".blueline", harnessDesign)}, cleanup, nil
 }
 
-// HarnessHome builds Home with 23 projects on disk, three of them open in the
+// harnessHome builds Home with 23 projects on disk, three of them open in the
 // sidebar (bustle's agent running, openfactory with unsaved changes), one not
 // set up and one whose folder is gone, and the libraries, one of them broken.
-func HarnessHome(string) (view func(), cleanup func(), err error) {
+func harnessHome(string) (view func(), cleanup func(), err error) {
 	sh := harnessShell()
 	root, err := os.MkdirTemp("", "home-harness-")
 	if err != nil {
@@ -177,7 +163,7 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 		path := filepath.Join(root, open.name)
 		s := w.openSpace(path, open.name)
 		s.agent.running = open.running
-		doc := &harnessDocument{state: mygo.DocumentState{Name: "Home.ble", Path: filepath.Join(path, ".blueline", "Home.ble"), Edited: open.edited}}
+		doc := &stubDocument{state: mygo.DocumentState{Name: "Home.ble", Path: filepath.Join(path, ".blueline", "Home.ble"), Edited: open.edited}}
 		doc.onSelect = func() { s.last, shown = doc, doc }
 		s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 		s.last = doc
@@ -186,15 +172,15 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 	return w.view, cleanup, nil
 }
 
-// HarnessHomeFirstRun builds Home before any project was added.
-func HarnessHomeFirstRun(string) (view func(), cleanup func(), err error) {
+// harnessHomeFirstRun builds Home before any project was added.
+func harnessHomeFirstRun(string) (view func(), cleanup func(), err error) {
 	sh := harnessShell()
 	w := &editorWindow{sh: sh, dash: &dashboard{sh: sh}, shown: func() documentHandle { return nil }}
 	return w.view, func() {}, nil
 }
 
-// HarnessEditor builds the editor on the Romlin fixture project.
-func HarnessEditor(fixtures string) (view func(), cleanup func(), err error) {
+// harnessEditor builds the editor on the Romlin fixture project.
+func harnessEditor(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -202,9 +188,9 @@ func HarnessEditor(fixtures string) (view func(), cleanup func(), err error) {
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessAgent builds the editor with the Agent panel open on a short
+// harnessAgent builds the editor with the Agent panel open on a short
 // conversation whose last reply shows labelled tool calls, one of them failed.
-func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
+func harnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -218,9 +204,9 @@ func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessAgentWorking builds the Agent panel in the middle of a turn, with the
+// harnessAgentWorking builds the Agent panel in the middle of a turn, with the
 // activity streamed so far.
-func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err error) {
+func harnessAgentWorking(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -232,17 +218,17 @@ func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err erro
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessAgentPermission builds the Agent panel mid-turn with the agent
+// harnessAgentPermission builds the Agent panel mid-turn with the agent
 // waiting to run a shell command. The answer is logged.
-func HarnessAgentPermission(fixtures string) (view func(), cleanup func(), err error) {
+func harnessAgentPermission(fixtures string) (view func(), cleanup func(), err error) {
 	return harnessPermission(fixtures, agent.Permission{
 		Title: "Run a command", Kind: "execute", Detail: "go test ./internal/editor/...", ForTurn: true,
 	})
 }
 
-// HarnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
+// harnessAgentDelete builds the Agent panel mid-turn with the agent waiting to
 // delete a design.
-func HarnessAgentDelete(fixtures string) (view func(), cleanup func(), err error) {
+func harnessAgentDelete(fixtures string) (view func(), cleanup func(), err error) {
 	return harnessPermission(fixtures, agent.Permission{Title: "Delete design", Kind: "delete", Detail: "Settings.ble", ForTurn: true})
 }
 
@@ -303,10 +289,10 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 	return a, cleanup, nil
 }
 
-// HarnessChecks builds the editor on a design with a copied colour, a missing
+// harnessChecks builds the editor on a design with a copied colour, a missing
 // token, repeated rows and one that spills past its frame, with the inspector
 // on its Design tab.
-func HarnessChecks(fixtures string) (view func(), cleanup func(), err error) {
+func harnessChecks(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -337,9 +323,9 @@ func seedRepeatedRows(doc *ble.Document) {
 	}
 }
 
-// HarnessMissingFont builds the editor with a text layer in a font that is not
+// harnessMissingFont builds the editor with a text layer in a font that is not
 // installed selected, so the inspector shows the warning.
-func HarnessMissingFont(fixtures string) (view func(), cleanup func(), err error) {
+func harnessMissingFont(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -373,7 +359,7 @@ func newHarnessEditorOn(fixtures, name string) (*editorApp, func(), error) {
 		return nil, nil, fmt.Errorf("parse %s: %w", design, err)
 	}
 	a := &editorApp{
-		doc:        &harnessDocument{state: mygo.DocumentState{Name: name, Path: design}},
+		doc:        &stubDocument{state: mygo.DocumentState{Name: name, Path: design}},
 		cv:         harnessShell().newCanvas(doc),
 		sidebarTab: "Layers",
 		nav: editorNavigation{

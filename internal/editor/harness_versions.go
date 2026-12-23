@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded version history states for the mygo-mcp development harness.
@@ -9,11 +11,11 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// HarnessVersions builds the editor with the version history popover open in
+// harnessVersions builds the editor with the version history popover open in
 // one state: "", "loading", "unreadable" or "empty". The versions are made up
 // rather than kept in the user's history, so choosing another one cannot open
 // it.
-func HarnessVersions(state string) func(string) (func(), func(), error) {
+func harnessVersions(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditor(fixtures)
 		if err != nil {

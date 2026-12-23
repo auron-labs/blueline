@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -137,7 +139,7 @@ func TestModelMenuChoosesModelAndReasoning(t *testing.T) {
 
 func TestModelMenuKeyboard(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	view, cleanup, err := HarnessAgentSidebar("levels")("../../fixtures")
+	view, cleanup, err := harnessAgentSidebar("levels")("../../fixtures")
 	if err != nil {
 		t.Fatal(err)
 	}

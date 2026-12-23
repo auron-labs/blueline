@@ -61,8 +61,8 @@ func TestNavigatorRowsMirrorTheProjectFolder(t *testing.T) {
 	// A design the app has just made is not in the last reading.
 	draft := filepath.Join(s.key, ".blueline", "mobile", "New.ble")
 	s.editors = []*editorApp{
-		{space: s, doc: &harnessDocument{state: mygo.DocumentState{Name: "Zebra.ble", Path: filepath.Join(s.key, ".blueline", "Zebra.ble")}}},
-		{space: s, doc: &harnessDocument{state: mygo.DocumentState{Name: "New.ble", Path: draft}}},
+		{space: s, doc: &stubDocument{state: mygo.DocumentState{Name: "Zebra.ble", Path: filepath.Join(s.key, ".blueline", "Zebra.ble")}}},
+		{space: s, doc: &stubDocument{state: mygo.DocumentState{Name: "New.ble", Path: draft}}},
 	}
 	opened := map[string]bool{}
 	expanded := func(key string, byDefault bool) bool {
@@ -97,7 +97,7 @@ func TestSidebarSelectsAnOpenDesignAndClosesALooseOne(t *testing.T) {
 	w.shown = func() documentHandle { return shown }
 	s := scannedSpace(t, w, "Cart.ble", "Checkout.ble")
 	for _, name := range []string{"Cart.ble", "Checkout.ble"} {
-		doc := &harnessDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", name)}}
+		doc := &stubDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", name)}}
 		doc.onSelect = func() { s.last, shown = doc, doc }
 		s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 	}
@@ -150,7 +150,7 @@ func TestSidebarCollapsesAndComesBack(t *testing.T) {
 
 func TestEditorBesideSidebarFitsTheMinimumWindow(t *testing.T) {
 	a, _ := newChromeTester(t, 960, 620)
-	doc := &harnessDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
+	doc := &stubDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
 	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	a.doc, a.space = doc, w.openSpace("", "")
 	a.space.editors = []*editorApp{a}

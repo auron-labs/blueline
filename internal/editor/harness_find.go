@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -5,9 +7,9 @@ import (
 	"strconv"
 )
 
-// HarnessFind builds three screens with find open on them and its matches
+// harnessFind builds three screens with find open on them and its matches
 // listed.
-func HarnessFind(fixtures string) (view func(), cleanup func(), err error) {
+func harnessFind(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFindDocument, func(cv *canvas) {
 		cv.zoom, cv.panX, cv.panY = 0.8, 72, 110
 		cv.find = findState{open: true, listed: true, query: "failed", current: 2, focus: 1}

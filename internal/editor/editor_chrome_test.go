@@ -327,6 +327,15 @@ func TestPanelEdgesResizeWithinBoundsAndPersist(t *testing.T) {
 	}
 }
 
+// click clicks the control labelled label and lets the views catch up.
+func click(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+}
+
 func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
 
 // newTester shows view in the root the real window gives it, which tells the

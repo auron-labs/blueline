@@ -405,7 +405,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	}
 	tt.Advance(200 * time.Millisecond)
 
-	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+	tab := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{}, nav: editorNavigation{
 		projects: ps, projectsLoaded: true, current: &ps[0], designs: designs,
 	}}
 	panel := testerIn(prefs, func() {

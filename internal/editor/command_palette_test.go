@@ -163,7 +163,7 @@ func TestPaletteOpensFindsEveryProjectAndSwitches(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	doc := &harnessDocument{state: mygo.DocumentState{Name: "Run detail.ble", Path: filepath.Join(s.key, ".blueline", "mobile", "Run detail.ble")}}
+	doc := &stubDocument{state: mygo.DocumentState{Name: "Run detail.ble", Path: filepath.Join(s.key, ".blueline", "mobile", "Run detail.ble")}}
 	doc.onSelect = func() { shown = doc }
 	app := &editorApp{doc: doc, space: s, cv: newCanvas(ble.NewDocument())}
 	app.cv.InvalidateLayout()
@@ -213,7 +213,7 @@ func TestPaletteOpensFindsEveryProjectAndSwitches(t *testing.T) {
 func TestPaletteEscapeReturnsFocusToTheCanvas(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, _ := newChromeTester(t, 1440, 900)
-	doc := &harnessDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
+	doc := &stubDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
 	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	a.doc, a.space = doc, w.openSpace("", "")
 	a.space.editors = []*editorApp{a}

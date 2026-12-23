@@ -31,7 +31,7 @@ const issuesDesign = `{"version":"1","imports":{"kit":"kit.lib.ble"},
 func issuesTester(t *testing.T) (*editorApp, func(label string)) {
 	t.Helper()
 	doc := parseIssuesDesign(t, issuesDesign)
-	a := &editorApp{doc: &harnessDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
+	a := &editorApp{doc: &stubDocument{}, cv: newCanvas(doc), inspectorTab: "Design"}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
 	return a, func(label string) {

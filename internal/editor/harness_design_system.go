@@ -1,14 +1,16 @@
+//go:build harness
+
 package editor
 
 // Seeded design system catalogue states for the mygo-mcp development harness.
 
-// HarnessDesignSystem builds the editor on the fixture design system's Colours:
+// harnessDesignSystem builds the editor on the fixture design system's Colours:
 // as it is with "", with its agent panel open with "agent", searched with
 // "search", with a token, text style or component selected with "token",
 // "text-style" or "component", naming a new colour with "new-colour", on Spacing
 // and shape with a radius token selected with "spacing", and on its Overview with "overview" or, editing
 // the guidance, "guidance".
-func HarnessDesignSystem(state string) func(fixtures string) (view func(), cleanup func(), err error) {
+func harnessDesignSystem(state string) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessEditorOn(fixtures, "romlin.lib.ble")
 		if err != nil {

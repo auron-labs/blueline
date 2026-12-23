@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -20,7 +22,7 @@ func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
 		{"feed-plan-collapsed", 360, []string{"Cancel agent"}},
 		{"feed-plan-collapsed", sidebarSize.min, []string{"Cancel agent"}},
 	} {
-		a, view, cleanup, err := harnessAgentSidebar("../../fixtures", tc.state)
+		a, view, cleanup, err := seedAgentSidebar("../../fixtures", tc.state)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +50,7 @@ func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
 
 // The usage pill keeps its whole figure even in the narrowest sidebar.
 func TestComposerUsagePillKeepsItsFigure(t *testing.T) {
-	a, view, cleanup, err := harnessAgentSidebar("../../fixtures", "usage-tokens")
+	a, view, cleanup, err := seedAgentSidebar("../../fixtures", "usage-tokens")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,7 @@ func TestComposerUsagePillKeepsItsFigure(t *testing.T) {
 
 // With nothing else in the row, the default sidebar shows the chip's label whole.
 func TestComposerChipShowsItsLabelWhenIdle(t *testing.T) {
-	a, view, cleanup, err := harnessAgentSidebar("../../fixtures", "new")
+	a, view, cleanup, err := seedAgentSidebar("../../fixtures", "new")
 	if err != nil {
 		t.Fatal(err)
 	}

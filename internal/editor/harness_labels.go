@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -5,9 +7,9 @@ import (
 	"strconv"
 )
 
-// HarnessCanvasLabels builds two sections of screens and components seen at
+// harnessCanvasLabels builds two sections of screens and components seen at
 // zoom.
-func HarnessCanvasLabels(zoom float64) func(fixtures string) (view func(), cleanup func(), err error) {
+func harnessCanvasLabels(zoom float64) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
 		a, cleanup, err := newHarnessFillEditor(fixtures, harnessLabelsDocument, func(cv *canvas) {
 			cv.zoom, cv.panX, cv.panY, cv.fitPending = zoom, 80, 110, false

@@ -111,7 +111,7 @@ func TestHomeStatusShowsTheMostPressingThing(t *testing.T) {
 	idle := func() *workspace { return &workspace{} }
 	running := idle()
 	running.agent.running = true
-	edited := &workspace{editors: []*editorApp{{doc: &harnessDocument{state: mygo.DocumentState{Edited: true}}}}}
+	edited := &workspace{editors: []*editorApp{{doc: &stubDocument{state: mygo.DocumentState{Edited: true}}}}}
 	for _, tc := range []struct {
 		name  string
 		space *workspace

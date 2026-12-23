@@ -34,7 +34,7 @@ func newBenchEditor(tb testing.TB) *editorApp {
 		tb.Fatal(err)
 	}
 	s := newCanvas(doc)
-	return &editorApp{doc: &harnessDocument{}, cv: s}
+	return &editorApp{doc: &stubDocument{}, cv: s}
 }
 
 // BenchmarkViewFrame builds, lays out and paints the whole editor window once

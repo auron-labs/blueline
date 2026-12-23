@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded views for the multiple-fill, gradient handle and image crop UI.
@@ -129,9 +131,9 @@ func harnessMoveCroppedImage(cv *canvas) {
 	harnessDragFrom(cv, middle, ble.Point{X: middle.X - 120, Y: middle.Y - 40})
 }
 
-// HarnessFills builds the editor on a layer with three fills, the gradient
+// harnessFills builds the editor on a layer with three fills, the gradient
 // chosen so its handles show on the canvas.
-func HarnessFills(fixtures string) (view func(), cleanup func(), err error) {
+func harnessFills(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) { focusHarnessFill(cv, harnessFillsNode, 1) })
 	if err != nil {
 		return nil, nil, err
@@ -140,9 +142,9 @@ func HarnessFills(fixtures string) (view func(), cleanup func(), err error) {
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessFillsDragged builds the fills fixture with a gradient end already
+// harnessFillsDragged builds the fills fixture with a gradient end already
 // dragged.
-func HarnessFillsDragged(fixtures string) (view func(), cleanup func(), err error) {
+func harnessFillsDragged(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFillsDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessFillsNode, 1)
 		harnessMoveGradientEnd(cv)
@@ -153,9 +155,9 @@ func HarnessFillsDragged(fixtures string) (view func(), cleanup func(), err erro
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessImageCrop builds the crop fixture with cropping enabled on the
+// harnessImageCrop builds the crop fixture with cropping enabled on the
 // image and the image's choices showing.
-func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) {
+func harnessImageCrop(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
 		cv.crop.on = true
@@ -167,9 +169,9 @@ func HarnessImageCrop(fixtures string) (view func(), cleanup func(), err error) 
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
-// HarnessImageCropDragged builds the crop fixture with cropping enabled and
+// harnessImageCropDragged builds the crop fixture with cropping enabled and
 // the image already moved.
-func HarnessImageCropDragged(fixtures string) (view func(), cleanup func(), err error) {
+func harnessImageCropDragged(fixtures string) (view func(), cleanup func(), err error) {
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessCropDocument, func(cv *canvas) {
 		focusHarnessFill(cv, harnessCropNode, 0)
 		cv.crop.on = true

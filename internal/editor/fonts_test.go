@@ -102,7 +102,7 @@ func TestProjectTabMarksDesignsWithMissingFonts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &harnessDocument{}, nav: editorNavigation{
+	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{}, nav: editorNavigation{
 		projects: []projects.Project{project}, projectsLoaded: true, current: &project, designs: designs,
 	}}
 	tt := newTester(func() {

@@ -258,7 +258,7 @@ func TestInspectorShowsComputedSizeAndDefaultOpacity(t *testing.T) {
 
 func TestCanvasShowsDocumentChanges(t *testing.T) {
 	s := selectionSession(t)
-	a := &editorApp{doc: &harnessDocument{}, cv: s}
+	a := &editorApp{doc: &stubDocument{}, cv: s}
 	s.showLayers, s.showInspector = false, false
 	s.fitPending = false // sample a pixel at the 100% viewport
 	tt := newTester(a.view, 800, 600)

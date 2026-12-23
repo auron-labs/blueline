@@ -17,7 +17,7 @@ func TestEmptyDesignFitsContentAddedLater(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newCanvas(ble.NewDocument())
-			a := &editorApp{doc: &harnessDocument{}, cv: s}
+			a := &editorApp{doc: &stubDocument{}, cv: s}
 			s.showLayers, s.showInspector = false, false
 			tt := newTester(a.view, 1200, 800)
 			settle(tt)

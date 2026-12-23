@@ -41,7 +41,7 @@ func TestSendEnablesWhenAnotherWindowsTurnEnds(t *testing.T) {
 	design := func(name string) *editorApp {
 		path := filepath.Join(project.Path, ".blueline", name+".ble")
 		a := &editorApp{
-			doc: &harnessDocument{state: mygo.DocumentState{Name: name, Path: path}},
+			doc: &stubDocument{state: mygo.DocumentState{Name: name, Path: path}},
 			cv:  sh.newCanvas(ble.NewDocument()),
 			nav: editorNavigation{current: &project, path: path},
 		}
@@ -113,7 +113,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		s := session.New(ble.NewDocument())
 		sessions[name] = s
 		h.RegisterSession("", p, s)
-		doc := &harnessDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
+		doc := &stubDocument{state: mygo.DocumentState{Name: name + ".ble", Path: p}, onSelect: func() { selected = p }}
 		app := &editorApp{space: space, doc: doc, cv: canvasOn(sh, s), nav: editorNavigation{current: &project, path: p}}
 		space.editors = append(space.editors, app)
 		apps = append(apps, app)

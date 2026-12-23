@@ -112,7 +112,7 @@ func TestEarlierVersionsOfAMovedDesignFindTheirFiles(t *testing.T) {
 	design := write("web/Pay.ble", []byte(`{"version":"1","children":[]}`))
 	recordVersion(design, earlier, history.Autosaved)
 	doc := &movingDocument{path: design}
-	shown := &harnessDocument{state: mygo.DocumentState{Path: design}}
+	shown := &stubDocument{state: mygo.DocumentState{Path: design}}
 	empty, _ := ble.NewDocument().Bytes()
 	beforeOpening := versionBeforeOpening(shown, empty)
 	check := func(design string, data []byte, err error, kit string) {

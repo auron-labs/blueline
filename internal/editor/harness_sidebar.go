@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded project sidebar for the mygo-mcp development harness: three projects
@@ -14,10 +16,10 @@ import (
 	"github.com/auron-labs/mygo"
 )
 
-// HarnessSidebar builds an editor window of three projects: openfactory is
+// harnessSidebar builds an editor window of three projects: openfactory is
 // shown on mobile/Runs with unsaved changes in mobile/Chats, and bustle has an
 // agent turn running.
-func HarnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
+func harnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
 	w, _, cleanup, err := newHarnessSidebar(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -25,10 +27,10 @@ func HarnessSidebar(fixtures string) (view func(), cleanup func(), err error) {
 	return w.view, cleanup, nil
 }
 
-// HarnessCommandPalette builds the sidebar window with the command palette open
+// harnessCommandPalette builds the sidebar window with the command palette open
 // over it, its projects on Home along with one that is not in the sidebar. It
 // writes the list of projects, so the config folder must be a throwaway one.
-func HarnessCommandPalette(fixtures string) (view func(), cleanup func(), err error) {
+func harnessCommandPalette(fixtures string) (view func(), cleanup func(), err error) {
 	w, root, cleanup, err := newHarnessSidebar(fixtures)
 	if err != nil {
 		return nil, nil, err
@@ -56,7 +58,7 @@ func HarnessCommandPalette(fixtures string) (view func(), cleanup func(), err er
 	return w.view, cleanup, nil
 }
 
-// newHarnessSidebar builds the window of HarnessSidebar, its projects in root.
+// newHarnessSidebar builds the window of harnessSidebar, its projects in root.
 func newHarnessSidebar(fixtures string) (w *editorWindow, root string, cleanup func(), err error) {
 	root, err = os.MkdirTemp("", "blueline-harness-sidebar-")
 	if err != nil {
@@ -129,7 +131,7 @@ func newHarnessSidebar(fixtures string) (w *editorWindow, root string, cleanup f
 			}
 			cleanups = append(cleanups, done)
 			path := filepath.Join(dir, ".blueline", filepath.FromSlash(file))
-			doc := &harnessDocument{state: mygo.DocumentState{Name: filepath.Base(path), Path: path, Edited: file == "mobile/Chats.ble"}}
+			doc := &stubDocument{state: mygo.DocumentState{Name: filepath.Base(path), Path: path, Edited: file == "mobile/Chats.ble"}}
 			doc.onSelect = func() { s.last, shown = doc, doc }
 			a.doc, a.space, a.sidebarTab = doc, s, "Agent"
 			a.nav.path, a.nav.documentPath = path, path

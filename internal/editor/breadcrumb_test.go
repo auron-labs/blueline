@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -23,14 +25,6 @@ func newSidebarTester(t *testing.T, width, height float32) (*editorWindow, *ui.T
 	tt := newTester(w.view, width, height)
 	settle(tt)
 	return w, tt
-}
-
-func click(t *testing.T, tt *ui.Tester, label string) {
-	t.Helper()
-	if err := tt.Click(label); err != nil {
-		t.Fatal(err)
-	}
-	settle(tt)
 }
 
 func TestFolderCrumbUncollapsesTheSidebarToItsDesigns(t *testing.T) {
@@ -73,7 +67,7 @@ func newDesignTester(t *testing.T, root, file string) (*editorApp, *ui.Tester) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	w := testWindow(&editorWindow{})
-	doc := &harnessDocument{state: mygo.DocumentState{Name: filepath.Base(file), Path: file}}
+	doc := &stubDocument{state: mygo.DocumentState{Name: filepath.Base(file), Path: file}}
 	w.shown = func() documentHandle { return doc }
 	s := w.openSpace(root, filepath.Base(root))
 	a := &editorApp{doc: doc, space: s, cv: newCanvas(ble.NewDocument())}

@@ -40,7 +40,7 @@ func TestSidebarSearchChoosesByKeyboardAndEscapeRestoresTheTree(t *testing.T) {
 	w.shown = func() documentHandle { return shown }
 	s := scannedSpace(t, w, "Cart.ble", "mobile/Run detail.ble", "mobile/Runs.ble")
 	for _, name := range []string{"Run detail.ble", "Runs.ble"} {
-		doc := &harnessDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", "mobile", name)}}
+		doc := &stubDocument{state: mygo.DocumentState{Name: name, Path: filepath.Join(s.key, ".blueline", "mobile", name)}}
 		doc.onSelect = func() { shown = doc }
 		s.editors = append(s.editors, &editorApp{doc: doc, space: s})
 	}

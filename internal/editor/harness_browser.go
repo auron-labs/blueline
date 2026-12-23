@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 // Seeded browser pane for the mygo-mcp development harness, which cannot run
@@ -12,16 +14,16 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// HarnessBrowser builds the editor window with the browser pane over the
+// harnessBrowser builds the editor window with the browser pane over the
 // canvas and inspector, or closed with its globe button ready to open it.
-func HarnessBrowser(open bool) func(fixtures string) (view func(), cleanup func(), err error) {
+func harnessBrowser(open bool) func(fixtures string) (view func(), cleanup func(), err error) {
 	return func(fixtures string) (func(), func(), error) {
-		view, cleanup, _, err := harnessBrowser(fixtures, open)
+		view, cleanup, _, err := seedBrowser(fixtures, open)
 		return view, cleanup, err
 	}
 }
 
-func harnessBrowser(fixtures string, open bool) (view func(), cleanup func(), a *editorApp, err error) {
+func seedBrowser(fixtures string, open bool) (view func(), cleanup func(), a *editorApp, err error) {
 	a, cleanup, err = newHarnessEditor(fixtures)
 	if err != nil {
 		return nil, nil, nil, err
@@ -35,10 +37,10 @@ func harnessBrowser(fixtures string, open bool) (view func(), cleanup func(), a 
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, a, nil
 }
 
-// HarnessBrowserPicking builds the open browser pane while it waits for an
+// harnessBrowserPicking builds the open browser pane while it waits for an
 // element to be picked in the page.
-func HarnessBrowserPicking(fixtures string) (view func(), cleanup func(), err error) {
-	view, cleanup, a, err := harnessBrowser(fixtures, true)
+func harnessBrowserPicking(fixtures string) (view func(), cleanup func(), err error) {
+	view, cleanup, a, err := seedBrowser(fixtures, true)
 	if err != nil {
 		return nil, nil, err
 	}

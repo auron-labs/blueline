@@ -1,3 +1,5 @@
+//go:build harness
+
 package editor
 
 import (
@@ -14,7 +16,7 @@ import (
 	"github.com/auron-labs/mygo/ui"
 )
 
-// HarnessAgentSidebar builds the left sidebar on its Agent tab in one state:
+// harnessAgentSidebar builds the left sidebar on its Agent tab in one state:
 // "new" (empty conversation), "running" (tool activity), "thinking" (a thought
 // arriving), "failed" (a failed tool call), "finished" (a finished turn that
 // changed designs), "permission" (a question with others waiting), "history"
@@ -39,14 +41,14 @@ import (
 // menu states are "skills" (every row, two layers selected), "skills-filtered",
 // "skills-none" (nothing matches) and "skills-added" (the pointer on an added
 // skill).
-func HarnessAgentSidebar(state string) func(string) (func(), func(), error) {
+func harnessAgentSidebar(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
-		_, view, cleanup, err := harnessAgentSidebar(fixtures, state)
+		_, view, cleanup, err := seedAgentSidebar(fixtures, state)
 		return view, cleanup, err
 	}
 }
 
-func harnessAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error) {
+func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error) {
 	a, cleanup, err := newHarnessAgentPanel(fixtures)
 	if err != nil {
 		return nil, nil, nil, err
@@ -522,9 +524,9 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 	}
 }
 
-// HarnessChangedScreens builds a design opened from the list of what the
+// harnessChangedScreens builds a design opened from the list of what the
 // agent's last turn changed: two of its three screens outlined.
-func HarnessChangedScreens(fixtures string) (view func(), cleanup func(), err error) {
+func harnessChangedScreens(fixtures string) (view func(), cleanup func(), err error) {
 	changed := []string{"find-screen-1", "find-screen-2"}
 	a, cleanup, err := newHarnessFillEditor(fixtures, harnessFindDocument, func(cv *canvas) { cv.outlineChanged(changed) })
 	if err != nil {

@@ -48,7 +48,7 @@ func sidebarWindow(projects map[string][]string, order ...string) *editorWindow 
 	for _, name := range order {
 		s := w.openSpace("/code/"+name, name)
 		for _, design := range projects[name] {
-			doc := &harnessDocument{state: mygo.DocumentState{Name: design, Path: "/code/" + name + "/" + design}}
+			doc := &stubDocument{state: mygo.DocumentState{Name: design, Path: "/code/" + name + "/" + design}}
 			doc.onSelect = func() { s.last, shown = doc, doc }
 			s.editors = append(s.editors, &editorApp{doc: doc, space: s, cv: w.sh.newCanvas(ble.NewDocument())})
 			doc.Select()
@@ -134,7 +134,7 @@ func TestDesignOutsideProjectHasARowOfItsOwn(t *testing.T) {
 	w := testWindow(&editorWindow{})
 	for _, name := range []string{"Sketch.ble", "Untitled"} {
 		s := w.openSpace("", "")
-		s.editors = append(s.editors, &editorApp{doc: &harnessDocument{state: mygo.DocumentState{Name: name}}, space: s})
+		s.editors = append(s.editors, &editorApp{doc: &stubDocument{state: mygo.DocumentState{Name: name}}, space: s})
 	}
 	if len(w.spaces) != 2 || w.spaces[0] == w.spaces[1] {
 		t.Fatal("two designs outside every project share a workspace")
@@ -177,7 +177,7 @@ func TestWindowWithoutDesignsShowsHome(t *testing.T) {
 // closingDocument leaves its workspace when it closes, as a mygo document
 // does through makeWindow.
 type closingDocument struct {
-	harnessDocument
+	stubDocument
 	close func()
 }
 
