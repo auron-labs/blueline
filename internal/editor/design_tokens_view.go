@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"errors"
@@ -39,7 +40,7 @@ func (a *editorApp) tokenSystemDestination() (*session.Session, string, *ble.Doc
 		return a.cv.Session, "", a.cv.Doc
 	}
 	if p := a.cv.Doc.Blueline; p != nil && p.DesignSystemAlias != "" {
-		path := ble.CanonicalDocumentPath(a.cv.Doc.ImportPath(p.DesignSystemAlias))
+		path := docpath.Canonical(a.cv.Doc.ImportPath(p.DesignSystemAlias))
 		if s := appTools.Session(path); s != nil && s.Doc.DesignSystem() != nil {
 			return s, path, s.Doc
 		}
@@ -314,7 +315,7 @@ func (a *editorApp) acceptTokenImport() {
 		path := ""
 		var err error
 		if a.activeProject() == nil {
-			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Create imported design system", DefaultPath: strings.TrimSpace(x.title) + ".lib.ble"})
+			path, err = mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "Create imported design system", DefaultPath: strings.TrimSpace(x.title) + docpath.LibraryExt})
 			if errors.Is(err, mygo.ErrCanceled) || path == "" {
 				return
 			}
@@ -406,7 +407,7 @@ func writeTokenSystem(p *projects.Project, title, path string) (string, error) {
 		return "", err
 	}
 	if p != nil {
-		return projects.WriteProjectDesign(*p, title+".lib.ble", data)
+		return projects.WriteProjectDesign(*p, title+docpath.LibraryExt, data)
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // G304: writes a new file at a validated project path
 	if err != nil {

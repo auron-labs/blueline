@@ -4,6 +4,7 @@ package editor
 // matches under it.
 
 import (
+	"blueline/internal/docpath"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -129,8 +130,7 @@ func (a *editorApp) findShortcut() {
 // designName names the design in the find field.
 func (a *editorApp) designName() string {
 	if a.doc != nil {
-		name := filepath.Base(a.doc.State().Name)
-		if name = strings.TrimSuffix(strings.TrimSuffix(name, ".ble"), ".lib"); name != "." {
+		if name := docpath.Title(filepath.Base(a.doc.State().Name)); name != "." {
 			return name
 		}
 	}

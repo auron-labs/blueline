@@ -3,7 +3,7 @@ package editor
 // navigator_scan.go: reading the sidebar's projects off the main thread.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"context"
 	"errors"
@@ -38,7 +38,7 @@ func scanProject(root string) projectScan {
 	case err != nil:
 		return projectScan{err: fmt.Errorf("project folder: %w", err)}
 	}
-	scan := projectScan{designDir: ble.CanonicalDocumentPath(projects.DesignDir(root))}
+	scan := projectScan{designDir: docpath.Canonical(projects.DesignDir(root))}
 	p := projects.Project{Path: root}
 	designs, designsErr := projects.DiscoverDesigns(p)
 	folders, foldersErr := projects.DiscoverFolders(p)

@@ -4,7 +4,7 @@ package editor
 // on disk in one window.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"fmt"
 	"os"
@@ -72,7 +72,7 @@ func newHarnessSidebar(fixtures string) (w *editorWindow, root string, cleanup f
 		cleanup()
 		return nil, "", nil, err
 	}
-	root = ble.CanonicalDocumentPath(root)
+	root = docpath.Canonical(root)
 	rows := map[string]bool{}
 	appPrefs.NavigatorRows = rows
 	w = &editorWindow{dash: &dashboard{}}

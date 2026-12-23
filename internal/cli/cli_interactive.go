@@ -5,8 +5,8 @@ package cli
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
 	"blueline/internal/daemon"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -59,7 +59,7 @@ func openSession(in string) (*toolSession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", in, err)
 	}
-	path = ble.CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	project, root := projectOfDesign(path)
 	if project == nil {
 		return openInProcess(path)

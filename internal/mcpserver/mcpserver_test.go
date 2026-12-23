@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"blueline/internal/daemon"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
@@ -89,7 +90,7 @@ func releaseDaemon(t *testing.T) {
 func newProject(t *testing.T, design string) (root, path string) {
 	t.Helper()
 	root = shortDir(t)
-	path = filepath.Join(root, projects.DesignDirName, design)
+	path = filepath.Join(root, docpath.DesignDirName, design)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -637,10 +638,10 @@ func TestMissingDesignFolderIsCreatedAtTheProjectRoot(t *testing.T) {
 			if create.IsError {
 				t.Fatal(resultText(t, create))
 			}
-			if _, err := os.Stat(filepath.Join(root, projects.DesignDirName, "Landing.ble")); err != nil {
+			if _, err := os.Stat(filepath.Join(root, docpath.DesignDirName, "Landing.ble")); err != nil {
 				t.Fatalf("design not written at the project root: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(sub, projects.DesignDirName)); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(sub, docpath.DesignDirName)); !os.IsNotExist(err) {
 				t.Fatalf("a design folder was made in the starting directory: %v", err)
 			}
 		})

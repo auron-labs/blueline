@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
 	"blueline/internal/projectlock"
@@ -81,11 +82,11 @@ func mergeDesigns(root, output string, names []string, deleteMerged bool) (strin
 	}
 	dir := projects.DesignDir(root)
 	file := func(name string) (string, error) {
-		rel := filepath.FromSlash(strings.TrimSuffix(name, ".ble"))
+		rel := filepath.FromSlash(strings.TrimSuffix(name, docpath.DocumentExt))
 		if !filepath.IsLocal(rel) {
-			return "", fmt.Errorf("%q is not a design name inside %s", name, projects.DesignDirName)
+			return "", fmt.Errorf("%q is not a design name inside %s", name, docpath.DesignDirName)
 		}
-		return filepath.Join(dir, rel+".ble"), nil
+		return filepath.Join(dir, rel+docpath.DocumentExt), nil
 	}
 	out, err := file(output)
 	if err != nil {
@@ -193,7 +194,7 @@ func useOneSystem(sources []mergeSource) ([]string, error) {
 	system := ""
 	for _, s := range sources {
 		if b := s.doc.Blueline; b != nil && b.DesignSystemAlias != "" {
-			system = ble.CanonicalDocumentPath(s.doc.ImportPath(b.DesignSystemAlias))
+			system = docpath.Canonical(s.doc.ImportPath(b.DesignSystemAlias))
 			break
 		}
 	}
@@ -206,7 +207,7 @@ func useOneSystem(sources []mergeSource) ([]string, error) {
 		if b := s.doc.Blueline; b != nil {
 			previous = b.DesignSystemAlias
 		}
-		if previous == "" && i > 0 || previous != "" && ble.CanonicalDocumentPath(s.doc.ImportPath(previous)) == system {
+		if previous == "" && i > 0 || previous != "" && docpath.Canonical(s.doc.ImportPath(previous)) == system {
 			continue
 		}
 		if err := ble.NewWorkspace(s.doc).AttachDesignSystem(system); err != nil {

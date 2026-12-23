@@ -6,6 +6,7 @@ package editor
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/markup"
 	"blueline/internal/render"
 	"blueline/internal/session"
@@ -1418,8 +1419,8 @@ func (a *editorApp) saveLibrary() {
 		if err != nil || path == "" {
 			return
 		}
-		if !strings.HasSuffix(path, ".lib.ble") {
-			path = strings.TrimSuffix(path, ".ble") + ".lib.ble"
+		if !docpath.IsLibrary(path) {
+			path = docpath.Title(path) + docpath.LibraryExt
 		}
 		reportError(atomicfile.WriteFile(path, data, 0o644))
 	}()
@@ -1665,7 +1666,7 @@ func openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.reportMissingFiles()
 	}
 	if p := doc.Path(); p != "" && s.Doc.DesignSystem() != nil {
-		s.systemSavedPath = ble.CanonicalDocumentPath(p)
+		s.systemSavedPath = docpath.Canonical(p)
 		s.systemSavedBytes, _ = os.ReadFile(p) //nolint:gosec // G304: reads a design-system file inside the project
 	}
 	trackCommittedText(s.WS)

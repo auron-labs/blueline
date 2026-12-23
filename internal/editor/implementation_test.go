@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"fmt"
 	"os"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	design := filepath.Join(root, ".blueline", "Home.ble")
 	code := filepath.Join(root, "App.tsx")
 	doc := ble.NewDocument()

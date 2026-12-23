@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -20,7 +21,7 @@ var trackingTools = []string{"mark_implemented", "get_implementation_status", "u
 // layer, with one code file. The host's active project is this one.
 func trackedProject(t *testing.T, tracking bool) (h *Host, root, home string) {
 	t.Helper()
-	root = ble.CanonicalDocumentPath(t.TempDir())
+	root = docpath.Canonical(t.TempDir())
 	d := ble.NewDocument()
 	d.AddChild(nil, ble.NewNode("screen", "frame", map[string]any{"name": "Screen", "width": 320, "height": 200}))
 	d.AddChild(d.FindLocal("screen"), ble.NewNode("label", "text", map[string]any{"content": "Hi"}))

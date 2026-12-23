@@ -4,7 +4,7 @@ package editor
 // ⌘K over whatever the window shows.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"cmp"
 	"context"
@@ -71,7 +71,7 @@ func (w *editorWindow) loadPalette(c *ui.Context) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags("editorWindow.loadPalette", "editor")
 		for _, p := range snapshot {
-			read := paletteRead{key: ble.CanonicalDocumentPath(p.Path), scan: scanProject(p.Path)}
+			read := paletteRead{key: docpath.Canonical(p.Path), scan: scanProject(p.Path)}
 			_, read.bare = projectAvailability(p.Path)
 			c.Post(func() {
 				w.publishPaletteRead(p.Path, read)

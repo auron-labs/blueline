@@ -7,6 +7,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -18,8 +19,6 @@ import (
 	"strings"
 	"time"
 )
-
-const fileSuffix = ".lib.ble"
 
 var validID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
@@ -71,7 +70,7 @@ func (s Store) CreateWith(name string, configure func(*ble.Document) error) (Lib
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Library{}, fmt.Errorf("create library folder: %w", err)
 	}
-	path := filepath.Join(dir, slug(name)+fileSuffix)
+	path := filepath.Join(dir, slug(name)+docpath.LibraryExt)
 	if err := Save(path, doc); err != nil {
 		_ = os.RemoveAll(dir)
 		return Library{}, err
@@ -217,17 +216,18 @@ func describe(doc *ble.Document, dir, path string) Library {
 	return Library{ID: m.ID, Name: m.Name, Description: m.Description, Revision: m.Revision, ContentHash: m.ContentHash, Contract: len(m.Contract), Dir: dir, Path: path}
 }
 
-// documentPath is the single .lib.ble file in dir.
+// documentPath is the first design system file in dir by name.
 func documentPath(dir string) (string, error) {
-	matches, err := filepath.Glob(filepath.Join(dir, "*"+fileSuffix))
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", fmt.Errorf("find library document: %w", err)
 	}
-	if len(matches) == 0 {
-		return "", fmt.Errorf("no %s file in %s", fileSuffix, dir)
+	for _, e := range entries {
+		if !e.IsDir() && docpath.IsLibrary(e.Name()) {
+			return filepath.Join(dir, e.Name()), nil
+		}
 	}
-	slices.Sort(matches)
-	return matches[0], nil
+	return "", fmt.Errorf("no %s file in %s", docpath.LibraryExt, dir)
 }
 
 func newID() (string, error) {

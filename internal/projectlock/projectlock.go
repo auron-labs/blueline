@@ -9,7 +9,7 @@ package projectlock
 
 import (
 	"blueline/internal/appdata"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,7 +77,7 @@ func (l *Lock) Root() string { return l.root }
 // Acquire takes the project at root for h without waiting. It returns a
 // *HeldError when another session, in this process or another, holds it.
 func Acquire(root string, h Holder) (*Lock, error) {
-	root = ble.CanonicalDocumentPath(root)
+	root = docpath.Canonical(root)
 	path, err := lockPath(root)
 	if err != nil {
 		return nil, err

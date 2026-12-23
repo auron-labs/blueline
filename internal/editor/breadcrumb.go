@@ -4,6 +4,7 @@ package editor
 // folders it is in and its name, which opens its actions.
 
 import (
+	"blueline/internal/docpath"
 	"path"
 	"path/filepath"
 	"slices"
@@ -90,7 +91,7 @@ func (a *editorApp) crumbFolders(rel string) {
 // and what keeps its file from being up to date.
 func (a *editorApp) crumbDesign(at designLocation) {
 	p := appPalette()
-	name := designTitle(path.Base(at.rel))
+	name := docpath.Title(path.Base(at.rel))
 	label := func() {
 		if a.isSystem() {
 			navIcon(lucide.LibraryBig(), 14)

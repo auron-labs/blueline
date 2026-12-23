@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
@@ -117,7 +118,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 	oldTools := appTools
 	appTools = newTestHost(map[string]*session.Session{systemPath: source.cv.Session, consumerPath: s.Session})
 	t.Cleanup(func() { appTools = oldTools })
-	source.cv.systemSavedPath = ble.CanonicalDocumentPath(systemPath)
+	source.cv.systemSavedPath = docpath.Canonical(systemPath)
 	source.cv.systemSavedBytes, _ = os.ReadFile(systemPath)
 	beforeConsumer, _ := d.Bytes()
 	steps := s.WS.UndoDepth()

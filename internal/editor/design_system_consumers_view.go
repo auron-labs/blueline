@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"fmt"
@@ -40,7 +41,7 @@ func renameOutcome(changed int, failed []toolhost.ConsumerFailure) *consumerProm
 	return prompt
 }
 
-func designName(path string) string { return strings.TrimSuffix(projects.ShortPath(path), ".ble") }
+func designName(path string) string { return docpath.Title(projects.ShortPath(path)) }
 
 func designCount(n int) string {
 	if n == 1 {

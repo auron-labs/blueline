@@ -6,6 +6,7 @@ package ble
 // when they are replayed onto the new revision.
 
 import (
+	"blueline/internal/docpath"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -180,7 +181,7 @@ func (d *Document) planBindingReplay(vendored *Document) (*bindingReplay, error)
 		if vendored.Imports[alias] == "" {
 			return nil, fmt.Errorf("the library no longer imports its design system %q", alias)
 		}
-		plan.systemPath = CanonicalDocumentPath(vendored.ImportPath(alias))
+		plan.systemPath = docpath.Canonical(vendored.ImportPath(alias))
 		var err error
 		if plan.system, err = OpenBindingSystem(plan.systemPath); err != nil {
 			return nil, fmt.Errorf("design system for the bindings: %w", err)

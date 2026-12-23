@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"blueline/internal/docpath"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 // library copy whose contract is primary (themed default), radius and font-sans.
 func bindingFixture(t *testing.T) (*Workspace, string) {
 	t.Helper()
-	root := CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	system := NewDesignSystem("Acme")
 	system.Themes = map[string][]string{"mode": {"Light", "Dark"}}
 	system.Variables = map[string]*Variable{

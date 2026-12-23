@@ -3,7 +3,7 @@ package webapp
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolhost"
 	"bytes"
@@ -54,7 +54,7 @@ func newTestServer(t *testing.T) *testServer {
 		t.Fatal(err)
 	}
 	// The server compares canonical paths; macOS temp folders sit behind a link.
-	project = ble.CanonicalDocumentPath(project)
+	project = docpath.Canonical(project)
 	config, err := appdata.Dir()
 	if err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/applog"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -20,7 +21,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 
 	"github.com/auron-labs/mygo"
@@ -482,7 +482,7 @@ func followDesignMove(doc *mygo.Document[*ble.Document], from string, st mygo.Do
 	// Relative references changed meaning. They are rewritten on disk, which
 	// documents then read again, so those rewritten must not be newer in
 	// memory: this design, and for a design system the designs that import it.
-	system := strings.HasSuffix(strings.ToLower(st.Path), ".lib.ble")
+	system := docpath.IsLibrary(st.Path)
 	for _, open := range docs.Documents() {
 		importer := system && inProject && (projects.Project{Path: root}).Contains(open.Path())
 		if (open != doc && !importer) || !open.State().Edited {

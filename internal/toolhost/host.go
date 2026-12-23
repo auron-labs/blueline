@@ -6,6 +6,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/looks"
 	"blueline/internal/libraries/seed"
@@ -235,7 +236,7 @@ func (c *toolCall) saveDocument() (any, error) {
 	}
 	result := map[string]any{"ok": true, "filePath": filePath}
 	// The MCP App view draws these. A design system's artwork is never shown.
-	if written := s.TakeAgentWrites(); !isLibraryPath(filePath) {
+	if written := s.TakeAgentWrites(); !docpath.IsLibrary(filePath) {
 		result["changedFrames"] = screensAmong(s, topLayers(s, written))
 	}
 	return result, nil

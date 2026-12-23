@@ -7,6 +7,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"encoding/json"
 	"errors"
@@ -31,10 +32,10 @@ func (a *editorApp) moveTargets() []string {
 	if a.doc == nil || a.space == nil {
 		return nil
 	}
-	here := ble.CanonicalDocumentPath(a.doc.Path())
+	here := docpath.Canonical(a.doc.Path())
 	var paths []string
 	for _, design := range a.nav.designs {
-		if design.Err == nil && ble.CanonicalDocumentPath(design.Path) != here {
+		if design.Err == nil && docpath.Canonical(design.Path) != here {
 			paths = append(paths, design.Path)
 		}
 	}

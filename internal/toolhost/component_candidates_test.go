@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"encoding/json"
@@ -92,7 +93,7 @@ func TestCheckDesignReportsDuplicatesAcrossProjectWithoutOpeningThem(t *testing.
 	if candidate == nil || candidate.Count != 2 || candidate.Files != 2 || candidate.Nodes != 4 || candidate.Variant {
 		t.Fatalf("candidate = %+v", candidate)
 	}
-	if found[0].NodeID != "card-a" || candidate.Occurrences[0].FilePath != ble.CanonicalDocumentPath(a) || candidate.Occurrences[1].FilePath != ble.CanonicalDocumentPath(b) {
+	if found[0].NodeID != "card-a" || candidate.Occurrences[0].FilePath != docpath.Canonical(a) || candidate.Occurrences[1].FilePath != docpath.Canonical(b) {
 		t.Fatalf("finding/occurrences = %+v %+v", found[0], candidate.Occurrences)
 	}
 	if h.Session(b) != nil {
@@ -271,7 +272,7 @@ func TestComponentCandidateScanSkipsAndCachesMalformedSibling(t *testing.T) {
 	h := newTestHost(nil)
 	projectWithOpener(t, h, root)
 	_ = checkDesignResult(t, h, a)
-	element := h.componentScans.entries[ble.CanonicalDocumentPath(broken)]
+	element := h.componentScans.entries[docpath.Canonical(broken)]
 	if element == nil {
 		t.Fatalf("malformed sibling was not cached; entries = %+v", h.componentScans.entries)
 	}

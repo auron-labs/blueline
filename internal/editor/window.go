@@ -7,7 +7,7 @@ package editor
 // project has a row of its own there.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"context"
 	"errors"
@@ -94,7 +94,7 @@ func workspaceFor(path string) (key, name string) {
 		return "", ""
 	}
 	if project := projects.ForDocument(registered, path); project != nil {
-		return ble.CanonicalDocumentPath(project.Path), project.Name
+		return docpath.Canonical(project.Path), project.Name
 	}
 	// A design opened from the file manager brings its project into the app.
 	root, ok := projects.RootOf(path)
@@ -106,7 +106,7 @@ func workspaceFor(path string) (key, name string) {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "workspaceFor", "editor", fmt.Errorf("editor: registering the project of %s: %w", path, err))
 		return "", ""
 	}
-	return ble.CanonicalDocumentPath(registered[i].Path), registered[i].Name
+	return docpath.Canonical(registered[i].Path), registered[i].Name
 }
 
 // openAppWindow returns the window, opening it, with Home, when it is closed.
@@ -155,7 +155,7 @@ func openAppWindow() *editorWindow {
 			switch strings.ToLower(filepath.Ext(p)) {
 			case ".json", ".tokens":
 				app.readTokenImport(p)
-			case ".ble", ".pen":
+			case docpath.DocumentExt, ".pen":
 				if err := openDesignFile(app.activeProject(), p); err != nil {
 					reportError(err)
 				}
@@ -405,7 +405,7 @@ func projectDesignToOpen(key string) (string, error) {
 		return "", err
 	}
 	for _, p := range registered {
-		if ble.CanonicalDocumentPath(p.Path) == key {
+		if docpath.Canonical(p.Path) == key {
 			return projects.DesignToOpen(p)
 		}
 	}
@@ -507,9 +507,9 @@ func (s *workspace) edited() bool {
 
 // openEditor is the editor of the open design at path, or nil.
 func (s *workspace) openEditor(path string) *editorApp {
-	want := ble.CanonicalDocumentPath(path)
+	want := docpath.Canonical(path)
 	for _, app := range s.editors {
-		if ble.CanonicalDocumentPath(app.doc.Path()) == want {
+		if docpath.Canonical(app.doc.Path()) == want {
 			return app
 		}
 	}

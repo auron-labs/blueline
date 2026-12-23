@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -118,7 +119,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(signIn) != "Sign in.ble" || filepath.Base(dashboard) != "Dashboard.ble" || filepath.Dir(signIn) != filepath.Join(ble.CanonicalDocumentPath(root), ".blueline") {
+	if filepath.Base(signIn) != "Sign in.ble" || filepath.Base(dashboard) != "Dashboard.ble" || filepath.Dir(signIn) != filepath.Join(docpath.Canonical(root), ".blueline") {
 		t.Fatalf("designs created at %s and %s", signIn, dashboard)
 	}
 	designs, err := projects.DiscoverDesigns(project)

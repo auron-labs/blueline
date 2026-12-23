@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"bytes"
 	"image/png"
@@ -125,7 +126,7 @@ func TestAttachDesignSystemDependenciesUndoRedoAndAliases(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !w.Undo() || ble.CanonicalDocumentPath(doc.Library("Brand").Dir()) != ble.CanonicalDocumentPath(dir) {
+	if !w.Undo() || docpath.Canonical(doc.Library("Brand").Dir()) != docpath.Canonical(dir) {
 		t.Fatal("undo reused a same-alias cache from a different import path")
 	}
 }
@@ -382,7 +383,7 @@ func TestDesignSystemNativeEntryPoints(t *testing.T) {
 	beforePreferences := appPrefs
 	t.Cleanup(func() { appPrefs = beforePreferences })
 	appPrefs.Appearance = "light"
-	root := ble.CanonicalDocumentPath(t.TempDir()) // projects register canonical paths
+	root := docpath.Canonical(t.TempDir()) // projects register canonical paths
 	ps, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
@@ -491,7 +492,7 @@ func saveSystemUIArtifact(t *testing.T, tt *ui.Tester, name string) {
 
 func TestNewDesignSystemCanStartFromAStarterLook(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	ps, _, err := projects.Register(nil, "Example", ble.CanonicalDocumentPath(t.TempDir()))
+	ps, _, err := projects.Register(nil, "Example", docpath.Canonical(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
 	}

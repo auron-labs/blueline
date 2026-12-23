@@ -7,6 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries/looks"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -29,9 +30,9 @@ func (h *Host) project(turn *agentTurn, root string) (projects.Project, error) {
 	}
 	if root != "" {
 		if registered, err := h.env.RegisteredProjects(); err == nil {
-			want := ble.CanonicalDocumentPath(root)
+			want := docpath.Canonical(root)
 			for _, p := range registered {
-				if ble.CanonicalDocumentPath(p.Path) == want {
+				if docpath.Canonical(p.Path) == want {
 					return p, nil
 				}
 			}
@@ -44,9 +45,9 @@ func (h *Host) project(turn *agentTurn, root string) (projects.Project, error) {
 }
 
 func (h *Host) sessionKey(path string) string {
-	want := ble.CanonicalDocumentPath(path)
+	want := docpath.Canonical(path)
 	for key := range h.sessions {
-		if ble.CanonicalDocumentPath(key) == want {
+		if docpath.Canonical(key) == want {
 			return key
 		}
 	}
@@ -65,7 +66,7 @@ func (c *toolCall) listDesigns() (any, error) {
 	systems := map[string]string{} // canonical file → name
 	for _, d := range found {
 		if d.System {
-			systems[ble.CanonicalDocumentPath(d.Path)] = d.Name
+			systems[docpath.Canonical(d.Path)] = d.Name
 		}
 	}
 	designs, designSystems := []map[string]any{}, []map[string]any{}
@@ -85,7 +86,7 @@ func (c *toolCall) listDesigns() (any, error) {
 		if len(d.Metadata) > 0 {
 			entry["metadata"] = d.Metadata
 		}
-		if name := systems[ble.CanonicalDocumentPath(d.Uses)]; name != "" {
+		if name := systems[docpath.Canonical(d.Uses)]; name != "" {
 			entry["designSystem"] = name
 		}
 		designs = append(designs, entry)
@@ -185,7 +186,7 @@ func (c *toolCall) createDesignSystem() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if strings.EqualFold(filepath.Base(d.Path), title+".lib.ble") || (d.System && strings.EqualFold(d.Name, title)) {
+		if strings.EqualFold(filepath.Base(d.Path), title+docpath.LibraryExt) || (d.System && strings.EqualFold(d.Name, title)) {
 			return nil, fmt.Errorf("create_design_system: the project already has a design system named %q (%s)", d.Name, d.RelPath())
 		}
 	}
@@ -217,11 +218,10 @@ func findProjectSystem(project projects.Project, system string) (string, error) 
 		if !design.System || design.Err != nil {
 			continue
 		}
-		if strings.EqualFold(system, design.RelPath()) || system != "" && ble.CanonicalDocumentPath(system) == ble.CanonicalDocumentPath(design.Path) {
+		if strings.EqualFold(system, design.RelPath()) || system != "" && docpath.Canonical(system) == docpath.Canonical(design.Path) {
 			return design.Path, nil
 		}
-		base := strings.TrimSuffix(filepath.Base(design.Path), ".ble")
-		base = strings.TrimSuffix(base, ".lib")
+		base := docpath.Title(filepath.Base(design.Path))
 		if strings.EqualFold(system, design.Name) || strings.EqualFold(system, base) || strings.EqualFold(system, filepath.Base(design.Path)) {
 			matches, matched = append(matches, design.Path), append(matched, design.RelPath())
 		}
@@ -254,7 +254,7 @@ func (h *Host) projectDesignFile(path string) (projects.Project, error) {
 	if path == "" {
 		return projects.Project{}, errors.New("filePath required")
 	}
-	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".ble") {
+	if !filepath.IsAbs(path) || !docpath.IsDocument(path) {
 		return projects.Project{}, fmt.Errorf("%q is not the absolute path of a .ble design", path)
 	}
 	registered, err := h.env.RegisteredProjects()
@@ -323,8 +323,8 @@ func (c *toolCall) renameDesignTool() (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rename_design: %w", err)
 	}
-	name := strings.TrimSuffix(strings.TrimSpace(p.Name), ".ble")
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.HasSuffix(name, ".lib") {
+	name := strings.TrimSuffix(strings.TrimSpace(p.Name), docpath.DocumentExt)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) || docpath.IsLibrary(name+docpath.DocumentExt) {
 		return nil, fmt.Errorf("rename_design: %q is not a valid design name", p.Name)
 	}
 	found, err := projects.DiscoverDesigns(project)
@@ -332,13 +332,13 @@ func (c *toolCall) renameDesignTool() (any, error) {
 		return nil, err
 	}
 	for _, d := range found {
-		if ble.CanonicalDocumentPath(d.Path) != ble.CanonicalDocumentPath(p.FilePath) {
+		if docpath.Canonical(d.Path) != docpath.Canonical(p.FilePath) {
 			continue
 		}
 		if d.System {
 			return nil, errors.New("rename_design: design systems cannot be renamed; designs attached to one import it by file name")
 		}
-		target := filepath.Join(filepath.Dir(p.FilePath), name+".ble")
+		target := filepath.Join(filepath.Dir(p.FilePath), name+docpath.DocumentExt)
 		if target == p.FilePath {
 			return map[string]any{"ok": true, "filePath": p.FilePath}, nil
 		}

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -38,7 +39,7 @@ var (
 func newBindingProject(t *testing.T) *bindingProject {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)

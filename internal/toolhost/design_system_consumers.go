@@ -9,6 +9,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"fmt"
 	"os"
@@ -72,7 +73,7 @@ func (h *Host) SystemConsumers(systemPath string) ([]SystemConsumer, error) {
 	}
 	var consumers []SystemConsumer
 	for _, design := range found {
-		if design.Err != nil || ble.CanonicalDocumentPath(design.Path) == ble.CanonicalDocumentPath(systemPath) {
+		if design.Err != nil || docpath.Canonical(design.Path) == docpath.Canonical(systemPath) {
 			continue
 		}
 		doc, err := h.designDoc(design.Path)

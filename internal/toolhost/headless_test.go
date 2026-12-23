@@ -1,7 +1,7 @@
 package toolhost
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"encoding/json"
@@ -17,7 +17,7 @@ import (
 func headlessFixture(t *testing.T) (call func(name string, args map[string]any) (map[string]any, string), root string, h *Host) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root = ble.CanonicalDocumentPath(t.TempDir())
+	root = docpath.Canonical(t.TempDir())
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)

@@ -2,7 +2,7 @@ package cli
 
 import (
 	"blueline/internal/daemon"
-	"blueline/internal/projects"
+	"blueline/internal/docpath"
 	"blueline/internal/toolbus"
 	"context"
 	"fmt"
@@ -28,10 +28,10 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	root := filepath.Join(home, "project")
-	if err := os.MkdirAll(filepath.Join(root, projects.DesignDirName), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, docpath.DesignDirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, projects.DesignDirName, "a.ble"), []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, docpath.DesignDirName, "a.ble"), []byte(`{"version":"1","children":[]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	sock := appSocket(t)

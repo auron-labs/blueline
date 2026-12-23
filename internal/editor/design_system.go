@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"os"
 )
 
@@ -14,7 +14,7 @@ func (s *canvas) refreshSavedSystem(path string, conflict, deleted bool) {
 	if err != nil {
 		return
 	}
-	path = ble.CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	if s.systemSavedPath == path && string(s.systemSavedBytes) == string(raw) {
 		return
 	}

@@ -12,6 +12,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
@@ -55,12 +56,12 @@ func (c *toolCall) projectAt(projectPath string) (projects.Project, error) {
 	if err != nil {
 		return projects.Project{}, err
 	}
-	want := ble.CanonicalDocumentPath(projectPath)
+	want := docpath.Canonical(projectPath)
 	for _, p := range registered {
-		if ble.CanonicalDocumentPath(p.Path) != want {
+		if docpath.Canonical(p.Path) != want {
 			continue
 		}
-		if c.turn != nil && (c.turn.project == nil || ble.CanonicalDocumentPath(c.turn.project.Path) != want) {
+		if c.turn != nil && (c.turn.project == nil || docpath.Canonical(c.turn.project.Path) != want) {
 			return projects.Project{}, c.turn.scopeError(projectPath)
 		}
 		return p, nil
@@ -82,7 +83,7 @@ func findVendored(project projects.Project, ref string) (projects.VendoredLibrar
 	var names []string
 	for _, lib := range vendored {
 		if strings.EqualFold(ref, lib.Slug) || lib.Err == nil && (strings.EqualFold(ref, lib.Name) || ref == lib.ID) ||
-			filepath.IsAbs(ref) && ble.CanonicalDocumentPath(ref) == ble.CanonicalDocumentPath(lib.Path) {
+			filepath.IsAbs(ref) && docpath.Canonical(ref) == docpath.Canonical(lib.Path) {
 			return lib, nil
 		}
 		names = append(names, lib.Slug)
@@ -192,7 +193,7 @@ func (c *toolCall) vendoredEntry(lib projects.VendoredLibrary, store libraries.S
 }
 
 func designSystemEntry(path string) map[string]any {
-	name := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".ble"), ".lib")
+	name := docpath.Title(filepath.Base(path))
 	if system, err := ble.ReadDesignSystem(path); err == nil && system.DesignSystem() != nil && system.DesignSystem().Title != "" {
 		name = system.DesignSystem().Title
 	}

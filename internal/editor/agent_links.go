@@ -5,6 +5,7 @@ package editor
 // the text, since file names contain spaces: "My Project File.ble" is one name.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"net/url"
 	"path"
@@ -69,8 +70,8 @@ func designForLink(designs []projects.Design, dest string) (projects.Design, boo
 		return projects.Design{}, false
 	}
 	name = filepath.ToSlash(name)
-	if i := strings.LastIndex(name, projects.DesignDirName+"/"); i >= 0 {
-		name = name[i+len(projects.DesignDirName)+1:]
+	if i := strings.LastIndex(name, docpath.DesignDirName+"/"); i >= 0 {
+		name = name[i+len(docpath.DesignDirName)+1:]
 	}
 	if d, ok := designNamed(designs, name); ok {
 		return d, true

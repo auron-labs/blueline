@@ -4,6 +4,8 @@ package ble
 // imported design system ("$alias:token"), the consumer-side counterpart of
 // RenameVariable.
 
+import "blueline/internal/docpath"
+
 // QualifiedUse counts where a design binds to one qualified token reference.
 type QualifiedUse struct{ Nodes, Variables int }
 
@@ -13,10 +15,10 @@ func (u QualifiedUse) Total() int { return u.Nodes + u.Variables }
 // ImportAliases returns the aliases under which the document imports the file
 // at path.
 func (d *Document) ImportAliases(path string) []string {
-	path = CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	var aliases []string
 	for _, alias := range sortedKeys(d.Imports) {
-		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
+		if docpath.Canonical(d.ImportPath(alias)) == path {
 			aliases = append(aliases, alias)
 		}
 	}

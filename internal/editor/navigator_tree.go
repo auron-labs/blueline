@@ -5,7 +5,7 @@ package editor
 // here reads the disk.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"cmp"
 	"fmt"
@@ -91,7 +91,7 @@ func (s *workspace) designDir() string {
 // read again only when the design moves.
 func (a *editorApp) canonicalPath() string {
 	if p := a.doc.Path(); p != a.seenPath {
-		a.seenPath, a.realPath = p, ble.CanonicalDocumentPath(p)
+		a.seenPath, a.realPath = p, docpath.Canonical(p)
 	}
 	return a.realPath
 }
@@ -110,11 +110,6 @@ func (s *workspace) designRel(a *editorApp) string {
 	return filepath.ToSlash(rel)
 }
 
-// designTitle is what a design's file name calls it.
-func designTitle(file string) string {
-	return strings.TrimSuffix(strings.TrimSuffix(file, ".ble"), ".lib")
-}
-
 // entries are the project's designs: those listed on disk, and any open one
 // the list lacks, such as one just created or deleted outside the app.
 func (s *workspace) entries() []navEntry {
@@ -131,8 +126,8 @@ func (s *workspace) entries() []navEntry {
 		}
 		base := path.Base(rel)
 		entries = append(entries, navEntry{
-			rel: rel, name: designTitle(base), path: app.doc.Path(),
-			system: strings.HasSuffix(strings.ToLower(base), ".lib.ble"), app: app,
+			rel: rel, name: docpath.Title(base), path: app.doc.Path(),
+			system: docpath.IsLibrary(base), app: app,
 		})
 	}
 	return entries

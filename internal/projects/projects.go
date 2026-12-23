@@ -6,6 +6,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,11 +21,8 @@ import (
 	"time"
 )
 
-// DesignDirName is the folder inside a project that holds its designs.
-const DesignDirName = ble.DesignDirName
-
 // DesignDir returns the folder holding the designs of the project at root.
-func DesignDir(root string) string { return filepath.Join(root, DesignDirName) }
+func DesignDir(root string) string { return filepath.Join(root, docpath.DesignDirName) }
 
 // Project is a registered project folder whose .blueline directory holds
 // its designs.
@@ -42,7 +40,7 @@ type Project struct {
 func ForDocument(registered []Project, path string) *Project {
 	var found *Project
 	for _, p := range registered {
-		p.Path = ble.CanonicalDocumentPath(p.Path)
+		p.Path = docpath.Canonical(p.Path)
 		if !p.Contains(path) {
 			continue
 		}
@@ -58,7 +56,7 @@ func ForDocument(registered []Project, path string) *Project {
 // path, whether or not the project is registered, or false when the design is
 // outside any .blueline folder.
 func RootOf(path string) (string, bool) {
-	dir, ok := ble.EnclosingDesignDir(filepath.Dir(ble.CanonicalDocumentPath(path)))
+	dir, ok := docpath.EnclosingDesignDir(filepath.Dir(docpath.Canonical(path)))
 	if !ok {
 		return "", false
 	}
@@ -75,11 +73,11 @@ func (p Project) Contains(path string) bool {
 // Rel is the slash-separated path inside the project's .blueline folder of the
 // file at path, or false when the file is outside it.
 func (p Project) Rel(path string) (string, bool) {
-	path = ble.CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	if path == "" {
 		return "", false
 	}
-	root := ble.CanonicalDocumentPath(DesignDir(ble.CanonicalDocumentPath(p.Path)))
+	root := docpath.Canonical(DesignDir(docpath.Canonical(p.Path)))
 	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return "", false
@@ -425,7 +423,7 @@ func designSystemFileName(title string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		return "", errors.New("design system name is required")
 	}
-	return title + ".lib.ble", nil
+	return title + docpath.LibraryExt, nil
 }
 
 // DefaultModes picks the first value of every theme axis in system.
@@ -523,13 +521,11 @@ func writeNewDesign(dir, name string, data []byte) (string, error) {
 
 // numberedDesignFile is the file name of the i-th design called name.
 func numberedDesignFile(name string, i int) string {
-	ext := ".ble"
+	ext := docpath.DocumentExt
 	name = filepath.Base(name)
-	if strings.HasSuffix(name, ".lib.ble") {
-		ext = ".lib.ble"
-	}
-	if ext == ".lib.ble" {
-		name = strings.TrimSuffix(name, ext)
+	if docpath.IsLibrary(name) {
+		ext = docpath.LibraryExt
+		name = docpath.Title(name)
 	} else {
 		name = strings.TrimSuffix(name, filepath.Ext(name))
 	}
@@ -571,7 +567,7 @@ func IsPenDevFile(path string) bool { return strings.EqualFold(filepath.Ext(path
 // becomes .lib.ble. Other names are returned unchanged.
 func nativeFileName(name string) string {
 	if IsPenDevFile(name) {
-		return strings.TrimSuffix(name, filepath.Ext(name)) + ".ble"
+		return strings.TrimSuffix(name, filepath.Ext(name)) + docpath.DocumentExt
 	}
 	return name
 }
@@ -871,7 +867,7 @@ func MarkOpened(path string, now time.Time) error {
 		return err
 	}
 	for i, p := range ps {
-		if ble.CanonicalDocumentPath(p.Path) == ble.CanonicalDocumentPath(path) {
+		if docpath.Canonical(p.Path) == docpath.Canonical(path) {
 			ps[i].Opened = now
 			return Save(ps)
 		}
@@ -958,7 +954,7 @@ func designProject(path string) ([]Project, int, string, error) {
 		}
 		folder = name
 	}
-	i := slices.IndexFunc(ps, func(p Project) bool { return ble.CanonicalDocumentPath(p.Path) == found.Path })
+	i := slices.IndexFunc(ps, func(p Project) bool { return docpath.Canonical(p.Path) == found.Path })
 	return ps, i, rel, nil
 }
 

@@ -9,6 +9,7 @@ package toolhost
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -53,24 +54,24 @@ type agentTurn struct {
 // outside any project, that design alone.
 func scopeKey(project *projects.Project, design string) string {
 	if project != nil {
-		return ble.CanonicalDocumentPath(project.Path)
+		return docpath.Canonical(project.Path)
 	}
-	return ble.CanonicalDocumentPath(design)
+	return docpath.Canonical(design)
 }
 
 func (t *agentTurn) scopeKey() string { return scopeKey(t.project, t.design) }
 
 // grant lets the turn reach path although it is outside its scope.
 func (t *agentTurn) grant(path string) {
-	t.granted = append(t.granted, ble.CanonicalDocumentPath(path))
+	t.granted = append(t.granted, docpath.Canonical(path))
 }
 
 func (t *agentTurn) allows(path string) bool {
-	if slices.Contains(t.granted, ble.CanonicalDocumentPath(path)) {
+	if slices.Contains(t.granted, docpath.Canonical(path)) {
 		return true
 	}
 	if t.project == nil {
-		return ble.CanonicalDocumentPath(path) == ble.CanonicalDocumentPath(t.design)
+		return docpath.Canonical(path) == docpath.Canonical(t.design)
 	}
 	return t.project.Contains(path)
 }

@@ -7,6 +7,7 @@ package ble
 // keeping every serialized field in a raw property map.
 
 import (
+	"blueline/internal/docpath"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -709,7 +710,7 @@ func (d *Document) loadLibrariesFrom(importing map[string]bool, cached *Document
 	d.libErrs = map[string]error{}
 	for alias, rel := range d.Imports {
 		// Canvas history keeps the latest loaded library only for the same source.
-		if cached != nil && cached.Library(alias) != nil && CanonicalDocumentPath(cached.ImportPath(alias)) == CanonicalDocumentPath(d.ImportPath(alias)) {
+		if cached != nil && cached.Library(alias) != nil && docpath.Canonical(cached.ImportPath(alias)) == docpath.Canonical(d.ImportPath(alias)) {
 			d.libs[alias] = cached.Library(alias)
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/daemon"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -60,7 +61,7 @@ func runCLI(t *testing.T, stdin string, args ...string) (stdout, stderr string, 
 
 func newProjectDir(t *testing.T) (root, design string) {
 	t.Helper()
-	root = ble.CanonicalDocumentPath(t.TempDir())
+	root = docpath.Canonical(t.TempDir())
 	if err := os.Mkdir(filepath.Join(root, ".blueline"), 0o755); err != nil {
 		t.Fatal(err)
 	}

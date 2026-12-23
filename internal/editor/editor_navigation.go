@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"fmt"
 	"path/filepath"
@@ -73,9 +73,9 @@ func (a *editorApp) startNavigation() {
 				designs, err = projects.DiscoverDesigns(*p)
 			}
 			resolvedPath := path
-			documentPath := ble.CanonicalDocumentPath(path)
+			documentPath := docpath.Canonical(path)
 			if p != nil {
-				if rel, err := filepath.Rel(ble.CanonicalDocumentPath(projects.DesignDir(p.Path)), documentPath); err == nil {
+				if rel, err := filepath.Rel(docpath.Canonical(projects.DesignDir(p.Path)), documentPath); err == nil {
 					documentPath = filepath.Join(p.Path, ".blueline", rel)
 				}
 			}
@@ -192,9 +192,9 @@ func openProjectDesign(path string) (string, error) {
 // design being worked on, or the window from Home or Settings, as an agent's
 // tool does. An open design stays where it is.
 func openDesignInBackground(path string) (string, error) {
-	want := ble.CanonicalDocumentPath(path)
+	want := docpath.Canonical(path)
 	for _, doc := range docs.Documents() {
-		if ble.CanonicalDocumentPath(doc.Path()) == want {
+		if docpath.Canonical(doc.Path()) == want {
 			return doc.Path(), nil
 		}
 	}
@@ -218,9 +218,9 @@ func openDesignInBackground(path string) (string, error) {
 // closeProjectDesign closes a design for good: its unsaved edits are
 // dropped rather than kept as a recovery copy.
 func closeProjectDesign(path string) {
-	want := ble.CanonicalDocumentPath(path)
+	want := docpath.Canonical(path)
 	for _, doc := range docs.Documents() {
-		if ble.CanonicalDocumentPath(doc.Path()) != want {
+		if docpath.Canonical(doc.Path()) != want {
 			continue
 		}
 		doc.SetEdited(false)

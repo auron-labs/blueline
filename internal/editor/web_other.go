@@ -4,7 +4,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"context"
@@ -37,7 +37,7 @@ func lockProject(root string) (release func(), err error) {
 func holdsProject(root string) bool {
 	holdsMu.Lock()
 	defer holdsMu.Unlock()
-	return holds[ble.CanonicalDocumentPath(root)] != nil
+	return holds[docpath.Canonical(root)] != nil
 }
 
 // The app runs agents on this computer.

@@ -5,6 +5,7 @@ package ble
 // reporting, and cross-document clipboard support.
 
 import (
+	"blueline/internal/docpath"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -337,7 +338,7 @@ func (d *Document) ClipboardDeps(nodes []*Node) (defs []*Node, vars map[string]*
 		alias, _, qualified := strings.Cut(name, ":")
 		if qualified {
 			if _, ok := d.Imports[alias]; ok {
-				imports[alias] = CanonicalDocumentPath(d.ImportPath(alias))
+				imports[alias] = docpath.Canonical(d.ImportPath(alias))
 			}
 		}
 		return qualified
@@ -390,10 +391,10 @@ func (d *Document) MergeClipDefs(defs []*Node, vars map[string]*Variable, nodes 
 		d.Imports = map[string]string{}
 	}
 	for _, incoming := range sortedKeys(imports) {
-		path := CanonicalDocumentPath(imports[incoming])
+		path := docpath.Canonical(imports[incoming])
 		alias := ""
 		for _, existing := range sortedKeys(d.Imports) {
-			if CanonicalDocumentPath(d.ImportPath(existing)) == path {
+			if docpath.Canonical(d.ImportPath(existing)) == path {
 				alias = existing
 				break
 			}

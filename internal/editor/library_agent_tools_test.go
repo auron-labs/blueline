@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
@@ -17,7 +18,7 @@ import (
 // library's Button in Acme's brand colour, per mode.
 func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)

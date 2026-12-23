@@ -4,7 +4,7 @@ package editor
 // reply, so they are one click away.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"fmt"
@@ -22,7 +22,7 @@ func (a *editorApp) agentChanged(changes []toolhost.Change, colors agentPalette)
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		components.Text("Changed").Style(s.FontSize(11), s.TextColor(colors.muted))
 		for i, change := range changes {
-			open := a.doc != nil && ble.CanonicalDocumentPath(a.doc.Path()) == ble.CanonicalDocumentPath(change.Path)
+			open := a.doc != nil && docpath.Canonical(a.doc.Path()) == docpath.Canonical(change.Path)
 			path := projects.ShortPath(change.Path)
 			entry := components.Button("", components.ButtonGhost).Key(fmt.Sprintf("changed-%d", i)).Label("Open "+path).Tooltip(path).
 				Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 8), s.Radius(6), s.Justify(s.Start))
@@ -32,7 +32,7 @@ func (a *editorApp) agentChanged(changes []toolhost.Change, colors agentPalette)
 			entry.Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 					components.Icon(lucide.File()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted), s.NoShrink(true))
-					components.Text(designTitle(filepath.Base(change.Path))).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					components.Text(docpath.Title(filepath.Base(change.Path))).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 					if n := len(change.Screens); n > 0 {
 						components.Text(count(n, "screen", "screens")).Style(s.FontSize(11), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
 					}

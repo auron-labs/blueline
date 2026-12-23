@@ -3,6 +3,7 @@ package ble
 // merge.go: taking the contents of one design into another.
 
 import (
+	"blueline/internal/docpath"
 	"fmt"
 	"maps"
 	"slices"
@@ -20,7 +21,7 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 
 	imports := map[string]string{}
 	for alias := range src.Imports {
-		imports[alias] = CanonicalDocumentPath(src.ImportPath(alias))
+		imports[alias] = docpath.Canonical(src.ImportPath(alias))
 	}
 	nodes := make([]*Node, len(src.Children))
 	for i, n := range src.Children {

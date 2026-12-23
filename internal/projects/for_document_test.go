@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,8 +10,8 @@ import (
 func TestRootOf(t *testing.T) {
 	root := t.TempDir()
 	for path, want := range map[string]string{
-		filepath.Join(root, ".blueline", "Home.ble"):          ble.CanonicalDocumentPath(root),
-		filepath.Join(root, ".blueline", "drafts", "Old.ble"): ble.CanonicalDocumentPath(root),
+		filepath.Join(root, ".blueline", "Home.ble"):          docpath.Canonical(root),
+		filepath.Join(root, ".blueline", "drafts", "Old.ble"): docpath.Canonical(root),
 		filepath.Join(root, "Home.ble"):                       "",
 	} {
 		if got, _ := RootOf(path); got != want {
@@ -40,7 +40,7 @@ func TestForDocument(t *testing.T) {
 	if err := os.Symlink(root, alias); err != nil {
 		t.Fatal(err)
 	}
-	if got := ForDocument(registered, filepath.Join(alias, ".blueline", "missing.ble")); got == nil || got.Path != ble.CanonicalDocumentPath(root) {
+	if got := ForDocument(registered, filepath.Join(alias, ".blueline", "missing.ble")); got == nil || got.Path != docpath.Canonical(root) {
 		t.Fatalf("symlink context = %v", got)
 	}
 	outside := t.TempDir()

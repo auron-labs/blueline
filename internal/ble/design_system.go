@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"blueline/internal/docpath"
 	"bytes"
 	"errors"
 	"fmt"
@@ -162,7 +163,7 @@ func (d *Document) libraryLoadError() error {
 // LibraryAlias is the name a design imports the library at path under unless
 // another import has taken it: its file name without the extension.
 func LibraryAlias(path string) string {
-	base := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(path), ".ble"), ".lib")
+	base := docpath.Title(filepath.Base(path))
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
 			return r
@@ -175,7 +176,7 @@ func LibraryAlias(path string) string {
 // derived from the file name (base when the name has no usable characters).
 func (d *Document) importAlias(path, fallback string) string {
 	for _, name := range sortedKeys(d.Imports) {
-		if CanonicalDocumentPath(d.ImportPath(name)) == path {
+		if docpath.Canonical(d.ImportPath(name)) == path {
 			return name
 		}
 	}
@@ -194,7 +195,7 @@ func (d *Document) importAlias(path, fallback string) string {
 // canonical, so a folder reached through a symlink still yields a path that
 // resolves after the project moves.
 func (d *Document) relativeImport(path string) (string, error) {
-	rel, err := filepath.Rel(CanonicalDocumentPath(d.dir), path)
+	rel, err := filepath.Rel(docpath.Canonical(d.dir), path)
 	if err != nil {
 		return "", fmt.Errorf("make %s relative to %s: %w", path, d.dir, err)
 	}
@@ -203,9 +204,9 @@ func (d *Document) relativeImport(path string) (string, error) {
 
 // ImportsPath reports whether the document imports the file at path.
 func (d *Document) ImportsPath(path string) bool {
-	path = CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	for alias := range d.Imports {
-		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
+		if docpath.Canonical(d.ImportPath(alias)) == path {
 			return true
 		}
 	}
@@ -218,7 +219,7 @@ func (w *Workspace) UseLibrary(path string) (string, error) {
 	if w.Doc.dir == "" {
 		return "", errors.New("save the design before using a library")
 	}
-	path = CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	lib, err := ReadDesignSystem(path)
 	if err != nil {
 		return "", err
@@ -260,7 +261,7 @@ func (w *Workspace) AttachDesignSystem(path string) error {
 	if w.Doc.dir == "" {
 		return errors.New("save the design before attaching a design system")
 	}
-	path = CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	if _, err := ReadDesignSystem(path); err != nil {
 		return err
 	}
@@ -397,9 +398,9 @@ func (d *Document) ReloadLibraries() error {
 // DependsOnSystem reports whether the document imports the design system file
 // at path, directly or through another library.
 func (d *Document) DependsOnSystem(path string) bool {
-	path = CanonicalDocumentPath(path)
+	path = docpath.Canonical(path)
 	for alias := range d.Imports {
-		if CanonicalDocumentPath(d.ImportPath(alias)) == path {
+		if docpath.Canonical(d.ImportPath(alias)) == path {
 			return true
 		}
 		if library := d.Library(alias); library != nil && library.DependsOnSystem(path) {

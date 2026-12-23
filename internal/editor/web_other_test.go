@@ -3,7 +3,7 @@
 package editor
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"encoding/json"
 	"testing"
@@ -12,7 +12,7 @@ import (
 func TestProjectHeldByAnotherSessionIsRefused(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
-	key := ble.CanonicalDocumentPath(root)
+	key := docpath.Canonical(root)
 	web, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindWeb})
 	if err != nil {
 		t.Fatal(err)

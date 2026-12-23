@@ -6,6 +6,7 @@ package projects
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -97,7 +98,7 @@ func walkDesignFolder(root string, visit func(rel string, entry fs.DirEntry)) er
 }
 
 func isDesignEntry(entry fs.DirEntry) bool {
-	return !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".ble")
+	return !entry.IsDir() && docpath.IsDocument(entry.Name())
 }
 
 // DesignFiles lists the .ble files of the project at root, at any depth.
@@ -376,7 +377,7 @@ func renameRememberedFolder(root, from, to string) error {
 	}
 	for i, p := range ps {
 		rest, ok := strings.CutPrefix(p.LastDesign, from+"/")
-		if ok && ble.CanonicalDocumentPath(p.Path) == root {
+		if ok && docpath.Canonical(p.Path) == root {
 			ps[i].LastDesign = to + "/" + rest
 			return Save(ps)
 		}

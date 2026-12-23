@@ -7,6 +7,7 @@ package projects
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"encoding/json"
 	"errors"
@@ -19,10 +20,7 @@ import (
 	"time"
 )
 
-const (
-	librariesDirName = "libraries"
-	libraryFileExt   = ".lib.ble"
-)
+const librariesDirName = "libraries"
 
 // VendoredLibrary is one library copy inside a project. Err is set when its
 // folder holds no readable component library.
@@ -74,13 +72,17 @@ func DiscoverLibraries(p Project) ([]VendoredLibrary, error) {
 
 func readVendored(dir string) VendoredLibrary {
 	lib := VendoredLibrary{Slug: filepath.Base(dir), Name: filepath.Base(dir), Dir: dir}
-	matches, _ := filepath.Glob(filepath.Join(dir, "*"+libraryFileExt))
-	if len(matches) == 0 {
-		lib.Err = fmt.Errorf("no %s file", libraryFileExt)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		lib.Err = err
 		return lib
 	}
-	slices.Sort(matches)
-	lib.Path = matches[0]
+	i := slices.IndexFunc(entries, func(e os.DirEntry) bool { return !e.IsDir() && docpath.IsLibrary(e.Name()) })
+	if i < 0 {
+		lib.Err = fmt.Errorf("no %s file", docpath.LibraryExt)
+		return lib
+	}
+	lib.Path = filepath.Join(dir, entries[i].Name())
 	doc, err := parseFile(lib.Path)
 	if err != nil {
 		lib.Err = err
@@ -140,7 +142,7 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 	if err := libraries.CopyTree(global.Dir, stage); err != nil {
 		return VendoredLibrary{}, err
 	}
-	base := strings.TrimSuffix(filepath.Base(global.Path), libraryFileExt)
+	base := docpath.Title(filepath.Base(global.Path))
 	slug := base
 	for i := 2; exists(filepath.Join(libsDir, slug)); i++ {
 		slug = fmt.Sprintf("%s-%d", base, i)
@@ -155,7 +157,7 @@ func AddLibrary(p Project, store libraries.Store, id string) (VendoredLibrary, e
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {
 		return VendoredLibrary{}, fmt.Errorf("replace library file: %w", err)
 	}
-	if err := atomicfile.WriteFile(filepath.Join(stage, slug+libraryFileExt), data, 0o600); err != nil {
+	if err := atomicfile.WriteFile(filepath.Join(stage, slug+docpath.LibraryExt), data, 0o600); err != nil {
 		return VendoredLibrary{}, fmt.Errorf("write library file: %w", err)
 	}
 	dest := filepath.Join(libsDir, slug)

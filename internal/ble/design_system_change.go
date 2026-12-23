@@ -4,6 +4,7 @@ package ble
 // keeping the look of every value the new system has no token for.
 
 import (
+	"blueline/internal/docpath"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -30,7 +31,7 @@ type SystemChange struct {
 // PlanDesignSystem reports what ChangeDesignSystem would do to move the design
 // to system, saved at path. The file need not exist yet.
 func (w *Workspace) PlanDesignSystem(system *Document, path string) (SystemChange, error) {
-	return w.Doc.Clone().changeSystem(system, CanonicalDocumentPath(path), w.Measurer)
+	return w.Doc.Clone().changeSystem(system, docpath.Canonical(path), w.Measurer)
 }
 
 // ChangeDesignSystem moves the design to the design system at path, or with an
@@ -47,7 +48,7 @@ func (w *Workspace) ChangeDesignSystem(path string) (SystemChange, error) {
 		if w.Doc.dir == "" {
 			return change, errors.New("save the design before attaching a design system")
 		}
-		path = CanonicalDocumentPath(path)
+		path = docpath.Canonical(path)
 		var err error
 		if system, err = ReadDesignSystem(path); err != nil {
 			return change, err
@@ -532,7 +533,7 @@ func (d *Document) keepFonts(old *Document) bool {
 	}
 	all := true
 	for _, file := range old.Blueline.Fonts {
-		rel, err := filepath.Rel(CanonicalDocumentPath(d.dir), filepath.Join(CanonicalDocumentPath(old.dir), filepath.FromSlash(file)))
+		rel, err := filepath.Rel(docpath.Canonical(d.dir), filepath.Join(docpath.Canonical(old.dir), filepath.FromSlash(file)))
 		if err != nil || !filepath.IsLocal(rel) {
 			all = false
 			continue

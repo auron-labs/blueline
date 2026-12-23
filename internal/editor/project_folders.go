@@ -4,7 +4,7 @@ package editor
 // while some of them may be open.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -50,7 +50,7 @@ func renameProjectFolder[D movableDocument](p projects.Project, folder, name str
 			errs = append(errs, store.Move(move.From, move.To))
 		}
 		i := slices.IndexFunc(open, func(doc D) bool {
-			return ble.CanonicalDocumentPath(doc.Path()) == ble.CanonicalDocumentPath(move.From)
+			return docpath.Canonical(doc.Path()) == docpath.Canonical(move.From)
 		})
 		if i >= 0 {
 			errs = append(errs, followMovedFile(open[i], move.To))
@@ -108,9 +108,9 @@ func deleteProjectFolder(p projects.Project, folder string) error {
 
 // currentDesign is the design at path as its open editor has it, else as saved.
 func currentDesign(path string) ([]byte, error) {
-	want := ble.CanonicalDocumentPath(path)
+	want := docpath.Canonical(path)
 	for _, app := range allEditors() {
-		if ble.CanonicalDocumentPath(app.doc.Path()) == want {
+		if docpath.Canonical(app.doc.Path()) == want {
 			return app.cv.Doc.Bytes()
 		}
 	}

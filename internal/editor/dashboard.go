@@ -5,7 +5,7 @@ package editor
 // editor. It also holds the dialogs that edit a project.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
@@ -259,7 +259,7 @@ func (w *editorWindow) reinitDialog() {
 }
 
 // canonicalProject is the key the sidebar knows the project by.
-func canonicalProject(p projects.Project) string { return ble.CanonicalDocumentPath(p.Path) }
+func canonicalProject(p projects.Project) string { return docpath.Canonical(p.Path) }
 
 // importDesign asks for a design file and copies it, with its local assets
 // and libraries, into the project, then opens it.

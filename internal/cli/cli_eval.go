@@ -6,6 +6,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
@@ -276,7 +277,7 @@ func readRunMetrics(dir string) (runMetrics, error) {
 // run whose agent failed is still measured: what it saved is part of the
 // result. It returns nil metrics only when there was nothing to measure.
 func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir string) (*runMetrics, error) {
-	if err := os.MkdirAll(filepath.Join(dir, projects.DesignDirName), 0o755); err != nil { //nolint:gosec // G301: ordinary output folder
+	if err := os.MkdirAll(filepath.Join(dir, docpath.DesignDirName), 0o755); err != nil { //nolint:gosec // G301: ordinary output folder
 		return nil, fmt.Errorf("create run folder: %w", err)
 	}
 	logFile, err := os.Create(filepath.Join(dir, "agent.log")) //nolint:gosec // G304: inside the folder the person chose
@@ -285,7 +286,7 @@ func evalRun(ctx context.Context, f evalFlags, b evalBrief, trial int, dir strin
 	}
 	defer func() { _ = logFile.Close() }()
 	stream := newAgentStream(logFile)
-	design := filepath.Join(dir, projects.DesignDirName, b.ID+".ble")
+	design := filepath.Join(dir, docpath.DesignDirName, b.ID+docpath.DocumentExt)
 	if b.Seed != "" {
 		seed := b.Seed
 		if !filepath.IsAbs(seed) {

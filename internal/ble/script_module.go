@@ -5,6 +5,7 @@ package ble
 // folder of its design; nothing else resolves.
 
 import (
+	"blueline/internal/docpath"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,7 +52,7 @@ func newScriptLoader(ctx context.Context, dir string) (*scriptLoader, error) {
 		return nil, fmt.Errorf("absolute path of %s: %w", dir, err)
 	}
 	// Designs in any folder of a project share its scripts and data.
-	if project, ok := EnclosingDesignDir(root); ok {
+	if project, ok := docpath.EnclosingDesignDir(root); ok {
 		root = project
 	}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {

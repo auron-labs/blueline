@@ -4,6 +4,7 @@ package editor
 // rename and delete them.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"maps"
 	"path"
@@ -155,7 +156,7 @@ func (w *editorWindow) deleteFolderDialog() {
 			}
 			names := make([]string, len(dependents))
 			for i, rel := range dependents {
-				names[i] = designTitle(rel)
+				names[i] = docpath.Title(rel)
 			}
 			components.Text("These designs use a design system or images in this folder, and will lose them: "+strings.Join(names, ", ")+".").Style(style.FontSize(13), style.TextColor(p.warning))
 		}, func() { w.deleteFolder(s, folder) }).Style(style.Background(p.danger))

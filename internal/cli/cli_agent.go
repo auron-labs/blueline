@@ -7,6 +7,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -220,7 +221,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 		return fmt.Errorf("check output: %w", statErr)
 	}
 	exists := statErr == nil
-	if in == "" || ble.CanonicalDocumentPath(in) == ble.CanonicalDocumentPath(out) {
+	if in == "" || docpath.Canonical(in) == docpath.Canonical(out) {
 		if exists {
 			_, err := toolhost.LoadDesign(out)
 			return err
@@ -389,7 +390,7 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 	if err != nil {
 		return "", nil, fail(exitFailed, "%v", err)
 	}
-	if project, _ := projectOfDesign(ble.CanonicalDocumentPath(out)); project != nil {
+	if project, _ := projectOfDesign(docpath.Canonical(out)); project != nil {
 		lock, err := projectlock.Acquire(project.Path, projectlock.Holder{Kind: projectlock.KindAgent})
 		if err != nil {
 			return "", nil, fail(exitFailed, "%v", err)
@@ -399,7 +400,7 @@ func runHeadlessAgent(ctx context.Context, f agentFlags, stream *agentStream) (s
 	if err := prepareAgentOutput(f.in, out, f.force); err != nil {
 		return "", nil, fail(exitFailed, "%v", err)
 	}
-	out = ble.CanonicalDocumentPath(out)
+	out = docpath.Canonical(out)
 	project, workDir := projectOfDesign(out)
 
 	deny := toolhost.DenyPermission(func(p agent.Permission) { stream.notef("denied: %s; there is no one to ask", describeRequest(p)) })

@@ -1,7 +1,7 @@
 package toolhost
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"encoding/json"
@@ -16,7 +16,7 @@ import (
 func projectToolsFixture(t *testing.T) (call func(name string, args map[string]any) (map[string]any, string), root string, h *Host) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root = ble.CanonicalDocumentPath(t.TempDir()) // macOS temp dirs sit behind the /var symlink
+	root = docpath.Canonical(t.TempDir()) // macOS temp dirs sit behind the /var symlink
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestServeActsOnTheProjectTheCallerNames(t *testing.T) {
 	var registered []projects.Project
 	roots := make([]string, 2)
 	for i, name := range []string{"First", "Second"} {
-		roots[i] = ble.CanonicalDocumentPath(t.TempDir())
+		roots[i] = docpath.Canonical(t.TempDir())
 		var err error
 		if registered, _, err = projects.Register(registered, name, roots[i]); err != nil {
 			t.Fatal(err)

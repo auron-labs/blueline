@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries/looks"
 	"blueline/internal/projects"
 	"errors"
@@ -48,7 +49,7 @@ func (a *editorApp) useDesignSystem(choice systemChoice) {
 	switch {
 	case current == "":
 		a.applyDesignSystem(choice)
-	case choice.look == "" && ble.CanonicalDocumentPath(choice.path) == current:
+	case choice.look == "" && docpath.Canonical(choice.path) == current:
 		a.systemPicker.pending = systemChoice{}
 	default:
 		a.systemPicker.pending, a.systemPicker.pendingIn = choice, a.cv
@@ -238,13 +239,13 @@ func (a *editorApp) projectSystems(query string) []projectSystem {
 	uses := map[string]int{}
 	for _, d := range a.nav.designs {
 		if !d.System && d.Uses != "" {
-			uses[ble.CanonicalDocumentPath(d.Uses)]++
+			uses[docpath.Canonical(d.Uses)]++
 		}
 	}
 	var systems []projectSystem
 	for _, d := range a.nav.designs {
 		if d.System && !d.Library && d.Err == nil && d.Path != a.doc.Path() && matchesQuery(d.Name, strings.TrimSpace(query)) {
-			systems = append(systems, projectSystem{d.Name, d.Path, uses[ble.CanonicalDocumentPath(d.Path)]})
+			systems = append(systems, projectSystem{d.Name, d.Path, uses[docpath.Canonical(d.Path)]})
 		}
 	}
 	return systems
@@ -295,7 +296,7 @@ func (a *editorApp) systemPickerChoices(query, linked string) {
 	if systems := a.projectSystems(query); len(systems) > 0 {
 		heading("In this project", "")
 		for _, system := range systems {
-			current := ble.CanonicalDocumentPath(system.path) == linked
+			current := docpath.Canonical(system.path) == linked
 			row := pickerRow(system.name, lucide.Palette, p.text, func() { a.useDesignSystem(systemChoice{path: system.path}) }, func() {
 				components.Text(countNoun(system.uses, "design")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 				if current {

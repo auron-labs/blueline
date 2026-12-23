@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
@@ -51,7 +52,7 @@ func (f *consumerFixture) addToken(name, value string) {
 func newConsumerFixture(t *testing.T) *consumerFixture {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	registered, _, err := projects.Register(nil, "Example", root)
 	if err != nil {
 		t.Fatal(err)

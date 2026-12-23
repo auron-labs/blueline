@@ -8,6 +8,7 @@ package ble
 // ignore bindings (see ComponentLibraryHash).
 
 import (
+	"blueline/internal/docpath"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,7 +150,7 @@ func (w *Workspace) BindContract(systemPath string, targets map[string]BindingTa
 	}
 	var system *Document
 	if systemPath != "" {
-		systemPath = CanonicalDocumentPath(systemPath)
+		systemPath = docpath.Canonical(systemPath)
 		var err error
 		if system, err = OpenBindingSystem(systemPath); err != nil {
 			return err
@@ -222,7 +223,7 @@ func (d *Document) useBindingSystem(path string) error {
 		return err
 	}
 	old := lib.BindingImport
-	if old != nil && d.Imports[old.Alias] != "" && CanonicalDocumentPath(d.ImportPath(old.Alias)) == path {
+	if old != nil && d.Imports[old.Alias] != "" && docpath.Canonical(d.ImportPath(old.Alias)) == path {
 		return nil
 	}
 	if d.Imports == nil {

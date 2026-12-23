@@ -6,18 +6,18 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 )
 
 // openSystemSession returns the open session of the design system at filePath,
 // opening it first when it is closed. tool prefixes its errors.
 func (h *Host) openSystemSession(turn *agentTurn, tool, filePath string) (*session.Session, error) {
-	if !strings.HasSuffix(strings.ToLower(filePath), ".lib.ble") {
+	if !docpath.IsLibrary(filePath) {
 		return nil, fmt.Errorf("%s: %q is not a design system (.lib.ble); edit designs with execute", tool, filePath)
 	}
 	s, err := h.pickOrOpen(turn, filePath)

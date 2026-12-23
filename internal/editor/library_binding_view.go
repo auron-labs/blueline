@@ -7,6 +7,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"fmt"
@@ -81,17 +82,17 @@ func (b *bindingEditor) systemPath(lib projects.VendoredLibrary, doc *ble.Docume
 		return path
 	}
 	if meta := doc.ComponentLibrary(); meta.BindingImport != nil && doc.Imports[meta.BindingImport.Alias] != "" {
-		return ble.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
+		return docpath.Canonical(doc.ImportPath(meta.BindingImport.Alias))
 	}
 	if len(b.systems) == 1 {
-		return ble.CanonicalDocumentPath(b.systems[0].Path)
+		return docpath.Canonical(b.systems[0].Path)
 	}
 	return ""
 }
 
 func (b *bindingEditor) systemTitle(path string) string {
 	for _, s := range b.systems {
-		if ble.CanonicalDocumentPath(s.Path) == path {
+		if docpath.Canonical(s.Path) == path {
 			return s.Name
 		}
 	}
@@ -239,7 +240,7 @@ func (d *dashboard) bindingEditorBody(lib projects.VendoredLibrary, view binding
 				components.Text("Design system").Style(style.FontSize(12), style.TextColor(colors.muted))
 				byName := map[string]string{}
 				for _, s := range b.systems {
-					byName[s.Name] = ble.CanonicalDocumentPath(s.Path)
+					byName[s.Name] = docpath.Canonical(s.Path)
 				}
 				choiceSelect("Design system for "+lib.Name, func() string { return view.title }, view.systems, func(name string) {
 					if b.system == nil {

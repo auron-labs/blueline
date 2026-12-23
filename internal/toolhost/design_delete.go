@@ -7,7 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"errors"
@@ -99,7 +99,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		return deletion{}, err
 	}
 	for _, d := range found {
-		if ble.CanonicalDocumentPath(d.Path) != ble.CanonicalDocumentPath(p.FilePath) {
+		if docpath.Canonical(d.Path) != docpath.Canonical(p.FilePath) {
 			continue
 		}
 		if d.System != kind.system {
@@ -132,7 +132,7 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 func attachedDesigns(found []projects.Design, system string) []string {
 	var names []string
 	for _, d := range found {
-		if !d.System && d.Uses != "" && ble.CanonicalDocumentPath(d.Uses) == ble.CanonicalDocumentPath(system) {
+		if !d.System && d.Uses != "" && docpath.Canonical(d.Uses) == docpath.Canonical(system) {
 			names = append(names, path.Join(d.Folder, d.Name))
 		}
 	}
@@ -163,7 +163,7 @@ func (c *toolCall) performDeletion(plan deletion) (any, error) {
 	}
 	for _, turn := range c.turns {
 		turn.changes = slices.DeleteFunc(turn.changes, func(change *Change) bool {
-			return ble.CanonicalDocumentPath(change.Path) == ble.CanonicalDocumentPath(plan.path)
+			return docpath.Canonical(change.Path) == docpath.Canonical(plan.path)
 		})
 	}
 	result := map[string]any{"ok": true, "filePath": plan.path, "deleted": true}

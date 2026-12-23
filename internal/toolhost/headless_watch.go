@@ -5,6 +5,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
 	"bytes"
 	"context"
@@ -14,7 +15,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/auron-labs/mygo/framework/logging"
@@ -74,8 +74,8 @@ func (d *diskSync) listen() {
 			if !ok {
 				return
 			}
-			if strings.HasSuffix(strings.ToLower(ev.Name), ".ble") {
-				d.markChanged(ble.CanonicalDocumentPath(ev.Name))
+			if docpath.IsDocument(ev.Name) {
+				d.markChanged(docpath.Canonical(ev.Name))
 			}
 		case err, ok := <-d.watcher.Errors:
 			if !ok {

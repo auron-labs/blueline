@@ -3,7 +3,7 @@ package session
 // image_prune.go: removing the stored images no design uses any more.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/undostore"
 	"bytes"
@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
@@ -99,7 +98,7 @@ func designsReaching(dir string) ([]string, error) {
 	}
 	// Found from dir as given, then resolved: .blueline may be a symlink to a
 	// folder of another name.
-	project, ok := ble.EnclosingDesignDir(dir)
+	project, ok := docpath.EnclosingDesignDir(dir)
 	if !ok {
 		return designs, nil
 	}
@@ -107,7 +106,7 @@ func designsReaching(dir string) ([]string, error) {
 		return nil, fmt.Errorf("resolve design folder: %w", err)
 	}
 	err = filepath.WalkDir(project, func(file string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() && strings.EqualFold(filepath.Ext(file), ".ble") {
+		if err == nil && !entry.IsDir() && docpath.IsDocument(file) {
 			designs = append(designs, file)
 		}
 		return err

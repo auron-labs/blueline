@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -158,11 +159,11 @@ func (a *editorApp) designSystemField(linked, title string, saved bool, pending 
 // file name.
 func (a *editorApp) systemTitle(path string) string {
 	for _, d := range a.nav.designs {
-		if d.System && ble.CanonicalDocumentPath(d.Path) == ble.CanonicalDocumentPath(path) {
+		if d.System && docpath.Canonical(d.Path) == docpath.Canonical(path) {
 			return d.Name
 		}
 	}
-	return designTitle(filepath.Base(path))
+	return docpath.Title(filepath.Base(path))
 }
 
 // designStateKey changes when what is read from the design may have.
@@ -266,7 +267,7 @@ func (a *editorApp) usedLibraries() []usedLibrary {
 		if doc.Blueline != nil && doc.Blueline.DesignSystemAlias == alias {
 			continue
 		}
-		name := designTitle(filepath.Base(doc.Imports[alias]))
+		name := docpath.Title(filepath.Base(doc.Imports[alias]))
 		switch lib := doc.Library(alias); {
 		case lib == nil:
 		case lib.DesignSystem() != nil:

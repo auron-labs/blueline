@@ -1,6 +1,7 @@
 package ble
 
 import (
+	"blueline/internal/docpath"
 	"sync"
 )
 
@@ -30,5 +31,5 @@ func openLibraryContents(path string) ([]byte, bool) {
 	if source == nil {
 		return nil, false
 	}
-	return source(CanonicalDocumentPath(path))
+	return source(docpath.Canonical(path))
 }

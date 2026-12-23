@@ -6,6 +6,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
 	"encoding/json"
 	"errors"
@@ -173,7 +174,7 @@ func (t *agentTurn) allowsFolder(dir string) bool {
 	if t.project != nil {
 		root = t.project.Path
 	}
-	rel, err := filepath.Rel(ble.CanonicalDocumentPath(root), ble.CanonicalDocumentPath(dir))
+	rel, err := filepath.Rel(docpath.Canonical(root), docpath.Canonical(dir))
 	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 

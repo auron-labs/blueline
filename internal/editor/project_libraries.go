@@ -5,7 +5,7 @@ package editor
 // editor's Assets panel offers them to the open design.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"fmt"
@@ -163,11 +163,11 @@ func (l *projectLibraries) themedBy(lib projects.VendoredLibrary) string {
 	if meta.BindingImport == nil || doc.Imports[meta.BindingImport.Alias] == "" {
 		return ""
 	}
-	path := ble.CanonicalDocumentPath(doc.ImportPath(meta.BindingImport.Alias))
+	path := docpath.Canonical(doc.ImportPath(meta.BindingImport.Alias))
 	if title := l.bind.systemTitle(path); title != "" {
 		return title
 	}
-	return strings.TrimSuffix(filepath.Base(path), ".lib.ble")
+	return docpath.Title(filepath.Base(path))
 }
 
 func (d *dashboard) projectLibraryRow(p projects.Project, lib projects.VendoredLibrary) {

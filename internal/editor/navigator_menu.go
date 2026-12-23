@@ -3,6 +3,7 @@ package editor
 // navigator_menu.go: what the sidebar's rows do, by click and by menu.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"errors"
@@ -277,8 +278,8 @@ func renameDesign(doc documentHandle, name string) {
 	if name == "" || name == filepath.Base(doc.Path()) {
 		return
 	}
-	if !strings.HasSuffix(name, ".ble") {
-		name += ".ble"
+	if !docpath.IsDocument(name) {
+		name += docpath.DocumentExt
 	}
 	if _, err := renameOpenDesign(doc, name); err != nil {
 		reportError(err)

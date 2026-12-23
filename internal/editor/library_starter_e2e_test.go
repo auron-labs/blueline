@@ -9,6 +9,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
@@ -118,7 +119,7 @@ doc.set(card, "descendants", {
 
 func TestStarterLibraryEndToEnd(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	registered, _, err := projects.Register(nil, "Acme", root)
 	if err != nil {
 		t.Fatal(err)

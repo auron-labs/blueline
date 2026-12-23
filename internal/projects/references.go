@@ -6,6 +6,7 @@ package projects
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"bytes"
 	"errors"
 	"fmt"
@@ -206,7 +207,7 @@ func RebaseDesign(data []byte, fromDir, toDir string) ([]byte, error) {
 // other designs of its project give it. Its stored images and fonts are copied
 // along.
 func FollowMovedDesign(from, to string) error {
-	from, to = ble.CanonicalDocumentPath(from), ble.CanonicalDocumentPath(to)
+	from, to = docpath.Canonical(from), docpath.Canonical(to)
 	files := []string{to}
 	if root, ok := RootOf(to); ok {
 		all, err := projectDocuments(root)

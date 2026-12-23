@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
 	"bytes"
 	"encoding/json"
@@ -381,7 +382,7 @@ func TestInstanceDetachDeleteAndPortableAssets(t *testing.T) {
 		t.Fatal("selected instance did not detach")
 	}
 	uri := detached.Value("fill").(map[string]any)["url"].(string)
-	if filepath.IsAbs(uri) || ble.CanonicalDocumentPath(filepath.Join(s.Doc.Dir(), uri)) != ble.CanonicalDocumentPath(filepath.Join(filepath.Dir(path), "art.png")) {
+	if filepath.IsAbs(uri) || docpath.Canonical(filepath.Join(s.Doc.Dir(), uri)) != docpath.Canonical(filepath.Join(filepath.Dir(path), "art.png")) {
 		t.Fatalf("detached asset is not portable: %s", uri)
 	}
 	if detached.Children()[0].Str("fontSize") != "$romlin:type.body.size" {
@@ -408,7 +409,7 @@ func TestSystemSaveRefreshAndExternalReloadPreserveConsumerHistory(t *testing.T)
 		t.Fatal(err)
 	}
 	source := newCanvas(lib)
-	source.systemSavedPath = ble.CanonicalDocumentPath(path)
+	source.systemSavedPath = docpath.Canonical(path)
 	source.systemSavedBytes, _ = os.ReadFile(path)
 	oldHost := appTools
 	appTools = newTestHost(map[string]*session.Session{path: source.Session, "consumer": s.Session})

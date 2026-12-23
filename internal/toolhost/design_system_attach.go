@@ -5,7 +5,7 @@ package toolhost
 // undoable edit.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
 	"errors"
 	"fmt"
@@ -21,7 +21,7 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 	if err != nil || strings.TrimSpace(p.System) == "" {
 		return nil, errors.New(required)
 	}
-	if strings.HasSuffix(strings.ToLower(p.FilePath), ".lib.ble") {
+	if docpath.IsLibrary(p.FilePath) {
 		return nil, fmt.Errorf("attach_design_system: %q is a design system; attach a system to a design", p.FilePath)
 	}
 	project, err := c.project(c.turn, c.root)
@@ -44,7 +44,7 @@ func (c *toolCall) attachDesignSystem() (any, error) {
 	// primary one and keeps the old import, so its bindings still resolve.
 	previous := ""
 	if meta := s.Doc.Blueline; meta != nil && meta.DesignSystemAlias != "" {
-		if ble.CanonicalDocumentPath(s.Doc.ImportPath(meta.DesignSystemAlias)) == ble.CanonicalDocumentPath(systemPath) {
+		if docpath.Canonical(s.Doc.ImportPath(meta.DesignSystemAlias)) == docpath.Canonical(systemPath) {
 			return attachResult(s, p.FilePath, "", true), nil
 		}
 		previous = meta.DesignSystemAlias

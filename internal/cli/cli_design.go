@@ -4,6 +4,7 @@ package cli
 // it: validate, info, render and export.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/markup"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -188,7 +189,7 @@ func exportAllForAgents(path, dir string, scale float64) (string, error) {
 	}
 	root, ok := projects.RootOf(path)
 	if !ok {
-		return "", fmt.Errorf("%s is not inside a project's %s folder", path, projects.DesignDirName)
+		return "", fmt.Errorf("%s is not inside a project's %s folder", path, docpath.DesignDirName)
 	}
 	designs, err := projects.DiscoverDesigns(projects.Project{Path: root})
 	if err != nil {

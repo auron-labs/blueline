@@ -1,7 +1,7 @@
 package extapi
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"bytes"
@@ -149,7 +149,7 @@ func TestRetryIs503AndToolErrorsPassThrough(t *testing.T) {
 
 // A capture posted to a headless host lands in the design file as layers.
 func TestImportWritesTheCaptureToTheDesignFile(t *testing.T) {
-	root := ble.CanonicalDocumentPath(t.TempDir())
+	root := docpath.Canonical(t.TempDir())
 	host := toolhost.NewHeadlessHost(&projects.Project{Name: "Example", Path: root}, toolhost.RefuseToAsk)
 	s, key := startAPI(t, host.Serve)
 	h := map[string]string{"Authorization": "Bearer " + key}

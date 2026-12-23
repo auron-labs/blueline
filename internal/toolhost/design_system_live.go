@@ -7,8 +7,8 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/session"
-	"strings"
 	"sync"
 )
 
@@ -42,16 +42,14 @@ func (o *openLibraries) set(path string, contents []byte, s *session.Session) {
 	if o.data == nil {
 		o.data = map[string]openLibrary{}
 	}
-	o.data[ble.CanonicalDocumentPath(path)] = openLibrary{contents, s}
+	o.data[docpath.Canonical(path)] = openLibrary{contents, s}
 }
 
 func (o *openLibraries) forget(path string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	delete(o.data, ble.CanonicalDocumentPath(path))
+	delete(o.data, docpath.Canonical(path))
 }
-
-func isLibraryPath(path string) bool { return strings.HasSuffix(strings.ToLower(path), ".lib.ble") }
 
 // trackLibrary follows an open .lib.ble session registered at newPath: it
 // publishes the contents now and after each change, and refreshes the open
@@ -60,7 +58,7 @@ func (h *Host) trackLibrary(oldPath, newPath string, s *session.Session) {
 	if oldPath != "" && oldPath != newPath {
 		h.openLibs.forget(oldPath)
 	}
-	if !isLibraryPath(newPath) {
+	if !docpath.IsLibrary(newPath) {
 		return
 	}
 	ble.SetOpenLibrarySource(h.openLibs.contents)
@@ -103,7 +101,7 @@ func (h *Host) pathOf(s *session.Session) string {
 // different contents without an edit, as when the file changed on disk and was
 // reloaded. It does nothing for other designs.
 func (h *Host) LibraryReplaced(path string, s *session.Session) {
-	if !isLibraryPath(path) || !h.hooked[s] {
+	if !docpath.IsLibrary(path) || !h.hooked[s] {
 		return
 	}
 	h.publishLibrary(path, s)

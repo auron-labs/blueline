@@ -65,6 +65,8 @@ linters:
             - "**/internal/libraries/**"
             - "**/internal/history/**"
             - "**/internal/appdata/**"
+            - "**/internal/atomicfile/**"
+            - "**/internal/docpath/**"
             - "**/internal/implementation/**"
             - "**/internal/projectlock/**"
           deny:

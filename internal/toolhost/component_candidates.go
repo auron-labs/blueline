@@ -7,6 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"bytes"
 	clist "container/list"
@@ -137,9 +138,9 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 	if err != nil || len(paths) == 0 {
 		return nil
 	}
-	checked := ble.CanonicalDocumentPath(filePath)
+	checked := docpath.Canonical(filePath)
 	slices.SortFunc(paths, func(a, b string) int {
-		ac, bc := ble.CanonicalDocumentPath(a) == checked, ble.CanonicalDocumentPath(b) == checked
+		ac, bc := docpath.Canonical(a) == checked, docpath.Canonical(b) == checked
 		switch {
 		case ac && !bc:
 			return -1
@@ -152,7 +153,7 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 	snapshots := c.openComponentSnapshots(paths)
 	inputs := make([]ble.SubtreeIndexInput, 0, len(paths))
 	for _, path := range paths {
-		canonical := ble.CanonicalDocumentPath(path)
+		canonical := docpath.Canonical(path)
 		snapshot, open := snapshots[canonical]
 		key, data, cached, err := componentScanSource(path, snapshot, open)
 		if err != nil {
@@ -229,7 +230,7 @@ func ordinaryProjectDesigns(root string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list project designs: %w", err)
 	}
-	paths := slices.DeleteFunc(files, func(file string) bool { return strings.HasSuffix(strings.ToLower(file), ".lib.ble") })
+	paths := slices.DeleteFunc(files, docpath.IsLibrary)
 	slices.Sort(paths)
 	return paths, nil
 }
@@ -251,7 +252,7 @@ func (c *toolCall) openComponentSnapshots(paths []string) map[string]componentOp
 			if s == nil {
 				continue
 			}
-			canonical := ble.CanonicalDocumentPath(path)
+			canonical := docpath.Canonical(path)
 			scanKey := componentScanKey{open: true, document: s.Doc.InstanceID(), revision: s.Doc.Revision()}
 			if entry, ok := c.componentScans.get(canonical, scanKey); ok {
 				snapshots[canonical] = componentOpenSnapshot{key: scanKey, entry: entry}

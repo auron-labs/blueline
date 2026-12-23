@@ -6,7 +6,7 @@ package webapp
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
@@ -336,7 +336,7 @@ func (s *Server) lock(w http.ResponseWriter, r *http.Request, sess *session) {
 // take gives sess the project at root, after the tool host saves and lets go
 // of it.
 func (s *Server) take(sess *session, root string) error {
-	root = ble.CanonicalDocumentPath(root)
+	root = docpath.Canonical(root)
 	if !s.files.isProject(root) {
 		return fmt.Errorf("%s is not one of your Blueline projects", root)
 	}
@@ -365,7 +365,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, sess *session) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	root := ble.CanonicalDocumentPath(in.Root)
+	root := docpath.Canonical(in.Root)
 	s.mu.Lock()
 	if l := sess.locks[root]; l != nil {
 		delete(sess.locks, root)

@@ -7,6 +7,7 @@ package repair
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"bytes"
@@ -16,7 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -307,7 +307,7 @@ func Files(target string) ([]string, error) {
 		return nil, fmt.Errorf("stat %s: %w", target, err)
 	}
 	if !info.IsDir() {
-		if !isBle(target) {
+		if !docpath.IsDocument(target) {
 			return nil, nil
 		}
 		return []string{target}, nil
@@ -318,7 +318,7 @@ func Files(target string) ([]string, error) {
 	}
 	var libs, designs []string
 	for _, p := range files {
-		if strings.HasSuffix(strings.ToLower(p), ".lib.ble") {
+		if docpath.IsLibrary(p) {
 			libs = append(libs, p)
 		} else {
 			designs = append(designs, p)
@@ -328,10 +328,10 @@ func Files(target string) ([]string, error) {
 }
 
 func folderFiles(target string) ([]string, error) {
-	if filepath.Base(filepath.Clean(target)) == projects.DesignDirName {
+	if filepath.Base(filepath.Clean(target)) == docpath.DesignDirName {
 		return projects.DesignFiles(filepath.Dir(filepath.Clean(target)))
 	}
-	if isDir(filepath.Join(target, projects.DesignDirName)) {
+	if isDir(filepath.Join(target, docpath.DesignDirName)) {
 		return projects.DesignFiles(target)
 	}
 	entries, err := os.ReadDir(target)
@@ -340,15 +340,11 @@ func folderFiles(target string) ([]string, error) {
 	}
 	var files []string
 	for _, e := range entries {
-		if !e.IsDir() && isBle(e.Name()) {
+		if !e.IsDir() && docpath.IsDocument(e.Name()) {
 			files = append(files, filepath.Join(target, e.Name()))
 		}
 	}
 	return files, nil
-}
-
-func isBle(name string) bool {
-	return strings.EqualFold(filepath.Ext(name), ".ble")
 }
 
 func isDir(p string) bool {

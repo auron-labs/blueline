@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"fmt"
@@ -92,7 +93,7 @@ func (a *editorApp) openDesigns() (snapshots map[string]*ble.Document, revisions
 		if app.cv == nil {
 			continue
 		}
-		path := ble.CanonicalDocumentPath(app.doc.Path())
+		path := docpath.Canonical(app.doc.Path())
 		fmt.Fprintf(&b, "%s:%d;", path, app.cv.Doc.Revision())
 		snapshots[path] = app.cv.Doc
 	}
@@ -114,7 +115,7 @@ func (a *editorApp) refreshImplementationReport() {
 	}
 	compute := func() (implementation.ProjectReport, error) {
 		return implementation.Report(root, "", func(design string) (*ble.Document, error) {
-			if doc, ok := open[ble.CanonicalDocumentPath(implementation.DesignPath(root, design))]; ok {
+			if doc, ok := open[docpath.Canonical(implementation.DesignPath(root, design))]; ok {
 				return doc, nil
 			}
 			return implementation.LoadDesign(root, design)
@@ -227,7 +228,7 @@ func (a *editorApp) implementationDesign(d implementation.DesignReport) {
 	if stale+len(d.Unlinked) == 0 {
 		return
 	}
-	name := strings.TrimSuffix(d.Design, ".ble")
+	name := docpath.Title(d.Design)
 	ui.Column().Key("implementation-design-"+d.FilePath).Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			components.Text(name).Style(s.FontSize(12), s.TextColor(p.tertiary), s.SingleLine(true))
@@ -334,7 +335,7 @@ func (a *editorApp) implementationRow(key string, icon func() *ui.SVG, title, de
 // and selects the layer. The tokens of a design system have no layer.
 func (a *editorApp) selectDesignLayer(path, nodeID string) {
 	target := a
-	if ble.CanonicalDocumentPath(path) != ble.CanonicalDocumentPath(a.doc.Path()) {
+	if docpath.Canonical(path) != docpath.Canonical(a.doc.Path()) {
 		a.showDesign(path)
 		if target = a.openEditor(path); target == nil {
 			return

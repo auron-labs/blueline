@@ -8,6 +8,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"context"
 	"crypto/sha256"
@@ -185,7 +186,7 @@ func FindProjectRoot(dir string) string {
 		if fi, err := os.Stat(projects.DesignDir(dir)); err == nil && fi.IsDir() {
 			return dir
 		}
-		if canonical := ble.CanonicalDocumentPath(dir); slices.ContainsFunc(registered, func(p projects.Project) bool { return p.Path == canonical }) {
+		if canonical := docpath.Canonical(dir); slices.ContainsFunc(registered, func(p projects.Project) bool { return p.Path == canonical }) {
 			return dir
 		}
 		parent := filepath.Dir(dir)

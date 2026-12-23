@@ -5,8 +5,8 @@ package implementation
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/hideconsole"
-	"blueline/internal/projects"
 	"bufio"
 	"bytes"
 	"context"
@@ -104,7 +104,7 @@ func codeChange(root string, c CodeFile) (CodeChange, bool) {
 }
 
 func (l Link) designChanges(root string, current *ble.Document) *DesignChanges {
-	rel := path.Join(projects.DesignDirName, l.Design)
+	rel := path.Join(docpath.DesignDirName, l.Design)
 	matches := func(data []byte) bool {
 		hash, found, err := linkHash(l.parse(root, data), l.Node)
 		return err == nil && found && hash == l.DesignHash

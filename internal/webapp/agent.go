@@ -8,7 +8,7 @@ package webapp
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -143,7 +143,7 @@ func (s *Server) agentTurn(w http.ResponseWriter, r *http.Request, sess *session
 		http.Error(w, "the turn has no token", http.StatusBadRequest)
 		return
 	}
-	root := ble.CanonicalDocumentPath(req.Tools.Env[toolhost.ProjectRootEnv])
+	root := docpath.Canonical(req.Tools.Env[toolhost.ProjectRootEnv])
 	s.mu.Lock()
 	held := sess.locks[root] != nil
 	s.mu.Unlock()

@@ -7,6 +7,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/docpath"
 	"fmt"
 	"slices"
 	"strings"
@@ -190,7 +191,7 @@ func callBucket(c *agent.Call) int {
 			return bucketRead
 		case !designEditTools[c.Tool()]:
 			return bucketNone
-		case strings.HasSuffix(c.Detail, ".lib.ble"):
+		case docpath.IsLibrary(c.Detail):
 			return bucketSystemEdit
 		}
 		return bucketDesignEdit

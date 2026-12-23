@@ -7,6 +7,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
@@ -73,7 +74,7 @@ func seedHarnessProject(fixtures string) (*harnessProject, func(), error) {
 			return fail(err)
 		}
 	}
-	// Resolve symlinks so the project root matches ble.CanonicalDocumentPath.
+	// Resolve symlinks so the project root matches docpath.Canonical.
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
 		root = resolved
 	}
@@ -99,7 +100,7 @@ func HarnessHome(string) (view func(), cleanup func(), err error) {
 		cleanup()
 		return nil, nil, err
 	}
-	root = ble.CanonicalDocumentPath(root)
+	root = docpath.Canonical(root)
 	d := &dashboard{}
 	d.libs.store, d.libs.storeReady = libraries.Store{Root: filepath.Join(root, "libraries")}, true
 	for _, starter := range seed.Starters {

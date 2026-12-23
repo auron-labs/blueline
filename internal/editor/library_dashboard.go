@@ -4,6 +4,7 @@ package editor
 // component libraries and creates, opens, deletes, exports and imports them.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"fmt"
@@ -269,7 +270,7 @@ func (d *dashboard) exportLibrary(lib libraries.Library) {
 		return
 	}
 	d.libs.err = ""
-	dest := filepath.Join(parent, strings.TrimSuffix(filepath.Base(lib.Path), ".lib.ble"))
+	dest := filepath.Join(parent, docpath.Title(filepath.Base(lib.Path)))
 	if err := d.libs.store.Export(lib.ID, dest); err != nil {
 		d.libs.err = err.Error()
 	}

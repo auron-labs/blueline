@@ -7,6 +7,7 @@ package ble
 // as ordinary editable nodes.
 
 import (
+	"blueline/internal/docpath"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -48,8 +49,8 @@ type ScriptRun struct {
 
 // Uses reports whether path is in the script's module graph.
 func (r *ScriptRun) Uses(path string) bool {
-	want := CanonicalDocumentPath(path)
-	return slices.ContainsFunc(r.Files, func(f string) bool { return CanonicalDocumentPath(f) == want })
+	want := docpath.Canonical(path)
+	return slices.ContainsFunc(r.Files, func(f string) bool { return docpath.Canonical(f) == want })
 }
 
 // fileStamp is a module file as it was when a run read it; a zero stamp is a

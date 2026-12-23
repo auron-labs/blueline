@@ -4,6 +4,7 @@
 package daemon
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
@@ -291,18 +292,18 @@ func (d *daemon) handle(clientID, projectRoot, name string, payload json.RawMess
 	return p.host.Serve(clientID, projectRoot, name, payload)
 }
 
-// canonicalRoot is the absolute, cleaned, symlink-resolved path of an
-// existing project folder.
+// canonicalRoot is the docpath.Canonical path of an existing project folder,
+// the spelling projectlock and webapp.Server.Route key projects by.
 func canonicalRoot(root string) (string, error) {
 	if !filepath.IsAbs(root) {
 		return "", fmt.Errorf("project root %q is not an absolute path", root)
 	}
-	resolved, err := filepath.EvalSymlinks(filepath.Clean(root))
+	fi, err := os.Stat(root)
 	if err != nil {
 		return "", fmt.Errorf("project root %s is not an existing folder: %w", root, err)
 	}
-	if fi, err := os.Stat(resolved); err != nil || !fi.IsDir() {
+	if !fi.IsDir() {
 		return "", fmt.Errorf("project root %s is not an existing folder", root)
 	}
-	return resolved, nil
+	return docpath.Canonical(root), nil
 }

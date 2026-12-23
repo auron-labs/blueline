@@ -3,7 +3,7 @@ package webapp
 import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -59,9 +59,9 @@ func newFileRoots(tmp string) (*fileRoots, error) {
 		return nil, err
 	}
 	return &fileRoots{fixed: []string{
-		ble.CanonicalDocumentPath(data),
-		ble.CanonicalDocumentPath(cache),
-		ble.CanonicalDocumentPath(tmp),
+		docpath.Canonical(data),
+		docpath.Canonical(cache),
+		docpath.Canonical(tmp),
 	}}, nil
 }
 
@@ -79,7 +79,7 @@ func (r *fileRoots) projectRoots() []string {
 	}
 	r.projects = r.projects[:0]
 	for _, p := range registered {
-		r.projects = append(r.projects, ble.CanonicalDocumentPath(p.Path))
+		r.projects = append(r.projects, docpath.Canonical(p.Path))
 	}
 	r.loaded = time.Now()
 	return r.projects
@@ -92,7 +92,7 @@ func (r *fileRoots) isProject(root string) bool {
 // allows reports whether path, with its links resolved, is in one of the
 // roots.
 func (r *fileRoots) allows(path string) bool {
-	resolved := ble.CanonicalDocumentPath(path)
+	resolved := docpath.Canonical(path)
 	for _, root := range append(r.fixed, r.projectRoots()...) {
 		if within(root, resolved) {
 			return true

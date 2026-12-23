@@ -4,7 +4,7 @@ package editor
 // is linked to and links or changes it, and the right panel's Project tab.
 
 import (
-	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"strconv"
 
@@ -29,7 +29,7 @@ func (a *editorApp) linkedSystem() (path, title string) {
 	if lib := doc.Library(alias); lib != nil && lib.DesignSystem() != nil {
 		title = lib.DesignSystem().Title
 	}
-	return ble.CanonicalDocumentPath(doc.ImportPath(alias)), title
+	return docpath.Canonical(doc.ImportPath(alias)), title
 }
 
 // designSystemStatus is the linked system's canonical path, the label of the
@@ -168,7 +168,7 @@ func (a *editorApp) projectDesignsCard(systems bool) {
 						components.Icon(icon()).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
 						components.Text(design.RelPath()).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 						missingFontsLine(design)
-						if design.System && linked != "" && ble.CanonicalDocumentPath(design.Path) == linked {
+						if design.System && linked != "" && docpath.Canonical(design.Path) == linked {
 							components.Text("Linked").Style(s.FontSize(12), s.TextColor(p.accent))
 						}
 					})
@@ -197,7 +197,7 @@ func (a *editorApp) designSystemMenu(linked string) func(m *ui.Menu) {
 				}
 				listed = true
 				path := d.Path
-				m.Item(d.Name).Checked(ble.CanonicalDocumentPath(path) == linked).OnClick(act(func() {
+				m.Item(d.Name).Checked(docpath.Canonical(path) == linked).OnClick(act(func() {
 					a.useDesignSystem(systemChoice{path: path})
 				}))
 			}
