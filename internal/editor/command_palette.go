@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -73,24 +72,18 @@ func (w *editorWindow) loadPalette(c *ui.Context) {
 	for _, p := range snapshot {
 		inSidebar[p.Path] = w.space(docpath.Canonical(p.Path)) != nil
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.loadPalette", "editor")
+	post := onContext(c)
+	inBackground(post, "editorWindow.loadPalette", func() func() {
 		for _, p := range snapshot {
 			read := paletteRead{key: docpath.Canonical(p.Path)}
 			if !inSidebar[p.Path] {
 				read.scan = scanProject(p.Path)
 			}
 			_, read.bare = projectAvailability(p.Path)
-			c.Post(func() {
-				w.publishPaletteRead(p.Path, read)
-				changed()
-			})
+			post(func() { w.publishPaletteRead(p.Path, read) })
 		}
-		c.Post(func() {
-			w.palette.reading--
-			changed()
-		})
-	}()
+		return func() { w.palette.reading-- }
+	})
 }
 
 // publishPaletteRead keeps a reading of the project at root, logging why it

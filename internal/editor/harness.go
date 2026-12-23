@@ -243,9 +243,10 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(), 
 	harnessTime(a.panel().turn.Steps, a.panel().turn.Started)
 	perm := agentchat.NewQuestion(request, agentchat.Allowance{}, time.Now())
 	a.panel().turn.Pending = []*agentchat.Question{perm}
-	go func() {
+	inBackground(nil, "harnessPermission", func() func() {
 		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 allow for the turn)", "title", request.Title, "answer", <-perm.Reply())
-	}()
+		return nil
+	})
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 

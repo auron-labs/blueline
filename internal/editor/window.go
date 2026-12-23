@@ -380,7 +380,7 @@ func (w *editorWindow) switchTo(s *workspace) {
 		return
 	}
 	s.opening = true
-	inBackground(w.win, "editorWindow.switchTo", func() func() {
+	inBackground(onWindow(w.win), "editorWindow.switchTo", func() func() {
 		path, err := projectDesignToOpen(s.key)
 		return func() {
 			s.opening = false

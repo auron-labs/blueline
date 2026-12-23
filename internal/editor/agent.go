@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -496,7 +495,7 @@ func (a *editorApp) startAgent() {
 	}
 	model, effort := p.selection(a.cv.sh.prefs)
 	ctx, cancel := context.WithCancel(context.Background())
-	post := func(fn func()) { update(a.win, fn) }
+	post := onWindow(a.win)
 	var token string
 	token, req, err := a.cv.sh.tools.StartTurn(ctx, toolhost.TurnStart{
 		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
@@ -544,15 +543,14 @@ func (a *editorApp) startAgent() {
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
 	p.cancel, p.running, p.turnID, p.turn = cancel, true, token, agentchat.NewTurn(time.Now())
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.startAgent", "editor")
+	inBackground(post, "editorApp.startAgent", func() func() {
 		defer discardPasted(sent)
 		summary, err := runAgent(ctx, provider, req)
-		post(func() {
+		return func() {
 			defer cancel()
 			a.finishAgent(ctx, conversation, token, summary, err)
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) agentWorkDir() string {

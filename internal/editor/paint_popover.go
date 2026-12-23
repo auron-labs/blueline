@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
@@ -377,18 +376,17 @@ func (a *editorApp) imageDetail(e *ble.Expanded, key string, value func() any, i
 	})
 	ui.TextInput(url).Placeholder("Image path").Key("image-url-" + key).Label("Image path").Style(style.Width(style.Fill))
 	components.Button("Choose image…", components.ButtonSecondary).Style(style.Width(style.Fill)).OnClick(func() {
-		go func() {
-			defer errorreport.RecoverAndRepanicWithTags("editorApp.imageDetail", "editor")
+		inBackground(onWindow(a.win), "editorApp.imageDetail", func() func() {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "Choose image", Filters: []mygo.FileFilter{{Name: "Images", Extensions: imagestore.Extensions}}})
 			if err != nil || len(paths) == 0 {
-				return
+				return nil
 			}
-			update(a.win, func() {
+			return func() {
 				if err := s.setFillImage(a.fresh(e), i, paths[0]); err != nil {
 					reportError(err)
 				}
-			})
-		}()
+			}
+		})
 	})
 	mode := bound(func() string {
 		if m, _ := paint()["mode"].(string); m != "" {

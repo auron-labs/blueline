@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -179,10 +178,10 @@ func (w *editorWindow) newDesign() {
 		w.newProjectDesign(s, folder)
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorWindow.newDesign", "editor")
+	inBackground(nil, "editorWindow.newDesign", func() func() {
 		w.sh.docs.New()
-	}()
+		return nil
+	})
 }
 
 // newProjectDesign adds an empty design to a folder of the project of s and
@@ -190,7 +189,7 @@ func (w *editorWindow) newDesign() {
 func (w *editorWindow) newProjectDesign(s *workspace, folder string) {
 	w.nav.query = "" // the search would hide it
 	project := projects.Project{Name: s.name, Path: s.key}
-	inBackground(w.win, "editorWindow.newProjectDesign", func() func() {
+	inBackground(onWindow(w.win), "editorWindow.newProjectDesign", func() func() {
 		path, err := projects.CreateDesignIn(project, folder, "Untitled")
 		return func() {
 			if err != nil {

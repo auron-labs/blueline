@@ -13,7 +13,6 @@ import (
 	"log/slog"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 )
 
@@ -67,12 +66,12 @@ func collectUndoHistory(path string) {
 		reportUndoHistory(path, err)
 		return
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("collectUndoHistory", "editor")
+	inBackground(nil, "collectUndoHistory", func() func() {
 		if err := undo.Collect(); err != nil {
 			reportUndoHistory(path, err)
 		}
-	}()
+		return nil
+	})
 }
 
 // trackUndoHistory keeps ws's snapshots saying where the design's history is,
@@ -91,8 +90,7 @@ func (sh *shell) trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Doc
 		// the original's.
 		if history.SavedAsCopy(from) {
 			// Off the main thread: it reads and writes every step.
-			go func() {
-				defer errorreport.RecoverAndRepanicWithTags("trackUndoHistory", "editor")
+			inBackground(nil, "trackUndoHistory", func() func() {
 				store, err := history.DefaultStore()
 				if err == nil {
 					err = store.CopyUndo(from, st.Path)
@@ -100,7 +98,8 @@ func (sh *shell) trackUndoHistory(ws *ble.Workspace, doc *mygo.Document[*ble.Doc
 				if err != nil {
 					reportUndoHistory(st.Path, err)
 				}
-			}()
+				return nil
+			})
 		}
 	})
 	doc.OnClosed(func() {

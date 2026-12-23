@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -129,12 +128,10 @@ func (a *editorApp) refreshImplementationReport() {
 		apply(compute())
 		return
 	}
-	win := a.win
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.refreshImplementationReport", "editor")
+	inBackground(onWindow(a.win), "editorApp.refreshImplementationReport", func() func() {
 		report, err := compute()
-		update(win, func() { apply(report, err) })
-	}()
+		return func() { apply(report, err) }
+	})
 }
 
 func (a *editorApp) implementationPanel() {

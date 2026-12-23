@@ -10,7 +10,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -117,12 +116,11 @@ func (a *editorApp) searchIcons(library, query string) {
 	a.iconSearch = iconSearch{key: key, pending: true}
 	changed()
 	cv := a.cv
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.searchIcons", "editor")
+	inBackground(cv.runOnMain, "editorApp.searchIcons", func() func() {
 		ctx, cancel := context.WithTimeout(context.Background(), iconSearchTimeout)
 		defer cancel()
 		names, err := icons.SearchIconify(ctx, library, query, iconPickerLimit)
-		cv.runOnMain(func() {
+		return func() {
 			if a.iconSearch.key != key {
 				return
 			}
@@ -133,6 +131,6 @@ func (a *editorApp) searchIcons(library, query string) {
 			}
 			fetch, arrived := cv.IconifyNamesLoad(full)
 			cv.fetchInBackground("editorApp.searchIcons", fetch, arrived)
-		})
-	}()
+		}
+	})
 }

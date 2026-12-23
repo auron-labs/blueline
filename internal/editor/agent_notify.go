@@ -43,13 +43,13 @@ func systemDesktop() desktop {
 	return desktop{
 		inBackground: func() bool { return mygo.FocusedWindow() == nil },
 		notify: func(id, title, body string) {
-			go func() {
-				if !mygo.NotificationsSupported() {
-					return
+			inBackground(nil, "desktop.notify", func() func() {
+				if mygo.NotificationsSupported() {
+					// Denied or failed notifications are not worth interrupting anyone for.
+					_ = mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}).Show()
 				}
-				// Denied or failed notifications are not worth interrupting anyone for.
-				_ = mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}).Show()
-			}()
+				return nil
+			})
 		},
 		setBadge:  mygo.App.SetBadgeCount,
 		raise:     func(w *editorWindow) { w.win.Show(); w.win.Focus() },

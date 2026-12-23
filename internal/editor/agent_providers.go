@@ -147,7 +147,7 @@ func (p *agentPanel) loadOptions(win *mygo.Window, workDir func() string) {
 	name := p.provider
 	p.optionsFor, p.options, p.loadingOptions = name, agent.Options{}, true
 	dir := workDir()
-	inBackground(win, "agentPanel.loadOptions", func() func() {
+	inBackground(onWindow(win), "agentPanel.loadOptions", func() func() {
 		options, err := agentOptions(context.Background(), provider, dir)
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.loadOptions", "editor", fmt.Errorf("agent: options for %s: %w", name, err))
@@ -165,7 +165,7 @@ func (p *agentPanel) refreshProviders(prefs *prefs, win *mygo.Window, workDir fu
 		return
 	}
 	p.discovering = true
-	inBackground(win, "agentPanel.refreshProviders", func() func() {
+	inBackground(onWindow(win), "agentPanel.refreshProviders", func() func() {
 		providers, err := detectAgents()
 		return func() {
 			if !p.closed {

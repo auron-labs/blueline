@@ -106,7 +106,7 @@ func (d *systemDocumentDialog) create(win *mygo.Window, open func(string)) {
 	if look, ok := looks.Lookup(d.look); ok {
 		from = look.Document()
 	}
-	inBackground(win, "systemDocumentDialog.create", func() func() {
+	inBackground(onWindow(win), "systemDocumentDialog.create", func() func() {
 		var path string
 		var err error
 		if source == "" {

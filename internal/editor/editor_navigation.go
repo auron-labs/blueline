@@ -42,7 +42,7 @@ func (a *editorApp) startNavigation() {
 	n.refresh, n.stop = make(chan string, 1), make(chan struct{})
 	n.off = a.doc.OnStateChange(func(st mygo.DocumentState) { a.refreshNavigation(st.Path) })
 	a.refreshNavigation(a.doc.Path())
-	go func() {
+	go func() { //nolint:gocritic // runs for the window's life and posts each refresh itself
 		defer errorreport.RecoverAndRepanicWithTags("editorApp.startNavigation", "editor")
 		watched, watch := "", projects.NewWatch("")
 		defer func() { watch.Close() }()
@@ -147,7 +147,7 @@ func (a *editorApp) newNavigationDocument() {
 	}
 	a.nav.creating = true
 	project := *p
-	inBackground(a.win, "editorApp.newNavigationDocument", func() func() {
+	inBackground(onWindow(a.win), "editorApp.newNavigationDocument", func() func() {
 		path, err := projects.CreateDesignIn(project, "", "Untitled")
 		return func() {
 			if a.nav.closed {

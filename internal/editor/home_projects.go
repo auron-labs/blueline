@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -61,17 +60,13 @@ func (d *dashboard) readRows(c *ui.Context, shown []projects.Project) {
 	}
 	d.reading, d.stale, d.readShown = true, false, slices.Clone(shown)
 	snapshot, store, storeReady := d.readShown, d.libs.store, d.libs.storeReady
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("dashboard.readRows", "editor")
+	inBackground(onContext(c), "dashboard.readRows", func() func() {
 		reads := make(map[string]homeRead, len(snapshot))
 		for _, p := range snapshot {
 			reads[p.Path] = readHomeProject(p, store, storeReady)
 		}
-		c.Post(func() {
-			d.publishReads(reads)
-			changed()
-		})
-	}()
+		return func() { d.publishReads(reads) }
+	})
 }
 
 // publishReads keeps the new readings, logging why one failed the first time it

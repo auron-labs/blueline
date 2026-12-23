@@ -12,7 +12,7 @@ package editor
 // observeChanges). Call it yourself where no input leads to the change: in a
 // timer, in a handler of an overlay that is not built with popover, dialog or
 // renderMenu, and after a goroutine's work, which runs in update (inBackground
-// does both).
+// with onWindow or onContext does both).
 
 import (
 	"blueline/internal/ble"
@@ -59,14 +59,33 @@ func update(win *mygo.Window, fn func()) {
 	win.Update(run)
 }
 
-// inBackground runs work on a goroutine of its own, then the function work
-// returns on win's UI thread, as update does. A panic in work is reported as
-// name's.
-func inBackground(win *mygo.Window, name string, work func() (done func())) {
+// onWindow posts to win's UI thread through update.
+func onWindow(win *mygo.Window) func(func()) {
+	return func(fn func()) { update(win, fn) }
+}
+
+// onContext posts to c's UI thread and then tells the views, as update does
+// for a window. Views tested without a window post through their tester's
+// context.
+func onContext(c *ui.Context) func(func()) {
+	return func(fn func()) {
+		c.Post(func() {
+			fn()
+			changed()
+		})
+	}
+}
+
+// inBackground runs work on a goroutine of its own and reports a panic in it
+// as name's. The function work returns, unless nil, runs through post on the
+// UI thread: onWindow, onContext, or a canvas's runOnMain. post may be nil
+// when work always returns nil.
+func inBackground(post func(func()), name string, work func() (done func())) {
 	go func() {
 		defer errorreport.RecoverAndRepanicWithTags(name, "editor")
-		done := work()
-		update(win, done)
+		if done := work(); done != nil {
+			post(done)
+		}
 	}()
 }
 

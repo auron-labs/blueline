@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/transfer"
 	"golang.org/x/image/draw"
 )
@@ -57,16 +56,15 @@ func (a *editorApp) pasteIntoPrompt(text string) bool {
 func (p *agentPanel) pasteImage(data []byte, runOnMain func(func())) {
 	p.pasting++
 	draft := p.draft
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("agentPanel.pasteImage", "editor")
+	inBackground(runOnMain, "agentPanel.pasteImage", func() func() {
 		shrunk, ext := shrinkPastedImage(data)
-		runOnMain(func() {
+		return func() {
 			p.pasting--
 			if !p.closed && p.draft == draft {
 				p.attachPastedImage(shrunk, ext)
 			}
-		})
-	}()
+		}
+	})
 }
 
 func (p *agentPanel) attachPastedImage(data []byte, ext string) {
@@ -147,7 +145,7 @@ func attachmentNames(list []toolhost.Attachment) string {
 
 func (a *editorApp) attachAgentFiles() {
 	win := a.win
-	inBackground(win, "editorApp.attachAgentFiles", func() func() {
+	inBackground(onWindow(win), "editorApp.attachAgentFiles", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
 		return func() {
 			if a.panel().closed || a.panel().running {

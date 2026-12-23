@@ -15,7 +15,6 @@ import (
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 )
@@ -84,14 +83,13 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 	if len(sel) == 0 {
 		def = session.SafeFileName(a.designName()) + "." + exportExtensions[format]
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.exportSelection", "editor")
+	inBackground(onWindow(a.win), "editorApp.exportSelection", func() func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: "Export " + format, DefaultPath: def})
 		if err != nil || path == "" {
 			reportError(err)
-			return
+			return nil
 		}
-		update(a.win, func() {
+		return func() {
 			write := s.exportSelected
 			if len(sel) == 0 {
 				write = s.exportDesign
@@ -99,8 +97,8 @@ func (a *editorApp) exportSelection(sel []*ble.Expanded) {
 			if err := write(path, format, scale); err != nil {
 				reportError(err)
 			}
-		})
-	}()
+		}
+	})
 }
 
 func exportScaleValue(label string) float64 {

@@ -218,3 +218,12 @@ func boolMaps(m dsl.Matcher) {
 	m.Match(`map[bool]$_{$*_}[$_]`).
 		Report(`use an if or switch`)
 }
+
+// Editor work off the UI thread goes through inBackground, which reports a
+// panic under the work's name and posts its result back to the UI thread.
+func editorGoroutines(m dsl.Matcher) {
+	m.Match(`go func() { $*_ }()`).
+		Where(m.File().PkgPath.Matches(`internal/editor(/|$)`) &&
+			!m.File().Name.Matches(`(^|/)(state|[^/]+_test)\.go$`)).
+		Report(`run background work with inBackground`)
+}

@@ -17,8 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/auron-labs/mygo/framework/errorreport"
 )
 
 func (s *canvas) ImportPath(p string) {
@@ -115,11 +113,10 @@ func (s *canvas) pasteHTML(markup string) {
 		return
 	}
 	s.Status = "Pasting…"
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("canvas.pasteHTML", "editor")
+	inBackground(s.runOnMain, "canvas.pasteHTML", func() func() {
 		snippet.LoadHTMLImages()
-		s.runOnMain(insert)
-	}()
+		return insert
+	})
 }
 
 type svgXML struct {

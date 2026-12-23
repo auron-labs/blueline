@@ -167,10 +167,10 @@ func (sh *shell) newItem() *mygo.MenuItem {
 			update(win, sh.window.newDesign)
 			return
 		}
-		go func() {
-			defer errorreport.RecoverAndRepanicWithTags("newItem", "editor")
+		inBackground(nil, "newItem", func() func() {
 			sh.docs.New()
-		}()
+			return nil
+		})
 	}}
 }
 
@@ -302,7 +302,7 @@ func (sh *shell) makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 	registeredPath := doc.Path()
 	sh.tools.RegisterSession("", registeredPath, app.cv.Session)
 	app.cv.Redraw = sh.refreshViews
-	app.cv.runOnMain = func(f func()) { update(w.win, f) }
+	app.cv.runOnMain = onWindow(w.win)
 	app.cv.loadMissingFonts()
 	app.cv.loadIconifyIcons()
 	app.startNavigation()
@@ -421,22 +421,21 @@ func (sh *shell) pruneImages(dir string) {
 			sessions = append(sessions, app.cv.Session)
 		}
 	}
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("pruneImages", "editor")
+	inBackground(mygo.RunOnMain, "pruneImages", func() func() {
 		removed, err := session.PruneImages(dir, open...)
 		// Deleting a folder closes its designs, whose folder may then be gone.
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errorreport.Capture(err, "pruneImages", "editor")
 		}
 		if len(removed) == 0 {
-			return
+			return nil
 		}
-		mygo.RunOnMain(func() {
+		return func() {
 			for _, s := range sessions {
 				s.KeepPruned(removed)
 			}
-		})
-	}()
+		}
+	})
 }
 
 func canvasAfterEdit(cv *canvas, changed func()) func() {

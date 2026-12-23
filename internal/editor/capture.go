@@ -71,9 +71,9 @@ func (s *canvas) captureWindow() {
 		s.Status = err.Error()
 		return
 	}
-	go func() {
+	inBackground(s.runOnMain, "canvas.captureWindow", func() func() {
 		scale, err := runScreenCapture(tmp.Name())
-		s.runOnMain(func() {
+		return func() {
 			defer func() { _ = os.Remove(tmp.Name()) }()
 			if errors.Is(err, errOwnWindow) {
 				s.Status = "Switch to the window you want, then press " + s.sh.prefs.shortcutText(commandByID("captureWindow"))
@@ -84,8 +84,8 @@ func (s *canvas) captureWindow() {
 				return
 			}
 			s.importCapture(tmp.Name(), scale)
-		})
-	}()
+		}
+	})
 }
 
 // captureMenuItem is the Edit menu entry, or a hidden item where capture

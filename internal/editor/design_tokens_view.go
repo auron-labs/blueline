@@ -75,7 +75,7 @@ func (a *editorApp) showTokenImport(path string, source *ble.TokenImport, err er
 }
 
 func (a *editorApp) readTokenImport(path string) {
-	inBackground(a.win, "editorApp.readTokenImport", func() func() {
+	inBackground(onWindow(a.win), "editorApp.readTokenImport", func() func() {
 		data, err := os.ReadFile(path) //nolint:gosec // G304: reads the token file the user picked
 		var source *ble.TokenImport
 		if err == nil {
@@ -370,7 +370,7 @@ func (a *editorApp) saveTokenExport() {
 	}
 	data := append([]byte(nil), x.data...)
 	x.busy = true
-	inBackground(a.win, "editorApp.saveTokenExport", func() func() {
+	inBackground(onWindow(a.win), "editorApp.saveTokenExport", func() func() {
 		// Replaced only once written whole, so a failure keeps the previous file.
 		err := atomicfile.WriteFile(path, data, 0o600)
 		return func() {

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/auron-labs/mygo"
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -28,7 +27,7 @@ import (
 // long repeated list (0 for all), then imports on the UI thread at the spot
 // place returns then. done runs on the UI thread with the outcome.
 func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage bool, keep int, place func() (x, y float64), done func(error)) {
-	inBackground(a.win, "editorApp.importPageContent", func() func() {
+	inBackground(onWindow(a.win), "editorApp.importPageContent", func() func() {
 		capture, err := pagecapture.CaptureDOM(page, rootExpr, isPage, keep)
 		return func() {
 			if err == nil {
@@ -49,7 +48,7 @@ func (a *editorApp) importPageContent(page *mygo.Page, rootExpr string, isPage b
 func (a *editorApp) importFromPane(page *mygo.Page, rootExpr string, isPage bool, done func(error)) {
 	b := &a.browser
 	b.importing, b.notice = true, ""
-	inBackground(a.win, "editorApp.importFromPane", func() func() {
+	inBackground(onWindow(a.win), "editorApp.importFromPane", func() func() {
 		lists, err := pagecapture.FindRepeats(page, rootExpr)
 		return func() {
 			switch {
@@ -176,11 +175,10 @@ func (a *editorApp) screenshotPage(scope pagecapture.ShotScope, rootExpr string)
 	b := &a.browser
 	b.importing, b.notice = true, ""
 	page := a.panePage()
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.screenshotPage", "editor")
+	inBackground(onWindow(a.win), "editorApp.screenshotPage", func() func() {
 		shot, err := page.Capture(context.Background(), scope, rootExpr)
-		update(a.win, func() { b.importDone(a.placeShot(shot, err)) })
-	}()
+		return func() { b.importDone(a.placeShot(shot, err)) }
+	})
 }
 
 func (a *editorApp) placeShot(shot pagecapture.Shot, err error) error {
@@ -208,20 +206,17 @@ func (a *editorApp) startPick(forShot bool) {
 	b.picking, b.pickForShot, b.pickToken, b.stopPick, b.notice = true, forShot, token, cancel, ""
 	page := b.view.Page()
 	b.view.Focus() // so Escape reaches the page
-	go func() {
-		defer errorreport.RecoverAndRepanicWithTags("editorApp.startPick", "editor")
+	inBackground(onWindow(a.win), "editorApp.startPick", func() func() {
 		picked, err := pagecapture.Pick(ctx, page, token)
 		if !picked {
-			update(a.win, func() { a.endPick(token, err) })
-			return
+			return func() { a.endPick(token, err) }
 		}
 		if forShot {
 			shot, err := a.panePage().Capture(context.WithoutCancel(ctx), pagecapture.ShotElement, pagecapture.PickedElement(token))
 			pagecapture.Forget(context.WithoutCancel(ctx), page, token)
-			update(a.win, func() { a.endPick(token, a.placeShot(shot, err)) }) //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
-			return
+			return func() { a.endPick(token, a.placeShot(shot, err)) } //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 		}
-		update(a.win, func() { //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
+		return func() { //nolint:contextcheck // runs on the UI thread; the pick's ctx cannot cross
 			if b.pickToken != token || !b.picking {
 				go pagecapture.Forget(context.Background(), page, token)
 				return
@@ -231,8 +226,8 @@ func (a *editorApp) startPick(forShot bool) {
 				go pagecapture.Forget(context.Background(), page, token)
 				b.importDone(err)
 			})
-		})
-	}()
+		}
+	})
 }
 
 func (a *editorApp) cancelPick() {
