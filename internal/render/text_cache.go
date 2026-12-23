@@ -6,6 +6,7 @@ package render
 // text of the edited layer; shaping a paragraph costs far more than either.
 
 import (
+	"blueline/internal/fonts"
 	"sync"
 
 	s "github.com/auron-labs/mygo/style"
@@ -38,31 +39,34 @@ func shapeKey(span ui.Span, width float32) wrapKey {
 
 var wrapped = struct {
 	sync.Mutex
+	fonts uint64 // the fonts.Generation the entries were shaped with
 	lines map[wrapKey][]textLine
 	sizes map[wrapKey][2]float32
 }{lines: map[wrapKey][]textLine{}, sizes: map[wrapKey][2]float32{}}
 
-// ForgetShapedText drops the wrapped lines kept for text: a font registered
-// since can shape and so wrap the same text differently.
-func ForgetShapedText() {
+// lockWrapped locks the cache, first dropping what was shaped before a font
+// was registered: that font can shape and so wrap the same text differently.
+func lockWrapped() {
 	wrapped.Lock()
-	clear(wrapped.lines)
-	clear(wrapped.sizes)
-	wrapped.Unlock()
+	if g := fonts.Generation(); g != wrapped.fonts {
+		clear(wrapped.lines)
+		clear(wrapped.sizes)
+		wrapped.fonts = g
+	}
 }
 
 // cachedWrappedLines is wrappedLines, kept for the next paint. The result is
 // shared and must not be modified.
 func cachedWrappedLines(span ui.Span, width float32) []textLine {
 	key := shapeKey(span, width)
-	wrapped.Lock()
+	lockWrapped()
 	lines, ok := wrapped.lines[key]
 	wrapped.Unlock()
 	if ok {
 		return lines
 	}
 	lines = wrappedLines(span, width)
-	wrapped.Lock()
+	lockWrapped()
 	if len(wrapped.lines) >= maxWrappedTexts {
 		clear(wrapped.lines)
 	}
@@ -75,14 +79,14 @@ func cachedWrappedLines(span ui.Span, width float32) []textLine {
 // 0), laid out as RichText lays it out.
 func MeasureSpan(span ui.Span, wrap float32) (w, h float32) {
 	key := shapeKey(span, wrap)
-	wrapped.Lock()
+	lockWrapped()
 	size, ok := wrapped.sizes[key]
 	wrapped.Unlock()
 	if ok {
 		return size[0], size[1]
 	}
 	w, h = shapeSpan(span, wrap)
-	wrapped.Lock()
+	lockWrapped()
 	if len(wrapped.sizes) >= maxWrappedTexts {
 		clear(wrapped.sizes)
 	}

@@ -8,6 +8,7 @@ package session
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"blueline/internal/rgba"
 	"blueline/internal/webfetch"
 	"bytes"
@@ -612,7 +613,7 @@ func (b *domBuilder) font(n *ble.Node, f *domFont) {
 	if color, ok := captureColor(f.Color); ok {
 		n.Set("fill", color)
 	}
-	if family := importedFontFamily(f.Family, fontAvailable); family != "" {
+	if family := importedFontFamily(f.Family, fonts.Available); family != "" {
 		n.Set("fontFamily", family)
 	}
 	if f.Size > 0 {
@@ -662,15 +663,15 @@ var pageFontSubstitutes = map[string][]string{
 // stack is used instead. A stack that starts with a named family keeps it,
 // so a missing web font still shows up as missing.
 func importedFontFamily(css string, installed func(string) bool) string {
-	stack := fontStack(css)
+	stack := fonts.Families(css)
 	if len(stack) == 0 {
 		return ""
 	}
-	if !genericFonts[strings.ToLower(stack[0])] {
+	if !fonts.NamesNoFace(stack[0]) {
 		return stack[0]
 	}
 	for _, family := range stack[1:] {
-		if genericFonts[strings.ToLower(family)] {
+		if fonts.NamesNoFace(family) {
 			continue
 		}
 		if installed(family) {

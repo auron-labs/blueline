@@ -84,6 +84,7 @@ linters:
             - "**/internal/render/**"
             - "**/internal/markup/**"
             - "**/internal/icons/**"
+            - "**/internal/fonts/**"
             - "**/internal/session/**"
           deny:
             - pkg: github.com/auron-labs/mygo$

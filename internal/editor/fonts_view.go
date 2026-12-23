@@ -2,8 +2,8 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"blueline/internal/projects"
-	"blueline/internal/session"
 	"fmt"
 	"strings"
 
@@ -29,7 +29,7 @@ func (a *editorApp) missingFontNote(e *ble.Expanded) {
 
 func (a *editorApp) missingFontNoteRows(e *ble.Expanded) {
 	value := propStr(a.cv.Session, e, "fontFamily")
-	family, missing := session.MissingFont(value)
+	family, missing := fonts.Missing(value)
 	if !missing {
 		return
 	}
@@ -87,13 +87,13 @@ func (s *canvas) selectNodes(ids []string) {
 func missingFontsSummary(designs []projects.Design) (families []string, affected int) {
 	var all []string
 	for _, design := range designs {
-		missing := session.MissingFontFamilies(design.Fonts)
+		missing := fonts.MissingFamilies(design.Fonts)
 		if len(missing) > 0 {
 			affected++
 		}
 		all = append(all, missing...)
 	}
-	return session.MissingFontFamilies(all), affected
+	return fonts.MissingFamilies(all), affected
 }
 
 // missingFontsNotice is the Project tab's one dismissible warning about fonts
@@ -121,7 +121,7 @@ func (a *editorApp) missingFontsNoticeRow() {
 // missingFontsLine marks a design row whose text uses fonts the machine lacks
 // with a warning icon; the tooltip names the fonts.
 func missingFontsLine(design projects.Design) {
-	families := session.MissingFontFamilies(design.Fonts)
+	families := fonts.MissingFamilies(design.Fonts)
 	if len(families) == 0 {
 		return
 	}

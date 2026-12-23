@@ -8,6 +8,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"blueline/internal/render"
 	"cmp"
@@ -95,28 +96,19 @@ func fmtNum(f float64) string {
 
 func fmtPx(f float64) string { return fmtNum(f) + "px" }
 
-var cssGenericFamilies = map[string]bool{
-	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true,
-	"system-ui": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true, "ui-rounded": true,
-}
-
 // cssFamily writes a font family list, quoting names CSS cannot take bare
 // and ending with a generic family.
 func cssFamily(list string) string {
 	var out []string
 	last := ""
-	for name := range strings.SplitSeq(list, ",") {
-		name = strings.Trim(strings.TrimSpace(name), `"'`)
-		if name == "" {
-			continue
-		}
-		last = strings.ToLower(name)
-		if !cssGenericFamilies[last] && !bareFamily(name) {
-			name = "'" + name + "'"
+	for _, name := range fonts.Families(list) {
+		last = name
+		if !fonts.IsGeneric(name) && !bareFamily(name) {
+			name = "'" + strings.ReplaceAll(name, "'", `\'`) + "'"
 		}
 		out = append(out, name)
 	}
-	if !cssGenericFamilies[last] {
+	if !fonts.IsGeneric(last) {
 		out = append(out, "sans-serif")
 	}
 	return strings.Join(out, ",")
