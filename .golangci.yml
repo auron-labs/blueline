@@ -167,6 +167,30 @@ linters:
           deny:
             - pkg: github.com/mazznoer/csscolorparser
               desc: parse colours with rgba
+        sandbox:
+          # Scripts run only in jsrun's sandbox; ble and toolhost pass values across it.
+          files:
+            - "!**/internal/jsrun/**"
+            - "!**/internal/ble/**"
+            - "!**/internal/toolhost/**"
+          deny:
+            - pkg: github.com/MoeForge/moejs
+              desc: run scripts through jsrun
+            - pkg: github.com/agnivade/levenshtein
+              desc: suggest names with jsrun.Similar
+        testsupport:
+          files:
+            - "!$test"
+          deny:
+            - pkg: blueline/internal/testsupport
+              desc: test support is for test files only
+        datadir:
+          files:
+            - "!**/internal/appdata/**"
+            - "!**/internal/applog/**"
+          deny:
+            - pkg: github.com/auron-labs/mygo/framework/datadir
+              desc: per-user folders come from appdata
         replaced:
           # Packages the codebase measured and turned down, or replaced with a
           # better fit. The reasons are the same as when they were rejected.

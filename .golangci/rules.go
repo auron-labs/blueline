@@ -218,3 +218,12 @@ func boolMaps(m dsl.Matcher) {
 	m.Match(`map[bool]$_{$*_}[$_]`).
 		Report(`use an if or switch`)
 }
+
+// Fonts are registered with the UI in one place, so the interface and the
+// designs measure with the same faces.
+func fontRegistration(m dsl.Matcher) {
+	m.Import("github.com/auron-labs/mygo/ui")
+	m.Match(`ui.RegisterFont($*_)`).
+		Where(!m.File().PkgPath.Matches(`internal/fonts$`)).
+		Report(`register fonts through the fonts package`)
+}
