@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"os"
 	"strings"
 	"testing"
@@ -191,7 +192,7 @@ func TestHeadlessSeesChangedDesignSystem(t *testing.T) {
 	d := ble.NewDesignSystem("Romlin")
 	d.AddChild(nil, ble.NewNode("button", "frame", map[string]any{"reusable": true, "width": 120, "height": 40}))
 	d.AddChild(nil, ble.NewNode("banner", "frame", map[string]any{"reusable": true, "width": 300, "height": 60}))
-	if err := WriteDesign(system, d); err != nil {
+	if _, err := designfile.Write(system, d); err != nil {
 		t.Fatal(err)
 	}
 

@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/cliexit"
+	"blueline/internal/designfile"
 	"blueline/internal/markup"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
@@ -26,7 +27,7 @@ func newValidateCmd() *cobra.Command {
 		Short: "Check a design's schema and references",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := toolhost.LoadDesign(args[0])
+			d, err := designfile.Load(args[0])
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
@@ -46,7 +47,7 @@ func newInfoCmd() *cobra.Command {
 		Short: "Print a design's statistics",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, err := toolhost.LoadDesign(args[0])
+			d, err := designfile.Load(args[0])
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
@@ -65,7 +66,7 @@ func newRenderCmd() *cobra.Command {
 		Long:  "Renders the design to a PNG at 2x and prints the path. Without -o the image is written to the temporary folder.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := toolhost.LoadSession(args[0])
+			s, err := session.Load(args[0])
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
@@ -128,7 +129,7 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 				fmt.Println(out)
 				return nil
 			}
-			s, err := toolhost.LoadSession(args[0])
+			s, err := session.Load(args[0])
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}

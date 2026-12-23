@@ -5,6 +5,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 )
 
 // EditLibrary applies fn to the vendored library document at path. An open
@@ -25,14 +26,14 @@ func (h *Host) EditLibrary(path string, fn func(*ble.Workspace) error) error {
 		h.RefreshSystemConsumers(path, s)
 		return nil
 	}
-	d, err := LoadDesign(path)
+	d, err := designfile.Load(path)
 	if err != nil {
 		return err
 	}
 	if err := fn(ble.NewWorkspace(d)); err != nil {
 		return err
 	}
-	if err := WriteDesign(path, d); err != nil {
+	if _, err := designfile.Write(path, d); err != nil {
 		return err
 	}
 	h.RefreshSystemConsumers(path, nil)

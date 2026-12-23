@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
@@ -38,7 +39,7 @@ func newLibraryFixture(t *testing.T) *libraryFixture {
 		"ink":    {Type: "color", Value: "#101010"},
 	}
 	f.acme = filepath.Join(root, ".blueline", "Acme.lib.ble")
-	if err := WriteDesign(f.acme, acme); err != nil {
+	if _, err := designfile.Write(f.acme, acme); err != nil {
 		t.Fatal(err)
 	}
 	f.kit = f.newGlobalKit("Kit")
@@ -429,7 +430,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 	delete(f.h.sessions, vendored)
 	copyDoc := loadForTest(t, vendored)
 	copyDoc.Variables["private"] = &ble.Variable{Type: "string", Value: "x"}
-	if err := WriteDesign(vendored, copyDoc); err != nil {
+	if _, err := designfile.Write(vendored, copyDoc); err != nil {
 		t.Fatal(err)
 	}
 	confirm := f.must("apply_library_update", map[string]any{"library": "kit"})
@@ -461,7 +462,7 @@ func TestLibraryUpdateToolsPreviewApplyAndConfirmLocalEdits(t *testing.T) {
 
 func loadForTest(t *testing.T, path string) *ble.Document {
 	t.Helper()
-	d, err := LoadDesign(path)
+	d, err := designfile.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}

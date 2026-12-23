@@ -3,6 +3,7 @@ package libraries
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/projects"
 	"errors"
 	"os"
@@ -70,7 +71,7 @@ func (f *updateFixture) editGlobal(fn func(*ble.Document)) {
 
 func (f *updateFixture) vendoredDoc() *ble.Document {
 	f.t.Helper()
-	d, err := parseFile(f.vendored.Path)
+	d, err := designfile.Load(f.vendored.Path)
 	if err != nil {
 		f.t.Fatal(err)
 	}

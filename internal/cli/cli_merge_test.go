@@ -3,8 +3,8 @@ package cli
 import (
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
+	"blueline/internal/designfile"
 	"blueline/internal/implementation"
-	"blueline/internal/toolhost"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +73,7 @@ func TestMergeRenamesClashesAndUsesTheFirstSystem(t *testing.T) {
 	if code := Run([]string{"merge", "--project", root, "--output-name", "my name", "--delete-merged", "One.ble", "sub/Two"}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	d, err := toolhost.LoadDesign(filepath.Join(root, ".blueline", "my name.ble"))
+	d, err := designfile.Load(filepath.Join(root, ".blueline", "my name.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,10 +7,10 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
-	"blueline/internal/toolhost"
 	"fmt"
 	"maps"
 	"slices"
@@ -57,7 +57,7 @@ func (b *bindingEditor) refreshSystems(p projects.Project) {
 }
 
 func loadVendoredDoc(lib libraries.Vendored) (*ble.Document, error) {
-	return toolhost.LoadDesign(lib.Path)
+	return designfile.Load(lib.Path)
 }
 
 func (b *bindingEditor) doc(lib libraries.Vendored) *ble.Document {

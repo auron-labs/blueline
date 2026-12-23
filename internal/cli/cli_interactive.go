@@ -7,6 +7,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/toolbus"
@@ -65,7 +66,7 @@ func openSession(in string) (*toolSession, error) {
 	if project == nil {
 		return openInProcess(path)
 	}
-	if _, err := toolhost.LoadDesign(path); err != nil {
+	if _, err := designfile.Load(path); err != nil {
 		return nil, err
 	}
 	client := &daemon.Client{ID: "cli-" + rand.Text(), MayStart: true}

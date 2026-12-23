@@ -7,9 +7,9 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
-	"bytes"
 	clist "container/list"
 	"encoding/json"
 	"fmt"
@@ -181,7 +181,7 @@ func (c *toolCall) componentCandidateFindings(filePath string) []ble.BindingFind
 					continue
 				}
 			}
-			doc, parseErr := ble.Parse(bytes.NewReader(data), filepath.Dir(path))
+			doc, parseErr := designfile.Parse(data, path)
 			if parseErr != nil {
 				c.componentScans.put(canonical, key, nil, parseErr, int64(len(data)))
 				continue

@@ -9,12 +9,11 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"fmt"
-	"os"
-	"path/filepath"
 )
 
 // SystemConsumer is a design, or a vendored component library, that imports a
@@ -49,12 +48,7 @@ func (h *Host) designDoc(path string) (*ble.Document, error) {
 	if key := h.sessionKey(path); key != "" {
 		return h.sessions[key].Doc, nil
 	}
-	f, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return nil, fmt.Errorf("read design: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	return ble.Parse(f, filepath.Dir(path))
+	return designfile.Load(path)
 }
 
 // SystemConsumers lists the designs in the system's project that import it

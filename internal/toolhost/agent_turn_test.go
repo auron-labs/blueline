@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
@@ -86,7 +87,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	h := newTestHost(nil)
 	versions := recordVersions(h)
 	testEnv(h).open = func(path string) (string, error) {
-		doc, err := LoadDesign(path)
+		doc, err := designfile.Load(path)
 		if err != nil {
 			return "", err
 		}

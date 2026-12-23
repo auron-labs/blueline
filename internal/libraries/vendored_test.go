@@ -1,6 +1,7 @@
 package libraries
 
 import (
+	"blueline/internal/designfile"
 	"blueline/internal/projects"
 	"errors"
 	"os"
@@ -38,7 +39,7 @@ func TestAddLibraryVendorsCopyWithSource(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(got.Dir, "logo.png")); err != nil {
 		t.Fatalf("assets not copied: %v", err)
 	}
-	doc, err := parseFile(got.Path)
+	doc, err := designfile.Load(got.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

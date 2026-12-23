@@ -8,9 +8,11 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
+	"blueline/internal/session"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -171,7 +173,7 @@ func listModels(ctx context.Context, f agentFlags) error {
 
 // exportDesign exports the design at path as f's export flags say.
 func exportDesign(path string, f agentFlags) error {
-	s, err := toolhost.LoadSession(path)
+	s, err := session.Load(path)
 	if err != nil {
 		return cliexit.Fail("agent", err)
 	}
@@ -207,7 +209,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 	exists := statErr == nil
 	if in == "" || docpath.Canonical(in) == docpath.Canonical(out) {
 		if exists {
-			_, err := toolhost.LoadDesign(out)
+			_, err := designfile.Load(out)
 			return err
 		}
 		return writeNewDesign(out)
@@ -216,7 +218,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 	if err != nil {
 		return fmt.Errorf("read input: %w", err)
 	}
-	if _, err := toolhost.LoadDesign(in); err != nil {
+	if _, err := designfile.Load(in); err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
 	if exists && !force {
@@ -233,7 +235,8 @@ func writeNewDesign(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the folder the person asked to write a design into gets ordinary permissions
 		return fmt.Errorf("create output folder: %w", err)
 	}
-	return toolhost.WriteDesign(path, ble.NewDocument())
+	_, err := designfile.Write(path, ble.NewDocument())
+	return err
 }
 
 // agentStream prints an agent's activity as it happens. Tool calls are labelled

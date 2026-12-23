@@ -7,6 +7,7 @@ package implementation
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/projects"
 	"crypto/sha256"
 	"encoding/hex"
@@ -155,16 +156,11 @@ func DesignPath(root, design string) string {
 // LoadDesign reads a design from the project's folder. It returns nil for a
 // design that no longer exists.
 func LoadDesign(root, design string) (*ble.Document, error) {
-	path := DesignPath(root, design)
-	f, err := os.Open(filepath.Clean(path))
+	doc, err := designfile.Load(DesignPath(root, design))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil //nolint:nilnil // a design that is gone is a result, not a failure
 	}
-	if err != nil {
-		return nil, fmt.Errorf("read design: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	return ble.Parse(f, filepath.Dir(path))
+	return doc, err
 }
 
 // Linkable returns the node a link may point at: a top-level node of the

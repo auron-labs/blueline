@@ -7,8 +7,7 @@ package toolhost
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/atomicfile"
-	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/history"
 	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
@@ -18,7 +17,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"github.com/auron-labs/mygo/framework/logging"
@@ -146,37 +144,16 @@ func (h *Host) OpenHeadless(path string) (string, error) {
 // version, as the app does for every file it writes.
 func (h *Host) saveToFile(path string, s *session.Session) func() error {
 	return func() error {
-		written, err := writeDesign(path, s.Doc)
+		written, err := designfile.Write(path, s.Doc)
 		if err != nil {
 			return err
 		}
 		h.disk.sums[s] = sumOf(written)
 		s.WS.Dirty = false
 		h.RefreshSystemConsumers(path, s)
-		if data, err := s.Doc.Bytes(); err == nil {
-			h.env.RecordVersion(path, data, history.Autosaved)
-		}
+		h.env.RecordVersion(path, written, history.Autosaved)
 		return nil
 	}
-}
-
-// WriteDesign writes d to path atomically. A component library records its
-// revision and hash as it is written, as the editor does (see SealComponentLibrary).
-func WriteDesign(path string, d *ble.Document) error {
-	_, err := writeDesign(path, d)
-	return err
-}
-
-// writeDesign is WriteDesign, returning the bytes it wrote.
-func writeDesign(path string, d *ble.Document) ([]byte, error) {
-	if _, err := d.SealComponentLibrary(); err != nil {
-		return nil, err
-	}
-	data, err := d.Bytes()
-	if err != nil {
-		return nil, err
-	}
-	return data, atomicfile.WriteFile(path, data, 0o644)
 }
 
 // SaveChanged saves every design with unsaved changes, stopping at the first
@@ -232,29 +209,4 @@ func (h *Host) Dirty() bool {
 		}
 	}
 	return false
-}
-
-// LoadDesign reads and parses the design file at path, resolving its imports
-// relative to the file.
-func LoadDesign(path string) (*ble.Document, error) {
-	f, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return nil, fmt.Errorf("read design: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	abs, _ := filepath.Abs(filepath.Dir(path))
-	return ble.Parse(f, abs)
-}
-
-// LoadSession loads the design at path into a session with the fonts and
-// Iconify icons it uses, so it renders and measures as it does in the app.
-func LoadSession(path string) (*session.Session, error) {
-	d, err := LoadDesign(path)
-	if err != nil {
-		return nil, err
-	}
-	s := session.New(d)
-	s.LoadMissingFonts()
-	s.LoadMissingIconifyIcons()
-	return s, nil
 }

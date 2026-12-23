@@ -6,6 +6,7 @@ package projects
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"errors"
 	"fmt"
@@ -264,7 +265,7 @@ func FolderDependents(p Project, folder string) ([]string, error) {
 		if inside(file) {
 			continue
 		}
-		doc, err := parseFile(file)
+		doc, err := designfile.Load(file)
 		if err != nil {
 			slog.Warn("references not checked in a design that does not load", "path", file, "error", err)
 			continue

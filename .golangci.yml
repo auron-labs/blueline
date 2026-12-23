@@ -69,6 +69,7 @@ linters:
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
             - "**/internal/toolspec/**"
+            - "**/internal/designfile/**"
             - "**/internal/webapp/wire/**"
             - "**/internal/gitrepo/**"
             - "**/internal/implementation/**"

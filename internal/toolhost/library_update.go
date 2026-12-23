@@ -4,6 +4,7 @@ package toolhost
 // whether or not the editor has the copy open.
 
 import (
+	"blueline/internal/designfile"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
 	"fmt"
@@ -37,7 +38,7 @@ func (h *Host) ApplyLibraryUpdate(p projects.Project, store libraries.Store, slu
 		return result, err
 	}
 	if s != nil {
-		next, err := LoadDesign(path)
+		next, err := designfile.Load(path)
 		if err != nil {
 			return result, err
 		}

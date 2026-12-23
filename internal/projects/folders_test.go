@@ -2,6 +2,7 @@ package projects
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"os"
 	"path/filepath"
 	"slices"
@@ -164,7 +165,7 @@ func TestFolderOperations(t *testing.T) {
 // load parses a design and fails when anything it imports is unavailable.
 func load(t *testing.T, file string) *ble.Document {
 	t.Helper()
-	doc, err := parseFile(file)
+	doc, err := designfile.Load(file)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"cmp"
 	"errors"
@@ -132,7 +133,7 @@ func (s Store) Read(id string) (Library, *ble.Document, error) {
 	if err != nil {
 		return Library{}, nil, err
 	}
-	doc, err := parseFile(path)
+	doc, err := designfile.Load(path)
 	if err != nil {
 		return Library{}, nil, err
 	}
@@ -181,7 +182,7 @@ func (s Store) Import(src string) (Library, error) {
 	if err != nil {
 		return Library{}, err
 	}
-	doc, err := parseFile(path)
+	doc, err := designfile.Load(path)
 	if err != nil {
 		return Library{}, err
 	}
@@ -223,21 +224,6 @@ func documentPath(dir string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no %s file in %s", docpath.LibraryExt, dir)
-}
-
-// parseFile reads the document at path, resolving what it names from its
-// folder.
-func parseFile(path string) (*ble.Document, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: path is a document the caller found in a library or project folder
-	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", filepath.Base(path), err)
-	}
-	defer func() { _ = f.Close() }()
-	doc, err := ble.Parse(f, filepath.Dir(path))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
-	}
-	return doc, nil
 }
 
 // CopyTree copies regular files and directories; links are refused so a

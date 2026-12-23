@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -114,7 +115,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	}
 
 	// An open design counts with its unsaved edits.
-	d, err := LoadDesign(home)
+	d, err := designfile.Load(home)
 	if err != nil {
 		t.Fatal(err)
 	}

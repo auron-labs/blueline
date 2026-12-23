@@ -6,6 +6,7 @@ import (
 	"blueline/internal/appdata"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/gitrepo"
 	"blueline/internal/penimport"
@@ -375,13 +376,7 @@ func cachedDesign(path, file string, fi os.FileInfo) Design {
 
 func readDesign(path, file string, fi os.FileInfo) Design {
 	d := Design{Path: path, Name: designName(file), Modified: fi.ModTime()}
-	f, e := os.Open(path) //nolint:gosec // G304: path is the design file being discovered
-	if e != nil {
-		d.Err = e
-		return d
-	}
-	doc, err := ble.Parse(f, filepath.Dir(path))
-	_ = f.Close()
+	doc, err := designfile.Load(path)
 	d.Err = err
 	if err != nil {
 		return d

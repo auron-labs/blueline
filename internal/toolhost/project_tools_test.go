@@ -1,6 +1,7 @@
 package toolhost
 
 import (
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
@@ -30,7 +31,7 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 		if key := h.sessionKey(path); key != "" {
 			return key, nil
 		}
-		doc, err := LoadDesign(path)
+		doc, err := designfile.Load(path)
 		if err != nil {
 			return "", err
 		}
@@ -66,7 +67,7 @@ func projectToolsFixture(t *testing.T) (call func(name string, args map[string]a
 }
 
 func saveTo(s *session.Session, path string) func() error {
-	return func() error { return WriteDesign(path, s.Doc) } // seals a library like the editor does
+	return func() error { _, err := designfile.Write(path, s.Doc); return err } // seals a library like the editor does
 }
 
 func TestProjectToolsListCreateOpenRenameSave(t *testing.T) {
@@ -220,7 +221,7 @@ func TestServeActsOnTheProjectTheCallerNames(t *testing.T) {
 	env.active = func() *projects.Project { return &active }
 	env.projectList = func() []projects.Project { return registered }
 	env.open = func(path string) (string, error) {
-		doc, err := LoadDesign(path)
+		doc, err := designfile.Load(path)
 		if err != nil {
 			return "", err
 		}
