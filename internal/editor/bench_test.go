@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"blueline/internal/benchdoc"
+	"blueline/internal/testsupport/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"blueline/internal/session"

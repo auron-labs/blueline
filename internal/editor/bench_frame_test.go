@@ -2,7 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
-	"blueline/internal/benchdoc"
+	"blueline/internal/testsupport/benchdoc"
 	"blueline/internal/ble"
 	"blueline/internal/session"
 	"bytes"

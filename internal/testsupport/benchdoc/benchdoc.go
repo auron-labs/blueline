@@ -1,5 +1,5 @@
 // Package benchdoc generates large, deterministic .ble documents on disk for
-// the model and editor benchmarks. It is only imported from test files.
+// the model and editor benchmarks. It is test support: only test files import it.
 package benchdoc
 
 import (
@@ -8,7 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"math/rand"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -230,7 +230,7 @@ func ImageHeavy(dir string) (Paths, error) {
 	p := Paths{Design: filepath.Join(dir, "gallery.ble")}
 	for i := range DistinctImages {
 		w := minImageW + (maxImageW-minImageW)*i/(DistinctImages-1)
-		if err := writePNG(filepath.Join(dir, fmt.Sprintf("photo-%02d.png", i)), w, w*imageAspectNum/imageAspectDen, int64(i)); err != nil {
+		if err := writePNG(filepath.Join(dir, fmt.Sprintf("photo-%02d.png", i)), w, w*imageAspectNum/imageAspectDen, uint64(i)); err != nil {
 			return p, err
 		}
 	}
@@ -272,13 +272,13 @@ func ImageHeavy(dir string) (Paths, error) {
 
 // writePNG writes a photo-like picture: smooth colour gradients plus
 // per-pixel noise so the encoded file is not trivially small.
-func writePNG(path string, w, h int, seed int64) error {
-	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // deterministic fixtures need a seeded PRNG, not a CSPRNG
+func writePNG(path string, w, h int, seed uint64) error {
+	rng := rand.New(rand.NewPCG(seed, 0)) //nolint:gosec // deterministic fixtures need a seeded PRNG, not a CSPRNG
 	im := image.NewNRGBA(image.Rect(0, 0, w, h))
-	r0, g0, b0 := rng.Intn(256), rng.Intn(256), rng.Intn(256)
+	r0, g0, b0 := rng.IntN(256), rng.IntN(256), rng.IntN(256)
 	for y := range h {
 		for x := range w {
-			n := rng.Intn(24)
+			n := rng.IntN(24)
 			im.SetNRGBA(x, y, color.NRGBA{
 				R: uint8((r0 + x*255/w + n) % 256), G: uint8((g0 + y*255/h + n) % 256), //nolint:gosec // the modulo keeps each channel in byte range
 				B: uint8((b0 + (x+y)*255/(w+h) + n) % 256), A: 255, //nolint:gosec // the modulo keeps each channel in byte range

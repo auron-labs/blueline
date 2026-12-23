@@ -141,7 +141,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/atomicfile` | Atomic file replacement, for every file Blueline writes that a crash must not leave half-written. |
 | `internal/docpath` | Blueline's file kinds (`.ble` designs and `.lib.ble` design systems), the `.blueline` design folder and the canonical spelling of a document's path. |
 | `internal/history` | Saved document versions and the on-disk undo history, stored outside the documents and moved together when a document is renamed. |
-| `internal/benchdoc` | Large deterministic documents for benchmarks. |
+| `internal/testsupport/benchdoc` | Large deterministic documents for benchmarks; imported only by tests. |
 | `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |
 | `internal/projects` | Project registration, discovery, selection persistence and design imports. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
