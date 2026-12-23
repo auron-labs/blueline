@@ -38,7 +38,7 @@ func hashOf(t *testing.T, change func(*ble.Document)) string {
 	t.Helper()
 	d := parseDesign(t)
 	change(d)
-	hash, err := DesignHash(d.FindLocal("home"))
+	hash, err := designHash(d.FindLocal("home"))
 	if err != nil {
 		t.Fatal(err)
 	}

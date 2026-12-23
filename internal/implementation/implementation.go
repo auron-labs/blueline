@@ -194,14 +194,14 @@ func linkableNodes(d *ble.Document) []*ble.Node {
 	return nodes
 }
 
-// DesignHash hashes the node's subtree as stored: token bindings stay token
+// designHash hashes the node's subtree as stored: token bindings stay token
 // names and instances stay a ref with their overrides, so a token's value or a
 // referenced component changing does not change the hash of what uses it. It
 // leaves out what does not change how the node itself renders: layer names,
 // and the root's own x and y, its position on the canvas. Comments, agent
 // marks and the rest of the Blueline metadata live on the document, not on
 // nodes, so they are not part of it.
-func DesignHash(n *ble.Node) (string, error) {
+func designHash(n *ble.Node) (string, error) {
 	data, err := json.Marshal(projection(n, true)) // maps marshal with sorted keys
 	if err != nil {
 		return "", fmt.Errorf("hash node %s: %w", n.ID, err)
@@ -282,7 +282,7 @@ func hashFile(path string) (string, error) {
 // design and its code files. codePaths replace the link's files; without them
 // an existing link keeps its own, and a new link needs some.
 func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
-	hash, err := DesignHash(n)
+	hash, err := designHash(n)
 	if err != nil {
 		return Link{}, err
 	}
@@ -341,7 +341,7 @@ func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
 		} else {
 			var n *ble.Node
 			if n, err = Linkable(d, e.Node); err == nil {
-				hash, err = DesignHash(n)
+				hash, err = designHash(n)
 			}
 		}
 		if err == nil {
@@ -355,7 +355,7 @@ func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
 }
 
 // stamp sets the link of node in f, which the caller saves.
-func (f *File) stamp(root, design, node, designHash string, codePaths []string) (Link, error) {
+func (f *File) stamp(root, design, node, hash string, codePaths []string) (Link, error) {
 	previous, linked := f.Find(design, node)
 	if len(codePaths) == 0 {
 		if !linked {
@@ -365,7 +365,7 @@ func (f *File) stamp(root, design, node, designHash string, codePaths []string) 
 			codePaths = append(codePaths, c.Path)
 		}
 	}
-	link := Link{Design: design, Node: node, DesignHash: designHash, StampedAt: time.Now().UTC().Format(time.RFC3339)}
+	link := Link{Design: design, Node: node, DesignHash: hash, StampedAt: time.Now().UTC().Format(time.RFC3339)}
 	seen := map[string]bool{}
 	for _, p := range codePaths {
 		abs, rel, err := resolveCode(root, p)
@@ -446,12 +446,12 @@ func Merged(root, from, to string, before, after *ble.Document, renamed map[stri
 		changed = true
 		node := name(l.Node)
 		if was, is := before.FindLocal(l.Node), after.FindLocal(node); was != nil && is != nil {
-			old, err := DesignHash(was)
+			old, err := designHash(was)
 			if err != nil {
 				return err
 			}
 			if old == l.DesignHash {
-				if l.DesignHash, err = DesignHash(is); err != nil {
+				if l.DesignHash, err = designHash(is); err != nil {
 					return err
 				}
 			}

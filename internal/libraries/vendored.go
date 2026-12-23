@@ -122,7 +122,7 @@ func AddToProject(p projects.Project, store Store, id string) (Vendored, error) 
 		return Vendored{}, fmt.Errorf("stage library copy: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stage) }() // already renamed on success
-	if err := CopyTree(global.Dir, stage); err != nil {
+	if err := copyTree(global.Dir, stage); err != nil {
 		return Vendored{}, err
 	}
 	base := docpath.Title(filepath.Base(global.Path))

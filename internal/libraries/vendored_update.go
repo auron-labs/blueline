@@ -248,7 +248,7 @@ func ApplyUpdate(p projects.Project, store Store, slug string, overwriteLocal bo
 // files, and the document under fileName with the bindings replayed and the
 // source recorded.
 func stageUpdate(stage string, global Library, next, vendored *ble.Document, fileName string) ([]ble.BindingLoss, error) {
-	if err := CopyTree(global.Dir, stage); err != nil {
+	if err := copyTree(global.Dir, stage); err != nil {
 		return nil, err
 	}
 	if err := os.Remove(filepath.Join(stage, filepath.Base(global.Path))); err != nil {

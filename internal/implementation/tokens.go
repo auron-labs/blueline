@@ -48,7 +48,7 @@ func linkHash(d *ble.Document, id string) (hash string, found bool, err error) {
 	if n == nil {
 		return "", false, nil
 	}
-	hash, err = DesignHash(n)
+	hash, err = designHash(n)
 	return hash, err == nil, err
 }
 

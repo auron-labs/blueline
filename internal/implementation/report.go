@@ -195,9 +195,9 @@ func (d DesignReport) StaleCount() int {
 	return t.NotInSync()
 }
 
-// CodeSummary names the changed code files of a check, each with its lines
+// codeSummary names the changed code files of a check, each with its lines
 // added and removed when the detail knows them: "agent.go +120 −14".
-func CodeSummary(check Check, detail Detail) []string {
+func codeSummary(check Check, detail Detail) []string {
 	names := check.Changed()
 	for i, p := range names {
 		for _, c := range detail.Code {
@@ -222,7 +222,7 @@ func (l LinkReport) Summary() string {
 		if d := l.TokenDrift; d != nil && len(d.Differs) > 0 {
 			return fmt.Sprintf("%d %s differ from the code", d.differing(), textfmt.Plural(d.differing(), "token", "tokens"))
 		}
-		return strings.Join(CodeSummary(Check{Status: l.Status, Code: l.Code}, detail), ", ")
+		return strings.Join(codeSummary(Check{Status: l.Status, Code: l.Code}, detail), ", ")
 	case DesignAhead:
 		if d := detail.Design; d != nil {
 			if l.Node == TokensNode {

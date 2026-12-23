@@ -175,7 +175,7 @@ func (s Store) Export(id, dest string) error {
 	} else if err != nil {
 		return fmt.Errorf("create %s: %w", dest, err)
 	}
-	return CopyTree(s.dir(id), dest)
+	return copyTree(s.dir(id), dest)
 }
 
 // Import copies a library folder into the store under its own id. It does
@@ -199,7 +199,7 @@ func (s Store) Import(src string) (Library, error) {
 	if err := os.MkdirAll(s.Root, 0o700); err != nil {
 		return Library{}, fmt.Errorf("create libraries folder: %w", err)
 	}
-	if err := CopyTree(src, s.dir(meta.ID)); err != nil {
+	if err := copyTree(src, s.dir(meta.ID)); err != nil {
 		_ = os.RemoveAll(s.dir(meta.ID))
 		return Library{}, err
 	}
@@ -229,9 +229,9 @@ func documentPath(dir string) (string, error) {
 	return "", fmt.Errorf("no %s file in %s", docpath.LibraryExt, dir)
 }
 
-// CopyTree copies regular files and directories; links are refused so a
+// copyTree copies regular files and directories; links are refused so a
 // shared folder cannot pull in files from elsewhere.
-func CopyTree(src, dest string) error {
+func copyTree(src, dest string) error {
 	err := filepath.WalkDir(src, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
