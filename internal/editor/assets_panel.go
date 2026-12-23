@@ -564,8 +564,8 @@ func (a *editorApp) componentGroupSection(view *ui.Memo[componentsView], key str
 		})
 	})
 	if first.library != nil {
-		ui.Show(live(func() bool { return strings.HasPrefix(a.libraryError, first.title+": ") }), func() {
-			ui.Text(live(func() string { return a.libraryError })).Style(mygostyle.FontSize(12), mygostyle.TextColor(mygostyle.Palette.Danger), mygostyle.Padding(0, 8))
+		ui.Show(live(func() bool { return a.libraryError.err != nil && a.libraryError.library == first.title }), func() {
+			ui.Text(live(func() string { return a.libraryError.String() })).Style(mygostyle.FontSize(12), mygostyle.TextColor(mygostyle.Palette.Danger), mygostyle.Padding(0, 8))
 		})
 	}
 }
@@ -636,7 +636,7 @@ func (a *editorApp) componentRow(item componentItem, label string, indent float3
 // when the component is the design's own.
 func (a *editorApp) placeComponent(id string) {
 	s := a.cv
-	if !strings.Contains(id, ":") {
+	if s.Doc.FindLocal(id) != nil {
 		if sel := s.SelectionNodes(); len(sel) == 1 {
 			if _, _, ok := s.slotTarget(sel[0]); ok {
 				s.insertIntoSlot(id)
@@ -650,11 +650,22 @@ func (a *editorApp) placeComponent(id string) {
 func (a *editorApp) stopUsingLibraryButton(name, alias string) {
 	components.IconButton(lucide.Unplug(), "Stop using "+name, components.IconButtonCompact).
 		Tooltip("Remove " + name + " from this design").Style(mygostyle.TextColor(appPalette().tertiary)).OnClick(func() {
-		a.libraryError = ""
-		if err := a.cv.WS.StopUsingLibrary(a.cv.Doc.ImportPath(alias)); err != nil {
-			a.libraryError = name + ": " + err.Error()
-		}
+		a.libraryError = libraryFailure{library: name, err: a.cv.WS.StopUsingLibrary(a.cv.Doc.ImportPath(alias))}
 	})
+}
+
+// libraryFailure is why a library could not be added to or dropped from the
+// design.
+type libraryFailure struct {
+	library string
+	err     error
+}
+
+func (f libraryFailure) String() string {
+	if f.err == nil {
+		return ""
+	}
+	return f.library + ": " + f.err.Error()
 }
 
 // libraryHeading names an imported library by its component-library name.
@@ -1035,7 +1046,7 @@ func (a *editorApp) variables() {
 					for _, kind := range ble.VariableTypes {
 						m.Item(textfmt.Capitalise(kind)).OnClick(act(func() {
 							s.showError(s.WS.EditSimple("Add variable", func(d *ble.Document) {
-								d.AddVariable(kind, map[string]any{"color": "#5646E5", "number": 16., "string": "text", "boolean": true}[kind])
+								d.AddVariable(kind, newTokenValues[kind])
 							}))
 						}))
 					}

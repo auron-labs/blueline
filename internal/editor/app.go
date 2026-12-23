@@ -71,7 +71,7 @@ type editorApp struct {
 	systemPicker         systemPickerState
 	issues               designIssues
 	checked              checkedDesign
-	libraryError         string // why a library could not be dropped from the design
+	libraryError         libraryFailure // why a library could not be added to or dropped from the design
 	projectLibs          projectLibraries
 	tokenExchange        tokenExchangeState
 	versions             *versionBrowser
