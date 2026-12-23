@@ -34,6 +34,8 @@ github.com/anchore/go-lzo v0.1.0 h1:NgAacnzqPeGH49Ky19QKLBZEuFRqtTG9cdaucc3Vncs=
 github.com/anchore/go-lzo v0.1.0/go.mod h1:3kLx0bve2oN1iDwgM1U5zGku1Tfbdb0No5qp1eL1fIk=
 github.com/andybalholm/brotli v1.3.0 h1:IdkhjSe/+34U+fP7FSR2Q6Poj1hnHUa2GoWmzXJd6qY=
 github.com/andybalholm/brotli v1.3.0/go.mod h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY=
+github.com/arbovm/levenshtein v0.0.0-20160628152529-48b4e1c0c4d0 h1:jfIu9sQUG6Ig+0+Ap1h4unLjW6YQJpKZVmUzxsD4E/Q=
+github.com/arbovm/levenshtein v0.0.0-20160628152529-48b4e1c0c4d0/go.mod h1:t2tdKJDJF9BV14lnkjHmOQgcvEKgtqs5a1N3LNdJhGE=
 github.com/auron-labs/harness-detect/packages/golang v0.6.0 h1:eBAhShlEH4fNb5dulxLYkKKFmzUXGVhPp0QBdHdjJec=
 github.com/auron-labs/harness-detect/packages/golang v0.6.0/go.mod h1:O3+nm0yB6RNpdvj7xaeWkC26NSOh07MHJuMCbcDMja4=
 github.com/auron-labs/mygo v0.16.0 h1:devDwVgPGKK2hVSkHXThd1ZpGW0OOsgtvBFFnAt8pAI=
@@ -49,6 +51,8 @@ github.com/caelis-labs/acp-go-sdk v1.10.0/go.mod h1:e7QRdJfJFrPtixgiJBRwqQMLCrwV
 github.com/cloudflare/circl v1.6.2 h1:hL7VBpHHKzrV5WTfHCaBsgx/HGbBYlgrwvNXEVDYYsQ=
 github.com/cloudflare/circl v1.6.2/go.mod h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
+github.com/dgryski/trifles v0.0.0-20230903005119-f50d829f2e54 h1:SG7nF6SRlWhcT7cNTs5R6Hk4V2lcmLz2NsG2VnInyNo=
+github.com/dgryski/trifles v0.0.0-20230903005119-f50d829f2e54/go.mod h1:if7Fbed8SFyPtHLHbg49SI7NAdJiC5WIA09pe59rfAA=
 github.com/diskfs/go-diskfs v1.9.5 h1:JS2vEcWe8NnYhqVmrEF6S0Q7/lDLurd408ZGk2J96dE=
 github.com/diskfs/go-diskfs v1.9.5/go.mod h1:nGdodVHoR602nKW6Y+UhTYessvRQ8fbtYCKIP0JANnM=
 github.com/djherbis/times v1.6.0 h1:w2ctJ92J8fBvWPxugmXIv7Nz7Q3iDMKNx9v5ocVH20c=
