@@ -7,9 +7,10 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 )
 
 func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Source {
@@ -37,11 +38,7 @@ func (s *Session) ExportHTMLAs(path string, opts markup.Options) ([]string, erro
 	if single {
 		dir = filepath.Dir(path)
 	}
-	names := make([]string, 0, len(export.Files))
-	for name := range export.Files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(export.Files))
 	for _, name := range names {
 		target := filepath.Join(dir, filepath.FromSlash(name))
 		if single && name == export.Main {

@@ -21,10 +21,7 @@ import (
 )
 
 func (st *drawState) textSpan(n *ble.Node, t ble.Theme, content string) ui.Span {
-	fs, _ := st.d.EvalNum(n, "fontSize", t)
-	if fs <= 0 {
-		fs = ble.DefaultFontSize
-	}
+	fs := st.d.FontSize(n, t)
 	family, _ := st.d.EvalStr(n, "fontFamily", t)
 	weight, italic := st.d.FontFace(n, t)
 	ls, _ := st.d.EvalNum(n, "letterSpacing", t)

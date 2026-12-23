@@ -8,15 +8,11 @@ import (
 	"blueline/internal/blecss"
 	"blueline/internal/icons"
 	"blueline/internal/render"
-	"bytes"
+	"cmp"
 	"fmt"
-	"image/png"
 	"math"
 	"slices"
-	"sort"
 	"strings"
-
-	"github.com/auron-labs/mygo/style"
 )
 
 // cssBlendModes maps a blend mode to its CSS name. Linear burn has none.
@@ -123,7 +119,7 @@ func cover(el *htmlElem) {
 func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, w, h, err := b.imageSource(paint["url"], t)
+	src, w, h, err := b.assets.imageSource(paint["url"], t)
 	if err != nil {
 		b.assets.warn(fmt.Sprintf("image fill: %v", err))
 		layer.set("background-color", icons.CSSColor(render.MissingImage))
@@ -162,7 +158,7 @@ func (b *htmlBuilder) imageLayer(paint map[string]any, r ble.Rect, t ble.Theme) 
 func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
 	layer := &htmlElem{Tag: "div"}
 	cover(layer)
-	src, ok := b.meshSource(paint, t)
+	src, ok := b.assets.meshSource(paint, t)
 	if !ok {
 		return layer
 	}
@@ -175,24 +171,6 @@ func (b *htmlBuilder) meshLayer(paint map[string]any, t ble.Theme) *htmlElem {
 		img.set("opacity", fmtNum(o))
 	}
 	return img
-}
-
-func (b *htmlBuilder) meshSource(paint map[string]any, t ble.Theme) (string, bool) {
-	spec := ble.ReadMesh(paint)
-	if !spec.Valid() {
-		return "", false
-	}
-	raw := ble.MeshColors(paint, spec)
-	colors := make([]style.Color, len(raw))
-	for i, c := range raw {
-		colors[i], _ = render.EvalColor(b.doc, c, t)
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, render.RasterizeMesh(spec, colors)); err != nil {
-		b.assets.warn(fmt.Sprintf("mesh gradient: %v", err))
-		return "", false
-	}
-	return b.assets.addPNG(buf.Bytes()), true
 }
 
 // textBackground is the CSS background that shows through a text layer's
@@ -216,16 +194,16 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 				layers = append(layers, g)
 			}
 		case ble.ImagePaint:
-			src, _, _, err := b.imageSource(object["url"], t)
+			src, _, _, err := b.assets.imageSource(object["url"], t)
 			if err != nil {
 				b.assets.warn(fmt.Sprintf("image fill: %v", err))
 				continue
 			}
 			mode, _ := object["mode"].(string)
 			size := map[string]string{"contain": "contain", "stretch": "100% 100%"}[mode]
-			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, orDefault(size, "cover")))
+			layers = append(layers, fmt.Sprintf("url(%q) center/%s no-repeat", src, cmp.Or(size, "cover")))
 		case ble.MeshPaint:
-			if src, ok := b.meshSource(object, t); ok {
+			if src, ok := b.assets.meshSource(object, t); ok {
 				layers = append(layers, fmt.Sprintf("url(%q) center/100%% 100%% no-repeat", src))
 			}
 		case ble.ShaderPaint:
@@ -233,21 +211,6 @@ func (b *htmlBuilder) textBackground(e *ble.Expanded, r ble.Rect, t ble.Theme) s
 		}
 	}
 	return strings.Join(layers, ",")
-}
-
-// imageSource returns the src for an image paint's url, adding a local file
-// to the export's assets.
-func (b *htmlBuilder) imageSource(raw any, t ble.Theme) (src string, w, h int, err error) {
-	if v, evalErr := b.doc.Eval(raw, t); evalErr == nil {
-		if s, ok := v.(string); ok && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "data:")) {
-			return s, 0, 0, nil
-		}
-	}
-	path, err := b.doc.ImageURI(raw, t)
-	if err != nil {
-		return "", 0, 0, err
-	}
-	return b.assets.add(path)
 }
 
 func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (string, bool) {
@@ -272,7 +235,7 @@ func (b *htmlBuilder) gradient(paint map[string]any, r ble.Rect, t ble.Theme) (s
 	if len(stops) == 0 {
 		return "", false
 	}
-	sort.SliceStable(stops, func(i, j int) bool { return stops[i].at < stops[j].at })
+	slices.SortStableFunc(stops, func(a, b stop) int { return cmp.Compare(a.at, b.at) })
 	spec := ble.ReadGradient(paint)
 	format := func(from, to float64) string {
 		parts := make([]string, len(stops))

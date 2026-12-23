@@ -5,10 +5,12 @@ package markup
 // would otherwise make every url(#id) reference the first instance.
 
 import (
+	"blueline/internal/icons"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 )
@@ -83,12 +85,12 @@ func writeXMLPart(out *strings.Builder, part *xmlPart) {
 	switch part.kind {
 	case xmlElementPart:
 		out.WriteByte('<')
-		writeXMLFragmentName(out, part.name)
+		icons.WriteXMLName(out, part.name)
 		for _, attr := range part.attrs {
 			out.WriteByte(' ')
-			writeXMLFragmentName(out, attr.Name)
+			icons.WriteXMLName(out, attr.Name)
 			out.WriteString(`="`)
-			out.WriteString(xmlEscape(attr.Value))
+			out.WriteString(icons.EscapeXML(attr.Value))
 			out.WriteByte('"')
 		}
 		out.WriteByte('>')
@@ -96,10 +98,10 @@ func writeXMLPart(out *strings.Builder, part *xmlPart) {
 			writeXMLPart(out, child)
 		}
 		out.WriteString("</")
-		writeXMLFragmentName(out, part.name)
+		icons.WriteXMLName(out, part.name)
 		out.WriteByte('>')
 	case xmlTextPart:
-		out.WriteString(xmlEscape(part.text))
+		out.WriteString(icons.EscapeXML(part.text))
 	case xmlCommentPart:
 		out.WriteString("<!--" + part.text + "-->")
 	case xmlProcInstPart:
@@ -109,19 +111,15 @@ func writeXMLPart(out *strings.Builder, part *xmlPart) {
 	}
 }
 
-func writeXMLFragmentName(out *strings.Builder, name xml.Name) {
-	if name.Space != "" {
-		out.WriteString(name.Space)
-		out.WriteByte(':')
-	}
-	out.WriteString(name.Local)
-}
-
 var xmlURLReference = regexp.MustCompile(`(url\(\s*["']?#)([^"'\s)]+)(["']?\s*\))`)
 
+// rewriteXMLIDs suffixes the ids in artwork and the references to them. The
+// artwork comes from icons, which wrote it, so it always parses; if it did
+// not, it is kept as it is.
 func rewriteXMLIDs(inner, suffix string) string {
 	parts, err := parseXMLFragment(inner)
 	if err != nil {
+		slog.Error("icon artwork does not parse", "err", err)
 		return inner
 	}
 	ids := map[string]bool{}

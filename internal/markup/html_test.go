@@ -239,7 +239,7 @@ func TestHTMLScaffoldsAndAssets(t *testing.T) {
 }
 
 func TestHTMLSameNamedImagesKeepApart(t *testing.T) {
-	a := newHTMLAssets(false)
+	a := newExportAssets(nil, false)
 	dir := t.TempDir()
 	for _, sub := range []string{"a", "b"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {

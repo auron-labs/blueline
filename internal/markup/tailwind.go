@@ -8,7 +8,8 @@ package markup
 // is what Tailwind would generate.
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -161,11 +162,7 @@ func cssClassSelector(class string) string {
 }
 
 func twStylesheet(rules map[string]cssDecl) string {
-	classes := make([]string, 0, len(rules))
-	for class := range rules {
-		classes = append(classes, class)
-	}
-	sort.Strings(classes)
+	classes := slices.Sorted(maps.Keys(rules))
 	var b strings.Builder
 	for _, class := range classes {
 		d := rules[class]

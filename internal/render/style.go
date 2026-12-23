@@ -108,9 +108,7 @@ func (st *drawState) computeStyle(e *ble.Expanded) *nodeStyle {
 	switch n.Type {
 	case "text":
 		s.content, _ = st.d.EvalStr(n, "content", t)
-		if s.fontSize, _ = st.d.EvalNum(n, "fontSize", t); s.fontSize <= 0 {
-			s.fontSize = ble.DefaultFontSize
-		}
+		s.fontSize = st.d.FontSize(n, t)
 		s.lineHeight, _ = st.d.EvalNum(n, "lineHeight", t)
 		s.textAlign, _ = st.d.EvalStr(n, "textAlign", t)
 		if c, ok := EvalColor(st.d, defaultFill(n), t); ok {

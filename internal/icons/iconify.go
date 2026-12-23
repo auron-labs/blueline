@@ -376,7 +376,7 @@ func extractInnerSVG(data []byte) (string, error) {
 			writeXMLEnd(&out, t)
 		case xml.CharData:
 			if skip == 0 {
-				out.WriteString(escapeXMLText(string(t)))
+				out.WriteString(EscapeXML(string(t)))
 			}
 		}
 	}
@@ -404,7 +404,8 @@ func omittedSVGElement(name xml.Name) bool {
 	return true
 }
 
-func writeXMLName(out *strings.Builder, name xml.Name) {
+// WriteXMLName writes an element or attribute name with its prefix.
+func WriteXMLName(out *strings.Builder, name xml.Name) {
 	if name.Space != "" {
 		out.WriteString(name.Space)
 		out.WriteByte(':')
@@ -418,7 +419,7 @@ func writeXMLStart(out *strings.Builder, start xml.StartElement) {
 
 func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xml.Attr) {
 	out.WriteByte('<')
-	writeXMLName(out, start.Name)
+	WriteXMLName(out, start.Name)
 	hasHref := slices.ContainsFunc(attrs, func(a xml.Attr) bool { return a.Name.Space == "" && a.Name.Local == "href" })
 	for _, attr := range attrs {
 		if omittedXMLAttribute(attr) {
@@ -432,9 +433,9 @@ func writeXMLStartAttrs(out *strings.Builder, start xml.StartElement, attrs []xm
 			attr.Name.Space = ""
 		}
 		out.WriteByte(' ')
-		writeXMLName(out, attr.Name)
+		WriteXMLName(out, attr.Name)
 		out.WriteString(`="`)
-		out.WriteString(escapeXMLAttr(attr.Value))
+		out.WriteString(EscapeXML(attr.Value))
 		out.WriteByte('"')
 	}
 	out.WriteByte('>')
@@ -482,7 +483,7 @@ func externalXMLURL(value string) bool {
 
 func writeXMLEnd(out *strings.Builder, end xml.EndElement) {
 	out.WriteString("</")
-	writeXMLName(out, end.Name)
+	WriteXMLName(out, end.Name)
 	out.WriteByte('>')
 }
 
@@ -508,7 +509,7 @@ func recolorXMLCurrentColor(inner, replacement string) string {
 		case xml.EndElement:
 			writeXMLEnd(&out, t)
 		case xml.CharData:
-			out.WriteString(escapeXMLText(string(t)))
+			out.WriteString(EscapeXML(string(t)))
 		}
 	}
 }
@@ -536,14 +537,6 @@ func recoloredXMLAttributes(attrs []xml.Attr, replacement string) []xml.Attr {
 	}
 	return attrs
 }
-
-var (
-	xmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	xmlAttrEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
-)
-
-func escapeXMLText(s string) string { return xmlTextEscaper.Replace(s) }
-func escapeXMLAttr(s string) string { return xmlAttrEscaper.Replace(s) }
 
 // scanIconifyColors reports whether the artwork uses currentColor and whether
 // it carries hardcoded paint. Artwork with neither is treated as hardcoded by
@@ -600,3 +593,9 @@ func scanPaintValue(value string) (current, hardcoded bool) {
 	}
 	return false, true
 }
+
+var xmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+
+// EscapeXML escapes text for XML or HTML content or a double-quoted
+// attribute, leaving apostrophes as they are.
+func EscapeXML(s string) string { return xmlEscaper.Replace(s) }

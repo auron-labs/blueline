@@ -135,15 +135,14 @@ type parentCtx struct {
 }
 
 type htmlBuilder struct {
-	doc     *ble.Document
-	layout  *ble.LaidOut
-	tokens  *htmlTokens
-	assets  *htmlAssets
-	iconSeq int
+	doc    *ble.Document
+	layout *ble.LaidOut
+	tokens *htmlTokens
+	assets *exportAssets
 }
 
 func newBuilder(src Source, embed bool) *htmlBuilder {
-	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newHTMLAssets(embed)}
+	return &htmlBuilder{doc: src.Doc, layout: src.Layout, tokens: newHTMLTokens(src.Doc), assets: newExportAssets(src.Doc, embed)}
 }
 
 func (b *htmlBuilder) build(box ble.Rect, roots []*ble.Expanded) *htmlElem {
@@ -423,13 +422,6 @@ func layoutPositionAbsolute(d *ble.Document, n *ble.Node, t ble.Theme) bool {
 	return ok && v == "absolute"
 }
 
-func orDefault(s, def string) string {
-	if s == "" {
-		return def
-	}
-	return s
-}
-
 // padding sets the container's padding, reduced by the stroke that CSS draws
 // inside the padding edge.
 func (b *htmlBuilder) padding(el *htmlElem, n *ble.Node, t ble.Theme, border [4]float64) {
@@ -575,7 +567,7 @@ func (b *htmlBuilder) note(el *htmlElem, e *ble.Expanded, t ble.Theme) {
 	el.set("color", icons.CSSColor(render.NoteInk))
 	el.set("white-space", "pre-wrap")
 	content, _ := b.doc.EvalStr(e.Node, "content", t)
-	el.Text = xmlEscape(content)
+	el.Text = icons.EscapeXML(content)
 }
 
 // common sets what every layer can carry: clipping, opacity, effects and the
@@ -674,7 +666,7 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 func (b *htmlBuilder) text(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
 	d, n := b.doc, e.Node
 	content, _ := d.EvalStr(n, "content", t)
-	el.Text = xmlEscape(content)
+	el.Text = icons.EscapeXML(content)
 
 	if name := b.tokens.bound(n.Value("fontFamily"), t, tokenFamily); name != "" {
 		el.Decls = append(el.Decls, cssDecl{Prop: "font-family", Value: "var(--" + name + ")", Token: name})
@@ -775,14 +767,7 @@ func (b *htmlBuilder) icon(el *htmlElem, e *ble.Expanded, _ ble.Rect, t ble.Them
 	if !drawing.PreserveColors {
 		el.attr("fill", "currentColor")
 	}
-	el.Inner = b.iconInner(drawing)
-}
-
-// iconInner returns artwork for one emitted instance, with fragment ids made
-// unique across the export.
-func (b *htmlBuilder) iconInner(drawing icons.Drawing) string {
-	b.iconSeq++
-	return rewriteXMLIDs(drawing.Inner, "i"+strconv.Itoa(b.iconSeq))
+	el.Inner = b.assets.iconInner(drawing)
 }
 
 func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Theme) {
@@ -809,7 +794,7 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 		}
 		vb := render.ViewBox(n, parsed)
 		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.X)), fmtNum(float64(vb.Y)), fmtNum(float64(vb.W)), fmtNum(float64(vb.H))))
-		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, xmlEscape(geom))
+		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, icons.EscapeXML(geom))
 	}
 	el.Inner = shape
 

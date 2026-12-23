@@ -1,6 +1,9 @@
 package session
 
-import "blueline/internal/ble"
+import (
+	"blueline/internal/ble"
+	"slices"
+)
 
 type commentIndex struct {
 	gen     uint64
@@ -34,12 +37,7 @@ func (s *Session) AnchorID(e *ble.Expanded) string {
 // CommentNumber returns the 1-based display number of the comment with id,
 // or 0.
 func (s *Session) CommentNumber(id string) int {
-	for i, c := range s.Doc.Comments() {
-		if c.ID == id {
-			return i + 1
-		}
-	}
-	return 0
+	return slices.IndexFunc(s.Doc.Comments(), func(c ble.Comment) bool { return c.ID == id }) + 1
 }
 
 // CommentInfo returns the comment's fields for the inspector, with its
