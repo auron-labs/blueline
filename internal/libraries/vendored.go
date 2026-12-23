@@ -127,7 +127,7 @@ func AddToProject(p projects.Project, store Store, id string) (Vendored, error) 
 	base := docpath.Title(filepath.Base(global.Path))
 	var slug string
 	for i := 1; ; i++ {
-		slug = projects.Numbered(base, "-", i)
+		slug = docpath.Numbered(base, "-", i)
 		if _, err := os.Lstat(filepath.Join(libsDir, slug)); errors.Is(err, fs.ErrNotExist) {
 			break
 		} else if err != nil {

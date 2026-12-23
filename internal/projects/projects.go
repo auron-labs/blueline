@@ -8,6 +8,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/gitrepo"
+	"blueline/internal/penimport"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +20,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -549,7 +549,7 @@ func WriteProjectDesign(p Project, name string, data []byte) (string, error) {
 func writeNewDesign(dir, name string, data []byte) (string, error) {
 	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(dir, Numbered(title, " ", i)+ext)
+		path := filepath.Join(dir, docpath.Numbered(title, " ", i)+ext)
 		err := CreateFile(path, data, 0o600)
 		if errors.Is(err, fs.ErrExist) {
 			continue
@@ -576,15 +576,6 @@ func designFileParts(name string) (title, ext string) {
 		name = "Untitled"
 	}
 	return name, ext
-}
-
-// Numbered is the i-th of name, name sep 2, name sep 3 and so on: the names
-// tried in turn for one that is free.
-func Numbered(name, sep string, i int) string {
-	if i < 2 {
-		return name
-	}
-	return name + sep + strconv.Itoa(i)
 }
 
 // CreateFile writes data to a new file at path. It fails with an error
@@ -616,66 +607,11 @@ func NextDesignSystemPath(p Project, title string) (string, error) {
 	}
 	title, ext := designFileParts(name)
 	for i := 1; ; i++ {
-		path := filepath.Join(DesignDir(root), Numbered(title, " ", i)+ext)
+		path := filepath.Join(DesignDir(root), docpath.Numbered(title, " ", i)+ext)
 		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 			return path, nil
 		} else if err != nil {
 			return "", fmt.Errorf("check %s: %w", path, err)
-		}
-	}
-}
-
-// IsPenDevFile reports whether path names a pen.dev .pen file, which only
-// ImportDesign can bring into a project.
-func IsPenDevFile(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pen") }
-
-// nativeFileName is the .ble name an imported .pen file is stored under; .lib.pen
-// becomes .lib.ble. Other names are returned unchanged.
-func nativeFileName(name string) string {
-	if IsPenDevFile(name) {
-		return strings.TrimSuffix(name, filepath.Ext(name)) + docpath.DocumentExt
-	}
-	return name
-}
-
-// convertToNative turns a decoded pen.dev 2.22 document into a native one:
-// the format version is replaced, data under a `penpoc` key moves to `blueline`
-// and Material Symbols and Phosphor icons become their Iconify sets. Documents
-// that are already native pass through.
-func convertToNative(value map[string]any) error {
-	if v := value["version"]; v != ble.PenDevVersion && v != ble.FormatVersion {
-		return fmt.Errorf("unsupported version %v (supported: pen.dev %s, native %s)", v, ble.PenDevVersion, ble.FormatVersion)
-	}
-	value["version"] = ble.FormatVersion
-	if legacy, ok := value["penpoc"]; ok {
-		if _, native := value["blueline"]; !native {
-			value["blueline"] = legacy
-		}
-		delete(value, "penpoc")
-	}
-	convertPenDevIcons(value)
-	return nil
-}
-
-// convertPenDevIcons rewrites every node or override, at any depth, that sets
-// a pen.dev icon library and name.
-func convertPenDevIcons(value any) {
-	switch v := value.(type) {
-	case map[string]any:
-		library, _ := v["library"].(string)
-		icon, hasIcon := v["icon"].(string)
-		number, _ := v["weight"].(json.Number) // documents are decoded with UseNumber
-		weight, _ := number.Float64()
-		if lib, name, ok := penDevIcon(library, icon, weight); ok && hasIcon {
-			v["library"], v["icon"] = lib, name
-			delete(v, "weight")
-		}
-		for _, child := range v {
-			convertPenDevIcons(child)
-		}
-	case []any:
-		for _, child := range v {
-			convertPenDevIcons(child)
 		}
 	}
 }
@@ -736,7 +672,7 @@ func ImportDesign(p Project, source string) (string, error) {
 		}
 		name := filepath.Base(src)
 		if document {
-			name = nativeFileName(name)
+			name = penimport.NativeName(name)
 		}
 		dest := filepath.Join(bundle, fmt.Sprintf("%d-%s", len(copied)+1, name))
 		copied[src], visiting[src] = dest, true
@@ -748,11 +684,8 @@ func ImportDesign(p Project, source string) (string, error) {
 			if err := decoder.Decode(&value); err != nil {
 				return "", fmt.Errorf("read design: %w", err)
 			}
-			if err := convertToNative(value); err != nil {
+			if err := penimport.ToNative(value); err != nil {
 				return "", fmt.Errorf("import %s: %w", filepath.Base(src), err)
-			}
-			if IsPenDevFile(src) {
-				repairDuplicateIDs(value)
 			}
 			reference := func(uri string, isDocument bool) (string, error) {
 				if strings.Contains(uri, "://") && !strings.HasPrefix(uri, "file://") {
@@ -785,31 +718,17 @@ func ImportDesign(p Project, source string) (string, error) {
 					}
 				}
 			}
-			var rewrite func(any) error
-			rewrite = func(v any) error {
-				switch v := v.(type) {
-				case map[string]any:
-					for key, child := range v {
-						if uri, ok := child.(string); ok && uri != "" && (key == "url" || key == "scriptUri") {
-							v[key], err = reference(uri, false)
-							if err != nil {
-								return err
-							}
-						} else if err := rewrite(child); err != nil {
-							return err
-						}
-					}
-				case []any:
-					for _, child := range v {
-						if err := rewrite(child); err != nil {
-							return err
-						}
-					}
+			var refErr error
+			value["children"] = rewriteFileRefs("children", value["children"], func(uri string) string {
+				if refErr != nil {
+					return uri
 				}
-				return nil
-			}
-			if err := rewrite(value["children"]); err != nil {
-				return "", err
+				rewritten, err := reference(uri, false)
+				refErr = err
+				return rewritten
+			})
+			if refErr != nil {
+				return "", refErr
 			}
 			data, err = json.MarshalIndent(value, "", "  ")
 			if err != nil {
@@ -842,7 +761,7 @@ func ImportDesign(p Project, source string) (string, error) {
 		doc.Imports[alias] = filepath.ToSlash(filepath.Join(filepath.Base(bundle), rel))
 	}
 	rewriteNodeFiles(doc, func(v string) string {
-		if v != "" && !strings.Contains(v, "://") && !missing[v] {
+		if !strings.Contains(v, "://") && !missing[v] {
 			return filepath.ToSlash(filepath.Join(filepath.Base(bundle), v))
 		}
 		return v
@@ -854,14 +773,18 @@ func ImportDesign(p Project, source string) (string, error) {
 	if err := os.Remove(staged); err != nil {
 		return "", fmt.Errorf("remove %s: %w", staged, err)
 	}
-	path, err := WriteProjectDesign(p, nativeFileName(filepath.Base(source)), []byte(out.String()))
+	path, err := WriteProjectDesign(p, penimport.NativeName(filepath.Base(source)), []byte(out.String()))
 	if err != nil {
 		return "", err
 	}
 	keep = true
-	// The bundle holds the design's dependencies; with none it is empty and
-	// would be left behind as clutter, so remove it (Remove fails if not empty).
-	_ = os.Remove(bundle)
+	// The bundle holds the design's dependencies; without any it would be
+	// left behind empty.
+	if len(copied) == 1 {
+		if err := os.Remove(bundle); err != nil {
+			slog.Warn("empty import folder left behind", "path", bundle, "error", err)
+		}
+	}
 	return path, nil
 }
 
@@ -1022,38 +945,4 @@ func designProject(path string) ([]Project, int, string, error) {
 	}
 	i := slices.IndexFunc(ps, func(p Project) bool { return docpath.Canonical(p.Path) == found.Path })
 	return ps, i, rel, nil
-}
-
-// penDevIcon maps an icon node from a pen.dev file, whose Material Symbols and
-// Phosphor libraries select a style by library and weight, to the Iconify set
-// and name drawing the same icon. ok is false for any other library.
-func penDevIcon(library, icon string, weight float64) (string, string, bool) {
-	icon = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(icon)), "_", "-")
-	switch strings.ToLower(strings.TrimSpace(library)) {
-	case "phosphor":
-		switch {
-		case weight <= 0 || weight >= 350 && weight <= 500:
-		case weight < 200:
-			icon += "-thin"
-		case weight < 350:
-			icon += "-light"
-		default:
-			icon += "-bold"
-		}
-		return "ph", icon, true
-	case "material symbols outlined", "material symbols rounded", "material symbols sharp":
-		// pen.dev's styles are unfilled unless the name has a -fill suffix;
-		// Iconify's unsuffixed names are the filled ones.
-		suffix := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(library)), "material symbols ")
-		filled := strings.HasSuffix(icon, "-fill")
-		icon = strings.TrimSuffix(icon, "-fill")
-		if !filled {
-			icon += "-outline"
-		}
-		if suffix != "outlined" {
-			icon += "-" + suffix
-		}
-		return "material-symbols", icon, true
-	}
-	return "", "", false
 }

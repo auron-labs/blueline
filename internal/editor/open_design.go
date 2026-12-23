@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/penimport"
 	"blueline/internal/projects"
 	"blueline/internal/repair"
 	"errors"
@@ -18,7 +19,7 @@ var designFileTypes = []mygo.FileFilter{{Name: "Designs (.ble, .pen)", Extension
 // openDesignFile opens a design in an editor window. A pen.dev .pen file is
 // imported into project first, because only .ble files open directly.
 func openDesignFile(project *projects.Project, path string) error {
-	if projects.IsPenDevFile(path) {
+	if penimport.IsPenFile(path) {
 		if project == nil {
 			return errors.New("choose a project to import this .pen design into")
 		}

@@ -19,35 +19,38 @@ import (
 	"strings"
 )
 
+// rewriteFileRefs is v, the value of the layer property key as decoded from
+// JSON, with each file it names, at any depth, replaced by rewrite's result:
+// an image's url and a script's scriptUri. v itself is left as it was.
+func rewriteFileRefs(key string, v any, rewrite func(string) string) any {
+	switch v := v.(type) {
+	case string:
+		if v != "" && (key == "url" || key == "scriptUri") {
+			return rewrite(v)
+		}
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, child := range v {
+			out[k] = rewriteFileRefs(k, child, rewrite)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, child := range v {
+			out[i] = rewriteFileRefs("", child, rewrite)
+		}
+		return out
+	}
+	return v
+}
+
 // rewriteNodeFiles replaces each image and script file the document's layers
 // name with rewrite's result.
 func rewriteNodeFiles(doc *ble.Document, rewrite func(string) string) {
-	var walk func(key string, v any) any
-	walk = func(key string, v any) any {
-		switch v := v.(type) {
-		case string:
-			if key == "url" || key == "scriptUri" {
-				return rewrite(v)
-			}
-		case map[string]any:
-			out := make(map[string]any, len(v))
-			for k, child := range v {
-				out[k] = walk(k, child)
-			}
-			return out
-		case []any:
-			out := make([]any, len(v))
-			for i, child := range v {
-				out[i] = walk("", child)
-			}
-			return out
-		}
-		return v
-	}
 	doc.EachNode(func(n *ble.Node) bool {
 		for k, v := range maps.Collect(n.Props()) {
 			if v != nil { // Set(k, nil) would delete a property that holds an explicit null
-				n.Set(k, walk(k, v))
+				n.Set(k, rewriteFileRefs(k, v, rewrite))
 			}
 		}
 		return true

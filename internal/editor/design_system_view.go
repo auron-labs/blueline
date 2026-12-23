@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/libraries/looks"
+	"blueline/internal/penimport"
 	"blueline/internal/projects"
 	"bytes"
 	"cmp"
@@ -138,7 +139,7 @@ func (a *editorApp) chooseDesignSystem() {
 		return
 	}
 	path := paths[0]
-	if projects.IsPenDevFile(path) {
+	if penimport.IsPenFile(path) {
 		project := a.activeProject()
 		if project == nil {
 			a.systemError = "Choose a project to import this design system into."
