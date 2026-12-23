@@ -45,7 +45,6 @@ func TestRunDispatch(t *testing.T) {
 		{"no arguments", nil, 0, "Available Commands", ""},
 		{"help", []string{"help"}, 0, "Available Commands", ""},
 		{"short help flag", []string{"-h"}, 0, "Available Commands", ""},
-		{"version", []string{"version"}, 0, "blueline-cli ", ""},
 		{"version flag", []string{"--version"}, 0, "blueline-cli ", ""},
 		{"unknown command", []string{"exprot", "x.ble"}, 2, "", `Error: unknown command "exprot"`},
 		{"unknown flag", []string{"--bogus"}, 2, "", `Error: unknown flag: --bogus`},
@@ -77,7 +76,7 @@ func TestRunDispatch(t *testing.T) {
 
 func TestVersionOutputFormat(t *testing.T) {
 	want := "blueline-cli " + buildinfo.String() + "\n"
-	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
+	for _, args := range [][]string{{"--version"}, {"-v"}} {
 		out, _, code := runCLI(t, "", args...)
 		if code != 0 || out != want {
 			t.Errorf("%v: code=%d out=%q, want %q", args, code, out, want)
@@ -163,7 +162,7 @@ func TestConfigSetsFlagDefaults(t *testing.T) {
 
 func TestConfigErrors(t *testing.T) {
 	dir := t.TempDir()
-	if _, errOut, code := runCLI(t, "", "--config", filepath.Join(dir, "missing.yaml"), "version"); code != 1 || !strings.Contains(errOut, "config:") {
+	if _, errOut, code := runCLI(t, "", "--config", filepath.Join(dir, "missing.yaml"), "daemon", "status"); code != 1 || !strings.Contains(errOut, "config:") {
 		t.Errorf("missing config file: code=%d err=%q", code, errOut)
 	}
 	bad := filepath.Join(dir, "bad.yaml")

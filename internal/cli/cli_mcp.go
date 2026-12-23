@@ -2,6 +2,7 @@ package cli
 
 import (
 	"blueline/internal/atomicfile"
+	"blueline/internal/cliexit"
 	"blueline/internal/mcpserver"
 	"blueline/internal/projects"
 	"encoding/json"
@@ -10,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +30,7 @@ client's user is asked for the folder.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := mcpserver.Serve(project); err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			return nil
 		},
@@ -48,7 +48,7 @@ the current directory outside a repository, unless --project is given.`,
 			if dir == "" {
 				cwd, err := os.Getwd()
 				if err != nil {
-					return failed("mcp install", err)
+					return cliexit.Fail("mcp install", err)
 				}
 				dir = cwd
 				if root := projects.GitRoot(cwd); root != "" {
@@ -58,8 +58,7 @@ the current directory outside a repository, unless --project is given.`,
 			path := filepath.Join(dir, ".mcp.json")
 			added, err := installMCPServer(path)
 			if err != nil {
-				errorreport.Capture(err, "newMCPCmd", "cli")
-				return failed("mcp install", err)
+				return cliexit.Fail("mcp install", err)
 			}
 			if added {
 				fmt.Printf("added %q to %s\n", mcpServerName, path)

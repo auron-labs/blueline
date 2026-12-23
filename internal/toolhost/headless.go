@@ -242,3 +242,16 @@ func LoadDesign(path string) (*ble.Document, error) {
 	abs, _ := filepath.Abs(filepath.Dir(path))
 	return ble.Parse(f, abs)
 }
+
+// LoadSession loads the design at path into a session with the fonts and
+// Iconify icons it uses, so it renders and measures as it does in the app.
+func LoadSession(path string) (*session.Session, error) {
+	d, err := LoadDesign(path)
+	if err != nil {
+		return nil, err
+	}
+	s := session.New(d)
+	s.LoadMissingFonts()
+	s.LoadMissingIconifyIcons()
+	return s, nil
+}

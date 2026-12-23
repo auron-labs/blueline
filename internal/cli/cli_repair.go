@@ -4,6 +4,7 @@ package cli
 // because of unescaped quotes in their strings.
 
 import (
+	"blueline/internal/cliexit"
 	"blueline/internal/repair"
 	"fmt"
 	"os"
@@ -32,7 +33,7 @@ Several paths may be given, so a shell glob such as * works: files that are not
 			for _, arg := range args {
 				found, err := repair.Files(arg)
 				if err != nil {
-					return failed(cmd.Name(), err)
+					return cliexit.Fail(cmd.Name(), err)
 				}
 				files = append(files, found...)
 			}
@@ -48,7 +49,7 @@ Several paths may be given, so a shell glob such as * works: files that are not
 				}
 			}
 			if bad {
-				return exitError(exitFailed)
+				return cliexit.StatusError(cliexit.Failed)
 			}
 			return nil
 		},

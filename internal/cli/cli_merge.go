@@ -5,6 +5,7 @@ package cli
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/cliexit"
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
@@ -21,7 +22,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 )
 
@@ -45,15 +45,14 @@ component of the same name. The project is chosen as for import.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := projectRoot(project)
 			if err != nil {
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			path, notes, err := mergeDesigns(root, output, args, deleteMerged)
 			for _, note := range notes {
 				fmt.Fprintln(os.Stderr, "note:", note)
 			}
 			if err != nil {
-				errorreport.Capture(err, "newMergeCmd", "cli")
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(path)
 			return nil

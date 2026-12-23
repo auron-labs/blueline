@@ -46,9 +46,8 @@ agent:
 | `daemon run [--serve [--host host] [--port port]]` | Runs the background process in the foreground. Calls start it for you, so you rarely need this. With `--serve` it also serves the editor to web browsers. See [Use Blueline in a browser](#use-blueline-in-a-browser). |
 | `serve [--host host] [--port port]` | The same as `daemon run --serve`. |
 | `extension key [--new]` | Prints the pairing key for the [browser extension](browser.md#send-a-page-from-your-browser), creating it when missing. `--new` replaces it, so the old key stops working. |
-| `version` | Prints the version and build revision. |
 
-`blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
+`blueline-cli help` lists the commands, and `blueline-cli help <command>` shows a command's arguments and flags. `blueline-cli --version` prints the version and build revision. `blueline-cli completion <shell>` prints shell completions for bash, zsh, fish or PowerShell.
 
 ## Install the command
 
@@ -218,15 +217,15 @@ With `--in` and no prompt, the design is exported without running an agent.
 `blueline-cli eval` runs each brief through a local agent, as `agent` does. Use the same harness, model, briefs, fixture revision and trial count on both builds. Run each build's binary against the same briefs file. Set `model` to the model ID for both runs.
 
 ```sh
-blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags quality --out eval/main --label main --agent codex --model "$model"
-blueline-cli eval --briefs internal/cli/testdata/eval-briefs.json --tags quality --out eval/next --label next --agent codex --model "$model"
+blueline-cli eval --briefs internal/evalharness/testdata/eval-briefs.json --tags quality --out eval/main --label main --agent codex --model "$model"
+blueline-cli eval --briefs internal/evalharness/testdata/eval-briefs.json --tags quality --out eval/next --label next --agent codex --model "$model"
 blueline-cli eval review eval/main eval/next --out eval/review
 blueline-cli eval compare eval/main eval/next
 ```
 
 The briefs file is a JSON list of `{"id", "prompt", "tags", "seed"}`. IDs use lowercase letters, digits and hyphens. The optional `seed` is a design path relative to the briefs file. Each trial imports a fresh copy into its project, including the referenced design system and assets. Briefs sharing a `pair:<name>` tag are repeat requests used by the spread report.
 
-`internal/cli/testdata/eval-briefs.json` includes ten `quality` briefs covering a desktop incident console, mobile finance, a coffee storefront, native desktop email, a recipe collection, an infrastructure landing page, healthcare scheduling, attached system fidelity, five-screen onboarding, and an existing dashboard redesign. The two seeded tests use the Romlin library screen and Switchboard Routes dashboard fixtures. Use builds that support `seed` on both sides for those tests. Earlier binaries start those briefs from a blank design. Ten briefs are also tagged `daily` for the existing variation checks.
+`internal/evalharness/testdata/eval-briefs.json` includes ten `quality` briefs covering a desktop incident console, mobile finance, a coffee storefront, native desktop email, a recipe collection, an infrastructure landing page, healthcare scheduling, attached system fidelity, five-screen onboarding, and an existing dashboard redesign. The two seeded tests use the Romlin library screen and Switchboard Routes dashboard fixtures. Use builds that support `seed` on both sides for those tests. Earlier binaries start those briefs from a blank design. Ten briefs are also tagged `daily` for the existing variation checks.
 
 | Flag | Meaning |
 | --- | --- |

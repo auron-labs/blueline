@@ -4,19 +4,16 @@ package cli
 // it: validate, info, render and export.
 
 import (
-	"blueline/internal/docpath"
+	"blueline/internal/cliexit"
 	"blueline/internal/markup"
-	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
-	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -29,13 +26,13 @@ func newValidateCmd() *cobra.Command {
 		Short: "Check a design's schema and references",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, _, err := loadDesign(cmd, args[0], false)
+			d, err := toolhost.LoadDesign(args[0])
 			if err != nil {
-				return err
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			if err := d.Validate(); err != nil {
 				fmt.Fprintln(os.Stderr, "invalid:", err)
-				return exitError(exitFailed)
+				return cliexit.StatusError(cliexit.Failed)
 			}
 			fmt.Println("valid")
 			return nil
@@ -49,9 +46,9 @@ func newInfoCmd() *cobra.Command {
 		Short: "Print a design's statistics",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d, _, err := loadDesign(cmd, args[0], false)
+			d, err := toolhost.LoadDesign(args[0])
 			if err != nil {
-				return err
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Printf("version=%s nodes=%d roots=%d variables=%d themes=%d\n",
 				d.Version, d.NodeCount(), len(d.Children), len(d.Variables), len(d.Themes))
@@ -68,16 +65,15 @@ func newRenderCmd() *cobra.Command {
 		Long:  "Renders the design to a PNG at 2x and prints the path. Without -o the image is written to the temporary folder.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, s, err := loadDesign(cmd, args[0], true)
+			s, err := toolhost.LoadSession(args[0])
 			if err != nil {
-				return err
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			if out == "" {
 				out = filepath.Join(os.TempDir(), "render.png")
 			}
 			if err := s.ExportImage(out, defaultExportScale); err != nil {
-				errorreport.Capture(err, "newRenderCmd", "cli")
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(out)
 			return nil
@@ -125,17 +121,16 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 				return errors.New("--all applies to --for-agents only")
 			}
 			if all {
-				out, err := exportAllForAgents(args[0], outDir, opts.scale)
+				out, err := toolhost.ExportProjectForAgents(args[0], outDir, opts.scale)
 				if err != nil {
-					errorreport.Capture(err, "newExportCmd", "cli")
-					return failed(cmd.Name(), err)
+					return cliexit.Fail(cmd.Name(), err)
 				}
 				fmt.Println(out)
 				return nil
 			}
-			_, s, err := loadDesign(cmd, args[0], true)
+			s, err := toolhost.LoadSession(args[0])
 			if err != nil {
-				return err
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			var out string
 			switch {
@@ -147,8 +142,7 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 				out, err = runExport(s, args[0], opts)
 			}
 			if err != nil {
-				errorreport.Capture(err, "newExportCmd", "cli")
-				return failed(cmd.Name(), err)
+				return cliexit.Fail(cmd.Name(), err)
 			}
 			fmt.Println(out)
 			return nil
@@ -177,50 +171,6 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 		cmd.MarkFlagsMutuallyExclusive("for-agents", other)
 	}
 	return cmd
-}
-
-var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
-
-// exportAllForAgents exports every design in the project holding path into
-// <dir>/<slugified design name>/ and returns dir.
-func exportAllForAgents(path, dir string, scale float64) (string, error) {
-	if scale <= 0 {
-		return "", fmt.Errorf("invalid scale %v", scale)
-	}
-	root, ok := projects.RootOf(path)
-	if !ok {
-		return "", fmt.Errorf("%s is not inside a project's %s folder", path, docpath.DesignDirName)
-	}
-	designs, err := projects.DiscoverDesigns(projects.Project{Path: root})
-	if err != nil {
-		return "", err
-	}
-	if dir == "" {
-		dir = filepath.Join(root, "blueline-export")
-	}
-	for _, d := range designs {
-		if d.Err != nil {
-			return "", fmt.Errorf("%s: %w", d.Path, d.Err)
-		}
-		if d.System || d.Screens == 0 {
-			continue
-		}
-		doc, err := toolhost.LoadDesign(d.Path)
-		if err != nil {
-			return "", err
-		}
-		s := session.New(doc)
-		s.LoadMissingFonts()
-		s.LoadMissingIconifyIcons()
-		name := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(d.Name), "-"), "-")
-		if name == "" {
-			name = "design"
-		}
-		if _, err := toolhost.ExportForAgents(s, d.Path, filepath.Join(dir, filepath.FromSlash(d.Folder), name), scale); err != nil {
-			return "", fmt.Errorf("%s: %w", d.Path, err)
-		}
-	}
-	return dir, nil
 }
 
 // runExport writes the design as opts says and returns the written path.

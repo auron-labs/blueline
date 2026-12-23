@@ -153,6 +153,8 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/mcpserver` | `blueline-cli mcp`: the stdio MCP server, which relays each tool call to the running app or to the daemon. |
 | `internal/buildinfo` | The version and VCS revision shared by both binaries. |
 | `internal/cli` | The headless commands run by `blueline-cli`. |
+| `internal/cliexit` | How `blueline-cli`'s commands end: exit statuses, failures reported on stderr and to error reporting, and the interrupt that stops a long-running command. |
+| `internal/evalharness` | `blueline-cli eval`: runs design briefs through an agent, measures the results and prepares blind reviews. |
 | `internal/editor` | Native windows, the canvas, panels and the Agent panel. It supplies the running app's side of the tool host and the install of `blueline-cli`. |
 | `internal/render` | Paints a laid-out document onto a mygo painter (fills, strokes, effects, text, SVG path geometry) and caches decoded images. |
 | `internal/markup` | Exports a laid-out design as HTML (plain CSS or Tailwind, embedded or copied images), React components or SVG. |
@@ -163,4 +165,4 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 - The document, project, library, history, app data, file, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `implementation`, `projectlock`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
-- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.
+- The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cliexit`, `evalharness`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

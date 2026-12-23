@@ -181,12 +181,12 @@ func sameFile(path string) bool {
 	return err == nil && got == want
 }
 
-// runVersion returns the first line `path version` prints, or "" when it
+// runVersion returns the first line `path --version` prints, or "" when it
 // fails or does not finish within versionTimeout.
 func runVersion(path string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
-	cmd := hideconsole.CommandContext(ctx, path, "version")
+	cmd := hideconsole.CommandContext(ctx, path, "--version")
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.Output()
 	if err != nil {

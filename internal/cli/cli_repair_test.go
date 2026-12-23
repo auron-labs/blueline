@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"blueline/internal/cliexit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func TestRepairCommand(t *testing.T) {
 	}
 
 	stdout, _, code := runCLI(t, "", "repair", dir, "--dry-run")
-	if code != exitFailed || !strings.Contains(stdout, "quotes escaped: 2") || !strings.Contains(stdout, "good.ble: valid, skipped") || read("bad.ble") != bad {
+	if code != cliexit.Failed || !strings.Contains(stdout, "quotes escaped: 2") || !strings.Contains(stdout, "good.ble: valid, skipped") || read("bad.ble") != bad {
 		t.Fatalf("dry run: code %d, stdout %s, bad.ble %s", code, stdout, read("bad.ble"))
 	}
 	stdout, _, code = runCLI(t, "", "repair", filepath.Join(dir, "bad.ble"))
@@ -44,7 +45,7 @@ func TestRepairCommand(t *testing.T) {
 	if code != 0 || strings.Contains(stdout, ".bak-") || !strings.Contains(stdout, "good.ble: valid") {
 		t.Errorf("mixed paths: code %d, stdout %s, stderr %s", code, stdout, stderr)
 	}
-	if _, _, code := runCLI(t, "", "repair", filepath.Join(dir, "trunc.ble")); code != exitFailed {
+	if _, _, code := runCLI(t, "", "repair", filepath.Join(dir, "trunc.ble")); code != cliexit.Failed {
 		t.Errorf("unrepairable: code %d", code)
 	}
 }
