@@ -7,13 +7,14 @@ package session
 import (
 	"archive/zip"
 	"blueline/internal/ble"
+	"blueline/internal/imageenc"
 	"blueline/internal/markup"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"strings"
+	"sync/atomic"
 )
 
 // ExportSelectionZip writes one file per selected layer, in selection order,
@@ -23,9 +24,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	if err != nil {
 		return err
 	}
-	if scale <= 0 {
-		scale = 2
-	}
+	scale = exportScale(scale)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
@@ -50,7 +49,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	}, func(_ int, f layerFile) error {
 		if f.img != nil {
 			var out bytes.Buffer
-			if err := encodeImage(&out, f.img, format); err != nil {
+			if err := imageenc.Encode(&out, f.img, format); err != nil {
 				return err
 			}
 			f.data = out.Bytes()
@@ -70,10 +69,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("finish zip: %w", err)
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported archives are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
 // ExportSelectionPDF writes one PDF page per selected layer, in selection
@@ -97,36 +93,31 @@ func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 }
 
 func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) error {
-	if scale <= 0 {
-		scale = 2
-	}
+	scale = exportScale(scale)
 	// A page encodes while the next one renders, in the same window. Only
 	// the rendering side reads the session.
 	type rendered struct {
 		img  *image.RGBA
 		w, h float64
 	}
-	pages := make([]pdfPage, len(layers))
+	pages := make([]imageenc.Page, len(layers))
 	var o offscreen
 	err := pipeline(len(layers), func(i int) (rendered, error) {
 		b := s.Layout().Boxes[layers[i]]
 		img, err := s.renderLayer(&o, layers[i], scale)
 		return rendered{img, b.W, b.H}, err
 	}, func(i int, r rendered) error {
-		pages[i] = newPDFPage(r.img, r.w, r.h)
+		pages[i] = imageenc.NewPage(r.img, r.w, r.h)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	var buf bytes.Buffer
-	if err := writePDF(&buf, pages); err != nil {
+	if err := imageenc.PDF(&buf, pages); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported PDFs are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
 // SelectedLayers is the selection in selection order, or an error when
@@ -159,7 +150,7 @@ func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]b
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := encodeImage(&buf, img, format); err != nil {
+	if err := imageenc.Encode(&buf, img, format); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -185,4 +176,43 @@ func UniqueFileName(base, ext string, taken map[string]bool) string {
 	}
 	taken[strings.ToLower(name)] = true
 	return name
+}
+
+// pipeline calls render(i) for i from 0 to n-1 in turn, and encode(i, v)
+// for each result in the same order on another goroutine, so that one page
+// encodes while the next renders: rendering runs one at a time
+// (RenderOffscreen) and leaves cores idle for much of it. At most one
+// rendered result waits to be encoded. It stops at the first error.
+func pipeline[T any](n int, render func(i int) (T, error), encode func(i int, v T) error) error {
+	type job struct {
+		i int
+		v T
+	}
+	jobs := make(chan job)
+	done := make(chan error, 1)
+	var failed atomic.Bool
+	go func() {
+		var err error
+		for j := range jobs {
+			if err == nil {
+				if err = encode(j.i, j.v); err != nil {
+					failed.Store(true)
+				}
+			}
+		}
+		done <- err
+	}()
+	var err error
+	for i := 0; i < n && !failed.Load(); i++ {
+		var v T
+		if v, err = render(i); err != nil {
+			break
+		}
+		jobs <- job{i, v}
+	}
+	close(jobs)
+	if encodeErr := <-done; err == nil {
+		err = encodeErr
+	}
+	return err
 }

@@ -72,6 +72,7 @@ linters:
             - "**/internal/projectlock/**"
             - "**/internal/webfetch/**"
             - "**/internal/imagestore/**"
+            - "**/internal/imageenc/**"
           deny:
             - pkg: github.com/auron-labs/mygo
               desc: core packages must not depend on the app framework or its UI components

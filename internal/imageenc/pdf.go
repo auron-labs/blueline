@@ -1,4 +1,4 @@
-package session
+package imageenc
 
 // pdf.go: minimal PDF writer for raster export. Each page is one image
 // placed at the page's full size; the page size is the exported layer's
@@ -16,18 +16,18 @@ import (
 	"strings"
 )
 
-// pdfPage is a page of a PDF: its picture, flattened on white and deflated
-// (newPDFPage), and its size.
-type pdfPage struct {
+// Page is a page of a PDF: its picture, flattened on white and deflated
+// (NewPage), and its size.
+type Page struct {
 	w, h   float64 // page size in points
 	pw, ph int     // picture size in pixels
 	data   []byte  // the picture's RGB rows, as a zlib stream
 }
 
-// newPDFPage is a page w by h points showing img. The picture is flattened
+// NewPage is a page w by h points showing img. The picture is flattened
 // on white because the image object carries no alpha; its rows are
 // flattened and deflated on every core (zlibStrips).
-func newPDFPage(img *image.RGBA, w, h float64) pdfPage {
+func NewPage(img *image.RGBA, w, h float64) Page {
 	b := img.Bounds()
 	parts := zlibStrips(b.Dy(), 3*b.Dx(), func(y0, y1 int, buf []byte) []byte {
 		for y := y0; y < y1; y++ {
@@ -35,10 +35,11 @@ func newPDFPage(img *image.RGBA, w, h float64) pdfPage {
 		}
 		return buf
 	})
-	return pdfPage{w: w, h: h, pw: b.Dx(), ph: b.Dy(), data: bytes.Join(parts, nil)}
+	return Page{w: w, h: h, pw: b.Dx(), ph: b.Dy(), data: bytes.Join(parts, nil)}
 }
 
-func writePDF(w io.Writer, pages []pdfPage) error {
+// PDF writes a PDF 1.4 file of pages, one picture each.
+func PDF(w io.Writer, pages []Page) error {
 	if len(pages) == 0 {
 		return errors.New("no pages to export")
 	}

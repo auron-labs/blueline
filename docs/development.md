@@ -145,6 +145,7 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 | `internal/libraries` | The per-user store of component libraries and the bundled starter libraries. |
 | `internal/projects` | Project registration, discovery, selection persistence and design imports. |
 | `internal/imagestore` | The hash-addressed store of the bitmaps a design uses, in the `assets` folder beside it: which formats it takes and how stored images are named. |
+| `internal/imageenc` | Encodes rendered pictures as PNG, JPEG, WebP and PDF on every core, flattening on white where the format has no alpha. |
 | `internal/session` | A design open for editing without a window: document, layout, selection, comments, fonts, import and export. |
 | `internal/toolhost` | The agent tools and what they run on: the tool table and its schemas (`mcp_tools.json`), the tool host and its headless form, agent turns and prompts, the execute JavaScript API, and the bundled design skills. |
 | `internal/toolbus` | The unix-socket protocol that carries tool calls to a tool host, with its server and client, and the lock that gives one process the shared socket. |
@@ -164,6 +165,6 @@ The linters include betterleaks (secret scanning), `go_fmt`, `golangci_lint`, `g
 
 `golangci-lint` enforces the layering with `depguard` rules in `.golangci.yml`, tests included:
 
-- The document, project, library, history, app data, file, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `implementation`, `projectlock`, `webfetch`, `imagestore`) import nothing from mygo or onevra and not `internal/editor`.
+- The document, project, library, history, app data, file, implementation and project lock packages (`ble`, `projects`, `libraries`, `history`, `appdata`, `atomicfile`, `docpath`, `implementation`, `projectlock`, `webfetch`, `imagestore`, `imageenc`) import nothing from mygo or onevra and not `internal/editor`.
 - The rendering packages (`render`, `markup`, `icons`, `fonts`, `session`) may use mygo's drawing packages, such as `mygo/ui`, but not the root `mygo` package or `internal/editor`.
 - The headless path (`toolhost`, `toolbus`, `daemon`, `mcpserver`, `webapp`, `cli`, `cmd/blueline-cli`) imports neither the root `mygo` package, onevra's `components` or `theme`, nor `internal/editor`. That keeps `blueline-cli` free of the app framework. `toolhost` also does not import `toolbus` or `mcpserver`.

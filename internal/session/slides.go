@@ -8,11 +8,11 @@ package session
 import (
 	"archive/zip"
 	"blueline/internal/ble"
+	"blueline/internal/imageenc"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"os"
 )
 
 // Slides returns the top-level frames of the document, the frames a deck or
@@ -34,9 +34,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	if len(sl) == 0 {
 		return errors.New("no slides to export")
 	}
-	if scale <= 0 {
-		scale = 2
-	}
+	scale = exportScale(scale)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
@@ -66,7 +64,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 		if err != nil {
 			return fmt.Errorf("zip entry for slide %s: %w", sd.name, err)
 		}
-		return encodePNG(w, onWhiteParallel(sd.img)) // a slide is a full page
+		return imageenc.PNG(w, imageenc.OnWhite(sd.img)) // a slide is a full page
 	})
 	if err != nil {
 		return err
@@ -74,10 +72,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("finish zip: %w", err)
 	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: exported archives are meant to be readable
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return writeExport(path, buf.Bytes())
 }
 
 // renderNode draws one expanded subtree at scale into an image with a

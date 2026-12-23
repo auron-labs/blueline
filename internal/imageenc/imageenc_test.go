@@ -1,10 +1,12 @@
-package session
+package imageenc
 
 import (
 	"bytes"
 	"compress/zlib"
 	"hash/adler32"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -53,7 +55,7 @@ func TestEncodePNGDecodesAsImagePNG(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			img := testPicture(tc.w, tc.h, tc.withAlpha)
 			var got, want bytes.Buffer
-			if err := encodePNG(&got, img); err != nil {
+			if err := PNG(&got, img); err != nil {
 				t.Fatal(err)
 			}
 			if err := png.Encode(&want, img); err != nil {
@@ -80,7 +82,7 @@ func TestEncodePNGDecodesAsImagePNG(t *testing.T) {
 
 func TestPDFImageStreamIsFlattenedOnWhite(t *testing.T) {
 	img := testPicture(500, 2500, true) // several strips
-	page := newPDFPage(img, 250, 1250)
+	page := NewPage(img, 250, 1250)
 	if page.pw != 500 || page.ph != 2500 {
 		t.Fatalf("picture is %dx%d, want 500x2500", page.pw, page.ph)
 	}
@@ -92,7 +94,7 @@ func TestPDFImageStreamIsFlattenedOnWhite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	flat := onWhite(img)
+	flat := drawOnWhite(img)
 	want := make([]byte, 0, len(got))
 	for i := 0; i < len(flat.Pix); i += 4 {
 		want = append(want, flat.Pix[i], flat.Pix[i+1], flat.Pix[i+2])
@@ -100,8 +102,8 @@ func TestPDFImageStreamIsFlattenedOnWhite(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatal("PDF image stream differs from the picture flattened on white")
 	}
-	if par := onWhiteParallel(img); !bytes.Equal(par.Pix, flat.Pix) {
-		t.Fatal("onWhiteParallel differs from onWhite")
+	if par := OnWhite(img); !bytes.Equal(par.Pix, flat.Pix) {
+		t.Fatal("OnWhite differs from draw.Over on white")
 	}
 }
 
@@ -128,7 +130,7 @@ func TestEncodeJPEGDecodesAsOneScan(t *testing.T) {
 		if err := encodeJPEG(&got, img, 92); err != nil {
 			t.Fatal(err)
 		}
-		if err := jpeg.Encode(&want, onWhite(img), &jpeg.Options{Quality: 92}); err != nil {
+		if err := jpeg.Encode(&want, drawOnWhite(img), &jpeg.Options{Quality: 92}); err != nil {
 			t.Fatal(err)
 		}
 		g, err := jpeg.Decode(bytes.NewReader(got.Bytes()))
@@ -147,4 +149,14 @@ func TestEncodeJPEGDecodesAsOneScan(t *testing.T) {
 			}
 		}
 	}
+}
+
+// drawOnWhite is img drawn over white with image/draw, the reference OnWhite
+// matches.
+func drawOnWhite(img image.Image) *image.RGBA {
+	b := img.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(dst, b, img, b.Min, draw.Over)
+	return dst
 }
