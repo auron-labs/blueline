@@ -7,10 +7,12 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"bufio"
 	"bytes"
 	"context"
@@ -64,7 +66,7 @@ func openSession(in string) (*toolSession, error) {
 	if project == nil {
 		return openInProcess(path)
 	}
-	if _, err := toolhost.LoadDesign(path); err != nil {
+	if _, err := designfile.Load(path); err != nil {
 		return nil, err
 	}
 	client := &daemon.Client{ID: "cli-" + rand.Text(), MayStart: true}
@@ -254,7 +256,7 @@ func interactiveLoop(session *toolSession, in io.Reader, out, errOut io.Writer) 
 		if fields == nil {
 			fields = map[string]json.RawMessage{}
 		}
-		if _, ok := fields["filePath"]; !ok && toolhost.TakesFilePath(name) {
+		if spec, _ := toolspec.Lookup(name); spec.TakesFilePath && fields["filePath"] == nil {
 			fields["filePath"], _ = json.Marshal(session.path)
 		}
 		raw, _ := json.Marshal(fields)

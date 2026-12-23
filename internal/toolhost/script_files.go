@@ -8,6 +8,7 @@ package toolhost
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/jsrun"
 	"blueline/internal/projects"
 	"errors"
@@ -156,7 +157,7 @@ func writeScriptTypes(project projects.Project) error {
 		if d.Err != nil {
 			continue
 		}
-		if doc, err := LoadDesign(d.Path); err == nil {
+		if doc, err := designfile.Load(d.Path); err == nil {
 			docs = append(docs, doc)
 		}
 	}

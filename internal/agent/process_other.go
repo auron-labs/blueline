@@ -2,9 +2,6 @@
 
 package agent
 
-import (
-	"os/exec"
-	"time"
-)
+import "os/exec"
 
-func isolateAgentProcess(cmd *exec.Cmd) { cmd.WaitDelay = 2 * time.Second }
+func killTreeOnCancel(*exec.Cmd) {}

@@ -9,6 +9,7 @@ package agent
 
 import (
 	"blueline/internal/applog"
+	"blueline/internal/toolspec"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -228,7 +229,7 @@ func (s *acpSession) open(ctx context.Context, req Request) error {
 	if err != nil {
 		return err
 	}
-	servers := []acp.McpServer{req.Tools.acpServer(toolServerName)}
+	servers := []acp.McpServer{req.Tools.acpServer(toolspec.ServerName)}
 	var modes *acp.SessionModeState
 	var configs []acp.SessionConfigOption
 	if req.SessionID != "" && initialized.AgentCapabilities.SessionCapabilities.Resume != nil {
@@ -293,7 +294,7 @@ var claudeReadTools = []string{"Read", "Grep", "Glob", "ToolSearch"}
 // Its instructions go in the system prompt; other agents ignore these keys.
 func sessionMeta(req Request, claude bool) (map[string]json.RawMessage, error) {
 	options := map[string]any{"tools": claudeReadTools}
-	if allowed := req.Tools.allowedTools(toolServerName); len(allowed) > 0 {
+	if allowed := req.Tools.allowedTools(toolspec.ServerName); len(allowed) > 0 {
 		options["allowedTools"] = allowed
 	}
 	meta := map[string]any{"claudeCode": map[string]any{"options": options}}
@@ -315,7 +316,7 @@ func sessionMeta(req Request, claude bool) (map[string]json.RawMessage, error) {
 func (s ToolServer) allowedTools(name string) []string {
 	allowed := make([]string, len(s.Tools))
 	for i, tool := range s.Tools {
-		allowed[i] = "mcp__" + name + "__" + tool
+		allowed[i] = toolspec.QualifiedName(name, tool)
 	}
 	return allowed
 }

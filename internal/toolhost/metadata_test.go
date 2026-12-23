@@ -14,7 +14,7 @@ func TestSetMetadataSetsAndRemovesEntriesInOneUndoStep(t *testing.T) {
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, s)
-	token, err := h.beginTurn(&projects.Project{Name: "P", Path: root}, path)
+	token, err := h.beginTurnAs("", &projects.Project{Name: "P", Path: root}, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestSetMetadataOnALayerRecordsTheAgent(t *testing.T) {
 	h := newTestHost(nil)
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, s)
-	token, err := h.beginTurn(&projects.Project{Name: "P", Path: root}, path)
+	token, err := h.beginTurnAs("", &projects.Project{Name: "P", Path: root}, path)
 	if err != nil {
 		t.Fatal(err)
 	}

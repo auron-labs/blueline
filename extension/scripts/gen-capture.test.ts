@@ -1,36 +1,28 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import capture from "../../internal/pagecapture/contract.json";
 import { elementCaptureScript, pageCaptureScript } from "./gen-capture";
 
-const captureSource = readFileSync(new URL("../../internal/toolhost/dom_capture.js", import.meta.url), "utf8");
-const pickSource = readFileSync(new URL("../../internal/toolhost/dom_pick.js", import.meta.url), "utf8");
+const captureSource = readFileSync(new URL("../../internal/pagecapture/dom_capture.js", import.meta.url), "utf8");
+const pickSource = readFileSync(new URL("../../internal/pagecapture/dom_pick.js", import.meta.url), "utf8");
 
-test("the page capture script parses and keeps the whole-page invocation", () => {
-  const script = pageCaptureScript(captureSource);
-
-  new vm.Script(script);
-  expect(script.startsWith("(")).toBe(true);
-  expect(script.endsWith(")(document.documentElement, true, 20, false)")).toBe(true);
+test("both wrappers parse with the real page scripts", () => {
+  new vm.Script(pageCaptureScript(captureSource));
+  new vm.Script(elementCaptureScript(pickSource, captureSource));
 });
 
-test("the element capture script parses and captures the picked root", () => {
-  const script = elementCaptureScript(pickSource, captureSource);
-
-  new vm.Script(script);
-  expect(script.startsWith("void (async () => {")).toBe(true);
-  expect(script).toContain(")(token, { toolbar: true });");
-  expect(script).toContain(")(el, false, 20, false),");
-  expect(script).toContain('status: "captured"');
-  expect(script).toContain('status: "cancelled"');
-  expect(script).toContain('status: "error"');
+test("the page wrapper captures the whole page with the shared limits", () => {
+  const context = vm.createContext({ document: { documentElement: "root" } });
+  const args = vm.runInContext(pageCaptureScript("(...args) => args"), context);
+  expect(args).toEqual(["root", true, capture.keepRepeats, false, capture.maxImageBytes]);
 });
 
 async function runElementScript(pick: string, capture: string): Promise<unknown[]> {
   const messages: Record<string, unknown>[] = [];
   const context = vm.createContext({
     browser: { runtime: { sendMessage: async (message: Record<string, unknown>) => void messages.push(message) } },
-    // The picker poll runs at once; the capture's stall timer never fires.
+    // The capture's stall timer never fires.
     setTimeout: (fn: () => void, ms: number) => (ms > 1000 ? 0 : fn()),
     clearTimeout: () => {},
     window: {},
@@ -47,8 +39,7 @@ async function runElementScript(pick: string, capture: string): Promise<unknown[
 
 test("the element wrapper reports the captured JSON", async () => {
   const pick = `(token) => {
-    window[token] = { state: "picked", el: { id: "picked" }, cancel: () => {} };
-    return true;
+    window[token] = { state: "picked", el: { id: "picked" }, settled: Promise.resolve("picked"), cancel: () => {} };
   }`;
   const capture = "async (el) => ({ json: \"capture-json\", el })";
 
@@ -59,8 +50,7 @@ test("the element wrapper reports the captured JSON", async () => {
 
 test("the element wrapper reports cancellation", async () => {
   const pick = `(token) => {
-    window[token] = { state: "cancelled", el: null, cancel: () => {} };
-    return true;
+    window[token] = { state: "cancelled", el: null, settled: Promise.resolve("cancelled"), cancel: () => {} };
   }`;
   const capture = "async () => ({ json: \"capture-json\" })";
 
@@ -69,8 +59,7 @@ test("the element wrapper reports cancellation", async () => {
 
 test("the element wrapper reports capture errors", async () => {
   const pick = `(token) => {
-    window[token] = { state: "picked", el: { id: "picked" }, cancel: () => {} };
-    return true;
+    window[token] = { state: "picked", el: { id: "picked" }, settled: Promise.resolve("picked"), cancel: () => {} };
   }`;
   const capture = "async () => { throw new Error(\"capture failed\") }";
 
@@ -83,11 +72,10 @@ test("the element wrapper shows the import's outcome in the page's bar", async (
   const said: unknown[] = [];
   const pick = `(token) => {
     window[token] = {
-      state: "picked", el: {}, cancel: () => {},
+      state: "picked", el: {}, settled: Promise.resolve("picked"), cancel: () => {},
       say: (text, tone) => globalThis.said.push([text, tone]),
       dispose: (ms) => globalThis.said.push(["dispose", ms]),
     };
-    return true;
   }`;
   const context = vm.createContext({
     said,
@@ -113,11 +101,12 @@ test("the element wrapper shows the import's outcome in the page's bar", async (
 test("the element wrapper leaves a newer pick under the token alone", async () => {
   const messages: Record<string, unknown>[] = [];
   const window: Record<string, unknown> = {};
-  // The page script replaces this pick with a newer one while it is picking.
+  // The page script replaces this pick with a newer one while it is picking,
+  // which settles this one as cancelled.
   const pick = `(token) => {
-    window[token] = { state: "picking", el: null, cancel: () => {} };
-    setTimeout(() => { window[token] = { state: "picking", newer: true }; }, 0);
-    return true;
+    let settle;
+    window[token] = { state: "picking", el: null, settled: new Promise((done) => (settle = done)), cancel: () => {} };
+    setTimeout(() => { window[token] = { state: "picking", newer: true }; settle("cancelled"); }, 0);
   }`;
   const queue: (() => void)[] = [];
   const context = vm.createContext({

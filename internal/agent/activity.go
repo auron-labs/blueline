@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"blueline/internal/toolspec"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -29,8 +30,9 @@ const (
 	KindRead    Kind = "read"
 	KindEdit    Kind = "edit" // file changes
 	KindSearch  Kind = "search"
-	KindWeb     Kind = "web" // web search and fetch
-	KindMCP     Kind = "mcp" // another MCP server's tool
+	KindWeb     Kind = "web"   // web search
+	KindFetch   Kind = "fetch" // fetching a web page
+	KindMCP     Kind = "mcp"   // another MCP server's tool
 	KindSkill   Kind = "skill"
 	KindDesign  Kind = "design" // Blueline's own MCP tools
 )
@@ -56,6 +58,7 @@ type Call struct {
 	Diff        string `json:"diff,omitempty"`     // a file change as lines prefixed "+", "-" or " "
 	Added       int    `json:"added,omitempty"`    // lines Diff adds
 	Removed     int    `json:"removed,omitempty"`  // lines Diff removes
+	Writes      bool   `json:"writes,omitempty"`   // the edit writes whole files rather than changing lines in them
 }
 
 // Label is the call's display text: its description, or a readable tool name.
@@ -68,7 +71,7 @@ func (c Call) Label() string {
 
 // Tool is the call's tool name without Blueline's MCP server prefix.
 func (c Call) Tool() string {
-	return strings.TrimPrefix(c.Name, "mcp__"+toolServerName+"__")
+	return strings.TrimPrefix(c.Name, toolspec.QualifiedName(toolspec.ServerName, ""))
 }
 
 // Merge folds update into c and returns it.
@@ -93,6 +96,7 @@ func (c Call) Merge(update Call) *Call {
 	}
 	c.Subagent = c.Subagent || update.Subagent
 	c.Background = c.Background || update.Background
+	c.Writes = c.Writes || update.Writes
 	if update.Parent != "" {
 		c.Parent = update.Parent
 	}
@@ -129,23 +133,30 @@ func classify(name string) (kind Kind, server string) {
 		return KindEdit, ""
 	case "Grep", "Glob", "LS":
 		return KindSearch, ""
-	case "WebSearch", "WebFetch":
+	case "WebSearch":
 		return KindWeb, ""
+	case "WebFetch":
+		return KindFetch, ""
 	case "Skill":
 		return KindSkill, ""
 	}
-	rest, ok := strings.CutPrefix(name, "mcp__")
-	if !ok {
-		return "", ""
-	}
-	server, _, _ = strings.Cut(rest, "__")
-	switch {
-	case server == toolServerName:
-		return KindDesign, ""
-	case server != "" && server != rest:
-		return KindMCP, server
+	if server, _, ok := toolspec.SplitQualifiedName(name); ok {
+		return mcpKind(server)
 	}
 	return "", ""
+}
+
+// writesWholeFile reports whether Claude Code's tool of that name writes a
+// whole file, which is how it creates one.
+func writesWholeFile(name string) bool { return name == "Write" }
+
+// mcpKind is the Kind of a call to a tool of the MCP server named server and,
+// for another server than Blueline's, that server.
+func mcpKind(server string) (Kind, string) {
+	if server == toolspec.ServerName {
+		return KindDesign, ""
+	}
+	return KindMCP, server
 }
 
 // isSubagentTool reports whether a Claude Code tool name starts a sub-agent:

@@ -10,7 +10,7 @@ Status: implemented except Safari, which is unverified. Tick a phase off here wh
 
 ## Problem
 
-The browser panel can turn a page into editable layers (`toolhost.CaptureDOM` running `internal/toolhost/dom_capture.js`, then `Session.ImportDOMCapture`). That only works on pages the panel's own web view can load, and it has none of the user's sign-ins, extensions or local state. Pages behind a login, or reached through several steps in a real session, cannot be brought in.
+The browser panel can turn a page into editable layers (`pagecapture.CaptureDOM` running `internal/pagecapture/dom_capture.js`, then `Session.ImportDOMCapture`). That only works on pages the panel's own web view can load, and it has none of the user's sign-ins, extensions or local state. Pages behind a login, or reached through several steps in a real session, cannot be brought in.
 
 Nothing outside the process can drive the import either. The tool bus is a unix socket (`~/.blueline/socket/blueline.sock`), which browsers cannot open, and the only HTTP listener is `blueline-cli serve`'s web editor.
 
@@ -22,7 +22,7 @@ A browser extension sends the current tab to Blueline in one click. The page lan
 
 ### Reuse the existing capture and import
 
-- The extension runs the same `dom_capture.js` in the tab. The payload format, the limits (`MAX_NODES`, `MAX_BYTES`), repeated-list trimming and image gathering stay exactly as the panel has them. There is one source of truth for the script.
+- The extension runs the same `dom_capture.js` in the tab. The payload format, the limits (`MAX_NODES`, and the image size cap from `internal/pagecapture/contract.json`), repeated-list trimming and image gathering stay exactly as the panel has them. There is one source of truth for the script.
 - The native side already treats the payload as untrusted (`internal/session/dom_import.go` header). `session.PrepareDOMCapture` parses it and fetches the images the page could not hand over.
 
 ### New tool: `import_page`
@@ -96,7 +96,7 @@ Location: `extension/` at the repo root, with its own `package.json`, built with
   - Background: `chromium:background` `{service_worker}` and `firefox:background` `{scripts}`, per Extension.js's [browser-specific fields](https://extension.js.org/docs/features/browser-specific-fields.md).
   - `firefox:browser_specific_settings.gecko.id` for a stable Firefox ID.
 - **Capture script:**
-  - A prebuild step, `scripts/gen-capture.ts`, writes `public/capture.js`. It contains `(` + the contents of `../internal/toolhost/dom_capture.js` + `)(document.documentElement, true, 20, false)`. The 20 matches `toolhost.DefaultKeepRepeats`.
+  - A prebuild step, `scripts/gen-capture.ts`, writes `public/capture.js`. It contains `(` + the contents of `../internal/pagecapture/dom_capture.js` + `)(document.documentElement, true, keep, false, maxImageBytes)`, with keep and maxImageBytes read from `internal/pagecapture/contract.json`, the file `pagecapture.DefaultKeepRepeats` comes from.
   - `public/` is copied unbundled, which keeps the script's completion value. The generated file is gitignored.
   - The background injects it with `scripting.executeScript({target: {tabId}, files: ['/capture.js']})`. The result is the promise's `{json}`.
   - Bundling it as a module, or passing `func:`, would not work. `func` is serialized without its closure, and MV3 CSP forbids `eval` of a string.

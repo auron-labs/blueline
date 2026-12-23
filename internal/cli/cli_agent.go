@@ -5,12 +5,15 @@ package cli
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projectlock"
 	"blueline/internal/projects"
+	"blueline/internal/session"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
 	"context"
@@ -21,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
 	"github.com/spf13/cobra"
@@ -171,7 +175,7 @@ func listModels(ctx context.Context, f agentFlags) error {
 
 // exportDesign exports the design at path as f's export flags say.
 func exportDesign(path string, f agentFlags) error {
-	s, err := toolhost.LoadSession(path)
+	s, err := session.Load(path)
 	if err != nil {
 		return cliexit.Fail("agent", err)
 	}
@@ -207,7 +211,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 	exists := statErr == nil
 	if in == "" || docpath.Canonical(in) == docpath.Canonical(out) {
 		if exists {
-			_, err := toolhost.LoadDesign(out)
+			_, err := designfile.Load(out)
 			return err
 		}
 		return writeNewDesign(out)
@@ -216,7 +220,7 @@ func prepareAgentOutput(in, out string, force bool) error {
 	if err != nil {
 		return fmt.Errorf("read input: %w", err)
 	}
-	if _, err := toolhost.LoadDesign(in); err != nil {
+	if _, err := designfile.Load(in); err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
 	if exists && !force {
@@ -233,7 +237,8 @@ func writeNewDesign(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // G301: the folder the person asked to write a design into gets ordinary permissions
 		return fmt.Errorf("create output folder: %w", err)
 	}
-	return toolhost.WriteDesign(path, ble.NewDocument())
+	_, err := designfile.Write(path, ble.NewDocument())
+	return err
 }
 
 // agentStream prints an agent's activity as it happens. Tool calls are labelled
@@ -245,13 +250,11 @@ type agentStream struct {
 	tty     bool
 	midLine bool
 	spoke   bool
-	calls   map[string]*agent.Call
-	order   []string // call IDs in the order they started
-	usage   agent.Usage
+	turn    agentchat.Turn
 }
 
 func newAgentStream(w *os.File) *agentStream {
-	return &agentStream{w: w, tty: term.IsTerminal(int(w.Fd())), calls: map[string]*agent.Call{}}
+	return &agentStream{w: w, tty: term.IsTerminal(int(w.Fd())), turn: agentchat.NewTurn(time.Now())}
 }
 
 func (s *agentStream) endLine() {
@@ -264,9 +267,13 @@ func (s *agentStream) endLine() {
 func (s *agentStream) event(e agent.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e.Usage != nil {
-		s.usage = s.usage.Merge(*e.Usage)
+	var known *agent.Call
+	if e.Call != nil {
+		if c := s.call(e.Call.ID); c != nil {
+			known = new(*c)
+		}
 	}
+	s.turn.Apply(e, time.Now())
 	if e.Call == nil {
 		if e.NewMessage {
 			s.endLine()
@@ -276,18 +283,12 @@ func (s *agentStream) event(e agent.Event) {
 		s.midLine = !strings.HasSuffix(e.Text, "\n")
 		return
 	}
-	known, seen := s.calls[e.Call.ID]
-	call := e.Call
-	if seen {
-		call = known.Merge(*e.Call)
-	}
-	s.calls[call.ID] = call
-	if !seen {
-		s.order = append(s.order, call.ID)
+	call := s.call(e.Call.ID)
+	if known == nil {
 		s.endLine()
 		fmt.Fprintln(s.w, s.mark("•", "tool:"), call.Label())
 	}
-	if call.Status == agent.ToolFailed && (!seen || known.Status != agent.ToolFailed) {
+	if call.Status == agent.ToolFailed && (known == nil || known.Status != agent.ToolFailed) {
 		s.endLine()
 		reason := call.Error
 		if reason == "" {
@@ -295,6 +296,16 @@ func (s *agentStream) event(e agent.Event) {
 		}
 		fmt.Fprintln(s.w, s.mark("✗", "tool:"), call.Label()+":", reason)
 	}
+}
+
+// call is the turn's call with the ID, or nil.
+func (s *agentStream) call(id string) *agent.Call {
+	for _, step := range s.turn.Steps {
+		if step.Call != nil && step.Call.ID == id {
+			return step.Call
+		}
+	}
+	return nil
 }
 
 func (s *agentStream) mark(symbol, tag string) string {
@@ -324,11 +335,7 @@ func (s *agentStream) summary(text string) {
 func (s *agentStream) activity() ([]agent.Call, agent.Usage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	log := make([]agent.Call, len(s.order))
-	for i, id := range s.order {
-		log[i] = *s.calls[id]
-	}
-	return log, s.usage
+	return s.turn.Calls(), s.turn.Usage
 }
 
 func describeRequest(p agent.Permission) string {

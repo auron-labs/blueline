@@ -146,7 +146,7 @@ func TestImportCSSVariablesInAnAgentTurnIsOneUndoStep(t *testing.T) {
 	f := newUpdateFixture(t)
 	versions := recordVersions(f.h)
 	before := f.bytes()
-	token, err := f.h.beginTurn(&projects.Project{Name: "Example", Path: filepath.Dir(filepath.Dir(f.path))}, "")
+	token, err := f.h.beginTurnAs("", &projects.Project{Name: "Example", Path: filepath.Dir(filepath.Dir(f.path))}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

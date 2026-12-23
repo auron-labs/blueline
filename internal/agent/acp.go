@@ -5,6 +5,8 @@ package agent
 
 import (
 	"blueline/internal/applog"
+	"blueline/internal/buildinfo"
+	"blueline/internal/toolspec"
 	"context"
 	"encoding/json"
 	"errors"
@@ -249,6 +251,7 @@ func acpToolCall(call *acp.SessionUpdateToolCall) *Call {
 	described.Parent, described.Subagent = meta.ParentToolUseID, isSubagentTool(meta.ToolName)
 	described.Status, described.Error = acpStatus(call.Status, ToolRunning), acpFailure(call.Status, call.Content, call.RawOutput)
 	described.Kind, described.Server = acpKind(meta.ToolName, call.Kind)
+	described.Writes = writesWholeFile(meta.ToolName)
 	described.Input = inputJSON(call.RawInput)
 	describeResult(&described, call.Status, call.Content, call.Locations, call.RawOutput)
 	return &described
@@ -265,6 +268,7 @@ func acpToolCallUpdate(update *acp.SessionToolCallUpdate) *Call {
 		kind = *update.Kind
 	}
 	call.Kind, call.Server = acpKind(meta.ToolName, kind)
+	call.Writes = writesWholeFile(meta.ToolName)
 	call.Input = inputJSON(update.RawInput)
 	if update.Name != nil {
 		call.Name = *update.Name
@@ -298,7 +302,7 @@ func acpKind(toolName string, kind acp.ToolKind) (Kind, string) {
 	case acp.ToolKindExecute:
 		return KindCommand, ""
 	case acp.ToolKindFetch:
-		return KindWeb, ""
+		return KindFetch, ""
 	case acp.ToolKindThink, acp.ToolKindSwitchMode, acp.ToolKindOther:
 	}
 	return "", ""
@@ -507,7 +511,7 @@ func startACP(ctx context.Context, client *agentACPClient, provider Provider, di
 func initializeACP(ctx context.Context, conn *acp.ClientSideConnection) (acp.InitializeResponse, error) {
 	initialized, err := conn.Initialize(ctx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersion(acp.WireProtocolVersion),
-		ClientInfo:      &acp.Implementation{Name: "blueline", Version: "dev"},
+		ClientInfo:      &acp.Implementation{Name: toolspec.ServerName, Version: buildinfo.String()},
 		ClientCapabilities: acp.ClientCapabilities{Session: &acp.ClientSessionCapabilities{
 			Notices:    &acp.NoticeCapabilities{},
 			Compaction: &acp.CompactionCapabilities{},

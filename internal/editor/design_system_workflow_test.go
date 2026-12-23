@@ -2,10 +2,10 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/session"
-	"blueline/internal/toolhost"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -37,7 +37,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		}
 		saveSystemUIArtifact(t, catalogue, "romlin-"+section+"-cabinet.png")
 	}
-	d, err := toolhost.LoadDesign(consumerPath)
+	d, err := designfile.Load(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveBindingDocument(t, library, systemPath)
-	reopened, err := toolhost.LoadDesign(consumerPath)
+	reopened, err := designfile.Load(consumerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestRomlinSystemWorkflow(t *testing.T) {
 		t.Fatal("selected-mode export lost values or aliases", got)
 	}
 	saveBindingDocument(t, d, consumerPath)
-	if _, err := toolhost.LoadDesign(consumerPath); err != nil {
+	if _, err := designfile.Load(consumerPath); err != nil {
 		t.Fatal("final consumer reopen", err)
 	}
 }

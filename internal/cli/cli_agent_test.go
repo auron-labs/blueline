@@ -1,15 +1,15 @@
 package cli
 
 import (
-	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
 	"blueline/internal/daemon"
 	"blueline/internal/daemon/server"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/toolbus"
-	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -72,7 +72,7 @@ func newProjectDir(t *testing.T) (root, design string) {
 
 func frameNames(t *testing.T, path string) []string {
 	t.Helper()
-	d, err := toolhost.LoadDesign(path)
+	d, err := designfile.Load(path)
 	if err != nil {
 		t.Fatalf("%s is not a valid design: %v", path, err)
 	}
@@ -111,7 +111,7 @@ func TestAgentCommandDesignsAndSaves(t *testing.T) {
 	if inv.after("--cd") != root || inv.after("--model") != "fake-1" {
 		t.Fatalf("agent started with %v", inv.Args)
 	}
-	for _, want := range []string{agent.Instructions, "Current design: " + out, "Project: " + filepath.Base(root), "design a login"} {
+	for _, want := range []string{toolspec.AgentInstructions, "Current design: " + out, "Project: " + filepath.Base(root), "design a login"} {
 		if !strings.Contains(inv.Prompt, want) {
 			t.Fatalf("prompt lacks %q:\n%s", want, inv.Prompt)
 		}
@@ -123,7 +123,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	root, out := newProjectDir(t)
 	system := ble.NewDesignSystem("Acme")
 	system.Variables = map[string]*ble.Variable{"brand": {Type: "color", Value: "#1F6FEB"}}
-	if err := toolhost.WriteDesign(filepath.Join(root, ".blueline", "Acme.lib.ble"), system); err != nil {
+	if _, err := designfile.Write(filepath.Join(root, ".blueline", "Acme.lib.ble"), system); err != nil {
 		t.Fatal(err)
 	}
 	store, err := libraries.DefaultStore()
@@ -146,7 +146,7 @@ func TestAgentCommandAddsAndBindsALibraryWithTheLibraryTools(t *testing.T) {
 	if _, stderr, code := runCLI(t, "", "agent", "-o", out, "-p", "add Kit and bind it to Acme"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, stderr)
 	}
-	saved, err := toolhost.LoadDesign(out)
+	saved, err := designfile.Load(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestAgentCommandLeavesInputUnchanged(t *testing.T) {
 	installFakeCodex(t, "edit")
 	dir := t.TempDir()
 	in := filepath.Join(dir, "in.ble")
-	if err := toolhost.WriteDesign(in, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(in, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(in)
@@ -357,7 +357,7 @@ func useInProcessDaemon(t *testing.T) {
 func TestInteractiveCallsToolsThroughTheOwner(t *testing.T) {
 	useInProcessDaemon(t)
 	_, design := newProjectDir(t)
-	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	quote := func(v string) string { b, _ := json.Marshal(v); return string(b) }
@@ -409,7 +409,7 @@ func TestInteractiveCallsToolsThroughTheOwner(t *testing.T) {
 
 func TestInteractiveOutsideAProjectUsesAnInProcessHost(t *testing.T) {
 	design := filepath.Join(t.TempDir(), "loose.ble")
-	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	script := `execute {"input":"doc.create('frame', {name:'Home', x:0, y:0, width:200, height:100})"}` + "\nexit\n"
@@ -425,7 +425,7 @@ func TestInteractiveOutsideAProjectUsesAnInProcessHost(t *testing.T) {
 func TestExecRunsASnippetAndSaves(t *testing.T) {
 	useInProcessDaemon(t)
 	_, design := newProjectDir(t)
-	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	script := filepath.Join(t.TempDir(), "home.js")
@@ -452,7 +452,7 @@ func TestExecRunsASnippetAndSaves(t *testing.T) {
 
 func TestExecOutsideAProjectUsesAnInProcessHost(t *testing.T) {
 	design := filepath.Join(t.TempDir(), "loose.ble")
-	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, code := runCLI(t, `doc.create("frame", {name: "Home"})`, "exec", design, "-")
@@ -471,7 +471,7 @@ func TestExecOutsideAProjectUsesAnInProcessHost(t *testing.T) {
 func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
 	useInProcessDaemon(t)
 	root, design := newProjectDir(t)
-	if err := toolhost.WriteDesign(design, ble.NewDocument()); err != nil {
+	if _, err := designfile.Write(design, ble.NewDocument()); err != nil {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]string{"filePath": design, "input": `doc.create("frame", {name: "FromMCP"})`})

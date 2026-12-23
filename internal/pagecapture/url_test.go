@@ -1,8 +1,8 @@
-package toolhost
+package pagecapture
 
 import "testing"
 
-func TestNormalizeBrowserURL(t *testing.T) {
+func TestNormalizeURL(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"localhost:3000", "http://localhost:3000"},
 		{"  localhost:3000/app?x=1#top ", "http://localhost:3000/app?x=1#top"},
@@ -25,14 +25,14 @@ func TestNormalizeBrowserURL(t *testing.T) {
 		{"HTTPS://Example.com", "https://Example.com"},
 	}
 	for _, tt := range tests {
-		got, err := NormalizeBrowserURL(tt.in)
+		got, err := NormalizeURL(tt.in)
 		if err != nil || got != tt.want {
-			t.Errorf("NormalizeBrowserURL(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
+			t.Errorf("NormalizeURL(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
 		}
 	}
 }
 
-func TestNormalizeBrowserURLRejects(t *testing.T) {
+func TestNormalizeURLRejects(t *testing.T) {
 	for _, in := range []string{
 		"", "   ",
 		"file:///etc/passwd", "FILE:///etc/passwd",
@@ -42,8 +42,8 @@ func TestNormalizeBrowserURLRejects(t *testing.T) {
 		"http://example.com", "http://172.32.0.1", "http://8.8.8.8", "example.com:80:80",
 		"https://",
 	} {
-		if got, err := NormalizeBrowserURL(in); err == nil {
-			t.Errorf("NormalizeBrowserURL(%q) = %q; want an error", in, got)
+		if got, err := NormalizeURL(in); err == nil {
+			t.Errorf("NormalizeURL(%q) = %q; want an error", in, got)
 		}
 	}
 }

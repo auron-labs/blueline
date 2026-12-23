@@ -203,7 +203,7 @@ func TestCapComponentCandidateCapsOverridesAndSamplesAcrossFiles(t *testing.T) {
 		candidate.Overrides = append(candidate.Overrides, ble.ComponentOverride{Path: "x", Property: fmt.Sprintf("p%d", i), Values: values})
 	}
 
-	capped := capComponentCandidate(candidate)
+	capped := capComponentCandidateWithin(candidate, componentCandidatePayloadBytes)
 	if len(capped.Occurrences) != componentCandidateOccurrenceLimit || capped.OccurrencesOmitted != 4 {
 		t.Fatalf("occurrences = %+v omitted %d", capped.Occurrences, capped.OccurrencesOmitted)
 	}
@@ -232,7 +232,7 @@ func TestCapComponentCandidateKeepsLargePayloadsBounded(t *testing.T) {
 		candidate.Overrides = append(candidate.Overrides, ble.ComponentOverride{Path: "node", Property: fmt.Sprintf("property-%d", i), Values: values})
 	}
 
-	capped := capComponentCandidate(candidate)
+	capped := capComponentCandidateWithin(candidate, componentCandidatePayloadBytes)
 	raw, err := json.Marshal(capped)
 	if err != nil {
 		t.Fatal(err)
@@ -272,11 +272,11 @@ func TestComponentCandidateScanSkipsAndCachesMalformedSibling(t *testing.T) {
 	h := newTestHost(nil)
 	projectWithOpener(t, h, root)
 	_ = checkDesignResult(t, h, a)
-	element := h.componentScans.entries[docpath.Canonical(broken)]
-	if element == nil {
-		t.Fatalf("malformed sibling was not cached; entries = %+v", h.componentScans.entries)
+	item := h.componentScans.entries().Get(docpath.Canonical(broken))
+	if item == nil {
+		t.Fatalf("malformed sibling was not cached; entries = %v", h.componentScans.entries().Keys())
 	}
-	entry := element.Value.(*componentScanEntry)
+	entry := item.Value()
 	if entry.err == nil || entry.index != nil {
 		t.Fatalf("malformed sibling cache entry = %+v", entry)
 	}

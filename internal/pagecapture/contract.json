@@ -1,0 +1,5 @@
+{
+  "keepRepeats": 20,
+  "maxImageBytes": 8000000,
+  "pageChanged": "The page changed before an element was picked."
+}

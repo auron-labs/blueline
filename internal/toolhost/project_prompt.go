@@ -4,6 +4,7 @@ package toolhost
 // is sent with every request the agent gets for that project.
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/projects"
 	"errors"
 	"fmt"
@@ -58,7 +59,7 @@ func SetProjectPrompt(project projects.Project, text string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // a project folder is as readable as its designs
 		return fmt.Errorf("save project prompt: %w", err)
 	}
-	if err := os.WriteFile(path, []byte(text+"\n"), 0o644); err != nil { //nolint:gosec // as the designs beside it
+	if err := atomicfile.WriteFile(path, []byte(text+"\n"), 0o644); err != nil {
 		return fmt.Errorf("save project prompt: %w", err)
 	}
 	return nil

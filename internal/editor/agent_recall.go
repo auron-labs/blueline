@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"blueline/internal/agentchat"
 	"slices"
 	"strings"
 
@@ -18,30 +19,16 @@ type promptRecall struct {
 // sentPrompts returns the project's earlier requests, most recent first.
 func (p *agentPanel) sentPrompts() []string {
 	ordered := slices.Clone(p.conversations)
-	slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.updated.Compare(x.updated) })
+	slices.SortStableFunc(ordered, func(x, y *agentConversation) int { return y.Updated.Compare(x.Updated) })
 	var prompts []string
 	for _, conversation := range ordered {
-		for _, message := range slices.Backward(conversation.messages) {
-			if message.Role == "You" {
-				prompts = append(prompts, requestText(message.Text))
+		for _, message := range slices.Backward(conversation.Messages) {
+			if message.Role == agentchat.RolePerson {
+				prompts = append(prompts, agentchat.TypedText(message.Text))
 			}
 		}
 	}
 	return prompts
-}
-
-// requestText drops the selection, skill and attachment lines that startAgent
-// appends to what the person typed.
-func requestText(shown string) string {
-	lines := strings.Split(shown, "\n")
-	for len(lines) > 1 {
-		last := lines[len(lines)-1]
-		if !strings.HasPrefix(last, "Selection: ") && !strings.HasPrefix(last, "Skill: ") && !strings.HasPrefix(last, "Attached: ") {
-			break
-		}
-		lines = lines[:len(lines)-1]
-	}
-	return strings.Join(lines, "\n")
 }
 
 // recallKey steps through earlier messages with Up and Down, as a shell does,

@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"fmt"
 	"math"
 	"strconv"
@@ -50,16 +51,16 @@ func formatCost(cost float64, currency string) string {
 
 // replyFooterText is what the footer shows beside the copy button: when the
 // message was sent, then the tokens and cost the provider reported.
-func replyFooterText(message *agentMessage, when string) string {
+func replyFooterText(message *agentchat.Message, when string) string {
 	var parts []string
-	if !message.at.IsZero() {
+	if !message.At.IsZero() {
 		parts = append(parts, when)
 	}
-	if tokens := message.usage.InputTokens + message.usage.OutputTokens; tokens > 0 {
+	if tokens := message.Usage.InputTokens + message.Usage.OutputTokens; tokens > 0 {
 		parts = append(parts, formatTokens(tokens)+" tokens")
 	}
-	if message.usage.Currency != "" {
-		parts = append(parts, formatCost(message.usage.Cost, message.usage.Currency))
+	if message.Usage.Currency != "" {
+		parts = append(parts, formatCost(message.Usage.Cost, message.Usage.Currency))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -89,7 +90,7 @@ func meterLabel(u agent.Usage) string {
 // popover above the composer card. It shows only once usage has been reported.
 func (a *editorApp) usageMeter(colors agentPalette, card ui.Element) {
 	p := a.panel()
-	total := live(func() agent.Usage { return p.conversation().totalUsage(p.usage) })
+	total := live(func() agent.Usage { return p.conversation().TotalUsage(p.turn.Usage) })
 	ui.DynamicOn(total, func(usage agent.Usage) {
 		label := meterLabel(usage)
 		if label == "" {

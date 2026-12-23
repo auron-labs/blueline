@@ -5,6 +5,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"fmt"
 	"time"
 
@@ -55,17 +56,17 @@ func formatClock(d time.Duration) string {
 
 // stepsSpan is the time from the first of a finished group's steps starting to
 // the last finishing, zero when a step was not timed.
-func stepsSpan(steps []agentStep, group []int) time.Duration {
+func stepsSpan(steps []agentchat.Step, group []int) time.Duration {
 	var first, last time.Time
 	for _, i := range group {
-		started := steps[i].started
+		started := steps[i].Started
 		if started.IsZero() {
 			return 0
 		}
 		if first.IsZero() || started.Before(first) {
 			first = started
 		}
-		if ended := started.Add(steps[i].took); ended.After(last) {
+		if ended := started.Add(steps[i].Took); ended.After(last) {
 			last = ended
 		}
 	}
@@ -89,7 +90,7 @@ func (a *editorApp) liveTurnHeader(clock *ui.Signal[time.Time], colors agentPale
 		turnHeader(colors, func() {
 			components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
 			components.Text(label).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
-			ui.Text(runningTime(clock, p.started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
+			ui.Text(runningTime(clock, p.turn.Started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
 			ui.Row().Style(s.Grow(1))
 			switch {
 			case !progress.asked && progress.waiting > 0:
@@ -114,22 +115,22 @@ type turnProgress struct {
 func (p *agentPanel) turnProgress() turnProgress {
 	var progress turnProgress
 	waiting := map[string]bool{}
-	for _, perm := range p.pending {
-		if perm.request.Parent == "" {
+	for _, perm := range p.turn.Pending {
+		if perm.Request.Parent == "" {
 			progress.asked = true
 		} else {
-			waiting[perm.request.Parent] = true
+			waiting[perm.Request.Parent] = true
 		}
 	}
 	progress.waiting = len(waiting)
-	for _, step := range p.live {
-		if step.call == nil {
+	for _, step := range p.turn.Steps {
+		if step.Call == nil {
 			continue
 		}
-		if step.call.Parent == "" {
+		if step.Call.Parent == "" {
 			progress.steps++
 		}
-		if step.call.Background && step.call.Status == agent.ToolRunning {
+		if step.Call.Background && step.Call.Status == agent.ToolRunning {
 			progress.background++
 		}
 	}
@@ -141,10 +142,10 @@ func needsYou(n int) string { return count(n, "needs you", "need you") }
 
 // agentWorked heads a finished turn: how long the agent worked and when it
 // finished, opening the steps it took.
-func agentWorked(message *agentMessage, colors agentPalette) {
+func agentWorked(message *agentchat.Message, colors agentPalette) {
 	label := "Steps"
-	if message.took > 0 {
-		label = "Worked for " + formatTook(message.took)
+	if message.Took > 0 {
+		label = "Worked for " + formatTook(message.Took)
 	}
 	header := func(chevron *ui.SVG) {
 		turnHeader(colors, func() {
@@ -153,8 +154,8 @@ func agentWorked(message *agentMessage, colors agentPalette) {
 				components.Icon(chevron).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
 			}
 			ui.Row().Style(s.Grow(1))
-			if !message.at.IsZero() {
-				components.Text(message.at.Local().Format("15:04")).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
+			if !message.At.IsZero() {
+				components.Text(message.At.Local().Format("15:04")).Style(s.FontSize(12), s.TextColor(colors.muted), s.SingleLine(true))
 			}
 		})
 	}
@@ -163,11 +164,11 @@ func agentWorked(message *agentMessage, colors agentPalette) {
 		return
 	}
 	chevron, action := lucide.ChevronRight(), "Show steps: "
-	if message.open {
+	if message.Open {
 		chevron, action = lucide.ChevronDown(), "Hide steps: "
 	}
 	components.Button("", components.ButtonGhost).Key("worked").Label(action+label).Style(s.Width(s.Fill), s.Height(32), s.Padding(0), s.Radius(0), s.Justify(s.Start)).
-		OnClick(func() { message.open = !message.open }).Children(func() { header(chevron) })
+		OnClick(func() { message.Open = !message.Open }).Children(func() { header(chevron) })
 }
 
 // timelineToggle is the button around a timeline row that opens to more.

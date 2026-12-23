@@ -5,6 +5,7 @@ import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/cliexit"
+	"blueline/internal/designfile"
 	"blueline/internal/toolhost"
 	"bytes"
 	"context"
@@ -34,7 +35,7 @@ func (fakeAgent) Check(string) error { return nil }
 
 func (f fakeAgent) Run(_ context.Context, req Request, _ *os.File) ([]agent.Call, agent.Usage, error) {
 	if _, err := os.Stat(req.Design); errors.Is(err, os.ErrNotExist) {
-		if err := toolhost.WriteDesign(req.Design, ble.NewDocument()); err != nil {
+		if _, err := designfile.Write(req.Design, ble.NewDocument()); err != nil {
 			return nil, agent.Usage{}, err
 		}
 	}
@@ -211,7 +212,7 @@ func TestEvalImportsSeedAndItsSystemBeforeRunningAgent(t *testing.T) {
 	if m.Exit != 0 || !slices.Equal(m.Designs, []string{"romlin.ble"}) || m.Seed != seed {
 		t.Fatalf("seeded run = %+v", m)
 	}
-	doc, err := toolhost.LoadDesign(filepath.Join(run, ".blueline", "romlin.ble"))
+	doc, err := designfile.Load(filepath.Join(run, ".blueline", "romlin.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}

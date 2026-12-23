@@ -7,6 +7,7 @@ package libraries
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"encoding/json"
@@ -74,7 +75,7 @@ func readVendored(dir string) Vendored {
 		return lib
 	}
 	lib.Path = path
-	doc, err := parseFile(path)
+	doc, err := designfile.Load(path)
 	if err != nil {
 		lib.Err = err
 		return lib
@@ -224,7 +225,7 @@ func BoundTo(p projects.Project, systemPath string) ([]string, error) {
 		if lib.Err != nil {
 			continue
 		}
-		doc, err := parseFile(lib.Path)
+		doc, err := designfile.Load(lib.Path)
 		if err != nil {
 			continue
 		}

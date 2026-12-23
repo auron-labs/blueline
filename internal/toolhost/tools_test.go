@@ -3,6 +3,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"bytes"
 	"encoding/json"
 	"image"
@@ -16,9 +17,9 @@ import (
 )
 
 func TestToolTableAndDefinitionsAgree(t *testing.T) {
-	definitions, err := toolDefinitions()
-	if err != nil {
-		t.Fatal(err)
+	definitions := map[string]bool{}
+	for _, spec := range toolspec.Tools() {
+		definitions[spec.Name] = true
 	}
 	seen := map[string]bool{}
 	for _, tl := range tools {
@@ -27,12 +28,12 @@ func TestToolTableAndDefinitionsAgree(t *testing.T) {
 		}
 		seen[tl.name] = true
 		if tl.internal {
-			if definitions[tl.name] != nil {
+			if definitions[tl.name] {
 				t.Errorf("internal tool %s is defined in mcp_tools.json", tl.name)
 			}
 			continue
 		}
-		if definitions[tl.name] == nil {
+		if !definitions[tl.name] {
 			t.Errorf("tool %s has no definition in mcp_tools.json", tl.name)
 		}
 	}

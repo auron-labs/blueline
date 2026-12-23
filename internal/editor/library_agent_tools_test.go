@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
@@ -35,7 +36,7 @@ func TestAgentToolsAddUseBindAndPlaceALibrary(t *testing.T) {
 			map[string]any{"value": "#FFB703", "theme": map[string]any{"mode": "Dark"}},
 		}},
 	}
-	if err := toolhost.WriteDesign(filepath.Join(projects.DesignDir(root), "Acme.lib.ble"), system); err != nil {
+	if _, err := designfile.Write(filepath.Join(projects.DesignDir(root), "Acme.lib.ble"), system); err != nil {
 		t.Fatal(err)
 	}
 	store := libraries.Store{Root: filepath.Join(t.TempDir(), "libraries")}

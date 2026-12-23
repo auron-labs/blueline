@@ -2,10 +2,12 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/projects"
 	"blueline/internal/session"
+	"blueline/internal/toolspec"
 	"bytes"
 	"encoding/json"
 	"path/filepath"
@@ -25,7 +27,7 @@ func TestAgentTurnGroupsEditsPerDesign(t *testing.T) {
 	cs := connectMCP(t, h)
 
 	// The MCP server identifies itself with the turn token it was launched with.
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +87,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	h := newTestHost(nil)
 	versions := recordVersions(h)
 	testEnv(h).open = func(path string) (string, error) {
-		doc, err := LoadDesign(path)
+		doc, err := designfile.Load(path)
 		if err != nil {
 			return "", err
 		}
@@ -104,7 +106,7 @@ func TestCreateDesignForAgentTurn(t *testing.T) {
 	if _, err := create("", "Sign in", "Romlin"); err == nil {
 		t.Fatal("create_design worked outside an agent turn")
 	}
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,11 +183,7 @@ func TestToolNamesAreTheMCPTools(t *testing.T) {
 			t.Errorf("tool names lack %q: %v", want, names)
 		}
 	}
-	definitions, err := toolDefinitions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(definitions) != len(names) {
+	if definitions := toolspec.Tools(); len(definitions) != len(names) {
 		t.Errorf("%d tools are allowed but the server offers %d", len(names), len(definitions))
 	}
 }
@@ -204,7 +202,7 @@ func TestTurnReportsTouchedScreens(t *testing.T) {
 	}
 	s := session.New(doc)
 	h := newTestHost(map[string]*session.Session{"/p/a.ble": s})
-	token, err := h.beginTurn(nil, "/p/a.ble")
+	token, err := h.beginTurnAs("", nil, "/p/a.ble")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
@@ -132,7 +133,7 @@ func (h *Host) libraryDocument(path string) (*ble.Document, error) {
 	if s := h.Session(path); s != nil {
 		return s.Doc, nil
 	}
-	return LoadDesign(path)
+	return designfile.Load(path)
 }
 
 type componentEntry struct {

@@ -88,6 +88,7 @@ func (h *Host) publishLibrary(path string, s *session.Session) {
 	}
 }
 
+// pathOf is the path s is open under, or "" when the host does not hold it.
 func (h *Host) pathOf(s *session.Session) string {
 	for path, open := range h.sessions {
 		if open == s {

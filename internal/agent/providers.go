@@ -74,10 +74,6 @@ func CurrentProviderName(name string, providers []Provider) string {
 	return name
 }
 
-// toolServerName is how agents see Blueline's MCP server; ACP agents prefix tool
-// names with it, which permission requests are matched on.
-const toolServerName = "blueline"
-
 // ToolServer is the stdio MCP server an agent launches to reach Blueline's tools:
 // `blueline-cli mcp`.
 type ToolServer struct {

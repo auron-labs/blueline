@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 // dom_pick.js needs layout, which no DOM library here provides, so these
 // tests run it against a small stand-in for the pieces it touches.
-const pickSource = readFileSync(new URL("../../internal/toolhost/dom_pick.js", import.meta.url), "utf8");
+const pickSource = readFileSync(new URL("../../internal/pagecapture/dom_pick.js", import.meta.url), "utf8");
 
 type Rect = { left: number; top: number; width: number; height: number };
 
@@ -147,7 +147,7 @@ function startPick(doc: FakeDocument, pickOptions: Record<string, unknown> = {})
   };
   const context = vm.createContext({ window, document: doc, getComputedStyle: computedStyle, setTimeout, clearTimeout });
   vm.runInContext(`(${pickSource})("pick", ${JSON.stringify(pickOptions)})`, context);
-  const result = window.pick as { state: string; el: unknown; cancel: () => void };
+  const result = window.pick as { state: string; el: unknown; settled: Promise<string>; cancel: () => void };
   const fire = (type: string, x: number, y: number, target: FakeElement) =>
     listeners.get(type)?.({
       type,
@@ -204,7 +204,7 @@ test("frames ignore the pointer while picking and get their own style back after
   expect(styled.style.getPropertyPriority("pointer-events")).toBe("");
 });
 
-test("clicking over a readable frame picks the element inside it", () => {
+test("clicking over a readable frame picks the element inside it", async () => {
   const doc = new FakeDocument();
   const body = new FakeElement("BODY", doc);
   doc.hit = () => body;
@@ -221,6 +221,7 @@ test("clicking over a readable frame picks the element inside it", () => {
   fire("click", 150, 80, body);
 
   expect(result.state).toBe("picked");
+  expect(await result.settled).toBe("picked");
   expect(result.el).toBe(card);
   expect(asked).toEqual([50, 30]);
 });
@@ -455,7 +456,7 @@ test("after a pick the bar reports progress until it is disposed", () => {
   expect(bar.isConnected).toBe(false);
 });
 
-test("starting a picker replaces the one already running under the token", () => {
+test("starting a picker replaces the one already running under the token", async () => {
   const { doc, item } = listPage();
   const first = startPick(doc, { toolbar: true });
   const firstBar = barOf(doc);
@@ -463,6 +464,7 @@ test("starting a picker replaces the one already running under the token", () =>
   vm.runInContext(`(${pickSource})("pick", { toolbar: true })`, context);
 
   expect(first.result.state).toBe("cancelled");
+  expect(await first.result.settled).toBe("cancelled");
   expect(firstBar.isConnected).toBe(false);
   const second = first.window.pick as { state: string };
   expect(second).not.toBe(first.result);

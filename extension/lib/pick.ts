@@ -1,14 +1,16 @@
 // State and messages for picking one element in a tab. The capture itself
 // goes straight to the import callback; session storage only ever holds the
 // small job and its outcome.
+import capture from "../../internal/pagecapture/contract.json";
+
 export const PICK_RESULT_TYPE = "blueline:pick-result";
 export const PICKING_HELP = "Click an element in the page. ↑ selects its parent. Esc cancels.";
 export const PICK_SENDING = "Sending the picked element to Blueline…";
 export const PICK_IN_PROGRESS = "Already starting a pick in this tab.";
 // The token the page script keeps its picker under, in the extension's
-// isolated world. It matches elementCaptureScript.
+// isolated world.
 export const PICK_TOKEN = "__blueline_extension_pick";
-export const PAGE_CHANGED = "The page changed before an element was picked.";
+export const PAGE_CHANGED = capture.pageChanged;
 export const PICK_STOPPED = "The pick stopped before an element was sent. Pick again.";
 
 export type DesignTarget = { filePath: string } | { designName: string };

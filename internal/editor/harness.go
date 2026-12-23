@@ -6,6 +6,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/libraries"
@@ -202,11 +203,11 @@ func HarnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 		return nil, nil, err
 	}
 	conversation := a.panel().conversation()
-	conversation.messages = append(conversation.messages,
-		agentMessage{Role: "You", Text: "Add a settings screen next to this one"},
-		agentMessage{Role: "Agent", Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), took: 48 * time.Second, at: time.Now(), open: true},
+	conversation.Messages = append(conversation.Messages,
+		agentchat.Message{Role: agentchat.RolePerson, Text: "Add a settings screen next to this one"},
+		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now(), Open: true},
 	)
-	harnessTime(conversation.messages[len(conversation.messages)-1].Steps, time.Now().Add(-time.Minute))
+	harnessTime(conversation.Messages[len(conversation.Messages)-1].Steps, time.Now().Add(-time.Minute))
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -217,10 +218,10 @@ func HarnessAgentWorking(fixtures string) (view func(), cleanup func(), err erro
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running, a.panel().started = true, time.Now().Add(-harnessElapsed)
-	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Add a settings screen next to this one"})
-	a.panel().live = harnessAgentSteps(true)
-	harnessTime(a.panel().live, a.panel().started)
+	a.panel().running, a.panel().turn.Started = true, time.Now().Add(-harnessElapsed)
+	a.panel().conversation().Messages = append(a.panel().conversation().Messages, agentchat.Message{Role: agentchat.RolePerson, Text: "Add a settings screen next to this one"})
+	a.panel().turn.Steps = harnessAgentSteps(true)
+	harnessTime(a.panel().turn.Steps, a.panel().turn.Started)
 	return inWindow(a.view), cleanup, nil
 }
 
@@ -243,29 +244,29 @@ func harnessPermission(fixtures string, request agent.Permission) (view func(), 
 	if err != nil {
 		return nil, nil, err
 	}
-	a.panel().running, a.panel().started = true, time.Now().Add(-harnessElapsed)
-	a.panel().conversation().messages = append(a.panel().conversation().messages, agentMessage{Role: "You", Text: "Clean up the build output and remove the old settings design"})
-	a.panel().live = harnessAgentSteps(true)[:2]
-	harnessTime(a.panel().live, a.panel().started)
-	perm := newAgentPermission(request, turnAllowance{})
-	a.panel().pending = []*agentPermission{perm}
+	a.panel().running, a.panel().turn.Started = true, time.Now().Add(-harnessElapsed)
+	a.panel().conversation().Messages = append(a.panel().conversation().Messages, agentchat.Message{Role: agentchat.RolePerson, Text: "Clean up the build output and remove the old settings design"})
+	a.panel().turn.Steps = harnessAgentSteps(true)[:2]
+	harnessTime(a.panel().turn.Steps, a.panel().turn.Started)
+	perm := agentchat.NewQuestion(request, agentchat.Allowance{}, time.Now())
+	a.panel().turn.Pending = []*agentchat.Question{perm}
 	go func() {
-		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 allow for the turn)", "title", request.Title, "answer", <-perm.reply)
+		slog.Info("harness: permission answered (0 deny, 1 allow once, 2 allow for the turn)", "title", request.Title, "answer", <-perm.Reply())
 	}()
 	return inWindow(a.view), cleanup, nil
 }
 
-func harnessAgentSteps(working bool) []agentStep {
-	steps := []agentStep{
-		{text: "I'll check the project and its design system first."},
-		{call: &agent.Call{ID: "1", Name: "get_app_state", Kind: agent.KindDesign, Status: agent.ToolDone}},
-		{call: &agent.Call{ID: "2", Name: "create_design", Kind: agent.KindDesign, Description: "Create the settings design with the Romlin system", Status: agent.ToolDone}},
-		{call: &agent.Call{ID: "3", Name: "execute", Kind: agent.KindDesign, Description: "Lay out the profile and notification sections", Status: agent.ToolDone}},
+func harnessAgentSteps(working bool) []agentchat.Step {
+	steps := []agentchat.Step{
+		{Text: "I'll check the project and its design system first."},
+		{Call: &agent.Call{ID: "1", Name: "get_app_state", Kind: agent.KindDesign, Status: agent.ToolDone}},
+		{Call: &agent.Call{ID: "2", Name: "create_design", Kind: agent.KindDesign, Description: "Create the settings design with the Romlin system", Status: agent.ToolDone}},
+		{Call: &agent.Call{ID: "3", Name: "execute", Kind: agent.KindDesign, Description: "Lay out the profile and notification sections", Status: agent.ToolDone}},
 	}
 	if working {
-		return append(steps, agentStep{call: &agent.Call{ID: "4", Name: "execute", Kind: agent.KindDesign, Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
+		return append(steps, agentchat.Step{Call: &agent.Call{ID: "4", Name: "execute", Kind: agent.KindDesign, Description: "Bind the card fills to palette tokens", Status: agent.ToolRunning}})
 	}
-	return append(steps, agentStep{call: &agent.Call{
+	return append(steps, agentchat.Step{Call: &agent.Call{
 		ID: "4", Name: "save", Status: agent.ToolFailed,
 		Error: "save settings.ble: open /project/.blueline/settings.ble: permission denied\nThe design has unsaved changes. Fix the file's permissions and save again.\nNo changes were written to disk.\nPath: /project/.blueline/settings.ble\nMode: -r--r--r--",
 	}})
@@ -286,9 +287,9 @@ func newHarnessAgentPanel(fixtures string) (*editorApp, func(), error) {
 		DefaultModel: "gpt-6.1-sol",
 		Efforts:      efforts,
 	}
-	a.panel().conversations = []*agentConversation{{id: "harness", created: time.Now(), updated: time.Now(), messages: []agentMessage{
-		{Role: "You", Text: "Add a short welcome line under the title using the body text style."},
-		{Role: "Agent", Text: "Added a welcome line below the title, bound to type.body.\nApplied as one undo step."},
+	a.panel().conversations = []*agentConversation{{ID: "harness", Created: time.Now(), Updated: time.Now(), Messages: []agentchat.Message{
+		{Role: agentchat.RolePerson, Text: "Add a short welcome line under the title using the body text style."},
+		{Role: agentchat.RoleAgent, Text: "Added a welcome line below the title, bound to type.body.\nApplied as one undo step."},
 	}}}
 	a.panel().selected = "harness"
 	a.panel().scope = a.agentHistoryDir()

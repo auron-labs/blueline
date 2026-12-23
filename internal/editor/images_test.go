@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"blueline/internal/toolhost"
+	"blueline/internal/designfile"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,7 +12,7 @@ func TestOpeningReportsMissingFiles(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"version":"1","children":[{"id":"image","type":"rectangle","width":10,"height":10,"fill":{"type":"image","url":"missing.png","mode":"cover"}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := toolhost.LoadDesign(path)
+	doc, err := designfile.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}

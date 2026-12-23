@@ -7,9 +7,12 @@ package extapi
 import (
 	"blueline/internal/buildinfo"
 	"blueline/internal/httpjson"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/toolbus"
+	"blueline/internal/toolspec"
 	"crypto/subtle"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,15 +24,27 @@ import (
 	"time"
 )
 
-// DefaultAddr is where the API listens; fixed so the extension needs no discovery.
-const DefaultAddr = "127.0.0.1:7421"
+//go:embed extension.json
+var extensionJSON []byte
 
-const (
-	// ClientID names the extension's calls to the tool host.
-	ClientID = "browser-extension"
-	// maxBody is the capture's own 8 MB cap plus room for the request around it.
-	maxBody = 16 << 20
-)
+// DefaultAddr is where the API listens; fixed so the extension needs no
+// discovery. The extension's build reads the same file.
+var DefaultAddr = func() string {
+	var c struct {
+		Addr string `json:"addr"`
+	}
+	if err := json.Unmarshal(extensionJSON, &c); err != nil {
+		panic("extapi: extension.json: " + err.Error())
+	}
+	return c.Addr
+}()
+
+// ClientID names the extension's calls to the tool host.
+const ClientID = "browser-extension"
+
+// maxBody fits a capture holding one image at the capture's own size cap,
+// with as much again for the layers around it.
+var maxBody = 2 * int64(pagecapture.MaxImageBytes)
 
 // Server is a listening API.
 type Server struct {
@@ -172,7 +187,7 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Decode(w, r, &body, maxBody) {
 		return
 	}
-	result, err := s.call(ClientID, body.Project, "import_page", toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
+	result, err := s.call(ClientID, body.Project, toolspec.ImportPage, toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
 	if err != nil {
 		fail(w, err)
 		return

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"blueline/internal/daemon"
 	"blueline/internal/daemon/server"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -208,7 +209,7 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) []string {
 
 func nodeCount(t *testing.T, path string) int {
 	t.Helper()
-	d, err := toolhost.LoadDesign(path)
+	d, err := designfile.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}

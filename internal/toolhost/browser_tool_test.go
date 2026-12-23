@@ -3,6 +3,7 @@ package toolhost
 import (
 	"blueline/internal/ble"
 	"blueline/internal/history"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"bytes"
@@ -29,27 +30,30 @@ type stubPage struct {
 	loaded   []string
 	scripts  []string
 	finalURL string
-	shot     PageShot
+	shot     pagecapture.Shot
 	shotErr  error
-	shots    []ShotScope
+	shots    []pagecapture.ShotScope
 	shotRoot []string
 }
 
-func (p *stubPage) Capture(_ context.Context, scope ShotScope, rootExpr string) (PageShot, error) {
+func (p *stubPage) Capture(_ context.Context, scope pagecapture.ShotScope, rootExpr string) (pagecapture.Shot, error) {
 	p.shots = append(p.shots, scope)
 	p.shotRoot = append(p.shotRoot, rootExpr)
 	return p.shot, p.shotErr
 }
 
+// The capture and read scripts are told apart by their parameters.
+const captureScript, readScript = "findOnly", "MAX_TEXT"
+
 func (p *stubPage) EvalContext(_ context.Context, code string) (any, error) {
 	p.scripts = append(p.scripts, code)
-	if p.noMatch && (strings.Contains(code, domCaptureJS) || strings.Contains(code, domReadJS)) {
-		return nil, &PageScriptError{Message: "no element matches .missing"}
+	if p.noMatch && (strings.Contains(code, captureScript) || strings.Contains(code, readScript)) {
+		return nil, &pagecapture.ScriptError{Message: "no element matches .missing"}
 	}
 	switch {
-	case strings.Contains(code, domCaptureJS):
+	case strings.Contains(code, captureScript):
 		return map[string]any{"json": string(p.capture), "timing": map[string]any{"walk": 1.0}, "nodes": 1.0}, nil
-	case strings.Contains(code, domReadJS):
+	case strings.Contains(code, readScript):
 		return p.read, nil
 	}
 	return map[string]any{"url": p.finalURL, "title": p.title}, nil
@@ -65,7 +69,7 @@ type stubSurface struct {
 	opens int
 }
 
-func (s *stubSurface) openBrowser() (BrowserPage, error) {
+func (s *stubSurface) openBrowser() (pagecapture.Page, error) {
 	s.opens++
 	return s.page, nil
 }
@@ -76,7 +80,7 @@ func browserToolHost(t *testing.T) (*Host, *session.Session, *stubSurface) {
 	surface := &stubSurface{page: &stubPage{capture: readCapture(t), title: "Sample", finalURL: "http://localhost:3000/"}}
 	path := filepath.Join(t.TempDir(), ".blueline", "a.ble")
 	h := newTestHost(map[string]*session.Session{path: s})
-	testEnv(h).browser = func(*session.Session) (BrowserPage, error) { return surface.openBrowser() }
+	testEnv(h).browser = func(*session.Session) (pagecapture.Page, error) { return surface.openBrowser() }
 	return h, s, surface
 }
 
@@ -177,7 +181,7 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 	if textContext == "" {
 		t.Fatal("imported text has no source tag")
 	}
-	if !strings.Contains(surface.page.scripts[0], "document.documentElement") || !strings.HasSuffix(surface.page.scripts[0], ", true, 20, false)") {
+	if !strings.Contains(surface.page.scripts[0], "document.documentElement") || !strings.HasSuffix(surface.page.scripts[0], ", true, 20, false, 8000000)") {
 		t.Fatal("a full-page import did not capture the page")
 	}
 
@@ -185,7 +189,7 @@ func TestBrowserToolImportsAPageAndAnElement(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := surface.page.scripts[len(surface.page.scripts)-1]
-	if !strings.Contains(last, `".card"`) || !strings.HasSuffix(last, ", false, 20, false)") || len(s.Doc.Children) != 2 {
+	if !strings.Contains(last, `".card"`) || !strings.HasSuffix(last, ", false, 20, false, 8000000)") || len(s.Doc.Children) != 2 {
 		t.Fatalf("an element import captured %.120s into %d top-level nodes", last, len(s.Doc.Children))
 	}
 
@@ -205,7 +209,7 @@ func TestBrowserToolImportReportsTrimmedRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := surface.page.scripts[len(surface.page.scripts)-1]; !strings.HasSuffix(last, ", true, 5, false)") {
+	if last := surface.page.scripts[len(surface.page.scripts)-1]; !strings.HasSuffix(last, ", true, 5, false, 8000000)") {
 		t.Fatalf("maxRepeats 5 ran %.80s", last[len(last)-40:])
 	}
 	got := res.(map[string]any)
@@ -225,7 +229,7 @@ func samplePNG(t *testing.T, w, h int) []byte {
 
 func TestBrowserToolReturnsAScreenshotWithoutChangingTheDesign(t *testing.T) {
 	h, s, surface := browserToolHost(t)
-	surface.page.shot = PageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10}
+	surface.page.shot = pagecapture.Shot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10}
 	res, err := callBrowser(h, map[string]any{"action": "return-screenshot", "target": "query", "querySelector": ".card"})
 	if err != nil {
 		t.Fatal(err)
@@ -234,10 +238,10 @@ func TestBrowserToolReturnsAScreenshotWithoutChangingTheDesign(t *testing.T) {
 	if !ok || img.MimeType != "image/png" || !bytes.Equal(img.Data, surface.page.shot.PNG) || img.Info["width"] != 20.0 {
 		t.Fatalf("return-screenshot returned %+v", res)
 	}
-	if surface.page.shots[0] != ShotElement || !strings.Contains(surface.page.shotRoot[0], `".card"`) {
+	if surface.page.shots[0] != pagecapture.ShotElement || !strings.Contains(surface.page.shotRoot[0], `".card"`) {
 		t.Fatalf("captured %v of %v", surface.page.shots, surface.page.shotRoot)
 	}
-	if _, err := callBrowser(h, map[string]any{"action": "return-screenshot"}); err != nil || surface.page.shots[1] != ShotPage {
+	if _, err := callBrowser(h, map[string]any{"action": "return-screenshot"}); err != nil || surface.page.shots[1] != pagecapture.ShotPage {
 		t.Fatalf("a default target did not capture the page: %v, %v", surface.page.shots, err)
 	}
 	if s.Doc.NodeCount() != 0 || s.WS.UndoDepth() != 0 {
@@ -253,7 +257,7 @@ func TestBrowserToolReturnsAScreenshotWithoutChangingTheDesign(t *testing.T) {
 func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 	h, s, surface := browserToolHost(t)
 	dir := s.Doc.Dir()
-	surface.page.shot = PageShot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10, URL: "http://localhost:3000/login"}
+	surface.page.shot = pagecapture.Shot{PNG: samplePNG(t, 40, 20), Width: 20, Height: 10, URL: "http://localhost:3000/login"}
 	res, err := callBrowser(h, map[string]any{"action": "screenshot-to-canvas"})
 	if err != nil {
 		t.Fatal(err)
@@ -281,10 +285,10 @@ func TestBrowserToolPlacesAScreenshotOnTheCanvas(t *testing.T) {
 
 func TestBrowserToolImportsWithinAnAgentTurn(t *testing.T) {
 	h, s, _ := browserToolHost(t)
-	path := h.pathOfSession(s)
+	path := h.pathOf(s)
 	project := projects.Project{Name: "P", Path: filepath.Dir(filepath.Dir(path))}
 	versions := recordVersions(h)
-	token, err := h.beginTurn(&project, "")
+	token, err := h.beginTurnAs("", &project, "")
 	if err != nil {
 		t.Fatal(err)
 	}

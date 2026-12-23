@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"sync/atomic"
 	"time"
 
@@ -130,10 +131,14 @@ func serveToolSocket(handler toolbus.Handler) {
 	}()
 }
 
-// extensionPortTaken reports that the app owns the tool socket but another
-// program holds the browser extension's port.
-func extensionPortTaken() bool {
-	return toolSocketClaim.Load() != nil && extensionAPI.Load() == nil
+// takenExtensionPort is the browser extension's port when the app owns the
+// tool socket but another program holds that port, and "" otherwise.
+func takenExtensionPort() string {
+	if toolSocketClaim.Load() == nil || extensionAPI.Load() != nil {
+		return ""
+	}
+	_, port, _ := net.SplitHostPort(extapi.DefaultAddr)
+	return port
 }
 
 const toolSocketWait = 3 * time.Second

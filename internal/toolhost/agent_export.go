@@ -5,6 +5,7 @@ package toolhost
 // open comments of every frame.
 
 import (
+	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
@@ -82,7 +83,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(filepath.Join(dir, image), data, 0o644); err != nil { //nolint:gosec // G306: exported images in the person's project get ordinary permissions
+		if err := atomicfile.WriteFile(filepath.Join(dir, image), data, 0o644); err != nil {
 			return nil, fmt.Errorf("write frame image: %w", err)
 		}
 		b := s.Layout().Boxes[e]
@@ -123,7 +124,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 	if err != nil {
 		return nil, fmt.Errorf("encode manifest: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, agentManifestName), append(raw, '\n'), 0o644); err != nil { //nolint:gosec // G306: the manifest in the person's project gets ordinary permissions
+	if err := atomicfile.WriteFile(filepath.Join(dir, agentManifestName), append(raw, '\n'), 0o644); err != nil {
 		return nil, fmt.Errorf("write manifest: %w", err)
 	}
 	return m, nil
@@ -189,7 +190,7 @@ func ExportProjectForAgents(path, dir string, scale float64) (string, error) {
 		if d.System || d.Screens == 0 {
 			continue
 		}
-		s, err := LoadSession(d.Path)
+		s, err := session.Load(d.Path)
 		if err != nil {
 			return "", err
 		}

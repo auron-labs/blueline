@@ -20,7 +20,7 @@ func TestCommentToolsAreOneUndoStepPerAgentTurn(t *testing.T) {
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, s)
 	project := projects.Project{Name: "P", Path: root}
-	token, err := h.beginTurn(&project, path)
+	token, err := h.beginTurnAs("", &project, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestExportForAgentsStaysInsideTheTurnsProject(t *testing.T) {
 	testEnv(h).record = func(string, []byte, history.Reason) {}
 	h.RegisterSession("", path, commentSession(t))
 	project := projects.Project{Name: "P", Path: root}
-	token, err := h.beginTurn(&project, path)
+	token, err := h.beginTurnAs("", &project, path)
 	if err != nil {
 		t.Fatal(err)
 	}

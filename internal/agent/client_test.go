@@ -248,6 +248,17 @@ echo "$mode: $(cat)" > "$out"
 	}
 }
 
+func TestCodexFileChangeThatOnlyAddsWritesWholeFiles(t *testing.T) {
+	var events []Event
+	stream := `{"type":"item.completed","item":{"id":"f1","type":"file_change","changes":[{"path":"/p/a.go","kind":"add"},{"path":"/p/b.go","kind":"add"}],"status":"completed"}}`
+	if _, _, err := readCodexEvents(strings.NewReader(stream), func(e Event) { events = append(events, e) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || !events[0].Call.Writes {
+		t.Fatalf("events: %+v", events)
+	}
+}
+
 func TestReadCodexEventsRichItems(t *testing.T) {
 	stream := strings.Join([]string{
 		`{"type":"thread.started","thread_id":"t"}`,
@@ -280,7 +291,7 @@ func TestReadCodexEventsRichItems(t *testing.T) {
 	if c := events[2].Call; c.Status != ToolFailed || c.ExitCode != nil {
 		t.Errorf("declined command: %+v", c)
 	}
-	if c := events[3].Call; c.Kind != KindEdit || c.Detail != "a.go" || c.Diff != "" || c.Output != "update /p/src/a.go\nadd /p/b.go" {
+	if c := events[3].Call; c.Kind != KindEdit || c.Detail != "a.go" || c.Diff != "" || c.Output != "update /p/src/a.go\nadd /p/b.go" || c.Writes {
 		t.Errorf("file change: %+v", c)
 	}
 	if c := events[4].Call; c.Kind != KindWeb || c.Detail != "go embed" || c.Status != ToolRunning {

@@ -4,6 +4,7 @@ package toolhost
 // server (`blueline-cli mcp`).
 
 import (
+	"blueline/internal/toolspec"
 	"errors"
 	"fmt"
 	"os"
@@ -16,17 +17,14 @@ import (
 // CLIEnv names the variable that overrides the lookup, for tests and `go run`.
 const CLIEnv = "BLUELINE_CLI"
 
-// CLIName is the file name of the command line tool.
-const CLIName = "blueline-cli"
-
 // cliFile is the file name of the command line tool on this platform. Windows
 // will not start a program whose file name lacks .exe, so an agent could not
 // launch a bare blueline-cli there.
 var cliFile = func() string {
 	if runtime.GOOS == "windows" {
-		return CLIName + ".exe"
+		return toolspec.CLIName + ".exe"
 	}
-	return CLIName
+	return toolspec.CLIName
 }()
 
 var errCLINotFound = errors.New("blueline-cli was not found. Reinstall Blueline, or run `mise run build`.") //nolint:revive,staticcheck // shown as is to the person
@@ -79,11 +77,11 @@ func CLIPath() (string, error) {
 func absCLIPath(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", fmt.Errorf("locate %s: %w", CLIName, err)
+		return "", fmt.Errorf("locate %s: %w", toolspec.CLIName, err)
 	}
 	return abs, nil
 }
 
 func isCLIName(path string) bool {
-	return strings.TrimSuffix(filepath.Base(path), ".exe") == CLIName
+	return strings.TrimSuffix(filepath.Base(path), ".exe") == toolspec.CLIName
 }

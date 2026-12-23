@@ -14,6 +14,8 @@
   // The numbers of files' flags and modes, as the server reads them. start
   // fills them in before Go reads them as fs.constants.
   const O = {};
+  // The names of the request headers; start fills them in.
+  const H = {};
 
   function lost() {
     if (document.getElementById("blueline-lost")) return;
@@ -31,8 +33,8 @@
     // Synchronous requests cannot ask for an ArrayBuffer: this charset keeps
     // each byte as one character.
     xhr.overrideMimeType("text/plain; charset=x-user-defined");
-    xhr.setRequestHeader("X-Blueline-Session", session);
-    xhr.setRequestHeader("X-Blueline-Args", encodeURIComponent(JSON.stringify(args)));
+    xhr.setRequestHeader(H.session, session);
+    xhr.setRequestHeader(H.args, encodeURIComponent(JSON.stringify(args)));
     try {
       xhr.send(body ?? null);
     } catch (e) {
@@ -213,10 +215,12 @@
     },
 
     // start opens a session with the server and runs the editor in it.
-    // constants numbers files' flags and modes as the server does.
-    async start(wasm, constants) {
+    // constants numbers files' flags and modes as the server does, and
+    // headers names the request headers.
+    async start(wasm, constants, headers) {
       Object.assign(O, constants);
-      const res = await fetch("api/session", { method: "POST", headers: { "X-Blueline-Session": "new" } });
+      Object.assign(H, headers);
+      const res = await fetch("api/session", { method: "POST", headers: { [H.session]: "new" } });
       if (!res.ok) throw new Error(await res.text());
       const { id, env } = await res.json();
       session = id;

@@ -6,6 +6,7 @@ package projects
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"bytes"
 	"errors"
@@ -102,7 +103,7 @@ func retarget(doc *ble.Document, oldDir, newDir string, moved func(string) (stri
 // retargeted, or nil when none changes. A file that does not load is left as
 // it is.
 func retargetedFile(file, oldDir, newDir string, moved func(string) (string, bool)) ([]byte, error) {
-	doc, err := parseFile(file)
+	doc, err := designfile.Load(file)
 	if err != nil {
 		slog.Warn("references not updated in a design that does not load", "path", file, "error", err)
 		return nil, nil
@@ -155,15 +156,6 @@ func projectDocuments(root string) ([]string, error) {
 		}
 	}
 	return files, nil
-}
-
-func parseFile(path string) (*ble.Document, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: path is a design of the project
-	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", path, err)
-	}
-	defer func() { _ = f.Close() }()
-	return ble.Parse(f, filepath.Dir(path))
 }
 
 // copyStored gives a design moved from fromDir to toDir its own copy of target

@@ -7,6 +7,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/docpath"
 	"fmt"
 	"slices"
@@ -55,10 +56,6 @@ type feedClause struct {
 	calls         int
 }
 
-// folded reports whether the turn's steps are collapsed to its "Worked for"
-// line. A turn that was stopped or failed stays itemised.
-func (m *agentMessage) folded() bool { return !m.open && m.ended == "" }
-
 // agentFeed turns a turn's steps into feed items in order, leaving out a call
 // that waits for the person to allow it. The plan comes
 // first. Messages, notices, permission traces and sub-agents break the work
@@ -67,7 +64,7 @@ func (m *agentMessage) folded() bool { return !m.open && m.ended == "" }
 // keeps only what the person should still see: the plan in its short form,
 // failed calls, permission traces, sub-agents that did not finish and warnings
 // or errors.
-func agentFeed(steps []agentStep, running, folded bool) []feedItem {
+func agentFeed(steps []agentchat.Step, running, folded bool) []feedItem {
 	folded = folded && !running
 	var items []feedItem
 	var plan *feedItem
@@ -82,7 +79,7 @@ func agentFeed(steps []agentStep, running, folded bool) []feedItem {
 		case len(subagents) == 0:
 		case folded:
 			for _, i := range subagents {
-				if steps[i].call.Status != agent.ToolDone {
+				if steps[i].Call.Status != agent.ToolDone {
 					items = append(items, feedItem{kind: feedUnfinished, steps: []int{i}})
 				}
 			}
@@ -92,31 +89,31 @@ func agentFeed(steps []agentStep, running, folded bool) []feedItem {
 		subagents = nil
 	}
 	for i, s := range steps {
-		if s.call != nil && s.call.Subagent {
+		if s.Call != nil && s.Call.Subagent {
 			flushWork(false)
 			subagents = append(subagents, i)
 			continue
 		}
-		if s.call != nil && (s.call.Parent != "" || s.asking) {
+		if s.Call != nil && (s.Call.Parent != "" || s.Asking) {
 			continue
 		}
 		flushSubagents()
 		switch {
-		case s.plan != nil:
+		case s.Plan != nil:
 			plan = &feedItem{kind: feedPlan, steps: []int{i}, compact: folded}
-		case s.notice != nil:
+		case s.Notice != nil:
 			flushWork(false)
-			if !folded || s.notice.Kind == agent.NoticeWarning || s.notice.Kind == agent.NoticeError {
+			if !folded || s.Notice.Kind == agent.NoticeWarning || s.Notice.Kind == agent.NoticeError {
 				items = append(items, feedItem{kind: feedNotice, steps: []int{i}})
 			}
-		case s.permission != nil:
+		case s.Permission != nil:
 			flushWork(false)
 			items = append(items, feedItem{kind: feedPermission, steps: []int{i}})
-		case s.call != nil || s.thought:
+		case s.Call != nil || s.Thought:
 			work = append(work, i)
 		default:
 			flushWork(false)
-			if !folded && s.text != "" {
+			if !folded && s.Text != "" {
 				items = append(items, feedItem{kind: feedMessage, steps: []int{i}})
 			}
 		}
@@ -131,14 +128,14 @@ func agentFeed(steps []agentStep, running, folded bool) []feedItem {
 
 // workItems is what a run of calls and thoughts shows as: a group, a lone call
 // on its own row, or, in a folded turn, just its failed calls.
-func workItems(steps []agentStep, work []int, live, folded bool) []feedItem {
+func workItems(steps []agentchat.Step, work []int, live, folded bool) []feedItem {
 	if len(work) == 0 {
 		return nil
 	}
 	if folded {
 		var items []feedItem
 		for _, i := range work {
-			if call := steps[i].call; call != nil && call.Status == agent.ToolFailed {
+			if call := steps[i].Call; call != nil && call.Status == agent.ToolFailed {
 				items = append(items, feedItem{kind: feedCall, steps: []int{i}})
 			}
 		}
@@ -181,7 +178,7 @@ func callBucket(c *agent.Call) int {
 		return bucketRead
 	case agent.KindSearch:
 		return bucketSearch
-	case agent.KindWeb:
+	case agent.KindWeb, agent.KindFetch:
 		return bucketWeb
 	case agent.KindMCP, agent.KindSkill:
 		return bucketTool
@@ -333,12 +330,12 @@ func repeated(n int) string {
 }
 
 // newFeedGroup summarises the calls among the steps in work.
-func newFeedGroup(steps []agentStep, work []int) *feedGroup {
+func newFeedGroup(steps []agentchat.Step, work []int) *feedGroup {
 	group := &feedGroup{}
 	var buckets [bucketCount][]*agent.Call
 	latest := bucketNone
 	for _, i := range work {
-		if call := steps[i].call; call != nil {
+		if call := steps[i].Call; call != nil {
 			group.calls++
 			group.failed = group.failed || call.Status == agent.ToolFailed
 			bucket := callBucket(call)

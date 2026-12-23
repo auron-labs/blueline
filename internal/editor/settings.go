@@ -8,7 +8,7 @@ import (
 	"blueline/internal/buildinfo"
 	"blueline/internal/extapi"
 	"blueline/internal/projects"
-	"blueline/internal/toolhost"
+	"blueline/internal/toolspec"
 	"context"
 	"fmt"
 	"log/slog"
@@ -576,10 +576,10 @@ func commandLineRow(cli *cliInstall) cliRow {
 		r.button = "Install"
 	case cli.checked && cli.status.State == Mismatched:
 		// The version lines start with the command's name.
-		ours := strings.TrimPrefix(cli.status.Ours, toolhost.CLIName+" ")
+		ours := strings.TrimPrefix(cli.status.Ours, toolspec.CLIName+" ")
 		r.title, r.warning = cli.status.Theirs, "Out of date. This app includes "+ours+"."
 		if r.title == "" {
-			r.title, r.warning = toolhost.CLIName, "The installed copy's version can't be read. This app includes "+ours+"."
+			r.title, r.warning = toolspec.CLIName, "The installed copy's version can't be read. This app includes "+ours+"."
 		}
 		r.button = "Update to " + buildinfo.Version
 	}
@@ -602,8 +602,8 @@ func (s *settingsPage) integrationsPage(p chromePalette, w *editorWindow) {
 		})
 	})
 	settingsSection(p, "Browser extension", func(l *settingsList) {
-		if extensionPortTaken() {
-			l.add(settingsRow{title: "The extension can't connect", desc: "Another program is using port 7421. Close it, then restart Blueline.", ink: p.warning})
+		if port := takenExtensionPort(); port != "" {
+			l.add(settingsRow{title: "The extension can't connect", desc: "Another program is using port " + port + ". Close it, then restart Blueline.", ink: p.warning})
 		}
 		l.row("Pairing key", "Paste this key into the extension to connect it to Blueline.", func() {
 			settingsButton(p, "Copy pairing key").OnClick(func() {

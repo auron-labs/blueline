@@ -9,7 +9,7 @@ package main
 
 import (
 	"blueline/internal/hideconsole"
-	"blueline/internal/toolhost"
+	"blueline/internal/pagecapture"
 	"context"
 	"fmt"
 	"log"
@@ -33,7 +33,7 @@ func init() {
 	if dir := os.Getenv("BLUELINE_HANG_DIR"); dir != "" {
 		mygo.App.WhenReady(func() { go watchMainThread(dir) })
 	}
-	toolhost.SetPerfSink(func(line string) { stderrLog.Print("capture: " + line) })
+	pagecapture.SetPerfSink(func(line string) { stderrLog.Print("capture: " + line) })
 }
 
 // macOS shows the spinning cursor once the main thread has left events

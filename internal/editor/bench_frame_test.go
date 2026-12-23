@@ -375,12 +375,12 @@ func BenchmarkZoomFrame(b *testing.B) {
 func BenchmarkLiveTurnStream(b *testing.B) {
 	a := newBenchEditor(b)
 	p := a.panel()
-	p.running, p.started = true, time.Now()
+	p.running, p.turn.Started = true, time.Now()
 	for i := range 500 {
 		id := strconv.Itoa(i)
-		p.apply(agent.Event{Call: &agent.Call{ID: id, Name: "execute", Status: agent.ToolRunning}}, time.Now())
-		p.apply(agent.Event{Call: &agent.Call{ID: id, Status: agent.ToolDone}}, time.Now())
-		p.apply(agent.Event{Text: "Laid out the next screen. ", NewMessage: true}, time.Now())
+		p.turn.Apply(agent.Event{Call: &agent.Call{ID: id, Name: "execute", Status: agent.ToolRunning}}, time.Now())
+		p.turn.Apply(agent.Event{Call: &agent.Call{ID: id, Status: agent.ToolDone}}, time.Now())
+		p.turn.Apply(agent.Event{Text: "Laid out the next screen. ", NewMessage: true}, time.Now())
 	}
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
@@ -388,7 +388,7 @@ func BenchmarkLiveTurnStream(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		tt.Advance(16 * time.Millisecond)
-		update(nil, func() { p.apply(agent.Event{Text: "more "}, time.Now()) })
+		update(nil, func() { p.turn.Apply(agent.Event{Text: "more "}, time.Now()) })
 		tt.Frame()
 	}
 }

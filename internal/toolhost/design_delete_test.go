@@ -139,7 +139,7 @@ func TestDeleteDesignRejectsWithoutAsking(t *testing.T) {
 
 func TestDeleteDesignInAgentTurn(t *testing.T) {
 	f := newDeleteFixture(t)
-	token, err := f.h.beginTurn(&f.project, f.design)
+	token, err := f.h.beginTurnAs("", &f.project, f.design)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestDeleteDesignInAgentTurn(t *testing.T) {
 
 func TestDeleteDesignEndsWithTheTurn(t *testing.T) {
 	f := newDeleteFixture(t)
-	token, err := f.h.beginTurn(&f.project, f.design)
+	token, err := f.h.beginTurnAs("", &f.project, f.design)
 	if err != nil {
 		t.Fatal(err)
 	}

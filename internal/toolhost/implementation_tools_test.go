@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
@@ -114,7 +115,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 	}
 
 	// An open design counts with its unsaved edits.
-	d, err := LoadDesign(home)
+	d, err := designfile.Load(home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestImplementationToolsTrackADesignsNodes(t *testing.T) {
 func TestAgentIsToldAboutTrackingOnlyInTrackingProjects(t *testing.T) {
 	for _, tracking := range []bool{false, true} {
 		_, root, _ := trackedProject(t, tracking)
-		prompt, _, err := buildAgentPrompt("x.ble", &projects.Project{Name: "P", Path: root}, nil, nil, nil, "do it", "", "")
+		prompt, _, err := buildAgentPrompt(TurnStart{Design: "x.ble", Project: &projects.Project{Name: "P", Path: root}, Request: "do it"})
 		if err != nil {
 			t.Fatal(err)
 		}

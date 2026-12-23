@@ -10,6 +10,7 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/appdata"
+	"blueline/internal/webapp/wire"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -63,7 +64,7 @@ func startToolHost() {
 		mygo.App.SetPath(mygo.PathCache, filepath.Join(dir, "web"))
 	}
 	origin := js.Global().Get("location").Get("origin").String()
-	go relayToolCalls(origin, os.Getenv("BLUELINE_WEB_SESSION"))
+	go relayToolCalls(origin, os.Getenv(wire.SessionEnv))
 }
 
 type relayedCall struct {
@@ -80,12 +81,12 @@ type relayedCall struct {
 func relayToolCalls(origin, session string) {
 	defer errorreport.RecoverAndRepanicWithTags("relayToolCalls", "editor")
 	for {
-		req, err := http.NewRequest(http.MethodGet, origin+"/api/calls", nil) //nolint:noctx // waits as long as the tab lives
+		req, err := http.NewRequest(http.MethodGet, origin+wire.CallsPath, nil) //nolint:noctx // waits as long as the tab lives
 		if err != nil {
 			errorreport.Capture(err, "relayToolCalls", "editor")
 			return
 		}
-		req.Header.Set("X-Blueline-Session", session)
+		req.Header.Set(wire.SessionHeader, session)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			logging.ReportUnexpected(context.Background(), slog.Default(), "relayToolCalls", "editor", fmt.Errorf("tool calls: %w", err))
@@ -128,14 +129,14 @@ func runRelayedCall(origin, session string, c relayedCall) {
 		errorreport.Capture(err, "runRelayedCall", "editor")
 		return
 	}
-	req, err := http.NewRequest(http.MethodPost, origin+"/api/calls/result", bytes.NewReader(body)) //nolint:noctx // a reply the agent waits for
+	req, err := http.NewRequest(http.MethodPost, origin+wire.CallResultPath, bytes.NewReader(body)) //nolint:noctx // a reply the agent waits for
 	if err != nil {
 		errorreport.Capture(err, "runRelayedCall", "editor")
 		return
 	}
 	id, _ := json.Marshal(map[string]int64{"id": c.ID})
-	req.Header.Set("X-Blueline-Session", session)
-	req.Header.Set("X-Blueline-Args", url.QueryEscape(string(id)))
+	req.Header.Set(wire.SessionHeader, session)
+	req.Header.Set(wire.ArgsHeader, url.QueryEscape(string(id)))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		logging.ReportUnexpected(context.Background(), slog.Default(), "runRelayedCall", "editor", fmt.Errorf("tool call %s: reply: %w", c.Name, err))
@@ -155,7 +156,7 @@ func postServer(ctx context.Context, path string, body any) (*http.Response, err
 	if err != nil {
 		return nil, fmt.Errorf("server request: %w", err)
 	}
-	req.Header.Set("X-Blueline-Session", os.Getenv("BLUELINE_WEB_SESSION"))
+	req.Header.Set(wire.SessionHeader, os.Getenv(wire.SessionEnv))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -299,5 +300,5 @@ func answerPermission(ctx context.Context, permit agent.Permit, id string, reque
 	}
 }
 
-// extensionPortTaken is false in a browser: the page has no extension API to bind.
-func extensionPortTaken() bool { return false }
+// takenExtensionPort is "" in a browser: the page has no extension API to bind.
+func takenExtensionPort() string { return "" }

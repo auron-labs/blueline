@@ -2,6 +2,7 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"blueline/internal/toolhost"
@@ -20,12 +21,12 @@ func TestAgentConversationUI(t *testing.T) {
 	if !tt.HasText("Design with your agent") {
 		t.Fatalf("missing empty state: %v", tt.Texts())
 	}
-	a.agent.conversation().messages = append(a.agent.conversation().messages, agentMessage{Role: "You", Text: "Make the frame blue"}, agentMessage{Role: "Agent", Text: "Updated the frame"})
+	a.agent.conversation().Messages = append(a.agent.conversation().Messages, agentchat.Message{Role: agentchat.RolePerson, Text: "Make the frame blue"}, agentchat.Message{Role: agentchat.RoleAgent, Text: "Updated the frame"})
 	settle(tt)
 	if !tt.HasText("Make the frame blue") || !tt.HasText("Updated the frame") {
 		t.Fatal("conversation missing")
 	}
-	raw, _ := json.Marshal(a.agent.conversation().messages)
+	raw, _ := json.Marshal(a.agent.conversation().Messages)
 	if !bytes.Contains(raw, []byte("Make the frame blue")) {
 		t.Fatalf("history lost message contents: %s", raw)
 	}
@@ -48,7 +49,7 @@ func TestAgentConversationUI(t *testing.T) {
 
 func TestAgentRepliesRenderMarkdown(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: "Updated **three** screens"}}
+	a.agent.conversation().Messages = []agentchat.Message{{Role: agentchat.RoleAgent, Text: "Updated **three** screens"}}
 	tt := newTester(func() { a.agentView() }, 300, 720)
 	if tt.HasText("Updated **three** screens") || !tt.HasText("three") {
 		t.Fatalf("reply was not rendered as markdown: %v", tt.Texts())
@@ -65,7 +66,7 @@ func TestAgentCopyMessageMarkdown(t *testing.T) {
 	a.nav.designs = testDesigns("Home.ble")
 	const reply = "Updated **Home.ble**"
 	sent := time.Date(time.Now().Year(), time.March, 4, 15, 6, 0, 0, time.Local)
-	a.agent.conversation().messages = []agentMessage{{Role: "Agent", Text: reply, at: sent}}
+	a.agent.conversation().Messages = []agentchat.Message{{Role: agentchat.RoleAgent, Text: reply, At: sent}}
 	tt := newTester(func() { a.agentView() }, 300, 720)
 	if !tt.HasText("Mar 4, 15:06") {
 		t.Fatalf("message time missing: %v", tt.Texts())
@@ -108,7 +109,7 @@ func TestAgentCompletion(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			a.agent.running, a.agent.turn = true, token
+			a.agent.running, a.agent.turnID = true, token
 			switch mode {
 			case "failure":
 				err = &agent.DiagnosticError{Err: errors.New("provider failed"), Diagnostics: "[session/create] phase=settings durationMs=11"}
@@ -118,9 +119,9 @@ func TestAgentCompletion(t *testing.T) {
 				a.agent.closed = true
 			}
 			a.finishAgent(ctx, conversation, token, "Made the home screen", err)
-			text, ended, endErr := "", agentEnd(""), ""
-			if len(conversation.messages) > 0 {
-				text, ended, endErr = conversation.messages[0].Text, conversation.messages[0].ended, conversation.messages[0].endErr
+			text, ended, endErr := "", agentchat.End(""), ""
+			if len(conversation.Messages) > 0 {
+				text, ended, endErr = conversation.Messages[0].Text, conversation.Messages[0].Ended, conversation.Messages[0].Error
 			}
 			switch mode {
 			case "success":
@@ -132,20 +133,20 @@ func TestAgentCompletion(t *testing.T) {
 					t.Fatalf("answer message=%q", text)
 				}
 			case "failure":
-				if ended != endFailed || text != "" || endErr != "provider failed" {
+				if ended != agentchat.Failed || text != "" || endErr != "provider failed" {
 					t.Fatalf("failure message=%q ended=%q error=%q", text, ended, endErr)
 				}
 			case "cancel":
-				if ended != endStopped || text != "" {
+				if ended != agentchat.Stopped || text != "" {
 					t.Fatalf("canceled message=%q ended=%q", text, ended)
 				}
 			case "closed":
-				if len(conversation.messages) != 0 {
+				if len(conversation.Messages) != 0 {
 					t.Fatal("closed panel received a result")
 				}
 				return
 			}
-			if a.agent.running || a.agent.turn != "" || h.ProjectBusy(&project, "") {
+			if a.agent.running || a.agent.turnID != "" || h.ProjectBusy(&project, "") {
 				t.Fatal("completion left the turn running")
 			}
 		})

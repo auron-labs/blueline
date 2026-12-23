@@ -7,7 +7,7 @@ package editor
 // the design.
 
 import (
-	"blueline/internal/toolhost"
+	"blueline/internal/pagecapture"
 	"context"
 	"errors"
 	"fmt"
@@ -189,7 +189,7 @@ func (a *editorApp) createBrowserView() error {
 
 func (a *editorApp) loadBrowserAddress() {
 	b := &a.browser
-	u, err := toolhost.NormalizeBrowserURL(b.addr)
+	u, err := pagecapture.NormalizeURL(b.addr)
 	if err != nil {
 		b.notice = err.Error()
 		return
@@ -475,7 +475,7 @@ func (a *editorApp) browserStatus(p chromePalette, view func() browserView) {
 	})
 }
 
-func (a *editorApp) openBrowser() (toolhost.BrowserPage, error) {
+func (a *editorApp) openBrowser() (pagecapture.Page, error) {
 	if err := a.showBrowser(); err != nil {
 		return nil, err
 	}
@@ -496,17 +496,17 @@ type panePage struct {
 }
 
 // EvalContext runs code in the page, reporting a script that threw as the
-// tool host's error type.
+// page capture's error type.
 func (p panePage) EvalContext(ctx context.Context, code string) (any, error) {
 	v, err := p.Page.EvalContext(ctx, code)
 	if thrown, ok := errors.AsType[*mygo.EvalError](err); ok {
-		return v, &toolhost.PageScriptError{Message: thrown.Message}
+		return v, &pagecapture.ScriptError{Message: thrown.Message}
 	}
 	return v, err //nolint:wrapcheck // the page's other errors pass through as they are
 }
 
-func (p panePage) Capture(ctx context.Context, scope toolhost.ShotScope, rootExpr string) (toolhost.PageShot, error) {
-	return capturePage(ctx, p, p.view.CapturePage, scope, rootExpr)
+func (p panePage) Capture(ctx context.Context, scope pagecapture.ShotScope, rootExpr string) (pagecapture.Shot, error) {
+	return pagecapture.Photograph(ctx, p, p.view.CapturePage, scope, rootExpr)
 }
 
 // Load starts the load on the UI thread and waits for the page's events to

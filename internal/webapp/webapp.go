@@ -11,6 +11,7 @@ import (
 	"blueline/internal/projectlock"
 	"blueline/internal/toolbus"
 	"blueline/internal/toolhost"
+	"blueline/internal/webapp/wire"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -203,8 +204,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/session/close", s.closeSession)
 	mux.HandleFunc("POST /api/lock", s.withSession(s.lock))
 	mux.HandleFunc("POST /api/unlock", s.withSession(s.unlock))
-	mux.HandleFunc("GET /api/calls", s.withSession(s.nextCall))
-	mux.HandleFunc("POST /api/calls/result", s.withSession(s.callResult))
+	mux.HandleFunc("GET "+wire.CallsPath, s.withSession(s.nextCall))
+	mux.HandleFunc("POST "+wire.CallResultPath, s.withSession(s.callResult))
 	mux.HandleFunc("POST /api/fs/{op}", s.withSession(s.fs))
 	mux.HandleFunc("POST /api/agent/providers", s.withSession(s.agentProviders))
 	mux.HandleFunc("POST /api/agent/options", s.withSession(s.agentOptions))
@@ -222,7 +223,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 // pageTemplate is the page that loads the editor. client.js gets the
-// numbering of the filesystem flags fs.go reads.
+// numbering of the filesystem flags fs.go reads and the request headers.
 var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="en">
   <head>
@@ -243,7 +244,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
     <script src="client.js"></script>
     <script src="wasm_exec.js"></script>
     <script>
-      blueline.start({{.Wasm}}, {{.FS}}).catch((e) => {
+      blueline.start({{.Wasm}}, {{.FS}}, {{.Headers}}).catch((e) => {
         document.getElementById("blueline-loading").textContent = "Blueline did not load: " + e.message
       })
     </script>
@@ -255,9 +256,10 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	data := struct {
-		Wasm string
-		FS   map[string]int
-	}{"blueline.wasm?v=" + s.app.version, fsConstants}
+		Wasm    string
+		FS      map[string]int
+		Headers map[string]string
+	}{"blueline.wasm?v=" + s.app.version, fsConstants, map[string]string{"session": wire.SessionHeader, "args": wire.ArgsHeader}}
 	if err := pageTemplate.Execute(w, data); err != nil {
 		logging.ReportUnexpected(r.Context(), slog.Default(), "Server.page", "webapp", err)
 	}
@@ -272,7 +274,7 @@ func (s *Server) openSession(w http.ResponseWriter, _ *http.Request) {
 	s.sessions[sess.id] = sess
 	s.mu.Unlock()
 	env := maps.Clone(s.env)
-	env["BLUELINE_WEB_SESSION"] = sess.id
+	env[wire.SessionEnv] = sess.id
 	httpjson.Write(w, http.StatusOK, map[string]any{"id": sess.id, "env": env})
 }
 
@@ -309,7 +311,7 @@ func (s *Server) closeLocked(sess *session) {
 func (s *Server) withSession(h func(http.ResponseWriter, *http.Request, *session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		sess := s.sessions[r.Header.Get("X-Blueline-Session")]
+		sess := s.sessions[r.Header.Get(wire.SessionHeader)]
 		if sess != nil {
 			sess.seen = time.Now()
 		}
@@ -328,7 +330,7 @@ func (s *Server) withSession(h func(http.ResponseWriter, *http.Request, *session
 // args decodes the request's arguments, sent in a header so that the body
 // can carry a file's bytes.
 func args(r *http.Request, v any) error {
-	raw, err := url.QueryUnescape(r.Header.Get("X-Blueline-Args"))
+	raw, err := url.QueryUnescape(r.Header.Get(wire.ArgsHeader))
 	if err != nil {
 		return fmt.Errorf("arguments: %w", err)
 	}
@@ -486,7 +488,8 @@ func (s *Server) callResult(w http.ResponseWriter, r *http.Request, sess *sessio
 }
 
 // writeResult answers a synchronous request from client.js: the result's
-// length, the result as JSON, then data.
+// length as 4 bytes big-endian, the result as JSON, then data. client.js's
+// request reads it back.
 func writeResult(w http.ResponseWriter, result any, data []byte) {
 	raw, err := json.Marshal(result)
 	if err != nil {

@@ -836,7 +836,7 @@ func TestACPToolCallKindsAndResults(t *testing.T) {
 	if d := events[3].Call; d.Kind != KindRead || d.Output != "file body" || d.Error != "" {
 		t.Errorf("text output: %+v", d)
 	}
-	if e := events[4].Call; e.Kind != KindWeb || e.Error != "boom" || e.Output != "" {
+	if e := events[4].Call; e.Kind != KindFetch || e.Error != "boom" || e.Output != "" {
 		t.Errorf("failure: %+v", e)
 	}
 	if f := events[5].Call; f.Kind != "" || f.Output != "plain" {

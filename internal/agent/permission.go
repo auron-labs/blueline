@@ -2,6 +2,7 @@ package agent
 
 import (
 	"blueline/internal/applog"
+	"blueline/internal/toolspec"
 	"context"
 	"log/slog"
 	"slices"
@@ -104,11 +105,11 @@ func bluelineToolName(call acp.ToolCallUpdate, served []string) string {
 	}
 	names = append(names, claudeMeta(call.Meta).ToolName)
 	for _, name := range names {
-		if tool, ok := strings.CutPrefix(name, "mcp__"+toolServerName+"__"); ok && tool != "" {
+		if tool, ok := strings.CutPrefix(name, toolspec.QualifiedName(toolspec.ServerName, "")); ok && tool != "" {
 			return tool
 		}
 		for _, separator := range []string{"__", "/", ":", "."} {
-			if tool, ok := strings.CutPrefix(name, toolServerName+separator); ok && slices.Contains(served, tool) {
+			if tool, ok := strings.CutPrefix(name, toolspec.ServerName+separator); ok && slices.Contains(served, tool) {
 				return tool
 			}
 		}

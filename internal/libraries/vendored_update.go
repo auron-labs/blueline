@@ -6,6 +6,7 @@ package libraries
 import (
 	"blueline/internal/atomicfile"
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"errors"
@@ -42,7 +43,7 @@ func Check(lib Vendored, store Store) (Status, error) {
 	if lib.Err != nil {
 		return status, lib.Err
 	}
-	doc, err := parseFile(lib.Path)
+	doc, err := designfile.Load(lib.Path)
 	if err != nil {
 		return status, err
 	}
@@ -119,7 +120,7 @@ func PlanUpdate(p projects.Project, store Store, slug string) (UpdatePlan, error
 	if err != nil {
 		return UpdatePlan{}, err
 	}
-	vendored, err := parseFile(lib.Path)
+	vendored, err := designfile.Load(lib.Path)
 	if err != nil {
 		return UpdatePlan{}, err
 	}
@@ -161,7 +162,7 @@ func breakingDesigns(root, path string, next *ble.Document) ([]DesignBreakage, e
 	}
 	var out []DesignBreakage
 	for _, file := range files {
-		doc, err := parseFile(file)
+		doc, err := designfile.Load(file)
 		if err != nil {
 			continue
 		}
@@ -207,7 +208,7 @@ func ApplyUpdate(p projects.Project, store Store, slug string, overwriteLocal bo
 	if err != nil {
 		return UpdateResult{}, err
 	}
-	vendored, err := parseFile(lib.Path)
+	vendored, err := designfile.Load(lib.Path)
 	if err != nil {
 		return UpdateResult{}, err
 	}

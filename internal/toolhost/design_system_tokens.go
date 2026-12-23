@@ -26,12 +26,13 @@ func tokenMode(d *ble.Document, axis, mode string) ble.Theme {
 	return theme
 }
 
-func tokenDiagnostics(report *ble.TokenImport) []map[string]string {
-	out := make([]map[string]string, 0, len(report.Diagnostics))
-	for _, d := range report.Diagnostics {
-		out = append(out, map[string]string{"path": d.Path, "message": d.Message})
+// tokenDiagnostics lists the diagnostics for a tool result, as [] when there
+// are none.
+func tokenDiagnostics(diagnostics []ble.TokenDiagnostic) []ble.TokenDiagnostic {
+	if diagnostics == nil {
+		return []ble.TokenDiagnostic{}
 	}
-	return out
+	return diagnostics
 }
 
 func (c *toolCall) importTokens() (any, error) {
@@ -63,7 +64,7 @@ func (c *toolCall) importTokens() (any, error) {
 		return map[string]any{
 			"ok": true, "filePath": p.FilePath, "mode": theme,
 			"imported": len(plan.Tokens), "tokens": slices.Sorted(maps.Keys(plan.Tokens)),
-			"skipped": plan.Skipped, "diagnostics": tokenDiagnostics(plan),
+			"skipped": plan.Skipped, "diagnostics": tokenDiagnostics(plan.Diagnostics),
 		}, nil
 	}
 	return c.edit(p.FilePath, s, apply)
@@ -92,7 +93,7 @@ func (c *toolCall) importCSSVariables() (any, error) {
 		return map[string]any{
 			"ok": true, "filePath": p.FilePath, "modes": report.Modes,
 			"imported": len(report.Tokens), "tokens": report.Tokens,
-			"skipped": report.Skipped, "diagnostics": tokenDiagnostics(&ble.TokenImport{Diagnostics: report.Diagnostics}),
+			"skipped": report.Skipped, "diagnostics": tokenDiagnostics(report.Diagnostics),
 		}, nil
 	}
 	return c.edit(p.FilePath, s, apply)
@@ -134,6 +135,6 @@ func (c *toolCall) exportTokens() (any, error) {
 	}
 	return map[string]any{
 		"ok": true, "filePath": p.FilePath, "mode": theme,
-		"tokens": json.RawMessage(data), "exported": len(report.Tokens), "diagnostics": tokenDiagnostics(report),
+		"tokens": json.RawMessage(data), "exported": len(report.Tokens), "diagnostics": tokenDiagnostics(report.Diagnostics),
 	}, nil
 }

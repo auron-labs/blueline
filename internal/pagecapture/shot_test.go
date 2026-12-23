@@ -1,7 +1,6 @@
-package editor
+package pagecapture
 
 import (
-	"blueline/internal/toolhost"
 	"bytes"
 	"context"
 	"fmt"
@@ -61,7 +60,7 @@ func (p *scrollingPage) grab() ([]byte, error) {
 
 func TestCapturePageJoinsPiecesOfATallPage(t *testing.T) {
 	page := &scrollingPage{}
-	shot, err := capturePage(context.Background(), page, page.grab, toolhost.ShotPage, "document.documentElement")
+	shot, err := Photograph(context.Background(), page, page.grab, ShotPage, "document.documentElement")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestCapturePageRefusesAMismatchedCapture(t *testing.T) {
 		err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 200, 120)))
 		return buf.Bytes(), err
 	}
-	if _, err := capturePage(context.Background(), page, grab, toolhost.ShotPage, "document.documentElement"); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, err := Photograph(context.Background(), page, grab, ShotPage, "document.documentElement"); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("a capture with the wrong proportions returned %v", err)
 	}
 }

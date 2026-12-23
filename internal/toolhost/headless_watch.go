@@ -5,9 +5,9 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"blueline/internal/docpath"
 	"blueline/internal/session"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -129,8 +129,7 @@ func loadDesignFile(path string) (*ble.Document, [sha256.Size]byte, error) {
 	if err != nil {
 		return nil, [sha256.Size]byte{}, fmt.Errorf("read design: %w", err)
 	}
-	abs, _ := filepath.Abs(filepath.Dir(path))
-	d, err := ble.Parse(bytes.NewReader(data), abs)
+	d, err := designfile.Parse(data, path)
 	return d, sumOf(data), err
 }
 

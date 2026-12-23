@@ -2,6 +2,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/designfile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,12 +21,12 @@ export default defineScript({
 func scriptFilesFixture(t *testing.T) (call func(string, map[string]any) (map[string]any, string), root, design string) {
 	t.Helper()
 	call, root, _ = projectToolsFixture(t)
-	system, err := LoadDesign(filepath.Join(root, ".blueline", "Romlin.lib.ble"))
+	system, err := designfile.Load(filepath.Join(root, ".blueline", "Romlin.lib.ble"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	system.Variables = map[string]*ble.Variable{"color.ink": {Type: "color", Value: "#111111"}}
-	if err := WriteDesign(filepath.Join(root, ".blueline", "Romlin.lib.ble"), system); err != nil {
+	if _, err := designfile.Write(filepath.Join(root, ".blueline", "Romlin.lib.ble"), system); err != nil {
 		t.Fatal(err)
 	}
 	created, errText := call("create_design", map[string]any{"name": "Rows", "designSystem": "romlin"})

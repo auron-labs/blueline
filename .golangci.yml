@@ -68,6 +68,9 @@ linters:
             - "**/internal/appdata/**"
             - "**/internal/atomicfile/**"
             - "**/internal/docpath/**"
+            - "**/internal/toolspec/**"
+            - "**/internal/designfile/**"
+            - "**/internal/webapp/wire/**"
             - "**/internal/gitrepo/**"
             - "**/internal/jsrun/**"
             - "**/internal/implementation/**"
@@ -95,6 +98,8 @@ linters:
         headless:
           files:
             - "**/internal/toolhost/**"
+            - "**/internal/pagecapture/**"
+            - "**/internal/agentchat/**"
             - "**/internal/toolbus/**"
             - "**/internal/daemon/**"
             - "**/internal/mcpserver/**"

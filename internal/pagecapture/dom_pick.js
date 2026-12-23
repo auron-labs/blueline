@@ -1,7 +1,8 @@
 // Lets the person point at an element of the page: it outlines the element
 // under the pointer, swallows the page's own mouse handlers, and records the
-// clicked element for the app to read. Escape cancels. The app reads
-// window[token].state; the page gets no way to call the app.
+// clicked element for the app to read. Escape cancels. window[token].settled
+// resolves to "picked" or "cancelled" when the pick ends, and .el is then the
+// picked element; the page gets no way to call the app.
 //
 // The pointer outlines the innermost element under it, so a container its
 // children fill, such as a bordered list, is reached from the keyboard: Up
@@ -33,7 +34,9 @@
   const previous = window[token];
   if (previous && typeof previous.cancel === 'function') previous.cancel();
   if (previous && typeof previous.dispose === 'function') previous.dispose(0);
-  const result = { state: 'picking', el: null, cancel: null, say: () => {}, dispose: () => {} };
+  let settle;
+  const settled = new Promise((resolve) => { settle = resolve; });
+  const result = { state: 'picking', el: null, settled, cancel: null, say: () => {}, dispose: () => {} };
   Object.defineProperty(window, token, { value: result, configurable: true, writable: true });
   const root = document.documentElement;
   const cursor = root.style.cursor;
@@ -328,6 +331,7 @@
     unblock();
     root.style.cursor = cursor;
     if (state !== 'picked') removeBar();
+    settle(state);
   };
   result.cancel = () => finish('cancelled');
 

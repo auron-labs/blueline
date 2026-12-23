@@ -11,6 +11,7 @@ import (
 	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/rgba"
+	"blueline/internal/session"
 	"blueline/internal/toolhost"
 	"cmp"
 	"context"
@@ -436,7 +437,7 @@ func measureProject(dir string) (*runMetrics, error) {
 		if d.System || d.Library {
 			continue
 		}
-		s, err := toolhost.LoadSession(d.Path)
+		s, err := session.Load(d.Path)
 		if err != nil {
 			return nil, err
 		}

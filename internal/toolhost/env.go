@@ -6,6 +6,7 @@ package toolhost
 import (
 	"blueline/internal/agent"
 	"blueline/internal/history"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"errors"
@@ -30,7 +31,7 @@ type Env interface {
 	// OpenBrowser shows a design's browser pane and returns its page, or
 	// ErrNoBrowser when the design has no editor window. Where the tool host's
 	// state lives.
-	OpenBrowser(s *session.Session) (BrowserPage, error)
+	OpenBrowser(s *session.Session) (pagecapture.Page, error)
 	// ActiveProject is the project for clients that are not Agent panel turns.
 	ActiveProject() *projects.Project
 	// RegisteredProjects are the projects a design's path may belong to.

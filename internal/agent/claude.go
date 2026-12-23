@@ -9,6 +9,7 @@ package agent
 
 import (
 	"blueline/internal/hideconsole"
+	"blueline/internal/toolspec"
 	"bufio"
 	"context"
 	"encoding/base64"
@@ -61,7 +62,7 @@ var claudeCLITools = append(slices.Clone(claudeReadTools), "Task")
 // claudeArgs is the command line of a conversation's process. It resumes the
 // saved session when resume is set, else creates one under sessionID.
 func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
-	config, err := json.Marshal(map[string]any{"mcpServers": map[string]any{toolServerName: map[string]any{
+	config, err := json.Marshal(map[string]any{"mcpServers": map[string]any{toolspec.ServerName: map[string]any{
 		"type": "stdio", "command": req.Tools.Command, "args": append([]string{}, req.Tools.Args...), "env": req.Tools.Env,
 	}}})
 	if err != nil {
@@ -77,7 +78,7 @@ func claudeArgs(req Request, sessionID string, resume bool) ([]string, error) {
 		"--tools", strings.Join(claudeCLITools, ","),
 		"--mcp-config", string(config), "--strict-mcp-config",
 	}
-	if allowed := req.Tools.allowedTools(toolServerName); len(allowed) > 0 {
+	if allowed := req.Tools.allowedTools(toolspec.ServerName); len(allowed) > 0 {
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))
 	}
 	if req.Instructions != "" {

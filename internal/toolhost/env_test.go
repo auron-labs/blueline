@@ -3,6 +3,7 @@ package toolhost
 import (
 	"blueline/internal/agent"
 	"blueline/internal/history"
+	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"errors"
@@ -18,7 +19,7 @@ type fakeEnv struct {
 	open        func(path string) (string, error)
 	rename      func(from, to string) (string, error)
 	close       func(path string)
-	browser     func(*session.Session) (BrowserPage, error)
+	browser     func(*session.Session) (pagecapture.Page, error)
 	active      func() *projects.Project
 	projectList func() []projects.Project // unset, the registered projects
 	ask         func(agent.Permission) (agent.Decision, error)
@@ -59,7 +60,7 @@ func (e *fakeEnv) RecordVersion(path string, data []byte, reason history.Reason)
 	}
 }
 
-func (e *fakeEnv) OpenBrowser(s *session.Session) (BrowserPage, error) {
+func (e *fakeEnv) OpenBrowser(s *session.Session) (pagecapture.Page, error) {
 	if e.browser == nil {
 		return nil, ErrNoBrowser
 	}

@@ -122,7 +122,7 @@ func (item codexItem) emit(eventType string, emit func(Event)) {
 	case "mcp_tool_call":
 		call := argumentCall(item.Arguments)
 		call.ID, call.Name, call.Status = item.ID, item.Tool, item.callStatus()
-		call.Kind, call.Server = classify("mcp__" + item.Server + "__" + item.Tool)
+		call.Kind, call.Server = mcpKind(item.Server)
 		call.Input = inputJSON(item.Arguments)
 		call.Output = clip(item.resultText())
 		if call.Status == ToolFailed {
@@ -142,8 +142,10 @@ func (item codexItem) emit(eventType string, emit func(Event)) {
 	case "file_change":
 		call := Call{ID: item.ID, Name: item.Type, Kind: KindEdit, Status: item.callStatus()}
 		listing := make([]string, 0, len(item.Changes))
+		call.Writes = len(item.Changes) > 0
 		for _, change := range item.Changes {
 			listing = append(listing, change.Kind+" "+change.Path)
+			call.Writes = call.Writes && change.Kind == "add"
 		}
 		call.Output = clip(strings.Join(listing, "\n"))
 		if len(item.Changes) > 0 {
