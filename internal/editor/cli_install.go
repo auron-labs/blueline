@@ -143,7 +143,7 @@ func Install() error {
 	return nil
 }
 
-// OurVersion is the line `blueline-cli version` prints for this build.
+// OurVersion is the line `blueline-cli --version` prints for this build.
 func OurVersion() string { return toolhost.CLIName + " " + buildinfo.String() }
 
 // Status compares the installed command with this app's CLI. Only the last

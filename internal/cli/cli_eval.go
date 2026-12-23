@@ -1,8 +1,5 @@
 package cli
 
-// cli_eval.go: `blueline-cli eval`, the harness in internal/evalharness, runs
-// its agents as the agent command does.
-
 import (
 	"blueline/internal/agent"
 	"blueline/internal/evalharness"
@@ -14,6 +11,7 @@ import (
 
 func newEvalCmd() *cobra.Command { return evalharness.NewCommand(evalAgent{}) }
 
+// evalAgent runs an eval's agents as the agent command does.
 type evalAgent struct{}
 
 func (evalAgent) Check(name string) error {
