@@ -51,7 +51,7 @@ func (s *canvas) commentPosition(c ble.Comment) (ble.Point, bool) {
 	if e == nil {
 		return ble.Point{}, false
 	}
-	b, ok := s.layout().Boxes[e]
+	b, ok := s.layout().Boxes.Get(e)
 	return ble.Point{X: b.X + b.W, Y: b.Y}, ok
 }
 

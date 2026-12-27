@@ -102,11 +102,11 @@ func (s *Session) tidyUnits(aspect float64) []tidyUnit {
 			}
 		}
 		if len(u.members) > 0 {
-			slices.SortStableFunc(u.members, func(a, b *ble.Expanded) int { return ReadingOrder(laid.Boxes[a], laid.Boxes[b]) })
+			slices.SortStableFunc(u.members, func(a, b *ble.Expanded) int { return ReadingOrder(laid.Boxes.At(a), laid.Boxes.At(b)) })
 			inner := make([]ble.Rect, len(u.members))
 			notes := make([]bool, len(u.members))
 			for i, e := range u.members {
-				inner[i], notes[i] = laid.Boxes[e], e.Node.Type == "note"
+				inner[i], notes[i] = laid.Boxes.At(e), e.Node.Type == "note"
 			}
 			u.places, u.size = tidySection(inner, notes, aspect)
 		}
@@ -114,7 +114,7 @@ func (s *Session) tidyUnits(aspect float64) []tidyUnit {
 	}
 	for _, e := range laid.Roots {
 		if !grouped[e.Path()] {
-			units = append(units, tidyUnit{at: laid.Boxes[e], size: laid.Boxes[e], design: e})
+			units = append(units, tidyUnit{at: laid.Boxes.At(e), size: laid.Boxes.At(e), design: e})
 		}
 	}
 	return units

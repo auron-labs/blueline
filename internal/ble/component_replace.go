@@ -88,7 +88,7 @@ func (d *Document) instanceFor(origin, copied *Node) (*Node, bool) {
 		value, ok := copied.get(key)
 		placed := key == "x" || key == "y"
 		switch {
-		case key == "reusable" || !placed && canonicalProperty(origin, key) == canonicalProperty(copied, key):
+		case key == "reusable" || !placed && sameProperty(origin, copied, key):
 		case ok:
 			props[key] = CloneValue(value)
 		case placed:
@@ -112,7 +112,7 @@ func (d *Document) instanceFor(origin, copied *Node) (*Node, bool) {
 			return nil, false
 		}
 		for _, key := range propertyKeys(source, layer) {
-			if canonicalProperty(source, key) == canonicalProperty(layer, key) {
+			if sameProperty(source, layer, key) {
 				continue
 			}
 			if key == "descendants" {

@@ -24,7 +24,7 @@ func layoutBounds(laid *ble.LaidOut, id string) map[string]any {
 	if e == nil {
 		return nil
 	}
-	return session.BoxInfo(laid.Boxes[e])
+	return session.BoxInfo(laid.Boxes.At(e))
 }
 
 // plainJS converts a value from the script into plain JSON data, so that
@@ -861,7 +861,7 @@ func scaleAnchor(laid *ble.LaidOut, ids []string, opts []map[string]any) (ble.Po
 		if e == nil {
 			return ble.Point{}, fmt.Errorf("no node %q to scale", id)
 		}
-		box := laid.Boxes[e]
+		box := laid.Boxes.At(e)
 		if i == 0 {
 			joint = box
 			continue

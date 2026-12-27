@@ -117,7 +117,7 @@ func (cv *canvas) pressSection(pt, dp ble.Point, ev ui.InputEvent) bool {
 	laid := cv.layout()
 	for _, id := range n.SectionMembers() {
 		if e := laid.ByPath(id); e != nil {
-			b := laid.Boxes[e]
+			b := laid.Boxes.At(e)
 			g.basePos[id], g.baseBox[id] = ble.Point{X: b.X, Y: b.Y}, b
 		}
 	}
@@ -152,7 +152,7 @@ func (cv *canvas) rejoinSections(g *gesture) {
 		if _, moved := g.basePos[id]; !moved || e.Parent != nil {
 			continue
 		}
-		b := laid.Boxes[e]
+		b := laid.Boxes.At(e)
 		var target *ble.Node
 		for _, s := range sections {
 			if !s.SectionBox().Contains(b.Centre()) {

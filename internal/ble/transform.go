@@ -25,7 +25,9 @@ func (d *Document) NodeTransform(e *Expanded, box Rect, t Theme) Transform {
 }
 
 // Identity reports whether the transform changes nothing.
-func (x Transform) Identity() bool { return math.Mod(x.Rot, 360) == 0 && !x.FlipX && !x.FlipY }
+func (x Transform) Identity() bool {
+	return (x.Rot == 0 || math.Mod(x.Rot, 360) == 0) && !x.FlipX && !x.FlipY
+}
 
 // Matrix maps the node's layout frame to its parent's frame. The renderer
 // draws with it and hit testing inverts it.
@@ -96,7 +98,7 @@ type Chain []Transform
 func (d *Document) ChainOf(laid *LaidOut, e *Expanded) Chain {
 	var c Chain
 	for cur := e; cur != nil; cur = cur.Parent {
-		if b, ok := laid.Boxes[cur]; ok {
+		if b, ok := laid.Boxes.Get(cur); ok {
 			c = append(c, d.NodeTransform(cur, b, d.ThemeAt(cur)))
 		}
 	}

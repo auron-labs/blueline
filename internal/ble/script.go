@@ -296,11 +296,7 @@ func (env *scriptEnv) readChildren(out []byte) error {
 		return errors.New("generate must return {children: [...]}")
 	}
 	for i, item := range *res.Children {
-		cj := &nodeJSON{}
-		if err := cj.UnmarshalJSON(item); err != nil {
-			return fmt.Errorf("child %d: %w", i, err)
-		}
-		kn, err := nodeFromJSON(cj)
+		kn, err := decodeNode(item)
 		if err != nil {
 			return fmt.Errorf("child %d: %w", i, err)
 		}

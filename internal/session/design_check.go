@@ -3,9 +3,9 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/icons"
-	"blueline/internal/render"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +23,9 @@ func (s *Session) checkFindings() []ble.Finding {
 	}
 	laid := s.Layout()
 	layers := make([]*layerChecks, len(laid.Roots))
+	overflow := make([]*layerMarks, len(laid.Roots))
+	nodes := make([]*ble.Node, len(laid.Roots))
+	var unread []int
 	var check *ble.BindingCheck
 	for i, n := range laid.Layers() {
 		c := s.layerCheck(n)
@@ -32,23 +35,26 @@ func (s *Session) checkFindings() []ble.Finding {
 			}
 			c.bindings, c.bindingsSet = check.Layer(n), true
 		}
-		if !c.qualitySet {
-			c.quality, c.qualitySet = append(s.Doc.LayerQuality(n), laid.LayerTaste(laid.Roots[i])...), true
+		layers[i], overflow[i], nodes[i] = c, s.marks[laid.Roots[i]], n
+		if !c.qualitySet || !overflow[i].overflowSet {
+			unread = append(unread, i)
 		}
-		layers[i] = c
 	}
+	// Opening a design checks every layer at once. Overflow is checked again
+	// only in layers laid out anew.
+	parallelFor(len(unread), func(j int) {
+		i := unread[j]
+		c, m, root := layers[i], overflow[i], laid.Roots[i]
+		if !c.qualitySet {
+			c.quality, c.qualitySet = append(s.Doc.LayerQuality(nodes[i]), laid.LayerTaste(root)...), true
+		}
+		if !m.overflowSet {
+			m.overflow, m.overflowSet = laid.RootOverflowFindings(root), true
+		}
+	})
 	// Icon findings are deduplicated across layers, so they are never kept
 	// per layer.
 	icons := s.iconFindings(laid)
-	// Overflow is checked again only in layers laid out anew.
-	overflow := make([]*layerMarks, len(laid.Roots))
-	for i, r := range laid.Roots {
-		m := s.marks[r]
-		if !m.overflowSet {
-			m.overflow, m.overflowSet = laid.RootOverflowFindings(r), true
-		}
-		overflow[i] = m
-	}
 	overlap := laid.OverlapFindings()
 	links := s.linkFindings()
 	runs := s.ScriptRuns()
@@ -62,7 +68,8 @@ func (s *Session) checkFindings() []ble.Finding {
 	}
 	// Script errors first, then by kind: bindings, icons, overflow, overlap,
 	// links and quality.
-	findings := append(make([]ble.Finding, 0, size), scripts...)
+	clear(s.findings)
+	findings := append(slices.Grow(s.findings[:0], size), scripts...)
 	for _, c := range layers {
 		findings = append(findings, c.bindings...)
 	}
@@ -76,6 +83,7 @@ func (s *Session) checkFindings() []ble.Finding {
 		findings = append(findings, c.quality...)
 	}
 	markGenerated(findings[len(scripts):], runs)
+	s.findings = findings
 	s.derived.findings, s.derived.findingsSet = findings, true
 	return findings
 }
@@ -122,9 +130,15 @@ func FontFallbackFindings(missing []MissingFontUse) []ble.Finding {
 // ErrorCount is how many of the design's findings are errors, as isError
 // tells; advisory findings never are. It does not copy the findings.
 func (s *Session) ErrorCount(isError func(ble.Finding) bool) int {
+	return s.CountFindings(func(f ble.Finding) bool { return !f.Advisory && isError(f) })
+}
+
+// CountFindings is how many of the design's findings match. It does not copy
+// the findings.
+func (s *Session) CountFindings(match func(ble.Finding) bool) int {
 	n := 0
 	for _, f := range s.checkFindings() {
-		if !f.Advisory && isError(f) {
+		if match(f) {
 			n++
 		}
 	}
@@ -172,37 +186,31 @@ type iconFindingCandidate struct {
 func (s *Session) iconFindings(laid *ble.LaidOut) []ble.Finding {
 	var candidates []iconFindingCandidate
 	documentKeys := map[iconFindingKey]bool{}
-	var walk func(e *ble.Expanded)
-	walk = func(e *ble.Expanded) {
-		if e.Node.Type == "icon" {
-			theme := s.Doc.ThemeAt(e)
-			library, name := render.IconName(s.Doc, e.Node, theme)
-			if _, problem := icons.Lookup(library, name); problem != "" {
-				id := e.Node.ID
-				if e.Ref != nil && e.Node.ID != e.Ref.ID {
-					id = e.Path()
-				}
-				source := e.Source
-				if source == nil {
-					source = e.Node
-				}
-				key := iconFindingKey{source: source, library: library, name: name, problem: problem}
-				candidates = append(candidates, iconFindingCandidate{
-					key:       key,
-					finding:   ble.Finding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: name, Problem: problem},
-					inherited: unchangedInstanceIcon(e),
-				})
-				if e.Ref == nil {
-					documentKeys[key] = true
-				}
+	for _, root := range laid.Roots {
+		for _, icon := range s.marks[root].icons {
+			_, problem := icons.Lookup(icon.library, icon.name)
+			if problem == "" {
+				continue
+			}
+			e := icon.layer
+			id := e.Node.ID
+			if e.Ref != nil && e.Node.ID != e.Ref.ID {
+				id = e.Path()
+			}
+			source := e.Source
+			if source == nil {
+				source = e.Node
+			}
+			key := iconFindingKey{source: source, library: icon.library, name: icon.name, problem: problem}
+			candidates = append(candidates, iconFindingCandidate{
+				key:       key,
+				finding:   ble.Finding{NodeID: id, Property: "icon", Kind: ble.FindingUnknownIcon, Value: icon.name, Problem: problem},
+				inherited: unchangedInstanceIcon(e),
+			})
+			if e.Ref == nil {
+				documentKeys[key] = true
 			}
 		}
-		for _, child := range e.Children {
-			walk(child)
-		}
-	}
-	for _, root := range laid.Roots {
-		walk(root)
 	}
 	var findings []ble.Finding
 	inheritedSeen := map[iconFindingKey]bool{}

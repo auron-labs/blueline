@@ -49,7 +49,7 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 		if e == nil {
 			return nil, nil, fmt.Errorf("no node %q; for a node inside an instance use \"instanceId/path\"", nodeID)
 		}
-		box = s.Layout().Boxes[e]
+		box = s.Layout().Boxes.At(e)
 	}
 	if box.W <= 0 || box.H <= 0 {
 		return nil, nil, errors.New("nothing to render: the region is empty")

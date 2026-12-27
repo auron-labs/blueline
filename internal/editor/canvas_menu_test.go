@@ -75,7 +75,7 @@ func TestCanvasMenuOpensAtTheClick(t *testing.T) {
 // rightClickB right-clicks the middle of rectangle b, inside frame one.
 func rightClickB(t *testing.T, tt *ui.Tester, a *editorApp, r ui.Rect) {
 	t.Helper()
-	box := a.cv.layout().Boxes[a.cv.FindPath("one/b")]
+	box := a.cv.layout().Boxes.At(a.cv.FindPath("one/b"))
 	p := a.cv.toScreen(ble.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tt.RightClickAt(pt(r.X+float32(p.X), r.Y+float32(p.Y)))
 	tt.Advance(200 * time.Millisecond)

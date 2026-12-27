@@ -396,11 +396,11 @@ func (d *Document) applyStep(s *step) error {
 
 // parseNodeText parses the text of one node, with its subtree if it has one.
 func parseNodeText(text []byte) (*Node, error) {
-	cj := &nodeJSON{}
-	if err := cj.UnmarshalJSON(text); err != nil {
+	n, err := decodeNode(text)
+	if err != nil {
 		return nil, fmt.Errorf("undo step: %w", err)
 	}
-	return nodeFromJSON(cj)
+	return n, nil
 }
 
 // findNodes returns the nodes with the wanted IDs. The removed subtrees come
@@ -408,9 +408,18 @@ func parseNodeText(text []byte) (*Node, error) {
 // replaced with another of the same ID is found as it was.
 func (d *Document) findNodes(want map[string]bool, removed []*Node) map[string]*Node {
 	found := make(map[string]*Node, len(want))
+	// An edit usually touches one or two nodes, whose ids are faster to
+	// compare than to look up.
+	var few []string
+	if len(want) <= 4 {
+		few = slices.Collect(maps.Keys(want))
+	}
 	take := func(n *Node) bool {
 		if len(found) == len(want) {
 			return false
+		}
+		if few != nil && !slices.Contains(few, n.ID) {
+			return true
 		}
 		if _, ok := found[n.ID]; !ok && want[n.ID] {
 			found[n.ID] = n
@@ -475,7 +484,7 @@ func (d *Document) setChildren(parent *Node, kids []*Node) {
 // restoreHead restores the document-level state from text, loading the
 // libraries again if the imports changed.
 func (d *Document) restoreHead(text []byte) error {
-	raw, err := decodeDocument(text)
+	raw, _, err := decodeDocument(text)
 	if err != nil {
 		return fmt.Errorf("undo step: %w", err)
 	}

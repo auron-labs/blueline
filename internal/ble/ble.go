@@ -18,6 +18,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,6 +58,9 @@ type Node struct {
 	children []*Node
 	parent   *Node
 	doc      *Document
+	// shared, read and written atomically, is not 0 once another node may
+	// hold the same props map: Set copies it first.
+	shared uint32
 }
 
 // NewNode returns a detached node that takes ownership of props. Build a
@@ -136,6 +140,9 @@ func (n *Node) Set(key string, v any) {
 	n.recordChange()
 	if n.props == nil {
 		n.props = map[string]any{}
+	} else if atomic.LoadUint32(&n.shared) != 0 {
+		n.props = maps.Clone(n.props)
+		atomic.StoreUint32(&n.shared, 0)
 	}
 	if v == nil {
 		delete(n.props, key)
@@ -150,6 +157,15 @@ func (n *Node) SetProps(props map[string]any) {
 	n.doc.touch()
 	n.recordChange()
 	n.props = props
+	atomic.StoreUint32(&n.shared, 0)
+}
+
+// shareProps returns n's props for another node, marked shared too, to hold.
+func (n *Node) shareProps() map[string]any {
+	if atomic.LoadUint32(&n.shared) == 0 {
+		atomic.StoreUint32(&n.shared, 1)
+	}
+	return n.props
 }
 
 // Has reports whether key is set on the node. Set with nil unsets it.
@@ -536,43 +552,46 @@ func (d *Document) Components() []*Node {
 
 // StripJSONC removes // line and /* block */ comments while preserving
 // string literals (.ble files and imported pen.dev .pen files accept JSON comments).
+//
+// The result is src itself when it has none.
 func StripJSONC(src []byte) []byte {
-	out := make([]byte, 0, len(src))
+	var out []byte
+	kept := 0 // src before kept is in out
 	i := 0
 	for i < len(src) {
 		c := src[i]
 		switch {
 		case c == '"':
-			j := i + 1
-			for j < len(src) {
-				if src[j] == '\\' {
-					j += 2
-					continue
+			i++
+			for i < len(src) && src[i] != '"' {
+				if src[i] == '\\' {
+					i++
 				}
-				if src[j] == '"' {
-					j++
-					break
-				}
-				j++
+				i++
 			}
-			out = append(out, src[i:min(j, len(src))]...)
-			i = j
+			i++
 		case c == '/' && i+1 < len(src) && src[i+1] == '/':
+			out = append(out, src[kept:i]...)
 			for i < len(src) && src[i] != '\n' {
 				i++
 			}
+			kept = i
 		case c == '/' && i+1 < len(src) && src[i+1] == '*':
+			out = append(out, src[kept:i]...)
 			i += 2
 			for i+1 < len(src) && (src[i] != '*' || src[i+1] != '/') {
 				i++
 			}
 			i = min(i+2, len(src))
+			kept = i
 		default:
-			out = append(out, c)
 			i++
 		}
 	}
-	return out
+	if kept == 0 {
+		return src
+	}
+	return append(out, src[kept:]...)
 }
 
 // Parse reads a .ble document (JSON or JSONC) strictly: unsupported
@@ -597,24 +616,58 @@ type rawDocument struct {
 	Blueline  *BluelineMetadata    `json:"blueline"`
 }
 
-// decodeDocument decodes a .ble document and checks its version.
-func decodeDocument(data []byte) (*rawDocument, error) {
-	var raw rawDocument
-	if err := decodeJSON(StripJSONC(data), &raw); err != nil {
-		return nil, fmt.Errorf("not a .ble document: %w", err)
+// decodeDocument decodes a .ble document into its document-level fields and its
+// layers, and checks its version.
+func decodeDocument(data []byte) (*rawDocument, []*Node, error) {
+	src := StripJSONC(data)
+	raw, layers, fast := decodeLayers(src)
+	if !fast {
+		raw = &rawDocument{}
+		if err := decodeJSON(src, raw); err != nil {
+			return nil, nil, fmt.Errorf("not a .ble document: %w", err)
+		}
 	}
 	if raw.Version != FormatVersion {
-		return nil, fmt.Errorf("unsupported .ble version %q (supported: %s)", raw.Version, FormatVersion)
+		return nil, nil, fmt.Errorf("unsupported .ble version %q (supported: %s)", raw.Version, FormatVersion)
 	}
-	return &raw, nil
+	if !fast && raw.Children != nil {
+		layers = make([]*Node, 0, len(raw.Children))
+		for _, cj := range raw.Children {
+			n, err := nodeFromJSON(cj)
+			if err != nil {
+				return nil, nil, err
+			}
+			layers = append(layers, n)
+		}
+	}
+	return raw, layers, nil
+}
+
+// readAll is io.ReadAll that makes room for the whole of r at once when r
+// says how much it holds.
+func readAll(r io.Reader) ([]byte, error) {
+	size := 0
+	switch r := r.(type) {
+	case interface{ Len() int }:
+		size = r.Len()
+	case *os.File:
+		if info, err := r.Stat(); err == nil && info.Mode().IsRegular() {
+			size = int(info.Size())
+		}
+	}
+	var b bytes.Buffer
+	// ReadFrom keeps MinRead free to find the end.
+	b.Grow(size + bytes.MinRead)
+	_, err := b.ReadFrom(r)
+	return b.Bytes(), err
 }
 
 func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
-	data, err := io.ReadAll(r)
+	data, err := readAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("read document: %w", err)
 	}
-	raw, err := decodeDocument(data)
+	raw, layers, err := decodeDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -624,17 +677,8 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 		Imports:   raw.Imports,
 		Variables: raw.Variables,
 		Blueline:  raw.Blueline,
+		Children:  layers,
 		dir:       dir,
-	}
-	if raw.Children != nil {
-		d.Children = make([]*Node, 0, len(raw.Children))
-	}
-	for _, cj := range raw.Children {
-		n, err := nodeFromJSON(cj)
-		if err != nil {
-			return nil, err
-		}
-		d.Children = append(d.Children, n)
 	}
 	d.attach()
 	if err := d.loadLibrariesFrom(importing, cached); err != nil {
@@ -945,16 +989,9 @@ func (d *Document) text(b *bytes.Buffer) (*docText, error) {
 		return nil, err
 	}
 	headEnd := b.Len()
-	spans := make([][2]int, len(d.Children))
-	for i, n := range d.Children {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		spans[i][0] = b.Len()
-		if err := writeNodeLine(jw, n, 0); err != nil {
-			return nil, err
-		}
-		spans[i][1] = b.Len()
+	spans, err := d.writeLayers(b, jw)
+	if err != nil {
+		return nil, err
 	}
 	tailStart := b.Len()
 	if err := d.writeTail(b); err != nil {
@@ -974,6 +1011,63 @@ func (d *Document) text(b *bytes.Buffer) (*docText, error) {
 	}
 	return t, nil
 }
+
+// layersPerWriter is how many top-level layers are worth another goroutine to
+// serialize.
+const layersPerWriter = 4
+
+// writeLayers writes the top-level layers, large documents on every core, and
+// returns where in b each is.
+func (d *Document) writeLayers(b *bytes.Buffer, jw jsonWriter) ([][2]int, error) {
+	spans := make([][2]int, len(d.Children))
+	// write appends the layers from lo to hi-1 to b.
+	write := func(b *bytes.Buffer, jw jsonWriter, lo, hi int) error {
+		for i := lo; i < hi; i++ {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			spans[i][0] = b.Len()
+			if err := writeNodeLine(jw, d.Children[i], 0); err != nil {
+				return err
+			}
+			spans[i][1] = b.Len()
+		}
+		return nil
+	}
+	n := len(d.Children)
+	workers := min(runtime.GOMAXPROCS(0), n/layersPerWriter)
+	if workers < 2 {
+		return spans, write(b, jw, 0, n)
+	}
+	parts := make([]*bytes.Buffer, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for w := range workers {
+		wg.Go(func() {
+			part, _ := writerPool.Get().(*bytes.Buffer)
+			if part == nil {
+				part = new(bytes.Buffer)
+			}
+			parts[w] = part
+			errs[w] = write(part, newJSONWriter(part), w*n/workers, (w+1)*n/workers)
+		})
+	}
+	wg.Wait()
+	for w, part := range parts {
+		start := b.Len()
+		b.Write(part.Bytes())
+		for i := w * n / workers; i < (w+1)*n/workers; i++ {
+			spans[i][0] += start
+			spans[i][1] += start
+		}
+		part.Reset()
+		writerPool.Put(part)
+	}
+	return spans, errors.Join(errs...)
+}
+
+// writerPool keeps the buffers writeLayers' goroutines write to.
+var writerPool sync.Pool
 
 // textFrom serializes the document again, taking the chunk of every layer prev
 // holds from prev unless the layer is in touched. The document-level text is
@@ -1084,6 +1178,9 @@ func appendJSON(b []byte, v any) ([]byte, bool) {
 	case json.Number:
 		if v == "" {
 			return append(b, '0'), true
+		}
+		if canonicalDecimal(string(v)) {
+			return append(b, v...), true
 		}
 		// Only a number may start with a minus or a digit and end in a digit.
 		if first, last := v[0], v[len(v)-1]; (first != '-' && (first < '0' || first > '9')) || last < '0' || last > '9' || !json.Valid([]byte(v)) {

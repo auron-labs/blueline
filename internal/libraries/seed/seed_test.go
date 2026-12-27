@@ -201,7 +201,7 @@ func everyComponentRendersInBothModes(t *testing.T, s Starter) {
 			e := s.FindPath("page/i-" + c.ID)
 			if e == nil {
 				t.Errorf("%s in %s: instance did not resolve", c.ID, mode)
-			} else if box := s.Layout().Boxes[e]; box.W <= 0 || box.H <= 0 {
+			} else if box := s.Layout().Boxes.At(e); box.W <= 0 || box.H <= 0 {
 				t.Errorf("%s in %s: box %+v", c.ID, mode, box)
 			}
 		}

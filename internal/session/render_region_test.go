@@ -149,7 +149,7 @@ func TestOffscreenReuseRendersEachPage(t *testing.T) {
 	var o offscreen
 	for round := range 2 {
 		for _, e := range s.Layout().Roots {
-			b := s.Layout().Boxes[e]
+			b := s.Layout().Boxes.At(e)
 			got := s.paintRegion(&o, b, 2, []*ble.Expanded{e}, false)
 			want := s.paintRegion(nil, b, 2, []*ble.Expanded{e}, false)
 			if got.Bounds() != want.Bounds() {

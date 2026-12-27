@@ -64,9 +64,8 @@ func (st *drawState) inkIsPaint(n *ble.Node) bool {
 
 // text paints a text node. A single solid fill is the glyphs' colour; any
 // other fills are painted through the glyphs.
-func (st *drawState) text(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
-	n := e.Node
-	s := st.style(e)
+func (st *drawState) text(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
+	n, t := e.Node, s.theme
 	if st.greekText(p, s, box, opacity) {
 		return
 	}

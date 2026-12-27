@@ -108,7 +108,7 @@ func (c *toolCall) findImage() (any, error) {
 			err = fmt.Errorf("find_image: %q is not a rectangle or frame in this design; for one inside an instance use \"instanceId/path\"", p.NodeID)
 			return
 		}
-		if b, ok := s.Layout().Boxes[e]; ok && orientation == "" {
+		if b, ok := s.Layout().Boxes.Get(e); ok && orientation == "" {
 			orientation = "portrait"
 			if b.W >= b.H {
 				orientation = "landscape"

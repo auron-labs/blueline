@@ -14,7 +14,9 @@ import (
 	_ "image/png"  // register the PNG decoder with image.Decode
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/auron-labs/mygo/ui"
 	"github.com/jellydator/ttlcache/v3"
@@ -52,11 +54,20 @@ func (c *ImageCache) layer(key layerKey, w, h int) *ui.Canvas {
 	return cv
 }
 
+// cacheItem is one image file. load decodes it once, for whoever asks first,
+// and sets the fields below it; anyone else asking waits.
 type cacheItem struct {
-	bmp *ui.Bitmap
-	err error
-	w   int
-	h   int
+	load func()
+	bmp  *ui.Bitmap
+	err  error
+	w    int
+	h    int
+}
+
+func newCacheItem(path string) *cacheItem {
+	it := &cacheItem{}
+	it.load = sync.OnceFunc(func() { it.w, it.h, it.bmp, it.err = decodeImage(path) })
+	return it
 }
 
 // NewImageCache returns an empty image cache.
@@ -80,26 +91,55 @@ func (c *ImageCache) Info(d *ble.Document, url string) (w, h int, err error) {
 }
 
 func (c *ImageCache) lookup(d *ble.Document, url string) *cacheItem {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	key := url
 	path, err := d.ResolveURI(url)
-	var key string
-	if err != nil {
-		key = url
-	} else {
+	if err == nil {
 		path, err = filepath.Abs(path)
 		key = path
 	}
-	if it, ok := c.items[key]; ok {
-		return it
+	c.mu.Lock()
+	it := c.items[key]
+	if it == nil {
+		if err != nil {
+			it = &cacheItem{load: func() {}, err: err}
+		} else {
+			it = newCacheItem(path)
+		}
+		c.items[key] = it
 	}
-	it := &cacheItem{}
-	if err == nil {
-		it.w, it.h, it.bmp, err = decodeImage(path)
-	}
-	it.err = err
-	c.items[key] = it
+	c.mu.Unlock()
+	it.load()
 	return it
+}
+
+// has reports whether the image file at the absolute path was asked for.
+func (c *ImageCache) has(path string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.items[path] != nil
+}
+
+// readAhead starts decoding the image files at the absolute paths that were
+// not asked for yet, on as many cores as there are.
+func (c *ImageCache) readAhead(paths []string) {
+	var items []*cacheItem
+	c.mu.Lock()
+	for _, path := range paths {
+		if c.items[path] == nil {
+			it := newCacheItem(path)
+			c.items[path] = it
+			items = append(items, it)
+		}
+	}
+	c.mu.Unlock()
+	var next atomic.Int64
+	for range min(len(items), runtime.GOMAXPROCS(0)) {
+		go func() {
+			for i := next.Add(1) - 1; i < int64(len(items)); i = next.Add(1) - 1 {
+				items[i].load()
+			}
+		}()
+	}
 }
 
 func decodeImage(path string) (w, h int, bmp *ui.Bitmap, err error) {

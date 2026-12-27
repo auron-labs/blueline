@@ -73,15 +73,15 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			for i, t := range themes {
 				d.ThemeOverride = t
 				ctx, e := d.layoutAlone(layer, meas)
-				ctx.layoutTop(e)
-				want[i] = localBoxes(ctx, e)
+				ctx.placeTop(e)
+				want[i] = localBoxes(e)
 			}
 		}
 		natural := make([]Rect, len(themes))
 		for i, t := range themes {
 			d.ThemeOverride = t
 			ctx, e := d.layoutAlone(p, meas)
-			natural[i] = ctx.natural(e, ctx.themes.At(e))
+			natural[i] = ctx.natural(e)
 		}
 		var try func(batch []*Node)
 		try = func(batch []*Node) {
@@ -179,22 +179,24 @@ func (d *Document) modeThemes() []Theme {
 func (d *Document) layoutAlone(n *Node, meas Measurer) (*layoutCtx, *Expanded) {
 	ctx := d.newLayoutCtx(meas)
 	e := ctx.expand(n)
-	ctx.themes.themes[e] = d.NodeTheme(n)
+	ctx.begin(e)
+	s := ctx.state(e)
+	s.theme, s.themed = d.NodeTheme(n), true
 	return ctx, e
 }
 
-// localBoxes is the box ctx gave each local layer from e down, and each
+// localBoxes is the box a layout gave each local layer from e down, and each
 // instance by its ref node. What an instance or a script layer holds follows
 // from its own box, so it is not listed.
-func localBoxes(ctx *layoutCtx, e *Expanded) map[*Node]Rect {
+func localBoxes(e *Expanded) map[*Node]Rect {
 	out := map[*Node]Rect{}
 	var walk func(e *Expanded)
 	walk = func(e *Expanded) {
 		if e.Ref != nil {
-			out[e.Ref] = ctx.boxes[e]
+			out[e.Ref] = e.box
 			return
 		}
-		out[e.Node] = ctx.boxes[e]
+		out[e.Node] = e.box
 		if e.Node.Type == "script" {
 			return
 		}
@@ -219,13 +221,12 @@ func (d *Document) layoutKept(parent *Node, meas Measurer, themes []Theme, natur
 	for i, t := range themes {
 		d.ThemeOverride = t
 		ctx, e := d.layoutAlone(parent, meas)
-		pt := ctx.themes.At(e)
-		if !same(ctx.natural(e, pt), natural[i]) {
+		if !same(ctx.natural(e), natural[i]) {
 			return false
 		}
-		ctx.boxes[e] = want[i][parent]
-		ctx.layoutChildren(e, pt)
-		for n, got := range localBoxes(ctx, e) {
+		e.box = want[i][parent]
+		ctx.layoutChildren(e)
+		for n, got := range localBoxes(e) {
 			if w, ok := want[i][n]; !ok || !same(got, w) {
 				return false
 			}

@@ -47,7 +47,7 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	var o offscreen
 	err := pipeline(len(sl), func(i int) (slide, error) {
 		e := sl[i]
-		b, ok := s.Layout().Boxes[e]
+		b, ok := s.Layout().Boxes.Get(e)
 		if !ok {
 			return slide{}, nil
 		}

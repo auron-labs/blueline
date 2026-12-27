@@ -97,6 +97,7 @@ func (st *drawState) backgroundBlur(p *ui.Painter, n *ble.Node, r ui.Rect, corne
 	if radius <= 0 {
 		return
 	}
+	st.whole = true
 	radii := [4]float32{float32(corners[0]), float32(corners[1]), float32(corners[2]), float32(corners[3])}
 	if n.Type == "ellipse" {
 		h := min(r.W, r.H) / 2
@@ -166,11 +167,11 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 	nested.zoom, nested.baked = k, true
 	// Content just outside the visible region still blurs into it.
 	nested.visible = nil
-	box := st.boxes[e]
-	t := st.themeAt(e)
+	box := st.boxes.At(e)
+	style := st.style(e)
 	source.Draw(p, func(cp *ui.Painter) {
 		cp.Transform(ui.Translation(-float32(area.X*k), -float32(area.Y*k)).Around(0, 0), func() {
-			nested.content(cp, e, box, t, 1)
+			nested.content(cp, e, box, style, 1)
 		})
 	})
 	full := ui.Rect{W: float32(w), H: float32(h)}
@@ -205,6 +206,7 @@ func layerSize(area ble.Rect, k float64) (w, h int, density float64) {
 // layerCanvas returns the offscreen canvas for one stage of e's blur, kept
 // between frames so a repaint does not allocate textures.
 func (st *drawState) layerCanvas(e *ble.Expanded, stage, w, h int) *ui.Canvas {
+	st.whole = true
 	if st.images == nil {
 		return ui.NewCanvas(w, h)
 	}
@@ -215,10 +217,20 @@ func (st *drawState) layerCanvas(e *ble.Expanded, stage, w, h int) *ui.Canvas {
 // children, shadows and stroke, carried through its transform, and the reach
 // of its layer blur.
 func (st *drawState) visualBounds(e *ble.Expanded) (ble.Rect, bool) {
+	_, dx, dy := st.boxes.Unshifted()
+	b, ok := st.laidBounds(e)
+	b.X += dx
+	b.Y += dy
+	return b, ok
+}
+
+// laidBounds is visualBounds where the layout put e, which stays the same
+// whichever region a paint shows.
+func (st *drawState) laidBounds(e *ble.Expanded) (ble.Rect, bool) {
 	if x, ok := st.extents[e]; ok {
 		return x.bounds, x.painted
 	}
-	b, ok := st.computeVisualBounds(e)
+	b, ok := st.computeBounds(e)
 	if st.extents == nil {
 		st.extents = map[*ble.Expanded]extent{}
 	}
@@ -231,8 +243,9 @@ type extent struct {
 	painted bool
 }
 
-func (st *drawState) computeVisualBounds(e *ble.Expanded) (ble.Rect, bool) {
-	box, ok := st.boxes[e]
+func (st *drawState) computeBounds(e *ble.Expanded) (ble.Rect, bool) {
+	boxes, _, _ := st.boxes.Unshifted()
+	box, ok := boxes.Get(e)
 	if !ok {
 		return ble.Rect{}, false
 	}
@@ -242,7 +255,7 @@ func (st *drawState) computeVisualBounds(e *ble.Expanded) (ble.Rect, bool) {
 	}
 	b := box.Inflate(st.overflow(e, t))
 	for _, child := range e.Children {
-		if cb, ok := st.visualBounds(child); ok {
+		if cb, ok := st.laidBounds(child); ok {
 			b = b.Union(cb)
 		}
 	}

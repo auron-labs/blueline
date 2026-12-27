@@ -22,18 +22,18 @@ func TestMosaicPacksIntoGridAndUndoesAsOneStep(t *testing.T) {
 	s.InvalidateLayout()
 	before := map[string]ble.Rect{}
 	for _, r := range s.Layout().Roots {
-		before[r.Node.ID] = s.Layout().Boxes[r]
+		before[r.Node.ID] = s.Layout().Boxes.At(r)
 	}
 	s.mosaic()
 
 	roots := s.Layout().Roots
 	for i, a := range roots {
-		ba := s.Layout().Boxes[a]
+		ba := s.Layout().Boxes.At(a)
 		if ba.W != before[a.Node.ID].W || ba.H != before[a.Node.ID].H {
 			t.Errorf("%s resized", a.Node.ID)
 		}
 		for _, b := range roots[i+1:] {
-			bb := s.Layout().Boxes[b]
+			bb := s.Layout().Boxes.At(b)
 			if ba.X < bb.X+bb.W && bb.X < ba.X+ba.W && ba.Y < bb.Y+bb.H && bb.Y < ba.Y+ba.H {
 				t.Errorf("%s and %s overlap: %v %v", a.Node.ID, b.Node.ID, ba, bb)
 			}
@@ -43,7 +43,7 @@ func TestMosaicPacksIntoGridAndUndoesAsOneStep(t *testing.T) {
 	s.WS.Undo()
 	s.InvalidateLayout()
 	for _, r := range s.Layout().Roots {
-		if got := s.Layout().Boxes[r]; got.X != before[r.Node.ID].X || got.Y != before[r.Node.ID].Y {
+		if got := s.Layout().Boxes.At(r); got.X != before[r.Node.ID].X || got.Y != before[r.Node.ID].Y {
 			t.Errorf("%s at %v after undo, want %v", r.Node.ID, got, before[r.Node.ID])
 		}
 	}

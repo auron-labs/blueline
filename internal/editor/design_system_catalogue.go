@@ -521,7 +521,7 @@ func (a *editorApp) drawCataloguePreview(p *ui.Painter, r ui.Rect, node *ble.Nod
 		return
 	}
 	root := laid.Roots[len(laid.Roots)-1]
-	bounds := laid.Boxes[root]
+	bounds := laid.Boxes.At(root)
 	p.Fill(r, a.previewSurface(d, node, theme), 6)
 	if bounds.W <= 0 || bounds.H <= 0 {
 		return

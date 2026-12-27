@@ -9,7 +9,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
-	"maps"
+	"encoding/json"
 	"math"
 	"slices"
 	"strings"
@@ -63,10 +63,8 @@ type subtreeHash [sha256.Size]byte
 
 type subtreeNodeInfo struct {
 	node       *Node
-	exactChild subtreeHash // the hash a parent uses for this node
 	exactRoot  subtreeHash // the hash used when this node is the candidate root
-	shape      subtreeHash
-	start, end int // preorder interval, inclusive
+	start, end int         // preorder interval, inclusive
 	order      int
 	size       int
 }
@@ -87,8 +85,9 @@ func NewSubtreeIndex(d *Document) *SubtreeIndex {
 	if d == nil {
 		return index
 	}
+	b := subtreeIndexer{index: index, leafShapes: map[string]subtreeHash{}}
 	for _, root := range d.Children {
-		index.add(root, false)
+		b.add(root, false, false)
 	}
 	return index
 }
@@ -103,29 +102,60 @@ func (x *SubtreeIndex) NodeCount() int {
 	return x.order
 }
 
-func (x *SubtreeIndex) add(n *Node, excluded bool) *subtreeNodeInfo {
-	info := &subtreeNodeInfo{node: n, start: x.order, order: x.order, size: 1}
+// subtreeIndexer builds one SubtreeIndex, reusing its buffers from node to
+// node. The hashes of finished children wait on the stacks for their parent.
+type subtreeIndexer struct {
+	index         *SubtreeIndex
+	leafShapes    map[string]subtreeHash
+	exact, shapes []subtreeHash
+	keys          []string
+	child, root   []byte
+	input         []byte
+}
+
+// add indexes n and returns its subtree's size. hashed says that an ancestor
+// can be a candidate, whose hash covers n; when neither that nor n itself can
+// be one, no hash of n is ever compared. A hashed node leaves its exact and
+// shape hashes on the stacks.
+func (b *subtreeIndexer) add(n *Node, excluded, hashed bool) int {
+	x := b.index
+	order := x.order
 	x.order++
-	excludedHere := excluded || n.Type == SectionType || n.Reusable()
-	var exactChildren, shapeChildren []subtreeHash
+	excluded = excluded || n.Type == SectionType || n.Reusable()
+	parentHashed := hashed
+	hashed = hashed || !excluded
+	base := len(b.exact)
+	size := 1
 	if n.Type != "ref" {
 		for _, child := range n.children {
-			c := x.add(child, excludedHere)
-			info.size += c.size
-			exactChildren = append(exactChildren, c.exactChild)
-			shapeChildren = append(shapeChildren, c.shape)
+			size += b.add(child, excluded, hashed)
 		}
 	}
-	info.end = info.start + info.size - 1
-	exactProps, rootProps := canonicalNodePropPair(n)
-	shapeProps := canonicalShapeProps(n)
-	info.exactChild = makeSubtreeHash(n.Type, exactProps, exactChildren)
-	info.exactRoot = makeSubtreeHash(n.Type, rootProps, exactChildren)
-	info.shape = makeSubtreeHash(n.Type, shapeProps, shapeChildren)
-	if !excludedHere && info.size >= minComponentCandidateNodes {
-		x.shapes[info.shape] = append(x.shapes[info.shape], info)
+	if !hashed {
+		return size
 	}
-	return info
+	candidate := !excluded && size >= minComponentCandidateNodes
+	var exactChild, exactRoot, shape subtreeHash
+	if parentHashed || candidate {
+		b.canonicalProps(n)
+		if parentHashed {
+			exactChild = b.hash(n.Type, b.child, b.exact[base:])
+		}
+		if candidate {
+			exactRoot = b.hash(n.Type, b.root, b.exact[base:])
+		}
+		shape = b.shape(n, b.shapes[base:])
+	}
+	b.exact, b.shapes = b.exact[:base], b.shapes[:base]
+	if parentHashed {
+		b.exact, b.shapes = append(b.exact, exactChild), append(b.shapes, shape)
+	}
+	if candidate {
+		x.shapes[shape] = append(x.shapes[shape], &subtreeNodeInfo{
+			node: n, exactRoot: exactRoot, start: order, end: order + size - 1, order: order, size: size,
+		})
+	}
+	return size
 }
 
 // exactPropsIgnored are the properties copies of one component are expected
@@ -141,49 +171,77 @@ var exactPropsIgnored = map[string]bool{
 
 var rootGeometryIgnored = map[string]bool{"x": true, "y": true, "width": true, "height": true}
 
-func canonicalNodePropPair(n *Node) (child, root []byte) {
-	props := map[string]any{}
-	for key, value := range n.props {
-		if exactPropsIgnored[key] {
-			continue
+// canonicalProps writes n's compared properties as canonical JSON objects:
+// child as a parent's hash covers them, and root without the placement that
+// copies are expected to differ in.
+func (b *subtreeIndexer) canonicalProps(n *Node) {
+	b.keys = b.keys[:0]
+	for key := range n.props {
+		if !exactPropsIgnored[key] {
+			b.keys = append(b.keys, key)
 		}
-		props[key] = value
 	}
-	child = canonicalJSON(props)
-	rootProps := make(map[string]any, len(props))
-	for key, value := range props {
+	slices.Sort(b.keys)
+	b.child, b.root = append(b.child[:0], '{'), append(b.root[:0], '{')
+	for _, key := range b.keys {
+		if len(b.child) > 1 {
+			b.child = append(b.child, ',')
+		}
+		start := len(b.child)
+		b.child = appendJSONString(b.child, key)
+		b.child = append(b.child, ':')
+		b.child = appendCanonicalJSON(b.child, n.props[key])
 		if !rootGeometryIgnored[key] {
-			rootProps[key] = value
+			if len(b.root) > 1 {
+				b.root = append(b.root, ',')
+			}
+			b.root = append(b.root, b.child[start:]...)
 		}
 	}
-	root = canonicalJSON(rootProps)
-	return child, root
+	b.child, b.root = append(b.child, '}'), append(b.root, '}')
 }
 
-// canonicalShapeProps keeps only identity-bearing structure. A different
-// component target or script can never be a variant of the same subtree.
-func canonicalShapeProps(n *Node) []byte {
-	props := map[string]any{}
+// shape hashes only identity-bearing structure. A different component target
+// or script can never be a variant of the same subtree.
+func (b *subtreeIndexer) shape(n *Node, children []subtreeHash) subtreeHash {
+	b.root = append(b.root[:0], '{')
 	if n.Type == "ref" {
 		if target, ok := n.get("ref"); ok {
-			props["ref"] = target
+			b.root = append(b.root, `"ref":`...)
+			b.root = appendCanonicalJSON(b.root, target)
 		}
 	}
 	if uri, ok := n.get("scriptUri"); ok {
-		props["scriptUri"] = uri
+		if len(b.root) > 1 {
+			b.root = append(b.root, ',')
+		}
+		b.root = append(b.root, `"scriptUri":`...)
+		b.root = appendCanonicalJSON(b.root, uri)
 	}
-	return canonicalJSON(props)
+	b.root = append(b.root, '}')
+	if len(children) > 0 {
+		return b.hash(n.Type, b.root, children)
+	}
+	// Leaves of one type share a handful of shapes.
+	b.child = append(append(append(b.child[:0], n.Type...), 0), b.root...)
+	if hash, ok := b.leafShapes[string(b.child)]; ok {
+		return hash
+	}
+	hash := b.hash(n.Type, b.root, nil)
+	b.leafShapes[string(b.child)] = hash
+	return hash
 }
 
-func makeSubtreeHash(typ string, props []byte, children []subtreeHash) subtreeHash {
-	input := binary.AppendUvarint(nil, uint64(len(typ)))
+func (b *subtreeIndexer) hash(typ string, props []byte, children []subtreeHash) subtreeHash {
+	input := binary.AppendUvarint(b.input[:0], uint64(len(typ)))
 	input = append(input, typ...)
 	input = binary.AppendUvarint(input, uint64(len(props)))
 	input = append(input, props...)
 	input = binary.AppendUvarint(input, uint64(len(children)))
-	for _, child := range children {
-		input = append(input, child[:]...)
+	for i := range children {
+		input = append(input, children[i][:]...)
 	}
+	b.input = input
 	return sha256.Sum256(input)
 }
 
@@ -299,6 +357,13 @@ func matchShapeBucket(hits []duplicateOccurrence) []*duplicateMatch {
 	})
 	used := map[subtreeHash]bool{}
 	comparisons := 0
+	aligned := make([][]alignedNode, min(len(keys), maxVariantGroupsPerShape))
+	alignedKey := func(i int) []alignedNode {
+		if aligned[i] == nil {
+			aligned[i] = alignedNodes(exact[keys[i]][0].info.node)
+		}
+		return aligned[i]
+	}
 	var matches []*duplicateMatch
 	for i, seed := range keys {
 		if used[seed] {
@@ -311,7 +376,7 @@ func matchShapeBucket(hits []duplicateOccurrence) []*duplicateMatch {
 				continue
 			}
 			comparisons++
-			if countVariantDifferences(exact[seed][0].info.node, exact[other][0].info.node) > maxVariantDifferences {
+			if !variantCompatible(alignedKey(i), alignedKey(i+j+1)) {
 				continue
 			}
 			used[other] = true
@@ -358,11 +423,14 @@ func makeComponentCandidate(match *duplicateMatch) ComponentCandidate {
 	}
 }
 
-// countVariantDifferences compares representatives by child position. Only
-// props the exact hash includes can count as variant differences; text,
-// icons, descendants and root placement are expected per-instance variation.
-func countVariantDifferences(a, b *Node) int {
-	aa, bb := alignedNodes(a), alignedNodes(b)
+// variantCompatible compares representatives by child position. Only props
+// the exact hash includes can count as variant differences; text, icons,
+// descendants and root placement are expected per-instance variation.
+func variantCompatible(a, b []alignedNode) bool {
+	return countVariantDifferences(a, b) <= maxVariantDifferences
+}
+
+func countVariantDifferences(aa, bb []alignedNode) int {
 	if len(aa) != len(bb) {
 		return maxVariantDifferences + 1
 	}
@@ -372,9 +440,9 @@ func countVariantDifferences(a, b *Node) int {
 			if !exactComparisonProperty(property, i == 0) {
 				continue
 			}
-			av, _ := aa[i].node.get(property)
-			bv, _ := bb[i].node.get(property)
-			if canonicalProperty(aa[i].node, property) != canonicalProperty(bb[i].node, property) {
+			if !sameProperty(aa[i].node, bb[i].node, property) {
+				av, _ := aa[i].node.get(property)
+				bv, _ := bb[i].node.get(property)
 				if largeNumericVariantDifference(property, av, bv) {
 					return maxVariantDifferences + 1
 				}
@@ -464,18 +532,12 @@ func alignedNodes(root *Node) []alignedNode {
 
 // propertyKeys is the sorted union of the nodes' property names.
 func propertyKeys(nodes ...*Node) []string {
-	seen := map[string]bool{}
+	var keys []string
 	for _, n := range nodes {
-		for key := range n.props {
-			seen[key] = true
-		}
+		keys = appendPropertyKeys(keys, n)
 	}
-	return slices.Sorted(maps.Keys(seen))
-}
-
-func canonicalProperty(n *Node, property string) string {
-	value, ok := n.get(property)
-	return presence(value, ok)
+	slices.Sort(keys)
+	return keys
 }
 
 // presence tells an absent value from any value, null included.
@@ -484,6 +546,43 @@ func presence(value any, present bool) string {
 		return "absent"
 	}
 	return "present:" + string(canonicalJSON(value))
+}
+
+// appendPropertyKeys adds the properties of n that keys does not list yet.
+func appendPropertyKeys(keys []string, n *Node) []string {
+	for key := range n.props {
+		if !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// sameProperty reports whether a and b agree on property: both without it, or
+// with values of the same canonical form.
+func sameProperty(a, b *Node, property string) bool {
+	av, aok := a.get(property)
+	bv, bok := b.get(property)
+	return aok == bok && (!aok || sameCanonical(av, bv))
+}
+
+func sameCanonical(a, b any) bool {
+	switch av := a.(type) {
+	case string:
+		if bv, ok := b.(string); ok && av == bv {
+			return true
+		}
+	case json.Number:
+		if bv, ok := b.(json.Number); ok && av == bv {
+			return true
+		}
+	case bool:
+		if bv, ok := b.(bool); ok {
+			return av == bv
+		}
+	}
+	var abuf, bbuf [256]byte
+	return bytes.Equal(appendCanonicalJSON(abuf[:0], a), appendCanonicalJSON(bbuf[:0], b))
 }
 
 func extractComponentOverrides(hits []duplicateOccurrence) []ComponentOverride {
@@ -504,12 +603,14 @@ func extractComponentOverrides(hits []duplicateOccurrence) []ComponentOverride {
 	}
 	type overrideKey struct{ path, property string }
 	collected := map[overrideKey]ComponentOverride{}
+	var keys []string
 	for position, representative := range aligned[0] {
-		nodes := make([]*Node, len(aligned))
-		for i, at := range aligned {
-			nodes[i] = at[position].node
+		keys = keys[:0]
+		for _, nodes := range aligned {
+			keys = appendPropertyKeys(keys, nodes[position].node)
 		}
-		for _, property := range propertyKeys(nodes...) {
+		slices.Sort(keys)
+		for _, property := range keys {
 			if !recordableOverrideProperty(property, position == 0) || !alignedValuesDiffer(aligned, position, property) {
 				continue
 			}
@@ -553,10 +654,9 @@ func recordableOverrideProperty(property string, root bool) bool {
 }
 
 func alignedValuesDiffer(aligned [][]alignedNode, position int, property string) bool {
-	seen := map[string]bool{}
-	for _, nodes := range aligned {
-		seen[canonicalProperty(nodes[position].node, property)] = true
-		if len(seen) > 1 {
+	first := aligned[0][position].node
+	for _, nodes := range aligned[1:] {
+		if !sameProperty(first, nodes[position].node, property) {
 			return true
 		}
 	}
@@ -567,6 +667,12 @@ func alignedValuesDiffer(aligned [][]alignedNode, position int, property string)
 // descendants maps of aligned ref nodes. The returned path crosses into the
 // nested instance as a descendants override path does.
 func descendantOverrideDifferences(aligned [][]alignedNode, position int, ownerPath string) []ComponentOverride {
+	if !slices.ContainsFunc(aligned, func(nodes []alignedNode) bool {
+		_, ok := nodes[position].node.get("descendants")
+		return ok
+	}) {
+		return nil
+	}
 	overridePaths := map[string]bool{}
 	specs := make([]map[string]map[string]any, len(aligned))
 	for i, nodes := range aligned {

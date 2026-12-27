@@ -117,7 +117,7 @@ func TestDistributeEqualisesGapsAndKeepsTheOutermostLayers(t *testing.T) {
 
 func TestAlignLeavesAutoLayoutChildrenAlone(t *testing.T) {
 	s := alignSession(t, "a", "c", "stack/f1")
-	if _, ok := s.layout().Boxes[s.FindPath("screen/box/stack/f1")]; !ok {
+	if _, ok := s.layout().Boxes.Get(s.FindPath("screen/box/stack/f1")); !ok {
 		t.Fatal("auto layout child has no box")
 	}
 	s.alignSelection("right")

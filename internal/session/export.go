@@ -106,7 +106,7 @@ func (s *Session) paintRegion(o *offscreen, box ble.Rect, scale float64, roots [
 	}
 	laid := s.Layout()
 	return o.render(box.W*scale, box.H*scale, style.Transparent, func(p *ui.Painter, _ ui.Rect) {
-		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull)
+		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull, nil)
 	})
 }
 

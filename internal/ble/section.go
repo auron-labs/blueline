@@ -191,6 +191,7 @@ func (ctx *layoutCtx) layerBox(n *Node) (Rect, bool) {
 	if e == nil {
 		return Rect{}, false
 	}
-	w, h := ctx.resolveSize(e, ctx.themes.At(e), -1, -1)
+	ctx.begin(e)
+	w, h := ctx.resolveSize(e, -1, -1)
 	return Rect{X: e.Node.NumOr("x", 0), Y: e.Node.NumOr("y", 0), W: w, H: h}, true
 }

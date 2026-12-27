@@ -60,7 +60,7 @@ func compareSwatch(t *testing.T, a *editorApp) (tt *ui.Tester, at func(float32) 
 		t.Fatal("no canvas")
 	}
 	at = func(f float32) (float32, float32) {
-		box := s.scrRect(s.layout().Boxes[s.FindPath(swatch)])
+		box := s.scrRect(s.layout().Boxes.At(s.FindPath(swatch)))
 		return view.X + box.X + box.W*f, view.Y + box.Y + box.H/2
 	}
 	colorAt = func(f float32) color.RGBA {

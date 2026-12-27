@@ -246,7 +246,7 @@ func screensAmong(s *session.Session, ids []string) []string {
 		if e == nil || !e.Screen() {
 			return true
 		}
-		_, shown := laid.Boxes[e]
+		_, shown := laid.Boxes.Get(e)
 		return !shown
 	})
 }

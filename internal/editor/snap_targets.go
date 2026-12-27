@@ -61,7 +61,7 @@ func gatherSnapEdges(laid *ble.LaidOut, root *ble.Expanded, moving map[string]bl
 		if _, ok := moving[e.Path()]; ok {
 			return
 		}
-		if b, ok := laid.Boxes[e]; ok {
+		if b, ok := laid.Boxes.Get(e); ok {
 			for i, at := range [3]float64{b.X, b.X + b.W/2, b.X + b.W} {
 				r.xs = append(r.xs, snapEdge{at, order + i})
 			}

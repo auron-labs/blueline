@@ -71,31 +71,44 @@ func rebaseScript(n *Node, fromDir, toDir string) {
 // Token-bound urls are left as they are.
 func rebaseImageURLs(value any, fromDir, toDir string) any {
 	return rewriteValue("", value, func(_ string, v any) any {
-		out, ok := v.(map[string]any)
-		if !ok {
-			return v
+		if paint, ok := v.(map[string]any); ok {
+			rebaseImagePaint(paint, fromDir, toDir)
 		}
-		uri, _ := out["url"].(string)
-		_, bound := VarName(uri)
-		if out["type"] != "image" || uri == "" || bound {
-			return out
+		return v
+	})
+}
+
+// rebaseImageURLsInPlace is rebaseImageURLs in value itself, for a value the
+// caller already owns.
+func rebaseImageURLsInPlace(value any, fromDir, toDir string) {
+	anyValue(value, func(v any) bool {
+		if paint, ok := v.(map[string]any); ok {
+			rebaseImagePaint(paint, fromDir, toDir)
 		}
-		path, err := resolveURI(fromDir, uri)
-		if err != nil {
-			return out
-		}
-		path, err = filepath.Abs(path)
-		if err != nil {
-			return out
-		}
-		if toDir != "" {
-			if destination, err := filepath.Abs(toDir); err == nil {
-				if rel, err := filepath.Rel(destination, path); err == nil {
-					path = rel
-				}
+		return false
+	})
+}
+
+func rebaseImagePaint(paint map[string]any, fromDir, toDir string) {
+	uri, _ := paint["url"].(string)
+	_, bound := VarName(uri)
+	if paint["type"] != "image" || uri == "" || bound {
+		return
+	}
+	path, err := resolveURI(fromDir, uri)
+	if err != nil {
+		return
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	if toDir != "" {
+		if destination, err := filepath.Abs(toDir); err == nil {
+			if rel, err := filepath.Rel(destination, path); err == nil {
+				path = rel
 			}
 		}
-		out["url"] = filepath.ToSlash(path)
-		return out
-	})
+	}
+	paint["url"] = filepath.ToSlash(path)
 }

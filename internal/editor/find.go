@@ -127,7 +127,7 @@ func (cv *canvas) findMatches() []findMatch {
 func (cv *canvas) searchText(laid *ble.LaidOut) []findMatch {
 	f := &cv.find
 	screens := screensIn(laid.Roots)
-	slices.SortStableFunc(screens, func(a, b *ble.Expanded) int { return session.ReadingOrder(laid.Boxes[a], laid.Boxes[b]) })
+	slices.SortStableFunc(screens, func(a, b *ble.Expanded) int { return session.ReadingOrder(laid.Boxes.At(a), laid.Boxes.At(b)) })
 	layers := make(map[*ble.Expanded][]findLayer, len(screens))
 	var matches []findMatch
 	for _, screen := range screens {

@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -55,10 +54,10 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	a := newBenchEditor(t)
 	tt := newTester(a.view, 1440, 900)
 	settle(tt)
-	layers := func() int { return len(a.cv.layout().Boxes) }
-	boxes := a.cv.layout().Boxes
+	layers := func() int { return a.cv.layout().Boxes.Len() }
+	laid := a.cv.layout()
 	tt.Wheel(pt(800, 400), 0, 10, false, 0)
-	if reflect.ValueOf(a.cv.layout().Boxes).Pointer() != reflect.ValueOf(boxes).Pointer() {
+	if a.cv.layout() != laid {
 		t.Fatal("panning laid the document out again")
 	}
 	n := layers()
@@ -66,10 +65,10 @@ func TestCanvasRelayoutsOnlyWhenDocumentChanges(t *testing.T) {
 	if title == nil {
 		t.Fatal("fixture title not found")
 	}
-	before := a.cv.layout().Boxes[title]
+	before := a.cv.layout().Boxes.At(title)
 	a.cv.setProp(title, "fontSize", 48.)
 	settle(tt)
-	if after := a.cv.layout().Boxes[a.cv.FindPath("s0/s0-hd/s0-hd-title")]; after == before || layers() != n {
+	if after := a.cv.layout().Boxes.At(a.cv.FindPath("s0/s0-hd/s0-hd-title")); after == before || layers() != n {
 		t.Fatalf("edit without refresh not laid out: before %+v after %+v", before, after)
 	}
 }
@@ -105,7 +104,7 @@ func benchScreenCentre(tb testing.TB, a *editorApp) (float32, float32) {
 	if e == nil {
 		tb.Fatal("fixture screen not found")
 	}
-	r := a.cv.scrRect(a.cv.layout().Boxes[e])
+	r := a.cv.scrRect(a.cv.layout().Boxes.At(e))
 	return r.X + r.W/2 + 360, r.Y + r.H/2 + 88
 }
 
@@ -314,8 +313,8 @@ func BenchmarkSelectFrame(b *testing.B) {
 	tt.Frame()
 	x, y := benchScreenCentre(b, a)
 	// The next screen in the row.
-	next := a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s1")])
-	nx := next.X + next.W/2 + x - a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s0")]).X - a.cv.scrRect(a.cv.layout().Boxes[a.cv.FindPath("s0")]).W/2
+	next := a.cv.scrRect(a.cv.layout().Boxes.At(a.cv.FindPath("s1")))
+	nx := next.X + next.W/2 + x - a.cv.scrRect(a.cv.layout().Boxes.At(a.cv.FindPath("s0"))).X - a.cv.scrRect(a.cv.layout().Boxes.At(a.cv.FindPath("s0"))).W/2
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; b.Loop(); i++ {
@@ -347,7 +346,7 @@ func BenchmarkZoomFrame(b *testing.B) {
 			tt := newTester(a.view, 1440, 900)
 			tt.Frame()
 			if !fit {
-				first := a.cv.layout().Boxes[a.cv.FindPath("s0")]
+				first := a.cv.layout().Boxes.At(a.cv.FindPath("s0"))
 				a.cv.zoomAt(a.cv.toScreen(ble.Point{X: first.X + first.W/2, Y: first.Y + 300}), 1/a.cv.zoom)
 				tt.Frame()
 			}

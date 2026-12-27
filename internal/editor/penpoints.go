@@ -190,7 +190,7 @@ func (cv *canvas) enterPathEdit(e *ble.Expanded) {
 		cv.Status = "path not editable: multi-subpath or arc geometry"
 		return
 	}
-	b, ok2 := cv.layout().Boxes[e]
+	b, ok2 := cv.layout().Boxes.Get(e)
 	if !ok2 {
 		return
 	}

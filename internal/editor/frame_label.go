@@ -42,7 +42,7 @@ const (
 // sits directly above it.
 func (cv *canvas) titleText(screen *ble.Expanded) (ble.Rect, bool) {
 	name := screen.Node.Str("name")
-	box, ok := cv.layout().Boxes[screen]
+	box, ok := cv.layout().Boxes.Get(screen)
 	if name == "" || !ok {
 		return ble.Rect{}, false
 	}
@@ -72,7 +72,7 @@ func (cv *canvas) textBoxes() map[string][]ble.Rect {
 		if e.Node.Type != "text" || !e.Node.BoolOr("enabled", true) {
 			continue
 		}
-		if b, ok := laid.Boxes[e]; ok {
+		if b, ok := laid.Boxes.Get(e); ok {
 			content := e.Node.Str("content")
 			boxes[content] = append(boxes[content], b)
 		}

@@ -129,7 +129,7 @@ func reorderSession(t *testing.T) *canvas {
 }
 
 func dragLayer(cv *canvas, id string, to ble.Point) {
-	b := cv.layout().Boxes[cv.FindPath(id)]
+	b := cv.layout().Boxes.At(cv.FindPath(id))
 	from := ble.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 	cv.Sel = []string{id}
 	cv.press(from, ui.InputEvent{})

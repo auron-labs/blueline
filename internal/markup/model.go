@@ -190,7 +190,7 @@ func (b *htmlBuilder) themeDiff(e *ble.Expanded) map[string]string {
 }
 
 func (b *htmlBuilder) node(e *ble.Expanded, p parentCtx) *htmlElem {
-	r, ok := b.layout.Boxes[e]
+	r, ok := b.layout.Boxes.Get(e)
 	if !ok {
 		return nil
 	}
@@ -385,7 +385,7 @@ func (b *htmlBuilder) fixedSize(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble
 
 func (b *htmlBuilder) hasFlowChildren(e *ble.Expanded) bool {
 	for _, k := range e.Children {
-		if _, ok := b.layout.Boxes[k]; ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
+		if _, ok := b.layout.Boxes.Get(k); ok && !layoutPositionAbsolute(b.doc, k.Node, b.doc.ThemeAt(k)) {
 			return true
 		}
 	}

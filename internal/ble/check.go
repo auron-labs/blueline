@@ -603,11 +603,11 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []Finding {
 		if clips, _ := l.doc.EvalBool(e.Node, "clip", nil); clips {
 			return
 		}
-		frame := l.Boxes[e]
+		frame := l.Boxes.At(e)
 		var by [4]float64 // left, top, right, bottom
 		var spilling []string
 		for _, child := range e.Children {
-			box := l.Boxes[child]
+			box := l.Boxes.At(child)
 			sides := [4]float64{frame.X - box.X, frame.Y - box.Y, box.X + box.W - (frame.X + frame.W), box.Y + box.H - (frame.Y + frame.H)}
 			past := false
 			for i, v := range sides {
@@ -679,7 +679,7 @@ func (l *LaidOut) OverlapFindings() []Finding {
 	var findings []Finding
 	for i, a := range l.Roots {
 		for _, b := range l.Roots[i+1:] {
-			shared := l.Boxes[a].Intersect(l.Boxes[b])
+			shared := l.Boxes.At(a).Intersect(l.Boxes.At(b))
 			if shared.Empty() {
 				continue
 			}

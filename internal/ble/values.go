@@ -14,6 +14,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // CloneValue deep-copies a property value's maps and slices; scalars are
@@ -81,6 +82,9 @@ func canonicalJSON(v any) []byte {
 }
 
 func appendCanonicalJSON(dst []byte, v any) []byte {
+	if n, ok := v.(json.Number); ok && canonicalDecimal(string(n)) {
+		return append(dst, n...)
+	}
 	if f, ok := Number(v); ok {
 		return strconv.AppendFloat(dst, f, 'g', -1, 64)
 	}
@@ -166,4 +170,28 @@ func tokenValue(typ string, raw any) (any, bool) {
 		}
 	}
 	return nil, false
+}
+
+// canonicalDecimal reports whether s is already what formatting its float64
+// value gives: a short plain decimal without redundant zeros.
+func canonicalDecimal(s string) bool {
+	s = strings.TrimPrefix(s, "-")
+	whole, fraction, hasFraction := strings.Cut(s, ".")
+	if whole == "" || len(whole) > 6 || len(whole) > 1 && whole[0] == '0' {
+		return false
+	}
+	if hasFraction && (fraction == "" || len(fraction) > 9 || fraction[len(fraction)-1] == '0' || whole == "0" && fraction[0] == '0') {
+		return false
+	}
+	for i := range len(whole) {
+		if whole[i] < '0' || whole[i] > '9' {
+			return false
+		}
+	}
+	for i := range len(fraction) {
+		if fraction[i] < '0' || fraction[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

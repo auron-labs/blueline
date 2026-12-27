@@ -43,7 +43,7 @@ func SVG(src Source) string {
 	var emit func(list []*ble.Expanded)
 	emit = func(list []*ble.Expanded) {
 		for _, e := range list {
-			r, ok := src.Layout.Boxes[e]
+			r, ok := src.Layout.Boxes.Get(e)
 			if !ok {
 				continue
 			}

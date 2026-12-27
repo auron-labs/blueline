@@ -25,7 +25,7 @@ func walkSnap(cv *canvas, moving string, mx, my [3]float64, tol float64) (cx, cy
 			if e.Path() == moving {
 				continue
 			}
-			if b, ok := laid.Boxes[e]; ok {
+			if b, ok := laid.Boxes.Get(e); ok {
 				for _, edge := range [3]float64{b.X, b.X + b.W/2, b.X + b.W} {
 					for _, m := range mx {
 						consider(&cx, m, edge)
@@ -79,7 +79,7 @@ func moveGesture(t *testing.T, cv *canvas, path string) *gesture {
 	if e == nil {
 		t.Fatalf("no layer %s", path)
 	}
-	b := cv.layout().Boxes[e]
+	b := cv.layout().Boxes.At(e)
 	cv.Sel = []string{path}
 	return &gesture{kind: gestMove, baseBox: map[string]ble.Rect{path: b}, basePos: map[string]ble.Point{path: {X: b.X, Y: b.Y}}}
 }

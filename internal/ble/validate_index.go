@@ -35,6 +35,8 @@ type layerIndex struct {
 	// last checked, nil for a library's: a ref and target that no edit has
 	// touched since need no check.
 	targets []*Node
+	// targetIDs is the id each ref names, as indexed.
+	targetIDs []string
 	// edges are the component graph's edges from this layer: a component and
 	// what it instantiates.
 	edges [][2]string
@@ -53,7 +55,7 @@ func (d *Document) validateIndexed(changed map[*Node]bool, prev *validIndex, kee
 	idx := &validIndex{doc: d, layers: make(map[*Node]*layerIndex, len(d.Children))}
 	fresh := make([]bool, len(d.Children))
 	if prev == nil {
-		idx.ids = map[string]*Node{}
+		idx.ids = make(map[string]*Node, min(d.NodeCount(), maxNodes))
 		for i := range fresh {
 			fresh[i] = true
 		}
@@ -105,6 +107,8 @@ func (d *Document) validateIndexed(changed map[*Node]bool, prev *validIndex, kee
 			anew[layer] = true
 		}
 	}
+	// imported holds the library components found so far: many refs share one.
+	imported := map[string]*Node{}
 	kept := func(layer *Node) bool { return idx.layers[layer] != nil && !anew[layer] }
 	for i, layer := range d.Children {
 		li := idx.layers[layer]
@@ -112,7 +116,10 @@ func (d *Document) validateIndexed(changed map[*Node]bool, prev *validIndex, kee
 			if !fresh[i] && li.targets[j] != nil && kept(li.targets[j]) {
 				continue
 			}
-			target, err := d.checkRef(n, idx.ids)
+			if !fresh[i] && imported[li.targetIDs[j]] != nil {
+				continue // the ref passed, and its target is still there
+			}
+			target, err := d.checkRef(n, idx.ids, imported)
 			if err != nil {
 				return nil, err
 			}
@@ -160,7 +167,10 @@ func (d *Document) validateHead() error {
 // layer's refs and component graph edges. count is the number of nodes seen
 // so far. geometry checks that literal geometry is finite.
 func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geometry bool) (*layerIndex, error) {
-	li := &layerIndex{}
+	size := 0
+	layer.Each(func(*Node) bool { size++; return true })
+	size = min(size, maxNodes)
+	li := &layerIndex{nodes: make([]*Node, 0, size), ids: make([]string, 0, size), types: make([]string, 0, size)}
 	var verr error
 	layer.Each(func(n *Node) bool {
 		*count++
@@ -200,6 +210,7 @@ func (d *Document) indexLayer(layer *Node, ids map[string]*Node, count *int, geo
 		}
 		if n.Type == "ref" {
 			li.refs, li.targets = append(li.refs, n), append(li.targets, nil)
+			li.targetIDs = append(li.targetIDs, n.RefID())
 			li.edges = appendRefEdges(li.edges, n)
 		}
 		return true
@@ -220,20 +231,25 @@ func (li *layerIndex) current() bool {
 
 // checkRef checks that ref n targets an existing reusable node other than
 // itself, and returns the target.
-func (d *Document) checkRef(n *Node, ids map[string]*Node) (*Node, error) {
+func (d *Document) checkRef(n *Node, ids, imported map[string]*Node) (*Node, error) {
 	ref := n.RefID()
 	if ref == "" {
 		return nil, fmt.Errorf("ref %q has no target", n.ID)
 	}
 	target := ids[ref]
 	if strings.IndexByte(ref, ':') > 0 {
-		target = d.Find(ref)
+		if target = imported[ref]; target == nil {
+			target = d.Find(ref)
+		}
 	}
 	if target == nil {
 		return nil, fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
 	}
 	if !target.Reusable() {
 		return nil, fmt.Errorf("ref %q targets non-reusable node %q", n.ID, ref)
+	}
+	if strings.IndexByte(ref, ':') > 0 {
+		imported[ref] = target
 	}
 	if n.Reusable() && ref == n.ID {
 		return nil, fmt.Errorf("ref %q targets itself", n.ID)

@@ -441,7 +441,7 @@ func (cv *canvas) hitIn(root *ble.Expanded, p ble.Point, enter string) *ble.Expa
 	var best *ble.Expanded
 	var visit func(e *ble.Expanded, q ble.Point)
 	visit = func(e *ble.Expanded, q ble.Point) {
-		b, ok := cv.layout().Boxes[e]
+		b, ok := cv.layout().Boxes.Get(e)
 		if !ok {
 			return
 		}
@@ -544,7 +544,7 @@ func (cv *canvas) press(pt ble.Point, ev ui.InputEvent) {
 		if h >= 0 && cv.Tool == session.ToolSelect {
 			g := &gesture{kind: gestResize, handle: h, start: dp, baseBox: map[string]ble.Rect{}, basePos: map[string]ble.Point{}}
 			for _, e := range cv.SelectionNodes() {
-				if b, ok := cv.layout().Boxes[e]; ok {
+				if b, ok := cv.layout().Boxes.Get(e); ok {
 					g.baseBox[e.Path()] = b
 				}
 			}
@@ -599,7 +599,7 @@ func (cv *canvas) press(pt ble.Point, ev ui.InputEvent) {
 				basePos: map[string]ble.Point{}, baseBox: map[string]ble.Rect{},
 			}
 			for _, e2 := range cv.SelectionNodes() {
-				b, ok := cv.layout().Boxes[e2]
+				b, ok := cv.layout().Boxes.Get(e2)
 				if !ok {
 					continue
 				}
@@ -677,7 +677,7 @@ func (cv *canvas) orientedSelection() (*ble.Expanded, ble.Chain, bool) {
 // otherwise on the union box. Drawing and hit testing both read them.
 func (cv *canvas) handlePoints() ([8]ble.Point, bool) {
 	if e, c, ok := cv.orientedSelection(); ok {
-		h := quadHandles(drawnQuad(c, cv.layout().Boxes[e]))
+		h := quadHandles(drawnQuad(c, cv.layout().Boxes.At(e)))
 		for i := range h {
 			h[i] = cv.toScreen(h[i])
 		}
@@ -859,12 +859,12 @@ func (cv *canvas) updateReorder(g *gesture, dp ble.Point) {
 		ptr = dp.Y
 	}
 	own := cv.DocNode(e).Index()
-	gap, _ := axis(cv.layout().Boxes[e])
+	gap, _ := axis(cv.layout().Boxes.At(e))
 	// Land after the previous in-flow sibling, so hidden and absolute layers
 	// between neighbours do not make an unchanged position look like a move.
 	slot, prevEnd, found, placed := own, 0.0, false, false
 	for _, sib := range parent.Children {
-		b, ok := cv.layout().Boxes[sib]
+		b, ok := cv.layout().Boxes.Get(sib)
 		if sib == e || !ok || !cv.inFlow(sib) {
 			continue
 		}
@@ -890,7 +890,7 @@ func (cv *canvas) updateReorder(g *gesture, dp ble.Point) {
 		slot-- // MoveNode counts after the layer has left its place
 	}
 	g.flowTo = slot
-	pb := cv.layout().Boxes[parent]
+	pb := cv.layout().Boxes.At(parent)
 	g.flowLine = ble.Rect{X: pb.X, Y: gap, W: pb.W}
 	if !g.flowVert {
 		g.flowLine = ble.Rect{X: gap, Y: pb.Y, H: pb.H}
@@ -943,7 +943,7 @@ func (cv *canvas) setPosition(e *ble.Expanded, x, y float64) {
 // parentOrigin is the document-space point e's x and y are relative to.
 func (cv *canvas) parentOrigin(e *ble.Expanded) ble.Point {
 	if e.Parent != nil {
-		if b, ok := cv.layout().Boxes[e.Parent]; ok {
+		if b, ok := cv.layout().Boxes.Get(e.Parent); ok {
 			return ble.Point{X: b.X, Y: b.Y}
 		}
 	}
@@ -956,7 +956,7 @@ func (cv *canvas) drawOrigin() ble.Point {
 	if cv.DrawParent() == nil {
 		return ble.Point{}
 	}
-	b := cv.layout().Boxes[cv.FindPath(cv.Enter)]
+	b := cv.layout().Boxes.At(cv.FindPath(cv.Enter))
 	return ble.Point{X: b.X, Y: b.Y}
 }
 
@@ -1168,7 +1168,7 @@ func (cv *canvas) siblingBoxes(g *gesture) []ble.Rect {
 		if sib == e {
 			continue
 		}
-		if b, ok := cv.layout().Boxes[sib]; ok {
+		if b, ok := cv.layout().Boxes.Get(sib); ok {
 			out = append(out, b)
 		}
 	}
@@ -1447,7 +1447,7 @@ func (cv *canvas) nudge(dx, dy float64) {
 	}
 	cv.showError(cv.WS.EditSimple("Nudge", func(_ *ble.Document) {
 		for _, e := range sel {
-			b, ok := cv.layout().Boxes[e]
+			b, ok := cv.layout().Boxes.Get(e)
 			if !ok || cv.inFlow(e) {
 				continue
 			}

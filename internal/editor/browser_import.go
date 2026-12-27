@@ -138,7 +138,7 @@ func (a *editorApp) repeatChoiceBar(p chromePalette) {
 
 func (a *editorApp) importNodePage(page *mygo.Page, origin *ble.Expanded) {
 	x, y := 0.0, 0.0
-	if box, ok := a.cv.layout().Boxes[origin]; ok {
+	if box, ok := a.cv.layout().Boxes.Get(origin); ok {
 		x, y = box.X+box.W+40, box.Y
 	}
 	a.importPageContent(page, "document.documentElement", true, pagecapture.DefaultKeepRepeats,

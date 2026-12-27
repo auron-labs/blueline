@@ -10,10 +10,12 @@ import (
 	"blueline/internal/render"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo/framework/errorreport"
+	"golang.org/x/sync/errgroup"
 )
 
 // Tool is the canvas tool in use. A headless session always has ToolSelect.
@@ -26,6 +28,7 @@ type Session struct {
 	WS           *ble.Workspace
 	Doc          *ble.Document
 	images       *render.ImageCache
+	extents      *render.Extents  // for renders of the whole layout
 	Save         func() error     // writes the document to its file; ErrNoFile without one
 	Redraw       func()           // asks for a redraw; does nothing without a window
 	AfterEdit    func()           // runs after every committed edit, once the layout is invalidated
@@ -60,6 +63,8 @@ type Session struct {
 	reuse   *ble.LaidOut
 	edited  map[*ble.Node]bool
 	derived documentChecks
+	// findings is the memory of the last derived.findings, for the next.
+	findings []ble.Finding
 	// layerChecks holds each top-level layer's own share of derived, kept
 	// while edits leave the layer alone.
 	layerChecks map[*ble.Node]*layerChecks
@@ -93,7 +98,7 @@ var ErrNoFile = errors.New("the design has no file")
 // New returns a session over doc, laid out but not yet measured.
 func New(doc *ble.Document) *Session {
 	s := &Session{
-		WS: ble.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(),
+		WS: ble.NewWorkspace(doc), Doc: doc, images: render.NewImageCache(), extents: render.NewExtents(),
 		Tool: ToolSelect, meas: ble.EstimateMeasurer{},
 		Save: func() error { return ErrNoFile }, Redraw: func() {}, AfterEdit: func() {}, AfterReload: func() {},
 		fontFiles: map[string]string{},
@@ -218,19 +223,29 @@ type layerMarks struct {
 	components, slots []*ble.Expanded
 	links             []*ble.Expanded // without those an instance takes from its component
 	fonts             []ble.FontUse
+	icons             []layerIcon
 	iconify           []string
 	// overflow is the layer's overflow findings, once overflowSet.
 	overflow    []ble.Finding
 	overflowSet bool
 }
 
+// layerIcon is an icon layer and the icon its properties name.
+type layerIcon struct {
+	layer         *ble.Expanded
+	library, name string
+}
+
 func (s *Session) gatherMarks(root *ble.Expanded) *layerMarks {
+	themes := s.Doc.NewThemeCache()
 	m := &layerMarks{fonts: s.Doc.ExpandedFontUses(root)}
 	var walk func(e *ble.Expanded)
 	walk = func(e *ble.Expanded) {
 		if e.Node.Type == "icon" {
-			theme := s.Doc.ThemeAt(e)
-			if ref, problem := icons.Resolve(render.IconName(s.Doc, e.Node, theme)); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
+			theme := themes.At(e)
+			library, name := render.IconName(s.Doc, e.Node, theme)
+			m.icons = append(m.icons, layerIcon{e, library, name})
+			if ref, problem := icons.Resolve(library, name); problem == "" && !slices.Contains(m.iconify, ref.Name()) {
 				m.iconify = append(m.iconify, ref.Name())
 			}
 		}
@@ -275,6 +290,10 @@ type layerChecks struct {
 	bindingsSet, qualitySet bool
 	errors                  []string
 	errorsSet               bool
+	// bound counts the values bound to the library boundTo.
+	bound    int
+	boundTo  string
+	boundSet bool
 }
 
 func (s *Session) layerCheck(n *ble.Node) *layerChecks {
@@ -304,17 +323,40 @@ func (s *Session) BindingErrors() []string {
 				}
 			}
 		}
+		layers := make([]*layerChecks, len(laid.Roots))
+		var unread []int
 		for i, n := range laid.Layers() {
-			c := s.layerCheck(n)
-			if !c.errorsSet {
-				c.errors, c.errorsSet = s.Doc.LayerBindingErrors(laid.Roots[i]), true
+			layers[i] = s.layerCheck(n)
+			if !layers[i].errorsSet {
+				unread = append(unread, i)
 			}
+		}
+		// Opening a design reads every layer at once.
+		parallelFor(len(unread), func(j int) {
+			i := unread[j]
+			layers[i].errors, layers[i].errorsSet = s.Doc.LayerBindingErrors(laid.Roots[i]), true
+		})
+		for _, c := range layers {
 			add(c.errors)
 		}
 		add(s.Doc.VariableBindingErrors())
 		s.derived.errors, s.derived.errorsSet = errors, true
 	}
 	return s.derived.errors
+}
+
+// BoundValues is Document.BoundValues, counting again only the layers edited
+// since it was last asked.
+func (s *Session) BoundValues(alias string) int {
+	n := s.Doc.BoundVariables(alias)
+	for _, layer := range s.Doc.Children {
+		c := s.layerCheck(layer)
+		if !c.boundSet || c.boundTo != alias {
+			c.bound, c.boundTo, c.boundSet = layer.BoundValues(alias), alias, true
+		}
+		n += c.bound
+	}
+	return n
 }
 
 // FindPath returns the laid-out layer with the given path, or nil.
@@ -345,7 +387,7 @@ func (s *Session) SelectedSection() *ble.Node {
 func (s *Session) SelBox() (ble.Rect, bool) {
 	var rects []ble.Rect
 	for _, e := range s.SelectionNodes() {
-		if b, ok := s.Layout().Boxes[e]; ok {
+		if b, ok := s.Layout().Boxes.Get(e); ok {
 			rects = append(rects, b)
 		}
 	}
@@ -474,4 +516,17 @@ func (s *Session) Slots() []*ble.Expanded {
 func (s *Session) MissingFonts() []MissingFontUse {
 	s.Layout()
 	return s.missingFonts
+}
+
+// parallelFor calls fn for 0 to n-1, on as many cores as there are.
+func parallelFor(n int, fn func(i int)) {
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for i := range n {
+		g.Go(func() error {
+			fn(i)
+			return nil
+		})
+	}
+	_ = g.Wait() // fn returns no error
 }

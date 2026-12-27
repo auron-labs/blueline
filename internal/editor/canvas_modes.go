@@ -321,7 +321,7 @@ func (cv *canvas) presentLinkAt(pt ble.Point) (ble.Link, bool) {
 	if slide == nil {
 		return ble.Link{}, false
 	}
-	b, ok := cv.layout().Boxes[slide]
+	b, ok := cv.layout().Boxes.Get(slide)
 	if !ok {
 		return ble.Link{}, false
 	}

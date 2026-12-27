@@ -41,7 +41,7 @@ func (cv *canvas) outlinedScreens() []*ble.Expanded {
 		if e == nil {
 			continue
 		}
-		if _, ok := laid.Boxes[e]; ok {
+		if _, ok := laid.Boxes.Get(e); ok {
 			screens = append(screens, e)
 		}
 	}
@@ -52,7 +52,7 @@ func (cv *canvas) zoomFitOutlines() {
 	screens := cv.outlinedScreens()
 	boxes := make([]ble.Rect, 0, len(screens))
 	for _, e := range screens {
-		boxes = append(boxes, cv.layout().Boxes[e])
+		boxes = append(boxes, cv.layout().Boxes.At(e))
 	}
 	if all, _ := ble.UnionAll(boxes...); all.W > 0 && all.H > 0 {
 		cv.fitRect(all, cv.viewW, cv.viewH)
@@ -80,7 +80,7 @@ func (cv *canvas) changedWordRoom(boardW float32) float32 {
 func (cv *canvas) drawOutlines(p *ui.Painter) {
 	accent := palette.accent
 	for _, e := range cv.outlinedScreens() {
-		box := cv.scrRect(cv.layout().Boxes[e])
+		box := cv.scrRect(cv.layout().Boxes.At(e))
 		p.Border(ui.Rect{X: box.X - outlineOutset, Y: box.Y - outlineOutset, W: box.W + 2*outlineOutset, H: box.H + 2*outlineOutset}, accent, 1, 6)
 	}
 }

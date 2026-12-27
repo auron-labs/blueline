@@ -311,7 +311,7 @@ func focusCrop(cv *canvas) {
 func picRect(t *testing.T, s *canvas) ble.Rect {
 	t.Helper()
 	paint := ble.FillList(s.Doc.Find("pic").Value("fill"))[0].(map[string]any)
-	r, _, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes[s.FindPath("pic")])
+	r, _, ok := s.imageRect(s.FindPath("pic"), paint, s.layout().Boxes.At(s.FindPath("pic")))
 	if !ok {
 		t.Fatal("no image")
 	}

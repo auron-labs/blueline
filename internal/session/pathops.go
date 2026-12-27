@@ -73,7 +73,7 @@ func (c *pathContext) shape(id string) (layer, error) {
 		}
 		return layer{}, fmt.Errorf("%s can't be combined or outlined. Use rectangles, ellipses, polygons or paths", e.Node.Name())
 	}
-	return layer{e: e, chain: c.d.ChainOf(c.laid, e), box: c.laid.Boxes[e]}, nil
+	return layer{e: e, chain: c.d.ChainOf(c.laid, e), box: c.laid.Boxes.At(e)}, nil
 }
 
 func (c *pathContext) outline(l layer) (*vec.Path, error) {
@@ -95,7 +95,7 @@ func (c *pathContext) toParent(l layer, parent *ble.Expanded) func(x, y float64)
 	var origin ble.Rect
 	if parent != nil {
 		target = c.d.ChainOf(c.laid, parent)
-		origin = c.laid.Boxes[parent]
+		origin = c.laid.Boxes.At(parent)
 	}
 	return func(x, y float64) (float64, float64) {
 		p := target.ToLayout(l.chain.ToDoc(ble.Point{X: x, Y: y}))

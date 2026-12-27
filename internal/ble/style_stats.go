@@ -34,7 +34,7 @@ func (l *LaidOut) StyleStats() StyleStats {
 		if c, ok := d.solidFill(n, theme); ok {
 			hex = c.Opaque().Hex()
 			st.ColourUses[hex]++
-			if b := l.Boxes[e]; n.Type != "text" {
+			if b := l.Boxes.At(e); n.Type != "text" {
 				st.ColourArea[hex] += b.W * b.H
 			}
 		}

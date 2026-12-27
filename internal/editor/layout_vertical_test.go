@@ -10,12 +10,13 @@ import (
 
 func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	d := parseFixture(t, "layout-flex.ble")
-	boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
+	laid := d.Layout(ble.EstimateMeasurer{})
 	want := map[string]ble.Rect{
 		"h1": {X: 8, Y: 148, W: 80, H: 20},
 		"h2": {X: 8, Y: 172, W: 40, H: 30},
 	}
-	for node, box := range boxes {
+	for _, node := range laid.Paths() {
+		box := laid.Boxes.At(node)
 		if expected, ok := want[node.Node.ID]; ok {
 			if box != expected {
 				t.Fatalf("vertical child %s: %+v, want %+v", node.Node.ID, box, expected)
@@ -28,16 +29,17 @@ func TestVerticalFlowKeepsWidthAndHeight(t *testing.T) {
 	}
 	s := session.New(parseFixture(t, "romlin.ble"))
 	e := s.FindPath("screen/play-card/nested-button")
-	if e == nil || s.Layout().Boxes[e].W != 144 || s.Layout().Boxes[e].H != 44 {
+	if e == nil || s.Layout().Boxes.At(e).W != 144 || s.Layout().Boxes.At(e).H != 44 {
 		t.Fatal("nested Button dimensions were swapped")
 	}
 }
 
 func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 	d := parseFixture(t, "nested-frame.ble")
-	boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
+	laid := d.Layout(ble.EstimateMeasurer{})
 	var title, cta ble.Rect
-	for e, box := range boxes {
+	for _, e := range laid.Paths() {
+		box := laid.Boxes.At(e)
 		if e.Node.ID == "title" {
 			title = box
 		}
@@ -60,8 +62,9 @@ func TestWrappedTextUsesResolvedLayoutWidth(t *testing.T) {
 			}
 			for _, height := range []any{nil, 19., "fill_container"} {
 				d.FindLocal("text").Set("height", height)
-				boxes := d.Layout(ble.EstimateMeasurer{}).Boxes
-				for e, box := range boxes {
+				laid := d.Layout(ble.EstimateMeasurer{})
+				for _, e := range laid.Paths() {
+					box := laid.Boxes.At(e)
 					if e.Node.ID != "text" {
 						continue
 					}

@@ -19,7 +19,7 @@ const tintAlpha = 0.35
 func (cv *canvas) matchRects(i int) []ble.Rect {
 	m := cv.find.matches[i]
 	if m.text.rects == nil {
-		box, ok := cv.layout().Boxes[m.layer]
+		box, ok := cv.layout().Boxes.Get(m.layer)
 		if !ok {
 			return nil
 		}
@@ -43,7 +43,7 @@ func (cv *canvas) screenBounds(e *ble.Expanded, r ble.Rect) ble.Rect {
 func (cv *canvas) firstMatchInView(matches []findMatch) int {
 	view := ble.Rect{W: cv.viewW, H: cv.viewH}
 	return max(0, slices.IndexFunc(matches, func(m findMatch) bool {
-		box, ok := cv.layout().Boxes[m.layer]
+		box, ok := cv.layout().Boxes.Get(m.layer)
 		return ok && cv.screenBounds(m.layer, box).Intersects(view)
 	}))
 }
@@ -113,7 +113,7 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 	for i, m := range matches {
 		if m.layer != layer {
 			layer = m.layer
-			box, ok := laid.Boxes[layer]
+			box, ok := laid.Boxes.Get(layer)
 			if shown = ok && cv.screenBounds(layer, box).Intersects(inView); shown {
 				if chain = cv.chainOf(layer); chain.Identity() {
 					clip = cv.clipRect(layer, view)
@@ -165,7 +165,7 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 func (cv *canvas) clipRect(e *ble.Expanded, view ui.Rect) ui.Rect {
 	for parent := e.Parent; parent != nil; parent = parent.Parent {
 		clips, _ := cv.Doc.EvalBool(parent.Node, "clip", cv.Doc.ThemeAt(parent))
-		if box, ok := cv.layout().Boxes[parent]; clips && ok {
+		if box, ok := cv.layout().Boxes.Get(parent); clips && ok {
 			view = view.Intersect(cv.scrRect(box))
 		}
 	}

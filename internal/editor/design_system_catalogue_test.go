@@ -433,7 +433,7 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 	a.cv.InvalidateLayout()
 	a.cv.Sel = []string{"button-primary"}
 	before, _ := d.Bytes()
-	roots, boxes := a.cv.layout().Roots, a.cv.layout().Boxes
+	laid := a.cv.layout()
 	history := a.cv.WS.UndoLabel()
 	theme := ble.Theme{"mode": "Console"}
 	node := ble.NewNode("", "ref", map[string]any{"ref": "button-primary", "x": 0., "y": 0.})
@@ -461,7 +461,7 @@ func TestCataloguePreviewIsIsolatedAndMatchesCanvas(t *testing.T) {
 		}
 	}
 	after, _ := d.Bytes()
-	if !bytes.Equal(before, after) || a.cv.WS.UndoLabel() != history || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) || d.ThemeOverride["mode"] != "Cabinet" || !reflect.DeepEqual(roots, a.cv.layout().Roots) || !reflect.DeepEqual(boxes, a.cv.layout().Boxes) {
+	if !bytes.Equal(before, after) || a.cv.WS.UndoLabel() != history || !reflect.DeepEqual(a.cv.Sel, []string{"button-primary"}) || d.ThemeOverride["mode"] != "Cabinet" || a.cv.layout() != laid {
 		t.Fatal("preview mutated workspace/session")
 	}
 }

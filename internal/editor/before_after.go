@@ -134,9 +134,9 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 		if e == nil || m.laid == nil {
 			return cover{}
 		}
-		box := s.layout().Boxes[e]
+		box := s.layout().Boxes.At(e)
 		if old := m.laid.ByPath(m.path); old != nil {
-			box = box.Union(m.laid.Boxes[old])
+			box = box.Union(m.laid.Boxes.At(old))
 		}
 		minSide := float64(c.Theme().Space(20)) / s.zoom
 		if box.W < minSide {

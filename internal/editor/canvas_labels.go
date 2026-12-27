@@ -146,7 +146,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		pointed = slices.Insert(pointed, 0, hovered)
 	}
 	for _, e := range pointed {
-		b, ok := laid.Boxes[e]
+		b, ok := laid.Boxes.Get(e)
 		if !ok {
 			continue
 		}
@@ -181,7 +181,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 	}
 
 	for _, e := range outlined {
-		box := cv.scrRect(laid.Boxes[e])
+		box := cv.scrRect(laid.Boxes.At(e))
 		if room := cv.changedWordRoom(box.W); room > 0 && labelledIn(view, box) {
 			at := ui.Rect{X: box.X + box.W - room + 8, Y: box.Y - nameRise, W: room - 8, H: nameHeight}
 			labels.add(canvasLabel{text: changedWord, color: palette.accentText, at: at, x: at.X, y: at.Y})
@@ -192,7 +192,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 	}
 
 	for _, e := range laid.Roots {
-		b, ok := laid.Boxes[e]
+		b, ok := laid.Boxes.Get(e)
 		if !ok {
 			continue
 		}
@@ -214,7 +214,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		return labels
 	}
 	for _, e := range cv.Components() {
-		b, ok := laid.Boxes[e]
+		b, ok := laid.Boxes.Get(e)
 		if !ok {
 			continue
 		}
@@ -265,7 +265,7 @@ func (cv *canvas) addComponentCounts(labels *labelSet, view ui.Rect, ink canvasI
 	}
 	var groups []group
 	for _, e := range cv.Components() {
-		box, ok := cv.layout().Boxes[e]
+		box, ok := cv.layout().Boxes.Get(e)
 		if !ok {
 			continue
 		}

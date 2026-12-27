@@ -139,6 +139,11 @@ func (d *Document) VariableValue(name string, t Theme) (any, bool) {
 	if v == nil {
 		return nil, false
 	}
+	return v.valueFor(t, owner)
+}
+
+// valueFor is the value v, a variable of owner, has in theme t.
+func (v *Variable) valueFor(t Theme, owner *Document) (any, bool) {
 	if list, isList := v.Value.([]any); isList {
 		for _, l := range slices.Backward(list) {
 			if entry, ok := l.(map[string]any); ok && themeSatisfied(entry, t, owner) {
@@ -213,25 +218,28 @@ func (d *Document) evalOwned(v any, t Theme) (any, *Document, error) {
 		owner *Document
 		value *Variable
 	}
-	seen := map[variableKey]bool{}
+	// A chain of references is rarely longer than a semantic token over a
+	// base one.
+	var few [4]variableKey
+	seen := few[:0]
 	for {
 		name, isVar := VarName(v)
 		if !isVar {
 			return v, d, nil
 		}
 		owner, definition := d.VariableDefinition(name)
-		next, ok := d.VariableValue(name, t)
 		if definition == nil {
 			return nil, nil, fmt.Errorf("unknown variable $%s%s", prefix, name)
 		}
+		next, ok := definition.valueFor(t, owner)
 		if !ok {
 			return nil, nil, fmt.Errorf("variable $%s%s has no value for %s", prefix, name, t.label())
 		}
 		key := variableKey{owner, definition}
-		if seen[key] {
+		if slices.Contains(seen, key) {
 			return nil, nil, errors.New("variable reference cycle")
 		}
-		seen[key] = true
+		seen = append(seen, key)
 		if i := strings.LastIndexByte(name, ':'); i >= 0 {
 			prefix += name[:i+1]
 		}
@@ -347,8 +355,14 @@ type Expanded struct {
 	Ref         *Node     // top ref node responsible for this subtree
 	Parent      *Expanded // expanded parent (nil at expansion root)
 	Children    []*Expanded
-	ScriptError error  // script node run error, surfaced on canvas+inspector
-	path        string // slash-joined ids from the top, set by Layout
+	ScriptError error // script node run error, surfaced on canvas+inspector
+
+	// Set by a layout: the slash-joined ids from the top, the top-level node
+	// it is in and its box. index is its place in the layout's states.
+	path  string
+	root  *Expanded
+	box   Rect
+	index int
 }
 
 // InstanceOwner returns the component instance that e is, or is inside, and e's
@@ -377,7 +391,63 @@ func (e *Expanded) InstanceOwner() (*Node, string) {
 // with the ref's own props and descendants overrides applied. The
 // returned root keeps the ref's id so selection addresses the instance.
 func (d *Document) expandRef(ref *Node) *Expanded {
-	origin := d.Reusable(ref.RefID())
+	var o origins
+	return o.expandRef(d, ref)
+}
+
+// origins expands refs, remembering the components it finds: a design shows
+// the same few many times over. It must not outlive a change to them. The
+// zero value is ready to use.
+type origins struct {
+	found map[string]*Node
+	props map[originKey]map[string]any
+}
+
+type originKey struct {
+	node     *Node
+	prefix   string
+	keepMark bool
+}
+
+func (o *origins) find(d *Document, id string) *Node {
+	n, ok := o.found[id]
+	if !ok {
+		n = d.Reusable(id)
+		if o.found == nil {
+			o.found = map[string]*Node{}
+		}
+		o.found[id] = n
+	}
+	return n
+}
+
+// clone is origin's copy for an instance, without its children: the same
+// property values, which Set copies before it changes them. A copy is not
+// itself a reusable origin unless keepMark is set.
+func (o *origins) clone(origin *Node, prefix string, keepMark bool) *Node {
+	n := &Node{ID: origin.ID, Type: origin.Type, shared: 1}
+	if prefix == "" && (keepMark || !origin.Has("reusable")) {
+		n.props = origin.shareProps()
+		return n
+	}
+	key := originKey{origin, prefix, keepMark}
+	props, ok := o.props[key]
+	if !ok {
+		props = originProps(origin, prefix)
+		if !keepMark {
+			delete(props, "reusable")
+		}
+		if o.props == nil {
+			o.props = map[originKey]map[string]any{}
+		}
+		o.props[key] = props
+	}
+	n.props = props
+	return n
+}
+
+func (o *origins) expandRef(d *Document, ref *Node) *Expanded {
+	origin := o.find(d, ref.RefID())
 	if origin == nil {
 		return nil
 	}
@@ -385,25 +455,29 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 	if i := strings.LastIndexByte(ref.RefID(), ':'); i >= 0 {
 		prefix = ref.RefID()[:i+1]
 	}
-	root := d.instantiate(origin, ref, prefix)
+	root := o.instantiate(d, origin, ref, prefix)
 	if root == nil {
 		return nil
 	}
 	root.Node.ID = ref.ID
-	mergeProps(root.Node, ref, map[string]bool{
-		"ref": true, "descendants": true, "type": true, "children": true,
-	})
-	applyDescendants(d, root, ref)
+	for k, v := range ref.props {
+		switch k {
+		case "ref", "descendants", "type", "children":
+		default:
+			root.Node.Set(k, v)
+		}
+	}
+	o.applyDescendants(d, root, ref)
 	return root
 }
 
 // instantiate clones an origin subtree for an instance, expanding
-// nested refs recursively.
-func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded {
+// nested refs recursively. The clone shares the origin's property values,
+// which never change once set.
+func (o *origins) instantiate(d *Document, origin *Node, ref *Node, prefix string) *Expanded {
 	if origin.Type == "ref" {
-		variant := &Node{ID: origin.ID, Type: origin.Type, props: originProps(origin, prefix)}
-		delete(variant.props, "reusable")
-		root := d.expandRef(variant)
+		variant := o.clone(origin, prefix, false)
+		root := o.expandRef(d, variant)
 		if root == nil {
 			return nil
 		}
@@ -420,22 +494,21 @@ func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded
 		root.Source = origin
 		return root
 	}
-	e := &Expanded{Source: origin, Ref: ref, Node: &Node{ID: origin.ID, Type: origin.Type}}
-	if origin.props != nil {
-		e.Node.props = originProps(origin, prefix)
-		// A clone is not itself a reusable origin.
-		delete(e.Node.props, "reusable")
+	e := &Expanded{Source: origin, Ref: ref, Node: o.clone(origin, prefix, false)}
+	if len(origin.children) > 0 {
+		e.Children = make([]*Expanded, 0, len(origin.children))
+		e.Node.children = make([]*Node, 0, len(origin.children))
 	}
 	for _, oc := range origin.children {
 		var ce *Expanded
 		if oc.Type == "ref" {
-			qualified := &Node{ID: oc.ID, Type: oc.Type, props: originProps(oc, prefix)}
-			if sub := d.expandRef(qualified); sub != nil {
+			qualified := o.clone(oc, prefix, true)
+			if sub := o.expandRef(d, qualified); sub != nil {
 				ce = sub
 				ce.Source = oc
 			}
 		} else {
-			ce = d.instantiate(oc, ref, prefix)
+			ce = o.instantiate(d, oc, ref, prefix)
 		}
 		if ce == nil {
 			continue
@@ -447,15 +520,16 @@ func (d *Document) instantiate(origin *Node, ref *Node, prefix string) *Expanded
 	return e
 }
 
-// Origin values are qualified before consumer-authored overrides are merged.
+// originProps is a copy of origin's own properties, with a library's
+// references qualified, before consumer-authored overrides are merged.
 func originProps(origin *Node, prefix string) map[string]any {
 	if origin.props == nil {
 		return nil
 	}
-	props := MapVariableRefs(origin.props, func(name string) string { return prefix + name }).(map[string]any)
 	if prefix == "" {
-		return props
+		return maps.Clone(origin.props)
 	}
+	props := MapVariableRefs(origin.props, func(name string) string { return prefix + name }).(map[string]any)
 	var qualifyRefs func(any)
 	qualifyRefs = func(value any) {
 		switch value := value.(type) {
@@ -476,24 +550,14 @@ func originProps(origin *Node, prefix string) map[string]any {
 		}
 	}
 	qualifyRefs(props)
-	return rebaseImageURLs(props, origin.doc.dir, "").(map[string]any)
-}
-
-// mergeProps copies override props from ref onto the expanded node
-// (skip is the set consumed by expansion itself).
-func mergeProps(dst *Node, from *Node, skip map[string]bool) {
-	for k, v := range from.props {
-		if skip[k] {
-			continue
-		}
-		dst.Set(k, CloneValue(v))
-	}
+	rebaseImageURLsInPlace(props, origin.doc.dir, "")
+	return props
 }
 
 // applyDescendants applies a ref's descendants map to an expanded
 // subtree. Keys are id paths relative to the expansion root; a
 // slash-joined segment crosses into a nested instance.
-func applyDescendants(d *Document, root *Expanded, ref *Node) {
+func (o *origins) applyDescendants(d *Document, root *Expanded, ref *Node) {
 	raw, ok := ref.get("descendants")
 	if !ok {
 		return
@@ -520,7 +584,7 @@ func applyDescendants(d *Document, root *Expanded, ref *Node) {
 		if !found {
 			continue
 		}
-		applyDescendantSpec(d, target, spec, ref)
+		o.applyDescendantSpec(d, target, spec, ref)
 	}
 }
 
@@ -551,7 +615,7 @@ func findExpandedE(e *Expanded, seg string) *Expanded {
 // applyDescendantSpec merges one descendants entry: property override
 // (no type), full replacement (type present), or children replacement
 // (children present without type).
-func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref *Node) {
+func (o *origins) applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref *Node) {
 	if _, hasType := spec["type"]; hasType {
 		repl, err := nodeFromAny(spec)
 		if err != nil {
@@ -561,7 +625,7 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 			repl.ID = target.Node.ID
 		}
 		if repl.Type == "ref" {
-			if replacement := d.expandRef(repl); replacement != nil {
+			if replacement := o.expandRef(d, repl); replacement != nil {
 				target.Node, target.Children = replacement.Node, replacement.Children
 				for _, child := range target.Children {
 					child.Parent = target
@@ -571,9 +635,9 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 		}
 		target.Node.ID = repl.ID
 		target.Node.Type = repl.Type
-		target.Node.props = repl.props
+		target.Node.props, target.Node.shared = repl.props, 0
 		target.Node.children = repl.children
-		target.Children, target.Node.children = expandClones(d, target.Node.children, ref, target)
+		target.Children, target.Node.children = o.expandClones(d, target.Node.children, ref, target)
 		return
 	}
 	if rawKids, hasKids := spec["children"]; hasKids {
@@ -585,33 +649,33 @@ func applyDescendantSpec(d *Document, target *Expanded, spec map[string]any, ref
 				}
 			}
 			target.Node.children = nodes
-			target.Children, target.Node.children = expandClones(d, nodes, ref, target)
+			target.Children, target.Node.children = o.expandClones(d, nodes, ref, target)
 		}
 	}
 	for k, v := range spec {
 		if k == "children" || k == "id" {
 			continue
 		}
-		target.Node.Set(k, CloneValue(v))
+		target.Node.Set(k, v)
 	}
 }
 
 // expandClones turns raw (replacement) children into expanded children,
 // resolving nested refs.
-func expandClones(d *Document, nodes []*Node, ref *Node, owner *Expanded) ([]*Expanded, []*Node) {
+func (o *origins) expandClones(d *Document, nodes []*Node, ref *Node, owner *Expanded) ([]*Expanded, []*Node) {
 	var out []*Expanded
 	var flat []*Node
 	for _, n := range nodes {
 		var e *Expanded
 		if n.Type == "ref" {
-			e = d.expandRef(n)
+			e = o.expandRef(d, n)
 			if e == nil {
 				continue
 			}
 			e.Source = n
 		} else {
 			e = &Expanded{Source: n, Ref: ref, Node: n}
-			e.Children, e.Node.children = expandClones(d, n.children, ref, e)
+			e.Children, e.Node.children = o.expandClones(d, n.children, ref, e)
 		}
 		e.Parent = owner
 		out = append(out, e)
@@ -625,11 +689,7 @@ func nodeFromAny(v any) (*Node, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal node: %w", err)
 	}
-	cj := &nodeJSON{}
-	if err := cj.UnmarshalJSON(b); err != nil {
-		return nil, err
-	}
-	return nodeFromJSON(cj)
+	return decodeNode(b)
 }
 
 // FontUse is one font family the document requests and the ids of the nodes
@@ -665,13 +725,14 @@ func (d *Document) LayerFontUses(root *Node) []FontUse {
 // that can be selected.
 func (d *Document) ExpandedFontUses(root *Expanded) []FontUse {
 	var uses []FontUse
+	themes := d.NewThemeCache()
 	var walk func(e *Expanded, instance string)
 	walk = func(e *Expanded, instance string) {
 		if instance == "" && e.Ref != nil {
 			instance = e.Node.ID
 		}
 		if n := e.Node; n.Type == "text" || n.Type == "note" {
-			family, ok := d.EvalStr(n, "fontFamily", d.ThemeAt(e))
+			family, ok := d.EvalStr(n, "fontFamily", themes.At(e))
 			if family = strings.TrimSpace(family); ok && family != "" {
 				uses = append(uses, FontUse{Family: family, NodeIDs: []string{cmp.Or(instance, n.ID)}})
 			}

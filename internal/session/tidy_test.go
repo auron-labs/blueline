@@ -33,7 +33,7 @@ func TestTidySectionsAsUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 	laid := s.Layout()
-	at := func(id string) ble.Rect { return laid.Boxes[laid.ByPath(id)] }
+	at := func(id string) ble.Rect { return laid.Boxes.At(laid.ByPath(id)) }
 	box := s.Doc.Section("s").SectionBox()
 	a, b, note, part := at("a"), at("b"), at("n"), at("part")
 	if a.X != box.X+ble.SectionPadding || a.Y != box.Y+ble.SectionPadding {

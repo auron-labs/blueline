@@ -34,7 +34,7 @@ func laidOutInEveryMode(d *Document) map[modeLayer]Rect {
 		d.ThemeOverride = theme
 		laid := d.Layout(nil)
 		d.EachNode(func(n *Node) bool {
-			out[modeLayer{i, n.ID}] = laid.Boxes[laid.Find(n.ID)]
+			out[modeLayer{i, n.ID}] = laid.Boxes.At(laid.Find(n.ID))
 			return true
 		})
 	}

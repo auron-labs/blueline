@@ -26,7 +26,7 @@ func (cv *canvas) drawAgentActivity(p *ui.Painter, r ui.Rect) {
 		if e == nil {
 			continue
 		}
-		b, ok := cv.layout().Boxes[e]
+		b, ok := cv.layout().Boxes.Get(e)
 		if !ok {
 			continue
 		}

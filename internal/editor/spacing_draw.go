@@ -99,7 +99,7 @@ func (cv *canvas) hoverMeasureTarget() (sel, target ble.Rect, ok bool) {
 	if slices.ContainsFunc(cv.Sel, func(id string) bool { return within(e, id) }) {
 		return ble.Rect{}, ble.Rect{}, false
 	}
-	target, ok = cv.layout().Boxes[e]
+	target, ok = cv.layout().Boxes.Get(e)
 	return sel, target, ok
 }
 

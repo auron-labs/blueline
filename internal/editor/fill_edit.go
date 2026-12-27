@@ -106,7 +106,7 @@ type fillFrame struct {
 }
 
 func (cv *canvas) fillFrameOf(e *ble.Expanded) (fillFrame, bool) {
-	box, ok := cv.layout().Boxes[e]
+	box, ok := cv.layout().Boxes.Get(e)
 	if !ok || box.W <= 0 || box.H <= 0 {
 		return fillFrame{}, false
 	}

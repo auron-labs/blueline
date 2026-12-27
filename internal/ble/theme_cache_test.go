@@ -35,7 +35,7 @@ func sizeOf(d *Document, id string) Rect {
 	var walk func(*Expanded)
 	walk = func(e *Expanded) {
 		if e.Node.ID == id {
-			found = boxes[e]
+			found = boxes.At(e)
 		}
 		for _, c := range e.Children {
 			walk(c)

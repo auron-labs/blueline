@@ -42,7 +42,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 		e := layers[i]
 		f := layerFile{name: UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken)}
 		if format == "svg" {
-			f.data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*ble.Expanded{e})))
+			f.data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e})))
 			return f, nil
 		}
 		var err error
@@ -105,7 +105,7 @@ func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) 
 	pages := make([]imageenc.Page, len(layers))
 	var o offscreen
 	err := pipeline(len(layers), func(i int) (rendered, error) {
-		b := s.Layout().Boxes[layers[i]]
+		b := s.Layout().Boxes.At(layers[i])
 		img, err := s.renderLayer(&o, layers[i], scale)
 		return rendered{img, b.W, b.H}, err
 	}, func(i int, r rendered) error {
@@ -134,7 +134,7 @@ func (s *Session) SelectedLayers() ([]*ble.Expanded, error) {
 
 // renderLayer draws e at scale with o (nil for a window of its own).
 func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*image.RGBA, error) {
-	b := s.Layout().Boxes[e]
+	b := s.Layout().Boxes.At(e)
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
 		return nil, fmt.Errorf("%s has no size to export", e.Name())
 	}
@@ -145,7 +145,7 @@ func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*im
 // at the given scale and returns the encoded bytes.
 func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]byte, error) {
 	if format == "svg" {
-		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes[e], []*ble.Expanded{e}))), nil
+		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e}))), nil
 	}
 	img, err := s.renderLayer(nil, e, scale)
 	if err != nil {

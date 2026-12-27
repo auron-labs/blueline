@@ -214,7 +214,7 @@ func TestFlexLayout(t *testing.T) {
 	}
 	prev := -1e18
 	for _, k := range row.Children {
-		b, ok := boxes[k]
+		b, ok := boxes.Get(k)
 		if !ok {
 			t.Fatal("child has no box")
 		}
@@ -239,7 +239,7 @@ func TestFitHeightFramesHoldTheirWrappedText(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := d.Layout(EstimateMeasurer{})
-	box := func(path string) Rect { return l.Boxes[l.ByPath(path)] }
+	box := func(path string) Rect { return l.Boxes.At(l.ByPath(path)) }
 	for _, c := range []struct{ outer, body, text string }{{"col", "col/col-body", "col/col-body/col-text"}, {"row", "row/row-body", "row/row-body/row-text"}} {
 		text, body, outer := box(c.text), box(c.body), box(c.outer)
 		if text.H <= 20 {

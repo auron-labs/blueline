@@ -86,7 +86,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 		if err := atomicfile.WriteFile(filepath.Join(dir, image), data, 0o644); err != nil {
 			return nil, fmt.Errorf("write frame image: %w", err)
 		}
-		b := s.Layout().Boxes[e]
+		b := s.Layout().Boxes.At(e)
 		f := agentExportFrame{
 			ID: e.Node.ID, Name: e.Name(), Image: image, Width: ble.RoundTo(b.W, 2), Height: ble.RoundTo(b.H, 2),
 			Layers: []agentExportLayer{}, Notes: []agentExportNote{}, Comments: []map[string]any{},
@@ -143,7 +143,7 @@ func commentFrame(s *session.Session, c ble.Comment, frames []*ble.Expanded) *bl
 		return nil
 	}
 	for _, f := range frames {
-		b := s.Layout().Boxes[f]
+		b := s.Layout().Boxes.At(f)
 		if c.Point.X >= b.X && c.Point.X <= b.X+b.W && c.Point.Y >= b.Y && c.Point.Y <= b.Y+b.H {
 			return f
 		}

@@ -70,7 +70,7 @@ func (cv *canvas) spacingHandles(pt ble.Point) []spacingHandle {
 	if !ok {
 		return nil
 	}
-	box, ok := cv.layout().Boxes[e]
+	box, ok := cv.layout().Boxes.Get(e)
 	if !ok {
 		return nil
 	}
@@ -117,7 +117,7 @@ func (cv *canvas) spacingHandles(pt ble.Point) []spacingHandle {
 		var flow []ble.Rect
 		for _, k := range e.Children {
 			if cv.inFlow(k) {
-				flow = append(flow, cv.layout().Boxes[k])
+				flow = append(flow, cv.layout().Boxes.At(k))
 			}
 		}
 		for i := 0; i+1 < len(flow); i++ {
@@ -146,7 +146,7 @@ func (cv *canvas) spacingHandles(pt ble.Point) []spacingHandle {
 	return slices.DeleteFunc(out, func(h spacingHandle) bool {
 		grab := h.grab()
 		for _, k := range e.Children {
-			if !grab.Intersect(cv.screenRect(cv.layout().Boxes[k])).Empty() {
+			if !grab.Intersect(cv.screenRect(cv.layout().Boxes.At(k))).Empty() {
 				return true
 			}
 		}

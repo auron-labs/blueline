@@ -81,7 +81,7 @@ func (a *editorApp) positionFields(e *ble.Expanded) {
 		if st.inLayout {
 			absolute := bound(func() bool { return !s.inFlow(a.fresh(e)) }, func(on bool) {
 				e := a.fresh(e)
-				box := s.layout().Boxes[e]
+				box := s.layout().Boxes.At(e)
 				a.cv.showError(s.WS.EditSimple("Set absolute position", func(_ *ble.Document) {
 					if on {
 						s.setProp(e, "layoutPosition", "absolute")

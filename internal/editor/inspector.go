@@ -90,13 +90,13 @@ func (s *canvas) computedNumber(e *ble.Expanded, property string, value any) (fl
 	if _, ok := ble.Number(value); ok {
 		return 0, false
 	}
-	box, ok := s.layout().Boxes[e]
+	box, ok := s.layout().Boxes.Get(e)
 	if !ok {
 		return 0, false
 	}
 	var parent ble.Rect
 	if e.Parent != nil {
-		parent = s.layout().Boxes[e.Parent]
+		parent = s.layout().Boxes.At(e.Parent)
 	}
 	switch property {
 	case "width":
@@ -167,7 +167,7 @@ func (a *editorApp) sizingSelect(e *ble.Expanded, property, label string, option
 		if ce == nil {
 			return
 		}
-		box := s.layout().Boxes[ce]
+		box := s.layout().Boxes.At(ce)
 		var value any = box.W
 		if property == "height" {
 			value = box.H

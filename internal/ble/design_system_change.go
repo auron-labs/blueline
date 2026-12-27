@@ -83,13 +83,43 @@ func (w *Workspace) ChangeDesignSystem(path string) (SystemChange, error) {
 // BoundValues counts the values bound to tokens of the library imported as
 // alias.
 func (d *Document) BoundValues(alias string) int {
-	n := 0
-	d.eachBinding(func(name string) {
-		if strings.HasPrefix(name, alias+":") {
-			n++
-		}
-	})
+	n := d.BoundVariables(alias)
+	for _, layer := range d.Children {
+		n += layer.BoundValues(alias)
+	}
 	return n
+}
+
+// BoundValues is what Document.BoundValues counts in n and its descendants.
+func (n *Node) BoundValues(alias string) int {
+	count := 0
+	visit := countBound(alias, &count)
+	n.Each(func(n *Node) bool {
+		eachVariableRef(n.props, visit)
+		return true
+	})
+	return count
+}
+
+// BoundVariables is what BoundValues counts in the document's own variables.
+func (d *Document) BoundVariables(alias string) int {
+	count := 0
+	visit := countBound(alias, &count)
+	for _, variable := range d.Variables {
+		if variable != nil {
+			eachVariableRef(variable.Value, visit)
+		}
+	}
+	return count
+}
+
+func countBound(alias string, count *int) func(name string) {
+	prefix := alias + ":"
+	return func(name string) {
+		if strings.HasPrefix(name, prefix) {
+			*count++
+		}
+	}
 }
 
 // eachBinding calls fn with the name of every variable reference in the

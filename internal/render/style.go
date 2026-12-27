@@ -45,6 +45,10 @@ type nodeStyle struct {
 	// fills are the resolved fills of a layer other than text or an icon,
 	// which use their fill as ink.
 	fills []ble.Paint
+	// emptySlot marks a picture slot without its picture, and slotDirection is
+	// its art direction.
+	emptySlot     bool
+	slotDirection string
 
 	// Text: its content, and once text is drawn rather than greeked
 	// (textStyle), the span it draws without the layer's opacity and whether
@@ -105,6 +109,7 @@ func (st *drawState) computeStyle(e *ble.Expanded) *nodeStyle {
 		s.strokePaints = ble.ResolvePaints(nil, st.d, n.Value("stroke"), t)
 		s.strokeCap, s.strokeJoin = st.capJoin(n, t)
 	}
+	s.slotDirection, s.emptySlot = st.d.EmptyPictureSlot(n, t)
 	switch n.Type {
 	case "text":
 		s.content, _ = st.d.EvalStr(n, "content", t)

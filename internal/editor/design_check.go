@@ -54,11 +54,15 @@ type issueView struct {
 func connectable(findings []ble.Finding) int {
 	n := 0
 	for _, f := range findings {
-		if f.Kind == ble.FindingLiteral && len(f.SuggestedTokens) > 0 {
+		if isConnectable(f) {
 			n++
 		}
 	}
 	return n
+}
+
+func isConnectable(f ble.Finding) bool {
+	return f.Kind == ble.FindingLiteral && len(f.SuggestedTokens) > 0
 }
 
 // findingCounts is how many findings are errors and how many are warnings;
@@ -87,7 +91,7 @@ type issuesKey struct {
 }
 
 func (a *editorApp) issuesKey() issuesKey {
-	return issuesKey{a.designStateKey(), a.selectionKey(), a.issues.wholeFor, len(a.cv.CheckFindings()), a.issues.folds, a.cv.drag != nil}
+	return issuesKey{a.designStateKey(), a.selectionKey(), a.issues.wholeFor, a.cv.CountFindings(func(ble.Finding) bool { return true }), a.issues.folds, a.cv.drag != nil}
 }
 
 // designPanel lists what is wrong with the design or the selection.
@@ -921,10 +925,10 @@ func (a *editorApp) checkDesign() checkedDesign {
 	loop := a.checked.loop
 	a.checked = checkedDesign{
 		cv: a.cv, gen: a.cv.LayoutGen(), ran: true, errors: a.cv.ErrorCount(ble.Finding.BreaksDesign), loop: loop,
-		unbound: connectable(a.cv.CheckFindings()),
+		unbound: a.cv.CountFindings(isConnectable),
 	}
 	if b := a.cv.Doc.Blueline; b != nil && b.DesignSystemAlias != "" {
-		a.checked.bound = a.cv.Doc.BoundValues(b.DesignSystemAlias)
+		a.checked.bound = a.cv.BoundValues(b.DesignSystemAlias)
 	}
 	if errors := a.cv.BindingErrors(); len(errors) > 0 {
 		a.checked.bindingError = errors[0]

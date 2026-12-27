@@ -59,8 +59,9 @@ type selectionColorsCache struct {
 func (s *canvas) gatherSelectionColors(sel []*ble.Expanded) []colorGroup {
 	var groups []colorGroup
 	index := map[string]int{}
+	themes := s.Doc.NewThemeCache()
 	add := func(u colorUse) {
-		theme := s.Doc.ThemeAt(u.owner)
+		theme := themes.At(u.owner)
 		var key, token string
 		col, resolved := render.EvalColor(s.Doc, u.raw, theme)
 		if name, bound := ble.VarName(u.raw); bound {
@@ -85,7 +86,7 @@ func (s *canvas) gatherSelectionColors(sel []*ble.Expanded) []colorGroup {
 			return
 		}
 		seen[e] = true
-		if on, ok := s.Doc.EvalBool(e.Node, "enabled", s.Doc.ThemeAt(e)); ok && !on {
+		if on, ok := s.Doc.EvalBool(e.Node, "enabled", themes.At(e)); ok && !on {
 			return
 		}
 		s.nodeColorUses(e, add)
@@ -112,7 +113,7 @@ func (s *canvas) nodeColorUses(e *ble.Expanded, add func(colorUse)) {
 			use := func(name string, raw any, edit func(list, color any) any) {
 				add(colorUse{
 					owner: e, prop: prop, raw: raw,
-					id:      fmt.Sprintf("%s:%s:%d:%s", path, prop, i, name),
+					id:      path + ":" + prop + ":" + strconv.Itoa(i) + ":" + name,
 					rewrite: edit,
 				})
 			}

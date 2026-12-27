@@ -36,7 +36,7 @@ func TestDroppingAnImageOnAnEmptyPictureSlotFillsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	box := a.cv.layout().Boxes[a.cv.FindPath("one/b")]
+	box := a.cv.layout().Boxes.At(a.cv.FindPath("one/b"))
 	p := a.cv.toScreen(ble.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	layers := len(a.cv.Doc.Children)
 	a.dropImage(src, int(r.X)+int(p.X), int(r.Y)+int(p.Y))

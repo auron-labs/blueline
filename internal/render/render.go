@@ -35,7 +35,7 @@ func EvalColor(d *ble.Document, v any, t ble.Theme) (mygostyle.Color, bool) {
 
 type drawState struct {
 	d      *ble.Document
-	boxes  map[*ble.Expanded]ble.Rect
+	boxes  ble.Boxes
 	meas   ble.Measurer
 	images *ImageCache
 	// zoom is how many of the painter's units one document unit spans.
@@ -55,6 +55,12 @@ type drawState struct {
 	// styles, when set, keeps what layers' properties were read as for
 	// later paints (Extents).
 	styles map[*ble.Expanded]*nodeStyle
+	// roots are the top-level layers being painted, until readAhead has asked
+	// for their pictures.
+	roots []*ble.Expanded
+	// whole is set when something painted depends on more than its own pixels
+	// (DrawBand).
+	whole bool
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
@@ -68,7 +74,7 @@ func (st *drawState) themeAt(e *ble.Expanded) ble.Theme {
 
 // Draw paints the whole document into p at origin (canvas transform
 // is applied by the caller, which passes its scale as zoom).
-func Draw(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64) {
+func Draw(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64) {
 	DrawCached(d, p, boxes, roots, meas, images, zoom, nil, false, nil)
 }
 
@@ -78,15 +84,22 @@ func Draw(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, root
 // geometry instead of the painter. It measures where layers paint through
 // extents, which keeps what it measured for later paints; nil measures
 // afresh.
-func DrawCached(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) {
-	st := &drawState{d: d, boxes: boxes, meas: meas, images: images, zoom: zoom, visible: visible, baked: baked}
+func DrawCached(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) {
+	st := &drawState{d: d, boxes: boxes.Within(), meas: meas, images: images, zoom: zoom, visible: visible, baked: baked, roots: roots, styles: map[*ble.Expanded]*nodeStyle{}}
+	st.drawRoots(p, roots, extents)
+}
+
+func (st *drawState) drawRoots(p *ui.Painter, roots []*ble.Expanded, extents *Extents) {
 	if extents != nil {
-		extents.sync(d)
+		extents.sync(st.d)
 		extents.keep(roots)
 	}
 	for _, e := range roots {
+		if _, ok := st.boxes.Get(e); !ok {
+			continue
+		}
 		if extents != nil {
-			st.use(extents.of(d, e))
+			st.use(extents.of(st.d, e))
 		}
 		st.node(p, e, 1)
 	}
@@ -95,42 +108,27 @@ func DrawCached(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect
 // DrawRegion paints roots into a painter with no transform so that the
 // document point (region.X, region.Y) lands at its origin, region.W by
 // region.H document units spanning region.W*zoom by region.H*zoom of the
-// painter's units. The zoom is baked into the geometry and the offset into a
-// copy of the roots' boxes: a painter transform, even a translation, sends
+// painter's units. The zoom is baked into the geometry and the offset into the
+// boxes: a painter transform, even a translation, sends
 // every shape through the rasteriser's per-pixel transformed path, which is
 // many times slower than the axis-aligned one. cull skips the layers outside
-// region, as DrawCached does.
-func DrawRegion(d *ble.Document, p *ui.Painter, boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, cull bool) {
-	moved := shiftBoxes(boxes, roots, -region.X, -region.Y)
+// region, as DrawCached does. extents is DrawCached's.
+func DrawRegion(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, cull bool, extents *Extents) {
 	var visible *ble.Rect
 	if cull {
 		visible = &ble.Rect{W: region.W, H: region.H}
 	}
-	DrawCached(d, p, moved, roots, meas, images, zoom, visible, true, nil)
+	DrawCached(d, p, boxes.Shifted(-region.X, -region.Y), roots, meas, images, zoom, visible, true, extents)
 }
 
-// shiftBoxes is the boxes of roots and everything inside them, moved by
-// (dx, dy).
-func shiftBoxes(boxes map[*ble.Expanded]ble.Rect, roots []*ble.Expanded, dx, dy float64) map[*ble.Expanded]ble.Rect {
-	if dx == 0 && dy == 0 {
-		return boxes
-	}
-	out := map[*ble.Expanded]ble.Rect{}
-	var walk func(e *ble.Expanded)
-	walk = func(e *ble.Expanded) {
-		if b, ok := boxes[e]; ok {
-			b.X += dx
-			b.Y += dy
-			out[e] = b
-		}
-		for _, k := range e.Children {
-			walk(k)
-		}
-	}
-	for _, e := range roots {
-		walk(e)
-	}
-	return out
+// DrawBand is DrawRegion with cull for one band of a picture painted in
+// several. It reports whether the band's pixels are those of the whole picture painted at
+// once: blurs and blended paints read or resample what is around them, which
+// a band cuts off.
+func DrawBand(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, extents *Extents) bool {
+	st := &drawState{d: d, boxes: boxes.Shifted(-region.X, -region.Y).Within(), meas: meas, images: images, zoom: zoom, visible: &ble.Rect{W: region.W, H: region.H}, baked: true, roots: roots}
+	st.drawRoots(p, roots, extents)
+	return !st.whole
 }
 
 // Extents remembers what painting laid-out layers found, so that a paint
@@ -201,7 +199,7 @@ func (st *drawState) use(m *rootMemo) {
 
 // Bounds is where the top-level layer root paints, in document space, and
 // false when it paints nothing.
-func (x *Extents) Bounds(d *ble.Document, boxes map[*ble.Expanded]ble.Rect, root *ble.Expanded) (ble.Rect, bool) {
+func (x *Extents) Bounds(d *ble.Document, boxes ble.Boxes, root *ble.Expanded) (ble.Rect, bool) {
 	x.sync(d)
 	st := &drawState{d: d, boxes: boxes}
 	st.use(x.of(d, root))
@@ -265,7 +263,7 @@ func (st *drawState) tooSmall(box ble.Rect) bool {
 }
 
 func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
-	box, ok := st.boxes[e]
+	box, ok := st.boxes.Get(e)
 	if !ok {
 		return
 	}
@@ -281,14 +279,13 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 		st.blurredLayer(p, e, s.blur, opacity)
 		return
 	}
-	st.content(p, e, box, s.theme, opacity)
+	st.content(p, e, box, s, opacity)
 }
 
-func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
-	s := st.style(e)
+func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
 	xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}
 	draw := func() {
-		st.paint(p, e, box, t, opacity)
+		st.paint(p, e, box, s, opacity)
 		if !xf.Identity() {
 			st.transformed++
 			defer func() { st.transformed-- }()
@@ -346,9 +343,8 @@ func (st *drawState) shapePath(e *ble.Expanded, r ui.Rect, t ble.Theme) *ui.Path
 	return nil
 }
 
-func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme, opacity float32) {
-	n := e.Node
-	s := st.style(e)
+func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
+	n, t := e.Node, s.theme
 	world := box
 	box = st.scaleBox(box)
 	r := boxRect(box)
@@ -367,13 +363,13 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 		st.paintFills(p, e, r, path, float32(maxR), s.fills, t, opacity)
 	}
 
-	if direction, ok := st.d.EmptyPictureSlot(n, t); ok {
-		st.pictureSlot(p, box, direction, opacity)
+	if s.emptySlot {
+		st.pictureSlot(p, box, s.slotDirection, opacity)
 	}
 
 	switch n.Type {
 	case "text":
-		st.text(p, e, world, t, opacity)
+		st.text(p, e, world, s, opacity)
 	case "note":
 		st.note(p, e, box, t, opacity)
 	case "icon":
@@ -384,7 +380,9 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.T
 		st.browserNode(p, e, box, t)
 	}
 
-	st.stroke(p, e, r, path, float32(maxR), opacity)
+	if s.stroked {
+		st.stroke(p, e, r, path, float32(maxR), opacity)
+	}
 
 	if s.effects {
 		st.effects(p, e, r, t, opacity, true)
@@ -461,6 +459,9 @@ func (st *drawState) imageFill(p *ui.Painter, r ui.Rect, radius float32, pt *ble
 		return
 	}
 	url, _ := st.d.ImageURI(m["url"], t)
+	if st.roots != nil && !st.images.has(url) {
+		st.readAhead()
+	}
 	img := st.images.Get(st.d, url)
 	if img == nil {
 		p.Fill(r, MissingImage, radius)
@@ -488,11 +489,47 @@ func (st *drawState) imageFill(p *ui.Painter, r ui.Rect, radius float32, pt *ble
 	})
 }
 
+// readAhead has the pictures this paint will show decoded on every core, as
+// opening a design shows many at once.
+func (st *drawState) readAhead() {
+	// A state of its own: st remembers one top-level layer at a time (use).
+	ahead := &drawState{d: st.d, boxes: st.boxes, zoom: st.zoom, visible: st.visible, baked: st.baked, styles: map[*ble.Expanded]*nodeStyle{}}
+	var paths []string
+	var walk func(e *ble.Expanded)
+	walk = func(e *ble.Expanded) {
+		if ahead.culled(e) {
+			return
+		}
+		s := ahead.style(e)
+		if s.hidden {
+			return
+		}
+		for i := range s.fills {
+			if pt := &s.fills[i]; pt.Kind == ble.ImagePaint {
+				if path, err := st.d.ImageURI(pt.Object()["url"], s.theme); err == nil {
+					paths = append(paths, path)
+				}
+			}
+		}
+		if s.rot != 0 || s.flipX || s.flipY {
+			ahead.transformed++
+			defer func() { ahead.transformed-- }()
+		}
+		for _, k := range e.Children {
+			walk(k)
+		}
+	}
+	for _, e := range st.roots {
+		if _, ok := st.boxes.Get(e); ok {
+			walk(e)
+		}
+	}
+	st.roots = nil
+	st.images.readAhead(paths)
+}
+
 func (st *drawState) stroke(p *ui.Painter, e *ble.Expanded, r ui.Rect, path *ui.Path, radius float32, opacity float32) {
 	s := st.style(e)
-	if !s.stroked {
-		return
-	}
 	w, align := s.strokeWidth, s.strokeAlign
 	if s.perSide {
 		sides := s.strokeSides

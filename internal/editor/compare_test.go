@@ -60,7 +60,7 @@ func collect(d *ble.Document) []goldenNode {
 		if e.Ref != nil {
 			gn.Ref = e.Ref.RefID()
 		}
-		if b, ok := boxes[e]; ok {
+		if b, ok := boxes.Get(e); ok {
 			gn.X, gn.Y, gn.W, gn.H = round2(b.X), round2(b.Y), round2(b.W), round2(b.H)
 		}
 		t := d.ThemeAt(e)

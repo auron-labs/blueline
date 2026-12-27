@@ -17,7 +17,7 @@ func TestTextRectsFindRunesOnLaterLines(t *testing.T) {
 	for _, id := range []string{"plain", "spaced"} {
 		e := laid.ByPath(id)
 		// "two" on the first line and on the second.
-		rects := TextRects(doc, e, laid.Boxes[e], [][2]int{{4, 7}, {12, 15}})
+		rects := TextRects(doc, e, laid.Boxes.At(e), [][2]int{{4, 7}, {12, 15}})
 		if len(rects[0]) != 1 || len(rects[1]) != 1 {
 			t.Fatalf("%s: rects = %v", id, rects)
 		}

@@ -123,7 +123,7 @@ func (a *editorApp) textEditGeometry(canvasEl ui.Element, path string) (box ui.R
 	if e == nil {
 		return ui.Rect{}, 0, false
 	}
-	b, found := s.layout().Boxes[e]
+	b, found := s.layout().Boxes.Get(e)
 	if !found {
 		return ui.Rect{}, 0, false
 	}
@@ -240,7 +240,7 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 
 		// presentation mode fits the current slide.
 		if e := s.presentSlide(); e != nil {
-			b, ok := s.layout().Boxes[e]
+			b, ok := s.layout().Boxes.Get(e)
 			if ok {
 				scale, origin := s.presentFit(b)
 				p.Fill(r, style.RGBA(0, 0, 0, 1), 0)
@@ -281,7 +281,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil {
-			if b, ok := s.layout().Boxes[e]; ok {
+			if b, ok := s.layout().Boxes.Get(e); ok {
 				p.Border(s.scrRect(b), selectionBlue.Alpha(0.5490), 2, 0)
 			}
 		}
@@ -290,7 +290,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	violet := style.RGB(160, 80, 220)
 	onScreen := func(b ui.Rect) bool { return b.X < r.W && b.Y < r.H && b.X+b.W > 0 && b.Y+b.H > 0 }
 	for _, e := range s.Components() {
-		if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
+		if r2 := s.scrRect(laid.Boxes.At(e)); onScreen(r2) {
 			p.StrokeDashed(r2, style.RGBA(160, 80, 220, 0.6275), 0, 1)
 		}
 	}
@@ -298,7 +298,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	// never part of an export
 	if !s.pathEdit.active() {
 		for _, e := range s.Slots() {
-			if r2 := s.scrRect(laid.Boxes[e]); onScreen(r2) {
+			if r2 := s.scrRect(laid.Boxes.At(e)); onScreen(r2) {
 				drawSlotHatch(p, r2)
 			}
 		}
@@ -402,7 +402,7 @@ func (a *editorApp) drawPenChrome(p *ui.Painter, pts []penPoint, closed bool, se
 }
 
 func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col style.Color, width float32) {
-	b, ok := cv.layout().Boxes[e]
+	b, ok := cv.layout().Boxes.Get(e)
 	if !ok {
 		return
 	}

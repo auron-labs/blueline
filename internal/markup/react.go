@@ -103,7 +103,7 @@ func buildReact(src Source, opts Options) (*Result, error) {
 // component builds a layer as the root of a component: placed in normal flow
 // with the page defaults that the HTML page gives its container.
 func (b *htmlBuilder) component(e *ble.Expanded) *htmlElem {
-	r, ok := b.layout.Boxes[e]
+	r, ok := b.layout.Boxes.Get(e)
 	if !ok {
 		return nil
 	}

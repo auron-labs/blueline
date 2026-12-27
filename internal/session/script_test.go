@@ -35,7 +35,7 @@ func TestScriptNode(t *testing.T) {
 	if len(sn.Children) != 3 {
 		t.Fatalf("generator produced %d kids", len(sn.Children))
 	}
-	if b, ok := s.Layout().Boxes[sn.Children[2]]; !ok || b.Y <= 0 {
+	if b, ok := s.Layout().Boxes.Get(sn.Children[2]); !ok || b.Y <= 0 {
 		t.Fatalf("generated kid layout wrong: %v", b)
 	}
 	// Inputs flow through: count=3 honored; a rerun with different

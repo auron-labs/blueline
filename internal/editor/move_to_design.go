@@ -110,7 +110,7 @@ func (a *editorApp) moveSelection(path string) error {
 		if reusable {
 			return errors.New("a component can't move to another design; move an instance of it instead")
 		}
-		boxes = append(boxes, s.layout().Boxes[e])
+		boxes = append(boxes, s.layout().Boxes.At(e))
 	}
 	payload, err := s.clipboardPayload()
 	if err != nil {

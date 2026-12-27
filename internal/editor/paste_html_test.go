@@ -84,12 +84,12 @@ func TestPasteHTMLSnippet(t *testing.T) {
 	laid := s.layout()
 	kids := laid.Roots[0].Children
 	for i := 1; i < len(kids); i++ {
-		above, below := laid.Boxes[kids[i-1]], laid.Boxes[kids[i]]
+		above, below := laid.Boxes.At(kids[i-1]), laid.Boxes.At(kids[i])
 		if above.H <= 0 || below.Y < above.Y+above.H {
 			t.Errorf("layer %d %+v overlaps %+v", i, below, above)
 		}
 	}
-	if text := laid.Boxes[kids[1].Children[0]]; text.W != 328 || text.H < 30 {
+	if text := laid.Boxes.At(kids[1].Children[0]); text.W != 328 || text.H < 30 {
 		t.Errorf("paragraph text = %+v, want wrapped in the card's content width", text)
 	}
 	if !s.WS.Undo() || len(doc.Children) != 0 {

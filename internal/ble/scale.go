@@ -65,7 +65,7 @@ func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point, meas M
 		}
 		var origin Rect
 		if e.Parent != nil {
-			origin = laid.Boxes[e.Parent]
+			origin = laid.Boxes.At(e.Parent)
 		}
 		place[n] = &placement{
 			x: anchor.X + (origin.X+n.NumOr("x", 0)-anchor.X)*factor - origin.X,

@@ -43,15 +43,15 @@ func TestRelayoutOfEditedLayersMatchesFullLayout(t *testing.T) {
 			edited[n] = true
 		}
 		relaid, fresh := d.Relayout(nil, laid, edited), d.Layout(nil)
-		paths := func(l *LaidOut) []string { return slices.Sorted(maps.Keys(l.byPath)) }
+		paths := func(l *LaidOut) []string { return slices.Sorted(maps.Keys(maps.Collect(l.Paths()))) }
 		if !slices.Equal(paths(relaid), paths(fresh)) {
 			t.Fatalf("%s: paths %v, a full layout has %v", name, paths(relaid), paths(fresh))
 		}
-		if len(relaid.Boxes) != len(fresh.Boxes) {
-			t.Fatalf("%s: %d boxes, a full layout has %d", name, len(relaid.Boxes), len(fresh.Boxes))
+		if relaid.Boxes.Len() != fresh.Boxes.Len() {
+			t.Fatalf("%s: %d boxes, a full layout has %d", name, relaid.Boxes.Len(), fresh.Boxes.Len())
 		}
 		for _, path := range paths(fresh) {
-			if got, want := relaid.Boxes[relaid.ByPath(path)], fresh.Boxes[fresh.ByPath(path)]; got != want {
+			if got, want := relaid.Boxes.At(relaid.ByPath(path)), fresh.Boxes.At(fresh.ByPath(path)); got != want {
 				t.Fatalf("%s: %s at %+v, a full layout puts it at %+v", name, path, got, want)
 			}
 		}

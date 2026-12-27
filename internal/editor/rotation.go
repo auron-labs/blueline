@@ -24,7 +24,7 @@ func (s *canvas) chainOf(e *ble.Expanded) ble.Chain {
 }
 
 func (s *canvas) quadOf(e *ble.Expanded) ([4]ble.Point, bool) {
-	b, ok := s.layout().Boxes[e]
+	b, ok := s.layout().Boxes.Get(e)
 	if !ok {
 		return [4]ble.Point{}, false
 	}

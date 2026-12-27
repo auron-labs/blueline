@@ -81,7 +81,7 @@ func wordPattern(words []string) *regexp.Regexp {
 // at each instance, but count towards their screen's colour and type.
 func (l *LaidOut) LayerTaste(root *Expanded) []Finding {
 	d := l.doc
-	t := tasteWalk{l: l, d: d, sizes: map[float64]bool{}, colours: map[rgba.Color]int{}}
+	t := tasteWalk{l: l, d: d, themes: d.NewThemeCache(), sizes: map[float64]bool{}, colours: map[rgba.Color]int{}}
 	// A design with a system attached takes its fonts from the system; the
 	// system itself, or a design without one, chose them here.
 	t.fontsChosenHere = d.DesignSystem() != nil || d.DesignSystemAlias() == ""
@@ -121,6 +121,7 @@ func (l *LaidOut) LayerTaste(root *Expanded) []Finding {
 }
 
 type tasteWalk struct {
+	themes          *ThemeCache
 	l               *LaidOut
 	d               *Document
 	fontsChosenHere bool
@@ -139,7 +140,7 @@ func (t *tasteWalk) add(f Finding) {
 // walk visits e; surface is the nearest filled or stroked ancestor, nil when
 // there is none, and internal says e is inside a component instance.
 func (t *tasteWalk) walk(e *Expanded, surface *Expanded, internal bool) {
-	d, n, theme := t.d, e.Node, t.d.ThemeAt(e)
+	d, n, theme := t.d, e.Node, t.themes.At(e)
 	id := address(e)
 	fills := ResolvePaints(nil, d, n.Value("fill"), theme)
 	strokes := ResolvePaints(nil, d, n.Value("stroke"), theme)
@@ -214,7 +215,7 @@ func (t *tasteWalk) node(e *Expanded, id string, theme Theme, fills, strokes []P
 // cardSized reports whether e is big enough in its parent to be a card
 // rather than a control such as a button, chip or input.
 func (t *tasteWalk) cardSized(e *Expanded) bool {
-	box, parent := t.l.Boxes[e], t.l.Boxes[e.Parent]
+	box, parent := t.l.Boxes.At(e), t.l.Boxes.At(e.Parent)
 	return box.H > nestedCardMinHeight && box.W >= parent.W*nestedCardMinWidth
 }
 
@@ -297,7 +298,7 @@ func (t *tasteWalk) text(e *Expanded, id string, theme Theme, fills []Paint, sur
 	// their label, and the line box adds space there. Centred text fills its
 	// box, so its box edge says nothing about where the words are.
 	if align, _ := d.EvalStr(n, "textAlign", theme); surface != nil && align != "center" {
-		box, around := t.l.Boxes[e], t.l.Boxes[surface]
+		box, around := t.l.Boxes.At(e), t.l.Boxes.At(surface)
 		for _, gap := range []float64{box.X - around.X, around.X + around.W - (box.X + box.W)} {
 			if gap >= 0 && gap < textEdgeMinDistance {
 				t.add(Finding{NodeID: id, Kind: FindingTextAtEdge, Value: math.Round(gap), Problem: fmt.Sprintf("Text %g from the edge of its surface", math.Round(gap))})

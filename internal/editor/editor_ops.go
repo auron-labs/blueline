@@ -326,7 +326,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 func (s *canvas) alignTarget() (movable []*ble.Expanded, ref ble.Rect, ok bool) {
 	sel := s.SelectionNodes()
 	for _, e := range sel {
-		if _, has := s.layout().Boxes[e]; has && !s.inFlow(e) {
+		if _, has := s.layout().Boxes.Get(e); has && !s.inFlow(e) {
 			movable = append(movable, e)
 		}
 	}
@@ -337,12 +337,12 @@ func (s *canvas) alignTarget() (movable []*ble.Expanded, ref ble.Rect, ok bool) 
 		if movable[0].Parent == nil {
 			return nil, ref, false
 		}
-		ref, ok = s.layout().Boxes[movable[0].Parent]
+		ref, ok = s.layout().Boxes.Get(movable[0].Parent)
 		return movable, ref, ok
 	}
 	boxes := make([]ble.Rect, len(movable))
 	for i, e := range movable {
-		boxes[i] = s.layout().Boxes[e]
+		boxes[i] = s.layout().Boxes.At(e)
 	}
 	ref, _ = ble.UnionAll(boxes...)
 	return movable, ref, true
@@ -357,7 +357,7 @@ func (s *canvas) alignSelection(kind string) {
 	}
 	s.showError(s.WS.EditSimple("Align "+kind, func(_ *ble.Document) {
 		for _, e := range movable {
-			b := s.layout().Boxes[e]
+			b := s.layout().Boxes.At(e)
 			nx, ny := b.X, b.Y
 			switch kind {
 			case "left":
@@ -388,9 +388,9 @@ func (s *canvas) distributeSelection(horizontal bool) {
 	boxes := s.layout().Boxes
 	slices.SortStableFunc(movable, func(a, b *ble.Expanded) int {
 		if horizontal {
-			return cmp.Compare(boxes[a].X, boxes[b].X)
+			return cmp.Compare(boxes.At(a).X, boxes.At(b).X)
 		}
-		return cmp.Compare(boxes[a].Y, boxes[b].Y)
+		return cmp.Compare(boxes.At(a).Y, boxes.At(b).Y)
 	})
 	lo := func(b ble.Rect) float64 {
 		if horizontal {
@@ -404,17 +404,17 @@ func (s *canvas) distributeSelection(horizontal bool) {
 		}
 		return b.H
 	}
-	first, last := s.layout().Boxes[movable[0]], s.layout().Boxes[movable[len(movable)-1]]
+	first, last := s.layout().Boxes.At(movable[0]), s.layout().Boxes.At(movable[len(movable)-1])
 	inner := movable[1 : len(movable)-1]
 	free := lo(last) + size(last) - lo(first) - size(first) - size(last)
 	for _, e := range inner {
-		free -= size(s.layout().Boxes[e])
+		free -= size(s.layout().Boxes.At(e))
 	}
 	gap := free / float64(len(movable)-1)
 	s.showError(s.WS.EditSimple("Distribute", func(_ *ble.Document) {
 		pos := lo(first) + size(first) + gap
 		for _, e := range inner {
-			b := s.layout().Boxes[e]
+			b := s.layout().Boxes.At(e)
 			if horizontal {
 				s.placeAt(e, pos, b.Y)
 			} else {
@@ -505,7 +505,7 @@ func (s *canvas) beginRotate(pt ble.Point) {
 		}
 	}
 	for _, e := range s.SelectionNodes() {
-		if bb, ok := s.layout().Boxes[e]; ok {
+		if bb, ok := s.layout().Boxes.Get(e); ok {
 			id := e.Path()
 			g.baseBox[id] = bb
 			g.rotPos[id] = ble.Point{X: bb.X, Y: bb.Y}
