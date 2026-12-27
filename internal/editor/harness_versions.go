@@ -49,7 +49,7 @@ func harnessVersions(state string) func(string) (func(), func(), error) {
 		case "unreadable":
 			b.unreadable = true
 		default:
-			b.preview, b.screens = ui.NewBitmap(renderDocPreview(a.cv.Doc, 2*versionPreviewW, 2*versionPreviewH)), a.cv.Doc.ScreenCount()
+			b.preview, b.screens = ui.NewBitmap(renderDocPreview(a.cv.Doc, a.cv.Layout(), 2*versionPreviewW, 2*versionPreviewH)), a.cv.Doc.ScreenCount()
 		}
 		return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 	}

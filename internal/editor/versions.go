@@ -201,8 +201,9 @@ func (a *editorApp) showVersions(path string) {
 	a.selectVersion(0)
 }
 
-// selectVersion shows version i and renders its preview in the background:
-// laying out a large design takes long enough to freeze the window.
+// selectVersion shows version i. It is read and laid out in the background,
+// which takes long enough for a large design to freeze the window, and its
+// preview painted on the main thread.
 func (a *editorApp) selectVersion(i int) {
 	b := a.versions
 	if i >= len(b.versions) {
@@ -211,18 +212,18 @@ func (a *editorApp) selectVersion(i int) {
 	b.selected, b.preview, b.screens = i, nil, 0
 	b.loading, b.unreadable, b.err = true, false, ""
 	path, v := b.path, b.versions[i]
-	render := func() (*image.RGBA, int, error) {
+	load := func() (*ble.Document, *ble.LaidOut, error) {
 		data, err := readVersion(path, v)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, err
 		}
 		doc, err := designfile.Parse(data, path)
 		if err != nil {
-			return nil, 0, err
+			return nil, nil, err
 		}
-		return renderDocPreview(doc, 2*versionPreviewW, 2*versionPreviewH), doc.ScreenCount(), nil
+		return doc, doc.Layout(render.Measurer{}), nil
 	}
-	show := func(img *image.RGBA, screens int, err error) {
+	show := func(doc *ble.Document, laid *ble.LaidOut, err error) {
 		if a.versions != b || b.selected != i {
 			return
 		}
@@ -232,16 +233,16 @@ func (a *editorApp) selectVersion(i int) {
 			b.unreadable = true
 			return
 		}
-		b.preview, b.screens = ui.NewBitmap(img), screens
+		b.preview, b.screens = ui.NewBitmap(renderDocPreview(doc, laid, 2*versionPreviewW, 2*versionPreviewH)), doc.ScreenCount()
 	}
 	// Without a window, as in view tests, there is no UI thread to post back to.
 	if a.win == nil {
-		show(render())
+		show(load())
 		return
 	}
 	inBackground(onWindow(a.win), "editorApp.selectVersion", func() func() {
-		img, screens, err := render()
-		return func() { show(img, screens, err) }
+		doc, laid, err := load()
+		return func() { show(doc, laid, err) }
 	})
 }
 
@@ -442,12 +443,11 @@ func dateAndClock(t, now time.Time) string {
 	return textfmt.Date(t, now) + ", " + t.In(now.Location()).Format("15:04")
 }
 
-// renderDocPreview renders d scaled into w×h device pixels, two to a unit of
-// the preview, over a transparent backdrop, via a headless view so it shares
-// the editor's painter.
-func renderDocPreview(d *ble.Document, w, h int) *image.RGBA {
+// renderDocPreview renders d, laid out as laid, scaled into w×h device pixels,
+// two to a unit of the preview, over a transparent backdrop, via a headless
+// view so it shares the editor's painter. Call it on the main thread.
+func renderDocPreview(d *ble.Document, laid *ble.LaidOut, w, h int) *image.RGBA {
 	return session.RenderOffscreen(float64(w), float64(h), style.Transparent, func(p *ui.Painter, r ui.Rect) {
-		laid := d.Layout(render.Measurer{Painter: p})
 		b, ok := laid.Bounds()
 		if !ok || b.W <= 0 || b.H <= 0 {
 			return

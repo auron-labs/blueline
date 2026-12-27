@@ -38,20 +38,20 @@ func (a *editorApp) saveLibrary() {
 }
 
 // exportMenu is the Export… menu: the design as an image, a
-// document or code, and as a library.
+// document or code, and as a library. The dialog waits off the UI thread; the
+// export runs on it because it reads the session and paints.
 func (a *editorApp) exportMenu(m *ui.Menu) {
 	s := a.cv
 	m.Item("Export token JSON…").OnClick(act(a.beginTokenExport))
 	export := func(m *ui.Menu, label, def string, fn func(string) error) {
 		m.Item(label).OnClick(func() {
-			inBackground(nil, "editorApp.exportMenu", func() func() {
+			inBackground(onWindow(a.win), "editorApp.exportMenu", func() func() {
 				path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: label, DefaultPath: def})
 				if err != nil || path == "" {
 					reportError(err)
 					return nil
 				}
-				reportError(fn(path))
-				return nil
+				return func() { reportError(fn(path)) }
 			})
 		})
 	}

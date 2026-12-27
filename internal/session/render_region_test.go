@@ -8,8 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/auron-labs/mygo/style"
+	"github.com/auron-labs/mygo/ui"
 )
 
 const cullDoc = `{"version":"1","children":[
@@ -175,6 +179,29 @@ func TestOffscreenReuseRendersEachPage(t *testing.T) {
 				t.Fatalf("round %d, %s: the reused window drew a different picture", round, e.Node.ID)
 			}
 		}
+	}
+}
+
+// A handler's signal writes wait for it to return, which must not leave a
+// reused window at the size of its last picture.
+func TestRenderOffscreenInsideAHandlerDrawsAtItsOwnSize(t *testing.T) {
+	var sizes []ui.Rect
+	render := func(w, h float64) {
+		RenderOffscreen(w, h, style.Transparent, func(_ *ui.Painter, r ui.Rect) { sizes = append(sizes, r) })
+	}
+	render(80, 60) // leaves a window to reuse
+	sizes = nil
+	tt := ui.NewTester(func() {
+		ui.Text("Preview").OnClick(func() {
+			render(300, 120)
+			render(40, 250)
+		})
+	}, 100, 100)
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []ui.Rect{{W: 300, H: 120}, {W: 40, H: 250}}; !slices.Equal(sizes, want) {
+		t.Fatalf("drew in %v, want %v", sizes, want)
 	}
 }
 

@@ -42,7 +42,9 @@ var offscreenRenderMu sync.Mutex
 
 // RenderOffscreen draws into a w by h image over the background colour bg.
 // Painting measures text with the offscreen painter, which lays out nothing:
-// boxes come from the session's own layout.
+// boxes come from the session's own layout. While the app has a window, call it
+// on the main thread, as anything that paints: a headless window shares the
+// UI's state with the real ones, and nothing locks that.
 func RenderOffscreen(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
 	o := borrowOffscreen()
 	defer o.giveBack()
@@ -110,6 +112,8 @@ func (o *offscreen) paint(w, h float64, bg style.Color, draw func(p *ui.Painter,
 		o.w.Set(float32(w))
 		o.h.Set(float32(h))
 		o.bg.Set(bg)
+		// In an event handler these would wait for it to return.
+		ui.Flush()
 		o.canvas.Repaint()
 		o.t.Resize(float32(int(w)), float32(int(h))) // renders a frame
 	}
