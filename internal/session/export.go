@@ -280,7 +280,7 @@ func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
 // scale.
 func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
 	var buf bytes.Buffer
-	err := s.encodeSelection(&buf, scale, func(w, h, bands int) imageenc.BandEncoder { return imageenc.NewPNGEncoder(w, h, bands) })
+	err := s.encodeSelection(&buf, scale, imageenc.NewPNGEncoder)
 	if err != nil {
 		return nil, err
 	}

@@ -231,6 +231,8 @@ type pngEncoder struct {
 	opaque []*image.RGBA
 }
 
+// NewPNGEncoder is the encoder of a PNG width by height pixels, handed over in
+// bands.
 func NewPNGEncoder(width, height, bands int) BandEncoder {
 	return &pngEncoder{width: width, height: height, bands: make([]zlibBand, bands), opaque: make([]*image.RGBA, bands)}
 }
@@ -637,6 +639,8 @@ type jpegEncoder struct {
 	bands         [][][]byte
 }
 
+// NewJPEGEncoder is the encoder of a JPEG width by height pixels at quality,
+// handed over in bands, flattened on white.
 func NewJPEGEncoder(width, height, quality, bands int) BandEncoder {
 	mcusPerRow := max(1, (width+15)/16)
 	mcuRows := 1

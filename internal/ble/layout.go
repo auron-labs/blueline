@@ -661,7 +661,7 @@ func (c *ThemeCache) At(e *Expanded) Theme {
 // ownTheme is the theme at n inside theme t: t itself unless n sets modes or,
 // for a top-level layer, its frame shows it in some.
 func (d *Document) ownTheme(t Theme, n *Node, top bool) Theme {
-	if _, ok := n.get("theme"); !ok && !(top && len(d.FrameThemes[n.ID]) > 0) {
+	if _, ok := n.get("theme"); !ok && (!top || len(d.FrameThemes[n.ID]) == 0) {
 		return t
 	}
 	own := maps.Clone(t)
