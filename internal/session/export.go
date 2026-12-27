@@ -13,9 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -41,14 +44,48 @@ var offscreenRenderMu sync.Mutex
 // Painting measures text with the offscreen painter, which lays out nothing:
 // boxes come from the session's own layout.
 func RenderOffscreen(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
-	return new(offscreen).render(w, h, bg, draw)
+	o := borrowOffscreen()
+	defer o.giveBack()
+	o.paint(w, h, bg, draw)
+	return o.image()
 }
 
-// offscreen renders pictures one after another in one headless window. Its
-// text engine keeps what it shaped, so the pages of an export that repeat
+// idleOffscreens are windows between renders, kept because a new one shapes
+// all its text again.
+var idleOffscreens = make(chan *offscreen, maxWindows)
+
+func borrowOffscreen() *offscreen {
+	select {
+	case o := <-idleOffscreens:
+		return o
+	default:
+		return new(offscreen)
+	}
+}
+
+// giveBack makes o available to later renders. The caller is done with it.
+func (o *offscreen) giveBack() {
+	if o.t == nil {
+		return
+	}
+	// The window holds on to the images of its last picture.
+	o.paint(1, 1, style.Transparent, func(*ui.Painter, ui.Rect) {})
+	select {
+	case idleOffscreens <- o:
+	default:
+		offscreenRenderMu.Lock()
+		defer offscreenRenderMu.Unlock()
+		o.t.Close()
+	}
+}
+
+// offscreen renders pictures one after another in one headless window: paint
+// records a picture and image makes its pixels. Every offscreen's paints take
+// turns, but image reads only its own window, so it may run while others
+// paint. Its text engine keeps what it shaped, so the pages of an export that repeat
 // labels and components shape them once; a window of its own each would
 // start cold, and shaping is most of painting a page of text. The zero value
-// is ready to use; it holds its last picture's memory until dropped.
+// is ready to use.
 type offscreen struct {
 	t      *ui.Tester
 	w, h   *ui.Signal[float32]
@@ -57,11 +94,11 @@ type offscreen struct {
 	draw   func(p *ui.Painter, r ui.Rect)
 }
 
-// render draws into a w by h image over the background colour bg, as
+// paint draws a w by h picture over the background colour bg, as
 // RenderOffscreen does. It renders one frame at scale 1 with a Tester rather
 // than ui.Render, which renders a second, identical frame after setting the
 // scale: painting a large document twice.
-func (o *offscreen) render(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
+func (o *offscreen) paint(w, h float64, bg style.Color, draw func(p *ui.Painter, r ui.Rect)) {
 	offscreenRenderMu.Lock()
 	defer offscreenRenderMu.Unlock()
 	o.draw = draw
@@ -76,7 +113,58 @@ func (o *offscreen) render(w, h float64, bg style.Color, draw func(p *ui.Painter
 		o.canvas.Repaint()
 		o.t.Resize(float32(int(w)), float32(int(h))) // renders a frame
 	}
-	return o.t.Image()
+}
+
+// image is the picture painted last.
+func (o *offscreen) image() *image.RGBA { return o.t.Image() }
+
+// maxWindows is how many pictures of an export are in memory at once.
+const maxWindows = 4
+
+// renderEach paints n pictures in turn, paint painting picture i in o, and
+// hands each to done as pixels. Making the pixels and done take longer than
+// painting, so they run at once for several pictures, in any order. paint
+// reports false for no picture.
+func renderEach(n int, paint func(o *offscreen, i int) (bool, error), done func(i int, img *image.RGBA) error) error {
+	windows := make(chan *offscreen, maxWindows)
+	for range min(n, maxWindows, runtime.GOMAXPROCS(0)) {
+		windows <- borrowOffscreen()
+	}
+	defer func() {
+		close(windows)
+		for o := range windows {
+			o.giveBack()
+		}
+	}()
+	errs := make([]error, n)
+	var failed atomic.Bool
+	var wg sync.WaitGroup
+	for i := 0; i < n && !failed.Load(); i++ {
+		o := <-windows
+		painted, err := paint(o, i)
+		if err != nil {
+			errs[i] = err
+			windows <- o
+			break
+		}
+		if !painted {
+			windows <- o
+			continue
+		}
+		wg.Go(func() {
+			if errs[i] = done(i, o.image()); errs[i] != nil {
+				failed.Store(true)
+			}
+			windows <- o
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (o *offscreen) view() {
@@ -92,22 +180,88 @@ func (o *offscreen) view() {
 // backdrop (premultiplied, as image.RGBA is), leaving out the layers outside
 // it.
 func (s *Session) renderRegion(box ble.Rect, scale float64) *image.RGBA {
-	return s.paintRegion(nil, box, scale, s.Layout().Roots, true)
+	width, height := int(box.W*scale), int(box.H*scale)
+	if rows := (height + maxWindows - 1) / maxWindows; width*rows >= minBandPixels {
+		whole := image.NewRGBA(image.Rect(0, 0, width, height))
+		err := s.renderBands(box, scale, rows, func(i int, band *image.RGBA) error {
+			copy(whole.Pix[i*rows*whole.Stride:], band.Pix)
+			return nil
+		})
+		if err == nil {
+			return whole
+		}
+	}
+	o := borrowOffscreen()
+	defer o.giveBack()
+	s.paintRegion(o, box, scale, s.Layout().Roots, true, s.extents)
+	return o.image()
 }
 
-// paintRegion paints roots over a transparent backdrop into an image of the
-// document region box at scale, with o, or a window of its own when o is
-// nil. The scale is baked into the geometry rather than set as a painter
+// renderBands paints the document region box at scale in bands of rows pixel
+// rows and hands each to done, several at once and in any order. It returns
+// errWhole when a layer cannot be painted in parts.
+func (s *Session) renderBands(box ble.Rect, scale float64, rows int, done func(i int, band *image.RGBA) error) error {
+	height := int(box.H * scale)
+	laid := s.Layout()
+	return renderEach((height+rows-1)/rows, func(o *offscreen, i int) (bool, error) {
+		y, h := i*rows, min(rows, height-i*rows)
+		region := ble.Rect{X: box.X, Y: box.Y + float64(y)/scale, W: box.W, H: float64(h) / scale}
+		apart := true
+		o.paint(box.W*scale, float64(h), style.Transparent, func(p *ui.Painter, _ ui.Rect) {
+			apart = render.DrawBand(s.Doc, p, laid.Boxes, laid.Roots, render.Measurer{Painter: p}, s.images, region, scale, s.extents)
+		})
+		if !apart {
+			return false, errWhole
+		}
+		return true, nil
+	}, done)
+}
+
+// paintRegion paints roots with o over a transparent backdrop as a picture of
+// the document region box at scale. The scale is baked into the geometry rather than set as a painter
 // transform, which would rasterise every shape through the slow transformed
 // path (render.DrawRegion).
-func (s *Session) paintRegion(o *offscreen, box ble.Rect, scale float64, roots []*ble.Expanded, cull bool) *image.RGBA {
-	if o == nil {
-		o = new(offscreen)
-	}
+func (s *Session) paintRegion(o *offscreen, box ble.Rect, scale float64, roots []*ble.Expanded, cull bool, extents *render.Extents) {
 	laid := s.Layout()
-	return o.render(box.W*scale, box.H*scale, style.Transparent, func(p *ui.Painter, _ ui.Rect) {
-		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull, nil)
+	o.paint(box.W*scale, box.H*scale, style.Transparent, func(p *ui.Painter, _ ui.Rect) {
+		render.DrawRegion(s.Doc, p, laid.Boxes, roots, render.Measurer{Painter: p}, s.images, box, scale, cull, extents)
 	})
+}
+
+// bandPixels is about how many pixels of an export are painted at a time:
+// enough that going through the layers again for each band costs little. Tests
+// set it.
+var bandPixels = 8 << 20
+
+// minBandPixels is how large a band of a single picture must be to be worth
+// a window of its own. Tests set it.
+var minBandPixels = 1 << 20
+
+// errWhole says a picture cannot be painted in bands.
+var errWhole = errors.New("picture must be painted whole")
+
+// encodeSelection paints the selection (or the whole document) at scale and
+// encodes it with the encoder newEncoder returns for that many bands of a
+// picture that large.
+func (s *Session) encodeSelection(w io.Writer, scale float64, newEncoder func(width, height, bands int) imageenc.BandEncoder) error {
+	box := s.exportBox()
+	if box.W <= 0 || box.H <= 0 {
+		return errors.New("nothing to export")
+	}
+	width, height := int(box.W*scale), int(box.H*scale)
+	unit := newEncoder(width, height, 0).Unit()
+	rows := (max(1, bandPixels/max(width, 1)) + unit - 1) / unit * unit
+	if n := (height + rows - 1) / rows; n > 1 {
+		enc := newEncoder(width, height, n)
+		err := s.renderBands(box, scale, rows, enc.Add)
+		if err == nil {
+			return enc.Finish(w)
+		}
+		if !errors.Is(err, errWhole) {
+			return err
+		}
+	}
+	return imageenc.EncodeWhole(w, s.renderRegion(box, scale), newEncoder(width, height, 1))
 }
 
 func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
@@ -121,12 +275,9 @@ func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
 // SelectionPNG renders the selection (or the whole document) to PNG bytes at
 // scale.
 func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
-	img, err := s.renderSelection(scale)
-	if err != nil {
-		return nil, err
-	}
 	var buf bytes.Buffer
-	if err := imageenc.PNG(&buf, img); err != nil {
+	err := s.encodeSelection(&buf, scale, func(w, h, bands int) imageenc.BandEncoder { return imageenc.NewPNGEncoder(w, h, bands) })
+	if err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -150,16 +301,25 @@ func (s *Session) Export(path, format string, scale float64) error {
 	if format == "svg" {
 		return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
 	}
-	img, err := s.renderSelection(exportScale(scale))
-	if err != nil {
-		return err
-	}
+	scale = exportScale(scale)
 	var buf bytes.Buffer
-	if format == "pdf" {
-		box := s.exportBox()
-		err = imageenc.PDF(&buf, []imageenc.Page{imageenc.NewPage(img, box.W, box.H)})
+	var err error
+	if format == "webp" {
+		var img *image.RGBA
+		if img, err = s.renderSelection(scale); err == nil {
+			err = imageenc.Encode(&buf, img, format)
+		}
 	} else {
-		err = imageenc.Encode(&buf, img, format)
+		err = s.encodeSelection(&buf, scale, func(w, h, bands int) imageenc.BandEncoder {
+			switch format {
+			case "pdf":
+				box := s.exportBox()
+				return imageenc.NewPDFEncoder(w, h, box.W, box.H, bands)
+			case "jpg", "jpeg":
+				return imageenc.NewJPEGEncoder(w, h, imageenc.JPEGQuality, bands)
+			}
+			return imageenc.NewPNGEncoder(w, h, bands)
+		})
 	}
 	if err != nil {
 		return err

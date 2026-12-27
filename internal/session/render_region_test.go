@@ -115,6 +115,20 @@ func BenchmarkRender(b *testing.B) {
 	})
 }
 
+// BenchmarkFirstRender paints the whole document at 1x for the first time,
+// decoding its images.
+func BenchmarkFirstRender(b *testing.B) {
+	forEachBenchKind(b, func(b *testing.B, open func() *Session) {
+		for b.Loop() {
+			b.StopTimer()
+			s := open()
+			box := s.documentBox()
+			b.StartTimer()
+			s.renderRegion(box, 1)
+		}
+	})
+}
+
 // BenchmarkRenderViewport paints one window-sized region at 1x, the cost of
 // a canvas frame at that size.
 func BenchmarkRenderViewport(b *testing.B) {
@@ -150,14 +164,47 @@ func TestOffscreenReuseRendersEachPage(t *testing.T) {
 	for round := range 2 {
 		for _, e := range s.Layout().Roots {
 			b := s.Layout().Boxes.At(e)
-			got := s.paintRegion(&o, b, 2, []*ble.Expanded{e}, false)
-			want := s.paintRegion(nil, b, 2, []*ble.Expanded{e}, false)
+			s.paintNode(&o, e, b, 2)
+			var own offscreen
+			s.paintNode(&own, e, b, 2)
+			got, want := o.image(), own.image()
 			if got.Bounds() != want.Bounds() {
 				t.Fatalf("round %d, %s: bounds %v, want %v", round, e.Node.ID, got.Bounds(), want.Bounds())
 			}
 			if !bytes.Equal(got.Pix, want.Pix) {
 				t.Fatalf("round %d, %s: the reused window drew a different picture", round, e.Node.ID)
 			}
+		}
+	}
+}
+
+// A render keeps what it measured for the next one, which must still show an
+// edit made in between, a moved region, and nothing of a layer hidden since.
+func TestRenderAfterEditMatchesFreshSession(t *testing.T) {
+	s := cullSession(t)
+	region := ble.Rect{X: 100, Y: 0, W: 200, H: 200}
+	s.renderRegion(ble.Rect{W: 400, H: 200}, 1)
+	for _, edit := range []struct {
+		id, property string
+		value        any
+	}{
+		{"far", "x", 180.0},
+		{"card", "effect", ble.NewEffect(ble.EffectDropShadow)},
+		{"tilted", "enabled", false},
+	} {
+		if err := s.WS.EditSimple("Edit", func(d *ble.Document) { d.Find(edit.id).Set(edit.property, edit.value) }); err != nil {
+			t.Fatal(err)
+		}
+		text, err := s.Doc.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := ble.Parse(bytes.NewReader(text), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := s.renderRegion(region, 2), New(fresh).renderRegion(region, 2); !bytes.Equal(got.Pix, want.Pix) {
+			t.Errorf("after changing %s of %s the render differs from a fresh session's", edit.property, edit.id)
 		}
 	}
 }

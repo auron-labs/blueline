@@ -16,7 +16,6 @@ import (
 	"image"
 	"regexp"
 	"strings"
-	"sync/atomic"
 )
 
 // ExportSelectionZip writes one file per selected layer, in selection order,
@@ -30,32 +29,28 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
-	// A picture encodes while the next layer renders, in the same window.
-	// Only the rendering side reads the session.
-	type layerFile struct {
+	files := make([]struct {
 		name string
-		img  *image.RGBA // nil for SVG
 		data []byte
-	}
-	var o offscreen
-	err = pipeline(len(layers), func(i int) (layerFile, error) {
+	}, len(layers))
+	err = renderEach(len(layers), func(o *offscreen, i int) (bool, error) {
 		e := layers[i]
-		f := layerFile{name: UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken)}
+		files[i].name = UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken)
 		if format == "svg" {
-			f.data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e})))
-			return f, nil
+			files[i].data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e})))
+			return false, nil
 		}
-		var err error
-		f.img, err = s.renderLayer(&o, e, scale)
-		return f, err
-	}, func(_ int, f layerFile) error {
-		if f.img != nil {
-			var out bytes.Buffer
-			if err := imageenc.Encode(&out, f.img, format); err != nil {
-				return err
-			}
-			f.data = out.Bytes()
-		}
+		return true, s.paintLayer(o, e, scale)
+	}, func(i int, img *image.RGBA) error {
+		var out bytes.Buffer
+		err := imageenc.Encode(&out, img, format)
+		files[i].data = out.Bytes()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
 		w, err := zw.Create(f.name)
 		if err != nil {
 			return fmt.Errorf("zip entry %s: %w", f.name, err)
@@ -63,10 +58,6 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 		if _, err := w.Write(f.data); err != nil {
 			return fmt.Errorf("write %s: %w", f.name, err)
 		}
-		return nil
-	})
-	if err != nil {
-		return err
 	}
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("finish zip: %w", err)
@@ -96,20 +87,13 @@ func (s *Session) ExportSlidesPDF(path string, scale float64) error {
 
 func (s *Session) exportPDF(path string, layers []*ble.Expanded, scale float64) error {
 	scale = exportScale(scale)
-	// A page encodes while the next one renders, in the same window. Only
-	// the rendering side reads the session.
-	type rendered struct {
-		img  *image.RGBA
-		w, h float64
-	}
 	pages := make([]imageenc.Page, len(layers))
-	var o offscreen
-	err := pipeline(len(layers), func(i int) (rendered, error) {
-		b := s.Layout().Boxes.At(layers[i])
-		img, err := s.renderLayer(&o, layers[i], scale)
-		return rendered{img, b.W, b.H}, err
-	}, func(i int, r rendered) error {
-		pages[i] = imageenc.NewPage(r.img, r.w, r.h)
+	boxes := s.Layout().Boxes
+	err := renderEach(len(layers), func(o *offscreen, i int) (bool, error) {
+		return true, s.paintLayer(o, layers[i], scale)
+	}, func(i int, img *image.RGBA) error {
+		b := boxes.At(layers[i])
+		pages[i] = imageenc.NewPage(img, b.W, b.H)
 		return nil
 	})
 	if err != nil {
@@ -132,13 +116,14 @@ func (s *Session) SelectedLayers() ([]*ble.Expanded, error) {
 	return layers, nil
 }
 
-// renderLayer draws e at scale with o (nil for a window of its own).
-func (s *Session) renderLayer(o *offscreen, e *ble.Expanded, scale float64) (*image.RGBA, error) {
+// paintLayer draws e at scale with o.
+func (s *Session) paintLayer(o *offscreen, e *ble.Expanded, scale float64) error {
 	b := s.Layout().Boxes.At(e)
 	if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
-		return nil, fmt.Errorf("%s has no size to export", e.Name())
+		return fmt.Errorf("%s has no size to export", e.Name())
 	}
-	return s.paintRegion(o, b, scale, []*ble.Expanded{e}, false), nil
+	s.paintNode(o, e, b, scale)
+	return nil
 }
 
 // LayerBytes renders the expanded layer e to format (png, jpg, webp or svg)
@@ -147,12 +132,12 @@ func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]b
 	if format == "svg" {
 		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e}))), nil
 	}
-	img, err := s.renderLayer(nil, e, scale)
-	if err != nil {
+	var o offscreen
+	if err := s.paintLayer(&o, e, scale); err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := imageenc.Encode(&buf, img, format); err != nil {
+	if err := imageenc.Encode(&buf, o.image(), format); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -192,43 +177,4 @@ func UniqueFileName(base, ext string, taken map[string]bool) string {
 	}
 	taken[strings.ToLower(name)] = true
 	return name
-}
-
-// pipeline calls render(i) for i from 0 to n-1 in turn, and encode(i, v)
-// for each result in the same order on another goroutine, so that one page
-// encodes while the next renders: rendering runs one at a time
-// (RenderOffscreen) and leaves cores idle for much of it. At most one
-// rendered result waits to be encoded. It stops at the first error.
-func pipeline[T any](n int, render func(i int) (T, error), encode func(i int, v T) error) error {
-	type job struct {
-		i int
-		v T
-	}
-	jobs := make(chan job)
-	done := make(chan error, 1)
-	var failed atomic.Bool
-	go func() {
-		var err error
-		for j := range jobs {
-			if err == nil {
-				if err = encode(j.i, j.v); err != nil {
-					failed.Store(true)
-				}
-			}
-		}
-		done <- err
-	}()
-	var err error
-	for i := 0; i < n && !failed.Load(); i++ {
-		var v T
-		if v, err = render(i); err != nil {
-			break
-		}
-		jobs <- job{i, v}
-	}
-	close(jobs)
-	if encodeErr := <-done; err == nil {
-		err = encodeErr
-	}
-	return err
 }

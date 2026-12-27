@@ -24,19 +24,52 @@ type Page struct {
 	data   []byte  // the picture's RGB rows, as a zlib stream
 }
 
-// NewPage is a page w by h points showing img. The picture is flattened
-// on white because the image object carries no alpha; its rows are
-// flattened and deflated on every core (zlibStrips).
+// NewPage is a page w by h points showing img.
 func NewPage(img *image.RGBA, w, h float64) Page {
+	enc := newPDFEncoder(img.Bounds().Dx(), img.Bounds().Dy(), w, h, 1)
+	_ = enc.Add(0, img) // cannot fail
+	return enc.page()
+}
+
+// pdfEncoder makes a page's picture. It is flattened on white because the
+// image object carries no alpha; its rows are flattened and deflated on every
+// core (zlibStrips).
+type pdfEncoder struct {
+	size  Page // without its picture
+	bands []zlibBand
+}
+
+// NewPDFEncoder is the encoder of a page w by h points showing a picture pw by
+// ph pixels, handed over in bands.
+func NewPDFEncoder(pw, ph int, w, h float64, bands int) BandEncoder {
+	return newPDFEncoder(pw, ph, w, h, bands)
+}
+
+func newPDFEncoder(pw, ph int, w, h float64, bands int) *pdfEncoder {
+	return &pdfEncoder{size: Page{w: w, h: h, pw: pw, ph: ph}, bands: make([]zlibBand, bands)}
+}
+
+func (e *pdfEncoder) Unit() int { return 1 }
+
+func (e *pdfEncoder) Add(i int, img *image.RGBA) error {
 	b := img.Bounds()
-	parts := zlibStrips(b.Dy(), 3*b.Dx(), func(y0, y1 int, buf []byte) []byte {
+	e.bands[i] = zlibStrips(b.Dy(), 3*b.Dx(), func(y0, y1 int, buf []byte) []byte {
 		for y := y0; y < y1; y++ {
 			buf = whiteRGB(img, b.Min.Y+y, buf)
 		}
 		return buf
 	})
-	return Page{w: w, h: h, pw: b.Dx(), ph: b.Dy(), data: bytes.Join(parts, nil)}
+	return nil
 }
+
+func (e *pdfEncoder) page() Page {
+	page := e.size
+	page.data = bytes.Join(zlibJoin(e.bands), nil)
+	return page
+}
+
+// Finish writes the picture as a PDF of one page.
+func (e *pdfEncoder) Finish(w io.Writer) error { return PDF(w, []Page{e.page()}) }
 
 // PDF writes a PDF 1.4 file of pages, one picture each.
 func PDF(w io.Writer, pages []Page) error {

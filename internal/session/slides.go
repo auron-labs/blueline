@@ -38,39 +38,49 @@ func (s *Session) ExportSlides(path string, scale float64) error {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	taken := map[string]bool{}
-	// A slide encodes while the next one renders, in the same window. Only
-	// the rendering side reads the session.
-	type slide struct {
+	files := make([]struct {
 		name string
-		img  *image.RGBA // nil for a slide with no box
-	}
-	var o offscreen
-	err := pipeline(len(sl), func(i int) (slide, error) {
+		data bytes.Buffer
+	}, len(sl))
+	err := renderEach(len(sl), func(o *offscreen, i int) (bool, error) {
 		e := sl[i]
 		b, ok := s.Layout().Boxes.Get(e)
 		if !ok {
-			return slide{}, nil
+			return false, nil
 		}
 		name := e.Node.Str("name")
 		if name == "" {
 			name = e.Node.ID
 		}
-		return slide{UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken), s.paintRegion(&o, b, scale, []*ble.Expanded{e}, false)}, nil
-	}, func(_ int, sd slide) error {
-		if sd.img == nil {
-			return nil
-		}
-		w, err := zw.Create(sd.name)
-		if err != nil {
-			return fmt.Errorf("zip entry for slide %s: %w", sd.name, err)
-		}
-		return imageenc.PNG(w, imageenc.OnWhite(sd.img)) // a slide is a full page
+		files[i].name = UniqueFileName(fmt.Sprintf("%02d-%s", i+1, name), ".png", taken)
+		s.paintNode(o, e, b, scale)
+		return true, nil
+	}, func(i int, img *image.RGBA) error {
+		return imageenc.PNG(&files[i].data, imageenc.OnWhite(img)) // a slide is a full page
 	})
 	if err != nil {
 		return err
+	}
+	for i := range files {
+		if files[i].name == "" {
+			continue // a slide with no box
+		}
+		w, err := zw.Create(files[i].name)
+		if err != nil {
+			return fmt.Errorf("zip entry for slide %s: %w", files[i].name, err)
+		}
+		if _, err := files[i].data.WriteTo(w); err != nil {
+			return fmt.Errorf("write slide %s: %w", files[i].name, err)
+		}
 	}
 	if err := zw.Close(); err != nil {
 		return fmt.Errorf("finish zip: %w", err)
 	}
 	return writeExport(path, buf.Bytes())
+}
+
+// paintNode draws one expanded subtree at scale with o over a transparent
+// backdrop.
+func (s *Session) paintNode(o *offscreen, e *ble.Expanded, b ble.Rect, scale float64) {
+	s.paintRegion(o, b, scale, []*ble.Expanded{e}, false, nil)
 }

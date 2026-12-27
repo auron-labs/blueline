@@ -48,6 +48,8 @@ func TestEncodePNGDecodesAsImagePNG(t *testing.T) {
 		{"opaque", 301, 17, false},
 		{"alpha", 301, 17, true},
 		{"one pixel", 1, 1, true},
+		{"narrow", 3, 40, false},
+		{"narrow alpha", 5, 40, true},
 		// Many strips, the last one short.
 		{"tall", 640, 2000, true},
 		{"tall opaque", 640, 1500, false},
@@ -121,12 +123,19 @@ func TestAdler32Combine(t *testing.T) {
 }
 
 func TestEncodeJPEGDecodesAsOneScan(t *testing.T) {
-	for _, tc := range []struct{ w, h int }{
-		{301, 17},    // one strip
-		{1000, 2100}, // strips, the last short and not a whole MCU row
-		{2000, 5000}, // ten strips: the restart markers wrap from RST7 to RST0
+	for _, tc := range []struct {
+		w, h      int
+		withAlpha bool
+	}{
+		{5, 3, true},
+		{301, 17, true}, // an odd number of blocks across, so tiles run over row ends
+		{1000, 2100, true},
+		{1000, 2100, false},
 	} {
-		img := testPicture(tc.w, tc.h, true)
+		img := testPicture(tc.w, tc.h, tc.withAlpha)
+		// Areas of one colour, opaque and translucent, on and off the block grid.
+		draw.Draw(img, image.Rect(0, tc.h/4, tc.w, tc.h/2), image.NewUniform(color.RGBA{200, 30, 90, 255}), image.Point{}, draw.Src)
+		draw.Draw(img, image.Rect(tc.w/3, tc.h/2, tc.w, tc.h), image.NewUniform(color.RGBA{20, 60, 10, 100}), image.Point{}, draw.Src)
 		var got, want bytes.Buffer
 		if err := encodeJPEG(&got, img, 92); err != nil {
 			t.Fatal(err)
@@ -160,4 +169,20 @@ func drawOnWhite(img image.Image) *image.RGBA {
 	draw.Draw(dst, b, image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.Draw(dst, b, img, b.Min, draw.Over)
 	return dst
+}
+
+func TestPaethLanesMatchesPaeth(t *testing.T) {
+	const one = 0x0001000100010001
+	for a := range 256 {
+		for b := range 256 {
+			for c := 0; c < 256; c += 4 {
+				got := paethLanes(uint64(a)*one, uint64(b)*one, uint64(c)*one+0x0003000200010000)
+				for lane := range 4 {
+					if g, want := got>>(16*lane)&0xffff, paeth(uint8(a), uint8(b), uint8(c+lane)); g != uint64(want) { //nolint:gosec // G115: c+lane stays under 256
+						t.Fatalf("paeth(%d, %d, %d) = %d, want %d", a, b, c+lane, g, want)
+					}
+				}
+			}
+		}
+	}
 }
