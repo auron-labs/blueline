@@ -26,9 +26,7 @@ func run() int {
 	// environment.
 	loginenv.Apply()
 	// An empty release leaves the SDK to read SENTRY_RELEASE.
-	if err := errorreport.Init("", errorreport.Tracing(1)); err != nil {
-		slog.Error("error reporting is off", "error", err)
-	}
+	reportingErr := errorreport.Init("", errorreport.Tracing(1))
 	defer errorreport.Flush()
 	// In a browser the console keeps the log.
 	if runtime.GOOS != "js" {
@@ -37,6 +35,12 @@ func run() int {
 		// quit. Not stopped: a panic prints its trace after the deferred
 		// calls run.
 		applog.Start("blueline", mygo.IsDev())
+	}
+	// Logged only now that the log file is open.
+	if reportingErr != nil {
+		slog.Error("error reporting is off", "error", reportingErr)
+	} else if !errorreport.Configured() {
+		slog.Warn("error reporting is off: no SENTRY_DSN was linked into this build or set")
 	}
 	defer errorreport.RecoverAndRepanic()
 	// Without its own fonts the interface falls back to the system's, which

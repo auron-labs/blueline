@@ -95,7 +95,7 @@ Each fixture opens a throwaway project built from `fixtures/` and leaves your Bl
 
 ## Error reporting
 
-The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`, so the MCP servers agents launch report without it in their environment. A build without a linked DSN reads `SENTRY_DSN` when it runs instead, and sends nothing when neither is set. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time.
+The app and `blueline-cli` report unexpected errors and panics to your Sentry project. The DSN is linked into the binaries at build time from `SENTRY_DSN`, so the MCP servers agents launch report without it in their environment. A build without a linked DSN reads `SENTRY_DSN` when it runs instead, and sends nothing when neither is set: the app then logs that error reporting is off as it starts, and `mise run dist` warns when it builds without one. `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are honoured at run time.
 
 To set it for mise tasks, add it under `[env]` in a `mise.local.toml`, which git ignores. When you build without mise, pass `-ldflags "-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=$SENTRY_DSN"` to `go build`.
 
