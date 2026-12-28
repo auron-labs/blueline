@@ -498,7 +498,7 @@ func (o *origins) expandInstance(d *Document, ref *Node) *Expanded {
 		switch k {
 		case "ref", "descendants", "type", "children":
 		default:
-			root.write(k, v, o.depth)
+			o.write(root, k, v)
 		}
 	}
 	o.applyDescendants(d, root, ref)
@@ -695,18 +695,23 @@ func (o *origins) applyDescendantSpec(d *Document, target *Expanded, spec map[st
 		if k == "children" || k == "id" {
 			continue
 		}
-		target.write(k, v, o.depth)
+		o.write(target, k, v)
 	}
 }
 
-// write sets a property an instance at depth gives the layer.
-func (e *Expanded) write(key string, value any, depth int) {
+// write sets a property the instance being expanded gives the layer. Only
+// artwork needs to know who wrote what, and it is expanded before any instance
+// writes to it, so other instances skip the record.
+func (o *origins) write(e *Expanded, key string, value any) {
 	e.Node.Set(key, value)
+	if !o.fitting {
+		return
+	}
 	if e.written == nil {
 		e.written = map[string]int{}
 	}
 	// Outer instances write last and reach further.
-	e.written[key] = depth
+	e.written[key] = o.depth
 }
 
 // wroteBy reports whether the instance at depth, or one around it, wrote key.
