@@ -3,10 +3,13 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/auron-labs/mygo/ui"
 )
 
 func TestImportSVGWithRepeatedElements(t *testing.T) {
@@ -74,8 +77,10 @@ func TestImportSVGKeepsRectAndTextPositions(t *testing.T) {
 	}
 	group := s.Doc.Children[0]
 	text, rect := group.Children()[0], group.Children()[1]
-	if dx, dy := rect.NumOr("x", 0)-text.NumOr("x", 0), rect.NumOr("y", 0)-text.NumOr("y", 0); dx != 15 || dy != 22 {
-		t.Errorf("rect offset from text = %v,%v, want 15,22", dx, dy)
+	// SVG places text by its baseline, a layer by its top.
+	baseline := text.NumOr("y", 0) + float64(ui.Font{Size: 16}.Metrics().Ascent)
+	if dx, dy := rect.NumOr("x", 0)-text.NumOr("x", 0), rect.NumOr("y", 0)-baseline; dx != 15 || math.Abs(dy-22) > 0.01 {
+		t.Errorf("rect offset from the text's baseline = %v,%v, want 15,22", dx, dy)
 	}
 	if text.Str("width") != "fit_content" || text.Str("height") != "fit_content" {
 		t.Errorf("text sizing = %v x %v, want fit_content", text.Value("width"), text.Value("height"))
