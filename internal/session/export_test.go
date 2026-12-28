@@ -58,3 +58,19 @@ func TestCSSTokenSync(t *testing.T) {
 		t.Fatalf("html export missing tokens:\n%s", out[:400])
 	}
 }
+
+func TestNodeSVGOfATurnedLayerShowsAllOfIt(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"bar","type":"rectangle","x":10,"y":20,"width":100,"height":10,"rotation":90,"fill":"#3366FF"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := New(doc).NodeSVG("bar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Turned a quarter, the bar stands upright.
+	if !strings.Contains(string(data), `viewBox="0 0 10 100"`) {
+		t.Errorf("%s", data)
+	}
+}

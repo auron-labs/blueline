@@ -306,9 +306,6 @@ func (w *editorWindow) deleteDesignDialog() {
 			return
 		}
 		consequence := "This deletes the file from the project. A final version stays in its version history."
-		if docpath.IsArt(path) {
-			consequence = "Designs that place its artwork will not open until you restore it. A final version stays in its version history."
-		}
 		deleteConfirmation(panel, open, "Delete "+filepath.Base(path)+"?", "Delete file", func() {
 			components.Text(consequence).Style(style.TextColor(p.muted), style.FontSize(13))
 		}, func() {
@@ -351,5 +348,10 @@ func (sh *shell) deleteDesignFile(path string) error {
 		return err
 	}
 	defer sh.letGoOfProject(key)
+	if docpath.IsArt(path) {
+		if err := sh.tools.CheckArtUnused(path); err != nil {
+			return err
+		}
+	}
 	return sh.openDesigns().Delete(path)
 }

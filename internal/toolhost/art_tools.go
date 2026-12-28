@@ -11,16 +11,19 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/session"
 	"blueline/internal/svgimport"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 // maxSVGFile is the largest SVG file import_svg reads.
-const maxSVGFile = 16 << 20
+const maxSVGFile = svgimport.MaxBytes
 
 // canvasGap separates a new top-level layer from what is already there.
 const canvasGap = 80
@@ -127,10 +130,13 @@ func (c *toolCall) readSVGFile(path string) ([]byte, error) {
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Ext(path), ".svg") {
 		return nil, fmt.Errorf("svgFile %q must be the absolute path of a .svg file", path)
 	}
+	// Cleaned first, so the file opened is the one the scope check saw: ".."
+	// after a symlink would otherwise lead elsewhere.
+	path = filepath.Clean(path)
 	if c.turn != nil && !c.turn.allowsFolder(path) {
 		return nil, fmt.Errorf("%s is outside this agent's scope: read from inside %s", path, c.turn.scopeName())
 	}
-	f, err := os.Open(path) //nolint:gosec // G304: an .svg file the caller names, inside the agent turn's scope
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("read svgFile: %w", err)
 	}
@@ -215,17 +221,22 @@ func findProjectArt(project projects.Project, art string) (projects.Design, erro
 }
 
 // findArtboard returns the id of the artboard of art that name names, by id or
-// by a name only one artboard has.
+// by a name only one artboard has. It reads what the file holds now, unsaved
+// changes included.
 func findArtboard(art projects.Design, name string) (string, error) {
+	doc, err := ble.ReadArt(art.Path)
+	if err != nil {
+		return "", err
+	}
 	var named, available []string
-	for _, board := range art.Artboards {
+	for _, board := range doc.Artboards() {
 		if board.ID == name {
 			return board.ID, nil
 		}
-		if strings.EqualFold(board.Name, name) {
+		if strings.EqualFold(board.Str("name"), name) {
 			named = append(named, board.ID)
 		}
-		available = append(available, fmt.Sprintf("%s (%s)", board.ID, board.Name))
+		available = append(available, fmt.Sprintf("%s (%s)", board.ID, board.Str("name")))
 	}
 	if len(named) == 1 {
 		return named[0], nil
@@ -283,6 +294,9 @@ func (c *toolCall) placeArt() (any, error) {
 		if box := layoutBounds(s.Layout(), inst.ID); box != nil {
 			out["bounds"] = box
 		}
+		if key := c.sessionKey(art.Path); key != "" && c.sessions[key].WS.Dirty {
+			out["note"] = filepath.Base(art.Path) + " has unsaved changes; save it too, or this design may not open"
+		}
 		return out, nil
 	})
 }
@@ -300,6 +314,7 @@ func (c *toolCall) exportSVG() (any, error) {
 	if !filepath.IsAbs(p.OutPath) || !strings.EqualFold(filepath.Ext(p.OutPath), ".svg") {
 		return nil, errors.New("export_svg: outPath must be the absolute path of a .svg file")
 	}
+	p.OutPath = filepath.Clean(p.OutPath)
 	if c.turn != nil && !c.turn.allowsFolder(p.OutPath) {
 		return nil, fmt.Errorf("export_svg: %s is outside this agent's scope: write inside %s", p.OutPath, c.turn.scopeName())
 	}
@@ -321,4 +336,49 @@ func (c *toolCall) exportSVG() (any, error) {
 		return nil, fmt.Errorf("export_svg: %w", err)
 	}
 	return map[string]any{"ok": true, "filePath": p.FilePath, "nodeId": p.NodeID, "outPath": p.OutPath}, nil
+}
+
+// withArtboardWarnings adds to an execute call's result the designs left
+// placing an artboard that the snippet removed from an art file: they will not
+// open once the file is saved. had is the artboards before it ran.
+func (c *toolCall) withArtboardWarnings(result any, s *session.Session, had []*ble.Node) any {
+	var removed []string
+	for _, board := range had {
+		if n := s.Doc.FindLocal(board.ID); n == nil || !n.Artboard() {
+			removed = append(removed, board.ID)
+		}
+	}
+	if removed == nil {
+		return result
+	}
+	consumers, err := c.SystemConsumers(c.filePath)
+	if err != nil {
+		slog.Warn("find designs placing a removed artboard", "path", c.filePath, "error", err)
+		return result
+	}
+	var warnings []string
+	for _, consumer := range consumers {
+		var placed []string
+		consumer.doc.EachNode(func(n *ble.Node) bool {
+			for _, alias := range consumer.aliases {
+				for _, id := range removed {
+					if n.Type == "ref" && n.RefID() == alias+":"+id && !slices.Contains(placed, id) {
+						placed = append(placed, id)
+					}
+				}
+			}
+			return true
+		})
+		if placed != nil {
+			warnings = append(warnings, fmt.Sprintf("%s places removed artboard %s and will not open once this file is saved; remove those instances, or undo the removal", projects.ShortPath(consumer.path), textfmt.List(placed)))
+		}
+	}
+	if warnings == nil {
+		return result
+	}
+	if m, ok := result.(map[string]any); ok {
+		m["warnings"] = warnings
+		return m
+	}
+	return map[string]any{"result": result, "warnings": warnings}
 }

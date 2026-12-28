@@ -44,7 +44,7 @@ Deliver each on its own named artboard:
 
 ## Check
 
-- `get_screenshot` each artboard at a large size, and again with `scale` chosen so the artboard comes out 32 and 16 pixels wide. At 16 pixels the silhouette must still be itself: simplify, or draw a separate small-size artboard with fewer parts and heavier strokes.
+- `get_screenshot` each artboard at a large size. Then judge it small: in a design, create a scratch frame about 200 by 100 with a horizontal layout, `gap` and `padding`, `place_art` the artboard into it three times (`parentId` the frame, `width` 16, 32 and 64), take one `get_screenshot` of the frame with `scale: 1`, and `doc.remove` the frame. At 16 pixels the silhouette must still be itself: simplify, or draw a separate small-size artboard with fewer parts and heavier strokes.
 - Avoid stock ideas: globes, swooshes, sparkles, a generic letter in a gradient square.
 - Never imitate an existing brand's mark, and say so when a request asks for it.
 
@@ -53,3 +53,4 @@ Deliver each on its own named artboard:
 - `export_svg {filePath, nodeId, outPath}` writes one artboard into the project.
 - `place_art {filePath, art, artboard, width}` puts it in a design as live artwork. Recolour one instance with `doc.override` on its layers, and leave the artboard as it is.
 - `save` the art file and every design you changed.
+- A design that places an artboard will not open without it. Before removing an artboard, look through the designs `list_designs` lists for instances of it and remove them first, or leave the artboard.

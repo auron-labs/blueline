@@ -18,7 +18,8 @@ func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Sourc
 }
 
 // NodeSVG is one layer and what it holds as an SVG document whose viewBox is
-// the layer's box at 0 0. nodeID may be "instanceId/path".
+// the layer's box at 0 0, or for a turned or flipped layer the box of what it
+// draws. nodeID may be "instanceId/path".
 func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
 	e := s.Layout().Find(nodeID)
 	if e == nil {
@@ -28,9 +29,30 @@ func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
 	if box.W <= 0 || box.H <= 0 {
 		return nil, fmt.Errorf("node %q has no size to export", nodeID)
 	}
+	if !s.Doc.NodeTransform(e, box, s.Doc.ThemeAt(e)).Identity() {
+		box = s.drawnBounds(e)
+		if box.W <= 0 || box.H <= 0 {
+			return nil, fmt.Errorf("node %q draws nothing to export", nodeID)
+		}
+	}
 	src := s.markupSource(box, []*ble.Expanded{e})
 	src.AtOrigin = true
 	return []byte(markup.SVG(src)), nil
+}
+
+// drawnBounds is the box, in the space around e, of what e and its contents
+// cover once turned and flipped.
+func (s *Session) drawnBounds(e *ble.Expanded) ble.Rect {
+	box, theme := s.Layout().Boxes.At(e), s.Doc.ThemeAt(e)
+	all := box
+	if clip, _ := s.Doc.EvalBool(e.Node, "clip", theme); !clip {
+		for _, child := range e.Children {
+			all, _ = ble.UnionAll(all, s.drawnBounds(child))
+		}
+	}
+	all = s.Doc.NodeTransform(e, box, theme).Matrix().MapRect(all)
+	// Turning leaves noise in the last digits, which the viewBox would print.
+	return ble.Rect{X: ble.RoundTo(all.X, 3), Y: ble.RoundTo(all.Y, 3), W: ble.RoundTo(all.W, 3), H: ble.RoundTo(all.H, 3)}
 }
 
 // buildMarkup renders the selection (the whole design when nothing is

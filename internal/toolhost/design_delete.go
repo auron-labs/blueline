@@ -117,16 +117,8 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 			return deletion{}, errNoWindowToAsk
 		}
 		if d.Art {
-			consumers, err := c.SystemConsumers(p.FilePath)
-			if err != nil {
+			if err := c.CheckArtUnused(p.FilePath); err != nil {
 				return deletion{}, err
-			}
-			if len(consumers) > 0 {
-				var users []string
-				for _, consumer := range consumers {
-					users = append(users, projects.ShortPath(consumer.path))
-				}
-				return deletion{}, fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(p.FilePath), textfmt.List(users))
 			}
 		}
 		plan := deletion{kind: kind, path: p.FilePath, project: project, ask: ask}
@@ -141,6 +133,31 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		return plan, nil
 	}
 	return deletion{}, fmt.Errorf("%s is not a design in project %s", p.FilePath, project.Name)
+}
+
+// CheckArtUnused fails when designs place artwork from the art file at path,
+// naming them: without the file they stop opening.
+func (h *Host) CheckArtUnused(path string) error {
+	consumers, err := h.SystemConsumers(path)
+	if err != nil {
+		return err
+	}
+	var users []string
+	for _, consumer := range consumers {
+		// The import stays after the last instance goes, so look at what the
+		// layers use.
+		_, _, imports, _ := consumer.doc.ClipboardDeps(consumer.doc.Children)
+		for _, used := range imports {
+			if docpath.Canonical(used) == docpath.Canonical(path) {
+				users = append(users, projects.ShortPath(consumer.path))
+				break
+			}
+		}
+	}
+	if users != nil {
+		return fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(path), textfmt.List(users))
+	}
+	return nil
 }
 
 func attachedDesigns(found []projects.Design, system string) []string {

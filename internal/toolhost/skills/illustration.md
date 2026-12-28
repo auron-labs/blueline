@@ -35,3 +35,4 @@ These are flat vector drawings: shapes, paths, gradients and text. They are not 
 - `get_screenshot` the artboard at full size and at the size a design will use it. Fix tangents, shapes that almost touch, and accidental alignments.
 - `place_art` it where it belongs and look at the screen, not only the artboard.
 - `save` the art file and every design you changed.
+- A design that places an artboard will not open without it. Before removing an artboard, look through the designs `list_designs` lists for instances of it and remove them first, or leave the artboard.
