@@ -34,12 +34,15 @@ type ImageCache struct {
 }
 
 type layerKey struct {
-	node  *ble.Node
-	stage int
+	node   *ble.Node
+	stage  int
+	within uint64
 }
 
-// maxLayers bounds the offscreen canvases kept; the rest are rebuilt on demand.
-const maxLayers = 48
+// maxLayerPixels bounds the offscreen canvases kept, by what they hold; the
+// rest are rebuilt on demand. An illustration casting many shadows needs
+// hundreds of small ones, and a few layers blurred at full size fit too.
+const maxLayerPixels = 64 << 20
 
 // layer returns the canvas for key of exactly w×h pixels, reusing the last one
 // when its size has not changed.
@@ -73,8 +76,11 @@ func newCacheItem(path string) *cacheItem {
 // NewImageCache returns an empty image cache.
 func NewImageCache() *ImageCache {
 	return &ImageCache{
-		items:  map[string]*cacheItem{},
-		layers: ttlcache.New(ttlcache.WithCapacity[layerKey, *ui.Canvas](maxLayers)),
+		items: map[string]*cacheItem{},
+		layers: ttlcache.New(ttlcache.WithMaxCost(maxLayerPixels, func(item ttlcache.CostItem[layerKey, *ui.Canvas]) uint64 {
+			w, h := item.Value.Size()
+			return uint64(w) * uint64(h) //nolint:gosec // G115: a canvas has positive sides
+		})),
 		meshes: ttlcache.New(ttlcache.WithCapacity[string, *ui.Bitmap](maxMeshBitmaps)),
 	}
 }

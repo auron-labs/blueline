@@ -115,5 +115,18 @@ func SetEffectEnabled(value any, i int, enabled bool) any {
 	return SetPaintEnabled(value, i, enabled)
 }
 
+// ShadowFollowsShape reports whether n's shadows are cast by what it paints
+// (its fills, stroke and glyphs, and for a group or unfilled frame its
+// children) rather than by its box. `spread` applies only to box shadows.
+func (d *Document) ShadowFollowsShape(n *Node, t Theme) bool {
+	switch n.Type {
+	case "ellipse", "polygon", "path", "text", "icon", "group":
+		return true
+	case "frame":
+		return len(ResolvePaints(nil, d, n.Value("fill"), t)) == 0
+	}
+	return false
+}
+
 // BlurSigma is the standard deviation of the Gaussian for a blur radius.
 func BlurSigma(radius float64) float64 { return radius / 2 }

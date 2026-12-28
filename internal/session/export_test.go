@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
+	"bytes"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -106,5 +107,38 @@ func TestTurnedFramesClipToTheirTurnedBox(t *testing.T) {
 	}
 	if svg := string(data); strings.Index(svg, "transform=\"matrix") > strings.Index(svg, "clip-path=") {
 		t.Errorf("the clip does not turn with the frame:\n%s", svg)
+	}
+}
+
+func TestShadowsFollowShapesAndOutliveClips(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"page","type":"frame","x":0,"y":0,"width":200,"height":100,"layout":"none","fill":"#FFFFFF","children":[
+  {"id":"tri","type":"path","x":20,"y":20,"width":40,"height":40,"geometry":"M0 0H40L0 40Z","fill":"#3366FF",
+   "effect":{"type":"shadow","offset":{"x":10,"y":10},"blur":0,"color":"#000000"}},
+  {"id":"card","type":"frame","x":110,"y":20,"width":40,"height":40,"layout":"none","clip":true,"fill":"#3366FF",
+   "effect":{"type":"shadow","offset":{"x":10,"y":10},"blur":0,"color":"#000000"}}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := New(doc).SelectionPNG(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what string
+		x, y int
+		dark bool
+	}{
+		{"the corner of the box the triangle leaves empty", 58, 58, false},
+		{"beside the triangle, where the offset takes its shadow", 48, 45, true},
+		{"beside the clipped card", 155, 45, true},
+	} {
+		if r, _, _, _ := img.At(c.x, c.y).RGBA(); (r < 0x2000) != c.dark {
+			t.Errorf("%s: pixel = %v", c.what, img.At(c.x, c.y))
+		}
 	}
 }

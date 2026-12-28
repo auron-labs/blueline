@@ -61,6 +61,12 @@ type drawState struct {
 	// whole is set when something painted depends on more than its own pixels
 	// (DrawBand).
 	whole bool
+	// banded says several paints run at once, each of one band of a picture.
+	banded bool
+	// within tells apart the offscreen paints this one is inside (offscreen),
+	// and bare is the layer painted there without its own effects.
+	within uint64
+	bare   *ble.Expanded
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
@@ -126,7 +132,7 @@ func DrawRegion(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Ex
 // once: blurs and blended paints read or resample what is around them, which
 // a band cuts off.
 func DrawBand(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, region ble.Rect, zoom float64, extents *Extents) bool {
-	st := &drawState{d: d, boxes: boxes.Shifted(-region.X, -region.Y).Within(), meas: meas, images: images, zoom: zoom, visible: &ble.Rect{W: region.W, H: region.H}, baked: true, roots: roots}
+	st := &drawState{d: d, boxes: boxes.Shifted(-region.X, -region.Y).Within(), meas: meas, images: images, zoom: zoom, visible: &ble.Rect{W: region.W, H: region.H}, baked: true, roots: roots, banded: true}
 	st.drawRoots(p, roots, extents)
 	return !st.whole
 }
@@ -284,8 +290,21 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 
 func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
 	xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}
-	draw := func() {
+	st.withTransform(p, xf, func() { st.body(p, e, box, s, opacity) })
+}
+
+// body paints e and its children in e's own frame, before its transform.
+func (st *drawState) body(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
+	own := s.effects && st.bare != e
+	// A group's or unfilled frame's shape is its children, so its inner
+	// shadows go over them.
+	overChildren := own && s.shaped && (e.Node.Type == "group" || e.Node.Type == "frame")
+	inside := func() {
 		st.paint(p, e, box, s, opacity)
+		if own && !overChildren {
+			st.effects(p, e, box, s, opacity, true)
+		}
+		xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}
 		if !xf.Identity() {
 			st.transformed++
 			defer func() { st.transformed-- }()
@@ -294,12 +313,20 @@ func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *no
 			st.node(p, k, opacity)
 		}
 	}
+	// A drop shadow lies outside the layer, so the layer's own clip does not
+	// hold it.
+	if own {
+		st.effects(p, e, box, s, opacity, false)
+	}
 	if s.clip {
 		// Inside the transform, so the clip turns and flips with the box.
-		unclipped := draw
-		draw = func() { p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), unclipped) }
+		p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), inside)
+	} else {
+		inside()
 	}
-	st.withTransform(p, xf, draw)
+	if overChildren {
+		st.effects(p, e, box, s, opacity, true)
+	}
 }
 
 // withTransform draws fn inside x, the transform that Transform.Invert undoes
@@ -350,10 +377,6 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *node
 	maxR := float64(st.px(s.radius))
 	path := st.shapePath(e, r, t)
 
-	if s.effects {
-		st.effects(p, e, r, t, opacity, false)
-	}
-
 	// Fills in order (text/icon use fill as ink, handled by their
 	// type painters instead).
 	switch n.Type {
@@ -381,10 +404,6 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *node
 
 	if s.stroked {
 		st.stroke(p, e, r, path, float32(maxR), opacity)
-	}
-
-	if s.effects {
-		st.effects(p, e, r, t, opacity, true)
 	}
 }
 
@@ -634,15 +653,6 @@ func (st *drawState) paintStroke(p *ui.Painter, r ui.Rect, path *ui.Path, c mygo
 	} else {
 		p.Border(r, c, width, radius)
 	}
-}
-
-// innerShadow approximates an inner shadow with an inset dashed-dark
-// edge (painter exposes outer shadows only).
-func (st *drawState) innerShadow(p *ui.Painter, r ui.Rect, radius, x, y, blur float32, c mygostyle.Color) {
-	p.Clip(r, radius, func() {
-		shrunk := ui.Rect{X: r.X + x, Y: r.Y + y, W: r.W, H: r.H}
-		p.Border(shrunk, c, max(st.px(1), blur/2), radius)
-	})
 }
 
 // WithAlpha scales a color's alpha by k, clamped to between clear and the
