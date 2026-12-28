@@ -785,7 +785,11 @@ func (b *htmlBuilder) vector(el *htmlElem, e *ble.Expanded, r ble.Rect, t ble.Th
 		}
 		vb := render.ViewBox(n, parsed)
 		el.attr("viewBox", fmt.Sprintf("%s %s %s %s", fmtNum(float64(vb.X)), fmtNum(float64(vb.Y)), fmtNum(float64(vb.W)), fmtNum(float64(vb.H))))
-		shape = fmt.Sprintf(`<path d="%s" vector-effect="non-scaling-stroke"/>`, icons.EscapeXML(geom))
+		rule := ""
+		if render.EvenOdd(d, n, t) {
+			rule = ` fill-rule="evenodd"`
+		}
+		shape = fmt.Sprintf(`<path d="%s"%s vector-effect="non-scaling-stroke"/>`, icons.EscapeXML(geom), rule)
 	}
 	el.Inner = shape
 

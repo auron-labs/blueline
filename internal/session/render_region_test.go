@@ -235,3 +235,19 @@ func TestRenderAfterEditMatchesFreshSession(t *testing.T) {
 		}
 	}
 }
+
+func TestEvenOddPathLeavesItsHoleOpen(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"ring","type":"path","x":0,"y":0,"width":80,"height":80,"fillRule":"evenodd","geometry":"M0 0H80V80H0Z M20 20H60V60H20Z",
+  "fill":{"type":"gradient","gradientType":"radial","colors":[{"color":"#FF0000","position":0},{"color":"#0000FF","position":1}]}}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := New(doc).renderRegion(ble.Rect{W: 80, H: 80}, 1)
+	if hole := img.RGBAAt(40, 40); hole.A != 0 {
+		t.Errorf("the hole is filled with %v", hole)
+	}
+	if near, far := img.RGBAAt(40, 15), img.RGBAAt(2, 2); near.R <= far.R || far.B <= near.B {
+		t.Errorf("the radial gradient is flat: %v near the centre, %v at the corner", near, far)
+	}
+}

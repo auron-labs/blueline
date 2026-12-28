@@ -2,6 +2,7 @@ package markup
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/fonts"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -88,7 +89,42 @@ func TestSVGExportMapsAPathsViewBoxOntoItsBox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if svg := exportedSVG(t, sourceOf(doc)); !strings.Contains(svg, `transform="translate(0 0) scale(5 5)"`) {
+	if svg := exportedSVG(t, sourceOf(doc)); !strings.Contains(svg, `d="M25 25L50 50"`) {
 		t.Errorf("the path is not placed by its view box:\n%s", svg)
+	}
+}
+
+func TestSVGExportFollowsThePainter(t *testing.T) {
+	if err := fonts.Register(); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"frame","id":"f","x":0,"y":0,"width":100,"height":100,"layout":"none","clip":true,"opacity":0.5,"children":[
+  {"type":"rectangle","id":"r","x":10,"y":10,"width":20,"height":20,"rotation":90,"fill":"#112233","opacity":0.5},
+  {"type":"path","id":"p","x":40,"y":10,"width":40,"height":40,"fillRule":"evenodd","geometry":"M0 0H40V40H0Z","stroke":"#000000","strokeLinecap":"round"},
+  {"type":"text","id":"t","x":0,"y":60,"content":"Acme","fontFamily":"Inter","fontWeight":"800","fontSize":20},
+  {"type":"text","id":"u","x":0,"y":80,"content":"Acme","letterSpacing":2,"fontSize":20}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := exportedSVG(t, sourceOf(doc))
+	for _, want := range []string{
+		`clip-path="url(#`,
+		`transform="matrix(`,
+		`fill="#112233" fill-opacity="0.25"`,
+		`fill-rule="evenodd"`,
+		`stroke-linecap="round"`,
+		`stroke-opacity="0.5"`,
+		`font-family="system-ui, sans-serif"`,
+		`letter-spacing="2"`,
+	} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("no %s in:\n%s", want, svg)
+		}
+	}
+	// The wordmark in a font at hand is outlines; the system font, which has
+	// no file to take them from, stays text.
+	if got := strings.Count(svg, "<text "); got != 1 {
+		t.Errorf("%d text elements, want 1:\n%s", got, svg)
 	}
 }

@@ -1,14 +1,21 @@
 package markup
 
 // svg.go: the SVG export. Each layer becomes one shape per fill paint,
-// bottom first. Solid colours and linear and radial gradients paint the shape
-// itself; images and mesh gradients are embedded and clipped to it. Angular
-// gradients, which SVG has no form for, paint their first stop's colour, and
-// shader paints draw nothing, as in the HTML export.
+// bottom first, then its stroke. Solid colours and linear and radial gradients
+// paint the shape itself; images and mesh gradients are embedded and clipped
+// to it. Angular gradients, which SVG has no form for, paint their first
+// stop's colour, and shader paints draw nothing, as in the HTML export.
+// Shadows and blurs are not written.
+//
+// It follows the painter (internal/render): a layer's opacity multiplies into
+// everything inside it, clipping holds a layer and its children to its box,
+// and rotation and flips turn both. Text is written as glyph outlines when its
+// font file is at hand.
 
 import (
 	"blueline/internal/ble"
 	"blueline/internal/blecss"
+	"blueline/internal/fonts"
 	"blueline/internal/icons"
 	"blueline/internal/render"
 	"fmt"
@@ -33,28 +40,17 @@ type svgWriter struct {
 // outline and can carry the node's stroke; others are images.
 type svgLayer struct {
 	shape bool
-	draw  func(opacity float64, stroke string) string
+	draw  func(stroke string) string
 }
 
+// svgShape writes a node's outline element with the given attributes.
+type svgShape func(attrs string) string
+
 // SVG renders src as a standalone SVG document: every selected layer (all
-// top-level layers when the selection is empty) becomes a positioned group.
+// top-level layers when the selection is empty) with its children.
 func SVG(src Source) string {
 	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true)}
-	var emit func(list []*ble.Expanded)
-	emit = func(list []*ble.Expanded) {
-		for _, e := range list {
-			r, ok := src.Layout.Boxes.Get(e)
-			if !ok {
-				continue
-			}
-			if en, ok := src.Doc.EvalBool(e.Node, "enabled", src.Doc.ThemeAt(e)); ok && !en {
-				continue
-			}
-			w.node(e, r)
-			emit(e.Children)
-		}
-	}
-	emit(src.Roots)
+	w.layers(src.Roots, 1)
 
 	var out strings.Builder
 	fmt.Fprintf(&out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" width="%g" height="%g">`,
@@ -66,6 +62,44 @@ func SVG(src Source) string {
 	out.WriteString(w.body.String())
 	out.WriteString("</svg>\n")
 	return out.String()
+}
+
+// layers writes each node and its children, opacity being their ancestors'.
+func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
+	d := w.src.Doc
+	for _, e := range list {
+		r, ok := w.src.Layout.Boxes.Get(e)
+		if !ok {
+			continue
+		}
+		t := d.ThemeAt(e)
+		if en, ok := d.EvalBool(e.Node, "enabled", t); ok && !en {
+			continue
+		}
+		own := opacity
+		if o, ok := d.EvalNum(e.Node, "opacity", t); ok {
+			own *= max(0, min(1, o))
+		}
+		groups := 0
+		// The clip is the unturned box, as the painter's is, so it wraps the
+		// turning.
+		if clip, ok := d.EvalBool(e.Node, "clip", t); ok && clip {
+			radius, _, _ := d.CornerRadii(e.Node, t)
+			id := w.newID("clip")
+			fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><rect x=\"%g\" y=\"%g\" width=\"%g\" height=\"%g\" rx=\"%g\"/></clipPath>\n", id, r.X, r.Y, r.W, r.H, radius)
+			fmt.Fprintf(&w.body, `<g clip-path="url(#%s)">`, id)
+			groups++
+		}
+		if xf := d.NodeTransform(e, r, t); !xf.Identity() {
+			m := xf.Matrix()
+			fmt.Fprintf(&w.body, `<g transform="matrix(%s %s %s %s %s %s)">`,
+				fmtNum(m[0]), fmtNum(m[1]), fmtNum(m[2]), fmtNum(m[3]), fmtNum(m[4]), fmtNum(m[5]))
+			groups++
+		}
+		w.node(e, r, own)
+		w.layers(e.Children, own)
+		w.body.WriteString(strings.Repeat("</g>", groups))
+	}
 }
 
 func (w *svgWriter) newID(prefix string) string {
@@ -84,85 +118,125 @@ func topColor(paints []ble.Paint) (style.Color, bool) {
 	return style.Color{}, false
 }
 
-func (w *svgWriter) node(e *ble.Expanded, r ble.Rect) {
+func (w *svgWriter) node(e *ble.Expanded, r ble.Rect, opacity float64) {
 	n, d := e.Node, w.src.Doc
 	t := d.ThemeAt(e)
 	fills := ble.ResolvePaints(nil, d, n.Value("fill"), t)
-	strokes := ble.ResolvePaints(nil, d, n.Value("stroke"), t)
-	stroke := ""
-	if c, ok := topColor(strokes); ok {
-		stroke = fmt.Sprintf(` stroke="%s" stroke-width="%g"`, icons.CSSColor(c), d.StrokeWidth(n, t))
-	}
-	opacity := 1.0
-	if o, ok := d.EvalNum(n, "opacity", t); ok && o < 1 {
-		opacity = o
-	}
 
 	switch n.Type {
 	case "text", "note":
 		w.text(e, r, fills, t, opacity)
-		return
+		w.boxStroke(n, r, t, opacity)
 	case "icon":
 		w.icon(e, r, fills, t, opacity)
-		return
-	}
-
-	shape := w.shapeOf(e, r, t)
-	var layers []svgLayer
-	for _, p := range fills {
-		if l, ok := w.layer(p, shape, r, t); ok {
-			layers = append(layers, l)
+		w.boxStroke(n, r, t, opacity)
+	case "ellipse", "polygon", "path":
+		shape := w.outline(n, r, t)
+		layers := w.fillLayers(fills, shape, r, t, opacity)
+		stroke := w.strokeAttrs(n, t, opacity)
+		if stroke != "" {
+			capJoin := w.capJoinAttrs(n, t)
+			stroke += capJoin
+			if len(layers) == 0 || !layers[len(layers)-1].shape {
+				layers = append(layers, shapeLayer(shape, ` fill="none"`, ""))
+			}
 		}
-	}
-	if len(layers) == 0 {
-		layers = []svgLayer{shapeLayer(shape, ` fill="none"`, "")}
-	}
-	if len(layers) == 1 && layers[0].shape {
-		w.body.WriteString(layers[0].draw(opacity, stroke))
-		return
-	}
-	if stroke != "" {
-		layers = append(layers, shapeLayer(shape, ` fill="none"`, ""))
-	}
-	// Layers composite as a group, so the node's opacity applies to the group.
-	layerOpacity := opacity
-	if opacity < 1 {
-		fmt.Fprintf(&w.body, "<g opacity=\"%g\">", opacity)
-		layerOpacity = 1
-	}
-	for i, l := range layers {
-		layerStroke := ""
-		if i == len(layers)-1 {
-			layerStroke = stroke
-		}
-		w.body.WriteString(l.draw(layerOpacity, layerStroke))
-	}
-	if opacity < 1 {
-		w.body.WriteString("</g>")
+		w.draw(layers, stroke)
+	default:
+		w.draw(w.fillLayers(fills, w.box(n, r, t, 0), r, t, opacity), "")
+		w.boxStroke(n, r, t, opacity)
 	}
 }
 
-// shapeOf returns a function writing the node's outline element with the
-// given attributes.
-func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs string) string {
-	n, d := e.Node, w.src.Doc
+func (w *svgWriter) fillLayers(fills []ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, opacity float64) []svgLayer {
+	var layers []svgLayer
+	for _, p := range fills {
+		if l, ok := w.layer(p, shape, r, t, opacity); ok {
+			layers = append(layers, l)
+		}
+	}
+	return layers
+}
+
+// draw writes layers, the last carrying the stroke.
+func (w *svgWriter) draw(layers []svgLayer, stroke string) {
+	for i, l := range layers {
+		if i < len(layers)-1 {
+			w.body.WriteString(l.draw(""))
+			continue
+		}
+		w.body.WriteString(l.draw(stroke))
+	}
+}
+
+// strokeAttrs are the paint and width of the node's stroke, or "" without one.
+func (w *svgWriter) strokeAttrs(n *ble.Node, t ble.Theme, opacity float64) string {
+	c, ok := topColor(ble.ResolvePaints(nil, w.src.Doc, n.Value("stroke"), t))
+	if !ok {
+		return ""
+	}
+	attrs := fmt.Sprintf(` stroke="%s" stroke-width="%g"`, icons.CSSColor(c), w.src.Doc.StrokeWidth(n, t))
+	if opacity < 1 {
+		attrs += fmt.Sprintf(` stroke-opacity="%g"`, opacity)
+	}
+	return attrs
+}
+
+func (w *svgWriter) capJoinAttrs(n *ble.Node, t ble.Theme) string {
+	attrs := ""
+	if v, ok := w.src.Doc.StrokeLinecap(n, t); ok && (v == "round" || v == "square") {
+		attrs += fmt.Sprintf(` stroke-linecap="%s"`, v)
+	}
+	if v, ok := w.src.Doc.StrokeLinejoin(n, t); ok && (v == "round" || v == "bevel") {
+		attrs += fmt.Sprintf(` stroke-linejoin="%s"`, v)
+	}
+	return attrs
+}
+
+// boxStroke strokes a layer's box where the painter does: inside it, or
+// outside it for an outer stroke.
+func (w *svgWriter) boxStroke(n *ble.Node, r ble.Rect, t ble.Theme, opacity float64) {
+	stroke := w.strokeAttrs(n, t, opacity)
+	if stroke == "" {
+		return
+	}
+	inset := w.src.Doc.StrokeWidth(n, t) / 2
+	if align, _ := w.src.Doc.EvalStr(n, "strokeAlignment", t); align == "outer" {
+		inset = -inset
+	}
+	w.body.WriteString(w.box(n, r, t, inset)(` fill="none"` + stroke))
+}
+
+// box is the rectangle of a node's box, drawn inset from its edges, with its
+// corner radii.
+func (w *svgWriter) box(n *ble.Node, r ble.Rect, t ble.Theme, inset float64) svgShape {
+	_, radii, _ := w.src.Doc.CornerRadii(n, t)
+	r = ble.Rect{X: r.X + inset, Y: r.Y + inset, W: max(0, r.W-2*inset), H: max(0, r.H-2*inset)}
+	for i, radius := range radii {
+		if radius > 0 {
+			radii[i] = max(0, radius-inset)
+		}
+	}
+	if radii != [4]float64{radii[0], radii[0], radii[0], radii[0]} {
+		path := render.SVGPathData(func(b render.PathBuilder) { render.RoundedRect(b, r, radii) })
+		return func(attrs string) string { return fmt.Sprintf(`<path d="%s"%s/>`, path, attrs) }
+	}
+	return func(attrs string) string {
+		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g"%s/>`, r.X, r.Y, r.W, r.H, radii[0], attrs)
+	}
+}
+
+// outline is the silhouette of an ellipse, polygon or path node.
+func (w *svgWriter) outline(n *ble.Node, r ble.Rect, t ble.Theme) svgShape {
+	d := w.src.Doc
 	switch n.Type {
 	case "ellipse":
-		return func(attrs string) string {
-			return fmt.Sprintf(`<ellipse cx="%g" cy="%g" rx="%g" ry="%g"%s/>`, r.X+r.W/2, r.Y+r.H/2, r.W/2, r.H/2, attrs)
-		}
-	case "path":
-		geom, ok := d.EvalStr(n, "geometry", t)
-		if !ok {
-			return func(string) string { return "" }
-		}
-		g, err := render.ParseSVGPath(geom)
-		if err != nil {
-			return func(string) string { return "" }
-		}
-		dx, dy, sx, sy := render.FitViewBox(render.ViewBox(n, g), r)
-		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s transform="translate(%g %g) scale(%g %g)"/>`, geom, attrs, dx, dy, sx, sy)
+		inner, _ := d.EvalNum(n, "innerRadius", t)
+		sweep, _ := d.EvalNum(n, "sweepAngle", t)
+		if inner <= 0 && (sweep == 0 || math.Abs(sweep) >= 360) {
+			return func(attrs string) string {
+				return fmt.Sprintf(`<ellipse cx="%g" cy="%g" rx="%g" ry="%g"%s/>`, r.X+r.W/2, r.Y+r.H/2, r.W/2, r.H/2, attrs)
+			}
 		}
 	case "polygon":
 		count, _ := d.EvalNum(n, "polygonCount", t)
@@ -173,25 +247,23 @@ func (w *svgWriter) shapeOf(e *ble.Expanded, r ble.Rect, t ble.Theme) func(attrs
 		points := strings.Join(pts, " ")
 		return func(attrs string) string { return fmt.Sprintf(`<polygon points="%s"%s/>`, points, attrs) }
 	}
-	_, radii, _ := d.CornerRadii(n, t)
-	if radii != [4]float64{radii[0], radii[0], radii[0], radii[0]} {
-		path := render.SVGPathData(func(b render.PathBuilder) { render.RoundedRect(b, r, radii) })
-		return func(attrs string) string {
-			return fmt.Sprintf(`<path d="%s"%s/>`, path, attrs)
-		}
+	// The geometry is written already fitted to the box, so that the stroke
+	// keeps its width.
+	var failed error
+	path := render.SVGPathData(func(b render.PathBuilder) { failed = render.Outline(b, d, n, t, r) })
+	if failed != nil {
+		return func(string) string { return "" }
 	}
-	rad := radii[0]
-	return func(attrs string) string {
-		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g"%s/>`, r.X, r.Y, r.W, r.H, rad, attrs)
+	rule := ""
+	if render.EvenOdd(d, n, t) {
+		rule = ` fill-rule="evenodd" clip-rule="evenodd"`
 	}
+	return func(attrs string) string { return fmt.Sprintf(`<path d="%s"%s%s/>`, path, rule, attrs) }
 }
 
-func shapeLayer(shape func(string) string, fill, blend string) svgLayer {
-	return svgLayer{shape: true, draw: func(opacity float64, stroke string) string {
+func shapeLayer(shape svgShape, fill, blend string) svgLayer {
+	return svgLayer{shape: true, draw: func(stroke string) string {
 		attrs := fill + stroke
-		if opacity < 1 {
-			attrs += fmt.Sprintf(` opacity="%g"`, opacity)
-		}
 		if blend != "" {
 			attrs += fmt.Sprintf(` style="mix-blend-mode:%s"`, blend)
 		}
@@ -199,37 +271,40 @@ func shapeLayer(shape func(string) string, fill, blend string) svgLayer {
 	}}
 }
 
+func fillAttrs(fill string, opacity float64) string {
+	attrs := fmt.Sprintf(` fill="%s"`, fill)
+	if opacity < 1 {
+		attrs += fmt.Sprintf(` fill-opacity="%g"`, opacity)
+	}
+	return attrs
+}
+
 // layer turns a paint into what draws it; ok is false for a paint SVG has no
 // form for.
-func (w *svgWriter) layer(p ble.Paint, shape func(string) string, r ble.Rect, t ble.Theme) (svgLayer, bool) {
+func (w *svgWriter) layer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, opacity float64) (svgLayer, bool) {
 	blend := cssBlendModes[p.Blend]
 	switch p.Kind {
 	case ble.SolidPaint:
 		if !p.HasColor {
 			return svgLayer{}, false
 		}
-		fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Color)))
-		if p.Opacity < 1 {
-			fill += fmt.Sprintf(` fill-opacity="%g"`, p.Opacity)
-		}
-		return shapeLayer(shape, fill, blend), true
+		return shapeLayer(shape, fillAttrs(icons.CSSColor(render.UIColor(p.Color)), p.Opacity*opacity), blend), true
 	case ble.GradientPaint:
 		if len(p.Stops) == 0 {
 			return svgLayer{}, false
 		}
 		if p.Gradient.Type == "angular" {
-			fill := fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.UIColor(p.Stops[0].Color)))
-			return shapeLayer(shape, fill, blend), true
+			return shapeLayer(shape, fillAttrs(icons.CSSColor(render.UIColor(p.Stops[0].Color)), opacity), blend), true
 		}
-		return shapeLayer(shape, fmt.Sprintf(` fill="url(#%s)"`, w.gradient(p, r)), blend), true
+		return shapeLayer(shape, fillAttrs("url(#"+w.gradient(p, r)+")", opacity), blend), true
 	case ble.ImagePaint:
-		return w.imageLayer(p, shape, r, t, blend), true
+		return w.imageLayer(p, shape, r, t, opacity, blend), true
 	case ble.MeshPaint:
 		src, ok := w.assets.meshSource(p.Object(), t)
 		if !ok {
 			return svgLayer{}, false
 		}
-		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, "none", p.Opacity, blend), true
+		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, "none", p.Opacity*opacity, blend), true
 	case ble.ShaderPaint:
 		// shader paints have no SVG form
 	}
@@ -268,29 +343,29 @@ func (w *svgWriter) gradient(p ble.Paint, r ble.Rect) string {
 
 // imageLayer is an image paint, placed as the HTML export places it. An image
 // that cannot be read leaves the placeholder the editor paints.
-func (w *svgWriter) imageLayer(p ble.Paint, shape func(string) string, r ble.Rect, t ble.Theme, blend string) svgLayer {
+func (w *svgWriter) imageLayer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, opacity float64, blend string) svgLayer {
 	paint := p.Object()
 	src, iw, ih, err := w.assets.imageSource(paint["url"], t)
 	if err != nil {
-		return shapeLayer(shape, fmt.Sprintf(` fill="%s"`, icons.CSSColor(render.MissingImage)), blend)
+		return shapeLayer(shape, fillAttrs(icons.CSSColor(render.MissingImage), opacity), blend)
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
 	if crop == ble.IdentityAffine || iw == 0 || ih == 0 {
-		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, blecss.PreserveAspectRatio(mode), p.Opacity, blend)
+		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, blecss.PreserveAspectRatio(mode), p.Opacity*opacity, blend)
 	}
 	placed := ble.ImageRect(mode, float64(iw), float64(ih), r.W, r.H, crop)
-	return w.embeddedImage(shape, src, r.X+placed.X, r.Y+placed.Y, placed.W, placed.H, "none", p.Opacity, blend)
+	return w.embeddedImage(shape, src, r.X+placed.X, r.Y+placed.Y, placed.W, placed.H, "none", p.Opacity*opacity, blend)
 }
 
 // embeddedImage is an image placed at x, y and clipped to the node's outline.
-func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, width, height float64, fit string, paintOpacity float64, blend string) svgLayer {
+func (w *svgWriter) embeddedImage(shape svgShape, src string, x, y, width, height float64, fit string, opacity float64, blend string) svgLayer {
 	clip := w.newID("clip")
 	fmt.Fprintf(&w.defs, "<clipPath id=\"%s\">%s</clipPath>\n", clip, shape(""))
-	return svgLayer{draw: func(opacity float64, _ string) string {
+	return svgLayer{draw: func(string) string {
 		attrs := ""
-		if o := paintOpacity * opacity; o < 1 {
-			attrs += fmt.Sprintf(` opacity="%g"`, o)
+		if opacity < 1 {
+			attrs += fmt.Sprintf(` opacity="%g"`, opacity)
 		}
 		if blend != "" {
 			attrs += fmt.Sprintf(` style="mix-blend-mode:%s"`, blend)
@@ -302,26 +377,115 @@ func (w *svgWriter) embeddedImage(shape func(string) string, src string, x, y, w
 
 func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.Theme, opacity float64) {
 	n, d := e.Node, w.src.Doc
-	// Unfilled text draws in the editor's default ink, as the renderer does.
+	// Unfilled text draws in the editor's default ink, as the renderer does,
+	// and a note's ink does not come from its fill.
 	ink := render.Ink
 	if n.Type == "note" {
-		ink = render.NoteInk
-	}
-	if c, ok := topColor(fills); ok {
-		ink = c
-	}
-	fill := icons.CSSColor(ink)
-	content, _ := d.EvalStr(n, "content", t)
-	fs := d.FontSize(n, t)
-	if n.Type == "note" {
+		ink, fills = render.NoteInk, nil
 		background, ok := render.EvalColor(d, n.Value("color"), t)
 		if !ok {
 			background = render.NotePaper
 		}
-		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" rx="%d" fill="%s"/>`, r.X, r.Y, r.W, r.H, render.NoteRadius, icons.CSSColor(background))
+		w.body.WriteString(w.noteShape(r)(fillAttrs(icons.CSSColor(background), opacity)))
 	}
-	fmt.Fprintf(&w.body, `<text x="%g" y="%g" font-size="%g" fill="%s"%s>%s</text>`,
-		r.X, r.Y+fs*0.85, fs, fill, opacityAttr(opacity), icons.EscapeXML(content))
+	run := render.LayoutText(d, e, r)
+	shape, ok := outlinedText(run)
+	if !ok {
+		shape = liveText(run)
+	}
+	layers := w.fillLayers(fills, shape, r, t, opacity)
+	if len(fills) == 0 {
+		layers = []svgLayer{shapeLayer(shape, fillAttrs(icons.CSSColor(ink), opacity), "")}
+	}
+	w.draw(layers, "")
+}
+
+func (w *svgWriter) noteShape(r ble.Rect) svgShape {
+	return func(attrs string) string {
+		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%d"%s/>`, r.X, r.Y, r.W, r.H, render.NoteRadius, attrs)
+	}
+}
+
+// outlinedText is run as the outlines of its glyphs; ok is false when a line
+// has no font file to take them from.
+func outlinedText(run render.TextRun) (svgShape, bool) {
+	ok := true
+	var rules []ble.Rect
+	glyphs := render.SVGPathData(func(b render.PathBuilder) {
+		for _, line := range run.Lines {
+			if line.Text == "" {
+				continue
+			}
+			placed, outlined := fonts.Outline(b, fonts.Text{
+				Content: line.Text, Family: run.Family, Weight: run.Weight, Italic: run.Italic,
+				Size: run.Size, LetterSpacing: run.LetterSpacing,
+			}, line.X, line.Baseline)
+			if !outlined {
+				ok = false
+				return
+			}
+			if run.Underline {
+				rules = append(rules, ble.Rect{X: line.X, Y: line.Baseline + placed.UnderlineY, W: placed.Width, H: placed.UnderlineH})
+			}
+			if run.Strikethrough {
+				rules = append(rules, ble.Rect{X: line.X, Y: line.Baseline + placed.StrikethroughY, W: placed.Width, H: placed.StrikeH})
+			}
+		}
+	})
+	if !ok {
+		return nil, false
+	}
+	// Rules are a path of their own: in the glyphs', their winding could cut
+	// holes where they cross.
+	lines := render.SVGPathData(func(b render.PathBuilder) {
+		for _, rule := range rules {
+			render.RoundedRect(b, rule, [4]float64{})
+		}
+	})
+	return func(attrs string) string {
+		var out strings.Builder
+		for _, data := range []string{glyphs, lines} {
+			if data != "" {
+				fmt.Fprintf(&out, `<path d="%s"%s/>`, data, attrs)
+			}
+		}
+		return out.String()
+	}, true
+}
+
+// liveText is run as SVG text, drawn with whatever fonts the viewer has.
+func liveText(run render.TextRun) svgShape {
+	family := run.Family
+	if family == "" {
+		family = "system-ui, sans-serif"
+	}
+	look := fmt.Sprintf(` font-family="%s" font-size="%g"`, icons.EscapeXML(family), run.Size)
+	if run.Weight != 0 && run.Weight != 400 {
+		look += fmt.Sprintf(` font-weight="%d"`, run.Weight)
+	}
+	if run.Italic {
+		look += ` font-style="italic"`
+	}
+	if run.LetterSpacing != 0 {
+		look += fmt.Sprintf(` letter-spacing="%g"`, run.LetterSpacing)
+	}
+	var decorations []string
+	if run.Underline {
+		decorations = append(decorations, "underline")
+	}
+	if run.Strikethrough {
+		decorations = append(decorations, "line-through")
+	}
+	if len(decorations) > 0 {
+		look += fmt.Sprintf(` text-decoration="%s"`, strings.Join(decorations, " "))
+	}
+	var lines strings.Builder
+	for _, line := range run.Lines {
+		fmt.Fprintf(&lines, `<tspan x="%s" y="%s">%s</tspan>`, fmtNum(line.X), fmtNum(line.Baseline), icons.EscapeXML(line.Text))
+	}
+	return func(attrs string) string {
+		return fmt.Sprintf(`<text xml:space="preserve"%s%s>%s</text>`, look, attrs, lines.String())
+	}
 }
 
 // icon draws an icon's shapes in its ink colour, or a dashed box for an icon

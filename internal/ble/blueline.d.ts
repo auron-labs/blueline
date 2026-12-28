@@ -156,6 +156,8 @@ declare module "blueline" {
     type: "path";
     /** An SVG path. */
     geometry: string;
+    /** Which overlapping parts of the path are filled; "nonzero" by default. */
+    fillRule?: "nonzero" | "evenodd";
   }
   export interface TextSpec extends Shape, TextStyleProps {
     type: "text";

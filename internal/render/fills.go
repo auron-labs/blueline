@@ -50,10 +50,10 @@ func stretchStops(stops []ui.GradientStop, from, to float64) []ui.GradientStop {
 // fillEllipseGradient fills the box with a radial gradient whose ellipse is
 // the spec's size, turned by its rotation. The painter's radial gradient is
 // circular, so it is drawn in a space stretched and turned about the centre.
-func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec ble.GradientSpec, stops []ui.GradientStop) {
+func fillEllipseGradient(p *ui.Painter, r, clip ui.Rect, radius float32, spec ble.GradientSpec, stops []ui.GradientStop) {
 	rx, ry := spec.Radii(float64(r.W), float64(r.H))
 	if rx < 0.01 || ry < 0.01 {
-		p.Fill(r, stops[len(stops)-1].Color, radius)
+		p.Fill(clip, stops[len(stops)-1].Color, radius)
 		return
 	}
 	cx, cy := float64(r.X)+spec.CenterX*float64(r.W), float64(r.Y)+spec.CenterY*float64(r.H)
@@ -61,7 +61,7 @@ func fillEllipseGradient(p *ui.Painter, r ui.Rect, radius float32, spec ble.Grad
 	half := float32(3 * math.Hypot(float64(r.W), float64(r.H)) * math.Max(1, ry/rx))
 	canvas := ui.Rect{X: float32(cx) - half, Y: float32(cy) - half, W: 2 * half, H: 2 * half}
 	g := ui.RadialGradient{Stops: stops, Center: ui.Point{X: 0.5, Y: 0.5}, Radius: float32(ry)}
-	p.Clip(r, radius, func() {
+	p.Clip(clip, radius, func() {
 		turn := ui.Scaling(float32(rx/ry), 1).Then(ui.Rotation(float32(-spec.Rotation)))
 		p.Transform(turn.Around(float32(cx), float32(cy)), func() { p.FillRadialGradient(canvas, g, 0) })
 	})

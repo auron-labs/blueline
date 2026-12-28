@@ -135,6 +135,65 @@ func (st *drawState) placeText(n *ble.Node, box ble.Rect, t ble.Theme, span ui.S
 	return textPlacement{x: float64(dx) + box.X, y: float64(dy) + box.Y, w: float64(w), h: float64(h), wrap: wrap, lines: lines}
 }
 
+// TextRun is the text of a text or note layer as it is painted: its type
+// style and its wrapped, aligned lines.
+type TextRun struct {
+	// Family is the family list drawn with; empty is the system's font.
+	Family        string
+	Size          float64
+	LetterSpacing float64
+	Weight        int
+	Italic        bool
+	Underline     bool
+	Strikethrough bool
+	Lines         []TextRunLine
+}
+
+// TextRunLine is one line: its left edge and baseline in document units.
+type TextRunLine struct {
+	Text        string
+	X, Baseline float64
+}
+
+// LayoutText is the text of e in box as the painter places it.
+func LayoutText(d *ble.Document, e *ble.Expanded, box ble.Rect) TextRun {
+	st := &drawState{d: d}
+	n, t := e.Node, d.ThemeAt(e)
+	content, _ := d.EvalStr(n, "content", t)
+	var span ui.Span
+	var pl textPlacement
+	if n.Type == "note" {
+		span = noteSpan(content, NoteInk)
+		pl = textPlacement{x: box.X + NotePadding, y: box.Y + NotePadding, wrap: float32(box.W - 2*NotePadding)}
+	} else {
+		span = st.textSpan(n, t, content)
+		pl = st.placeText(n, box, t, span)
+	}
+	lines := pl.lines
+	if lines == nil {
+		lines = cachedWrappedLines(span, pl.wrap)
+	}
+	look := mygostyle.Resolve(span.Style)
+	run := TextRun{
+		Family: look.Font(), Size: float64(look.FontSize()), LetterSpacing: float64(look.LetterSpacing()),
+		Weight: int(look.FontWeight()), Italic: look.Italic(),
+	}
+	if n.Type == "text" {
+		run.Underline, _ = d.EvalBool(n, "underline", t)
+		run.Strikethrough, _ = d.EvalBool(n, "strikethrough", t)
+	}
+	for _, line := range lines {
+		span.Text = line.text
+		x, baseline := pl.x, pl.y+float64(line.y)
+		if shaped := ui.ShapeRichText([]ui.Span{span}, span.Style, 0).Lines; len(shaped) > 0 {
+			x += float64(shaped[0].X)
+			baseline += float64(shaped[0].Baseline)
+		}
+		run.Lines = append(run.Lines, TextRunLine{Text: line.text, X: x, Baseline: baseline})
+	}
+	return run
+}
+
 // onSpanMetrics runs fn with the painter's theme font set to span's. The
 // painter gives every line at least the height and baseline of the theme font,
 // so without this a span smaller than it, as all text is when zoomed out,
@@ -495,7 +554,18 @@ func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
 	}
 	dx, dy, sx, sy := FitViewBox(vb, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 	sp.cap, sp.join = st.capJoin(n, t)
-	return sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
+	path := sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
+	if EvenOdd(st.d, n, t) {
+		path.FillRule(ui.EvenOdd)
+	}
+	return path
+}
+
+// EvenOdd reports whether a path node is filled by the even-odd rule rather
+// than the non-zero one.
+func EvenOdd(d *ble.Document, n *ble.Node, t ble.Theme) bool {
+	rule, _ := d.EvalStr(n, "fillRule", t)
+	return n.Type == "path" && rule == "evenodd"
 }
 
 // IconName is the icon set and name an icon layer shows in theme t, for

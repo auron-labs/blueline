@@ -430,10 +430,10 @@ func (st *drawState) gradientFill(p *ui.Painter, r ui.Rect, path *ui.Path, radiu
 	switch spec.Type {
 	case "radial":
 		if path != nil {
-			p.FillPath(path, stops[0].Color)
+			p.ClipPath(path, func() { fillEllipseGradient(p, r, path.Bounds(), 0, spec, stops) })
 			return
 		}
-		fillEllipseGradient(p, r, radius, spec, stops)
+		fillEllipseGradient(p, r, r, radius, spec, stops)
 	case "angular":
 		g := ui.ConicGradient{Center: ui.Point{X: float32(spec.CenterX), Y: float32(spec.CenterY)}, Angle: float32(360 - spec.Rotation), Stops: stops}
 		if path != nil {
