@@ -1,0 +1,37 @@
+# Illustrations
+
+Read this before drawing an illustration: a spot drawing for an empty state, a scene for onboarding, a diagram-like picture. Draw it in an art file (`create_art`, or one `list_designs` lists under `art`), one artboard per picture, and place it in designs with `place_art`.
+
+Use other tools for other jobs. An interface symbol is an `icon` layer. A photograph is `find_image` or a picture slot (`execute.md`). A logo is `logo.md`.
+
+## What to draw
+
+These are flat vector drawings: shapes, paths, gradients and text. They are not photographs and not paintings. Say so when a request needs photographic or painterly work, and use `find_image` or a picture slot for it.
+
+- Write one sentence that says what the picture shows and what the reader should notice first.
+- Choose one focal point. Give it the strongest contrast and the most detail, and keep the rest quieter and simpler.
+- Compose with a clear foreground and background, uneven weights and space around the subject. Avoid a row of equally sized things.
+- Draw fewer things, larger. Remove any detail that does not survive the size it will be placed at.
+
+## One language
+
+- Take a limited palette from the design system (`create_art` with `designSystem`): two or three hues and their lighter and darker steps.
+- Keep one outline rule (all outlined at one weight, or none), one corner softness and one level of detail.
+- Choose one light direction and keep every shadow and highlight to it.
+
+## Layers
+
+- Build back to front, and group by thing with names a person can find: background, desk, plant, figure.
+- Give stable ids to the layers a design might recolour.
+- Keep everything inside the artboard. It clips.
+
+## Two ways to draw
+
+- `doc.create` (`execute.md`) suits simple geometry, token bindings and text, and you can adjust each layer by id.
+- `import_svg` suits curved and organic shapes that are easier to write as markup. Write a `viewBox` the size of the artboard, group with `<g id="...">` so groups become named layers, and use paths, basic shapes, linear and radial gradients and rectangular clips. Masks, filters, patterns, markers and scripts are left out and listed under `unsupported`: redraw what they were meant to do. Pass the artboard as `parentId` to draw into it, or omit it to add an artboard, then bind colours to tokens with `execute`.
+
+## Check
+
+- `get_screenshot` the artboard at full size and at the size a design will use it. Fix tangents, shapes that almost touch, and accidental alignments.
+- `place_art` it where it belongs and look at the screen, not only the artboard.
+- `save` the art file and every design you changed.

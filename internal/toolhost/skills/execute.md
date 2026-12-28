@@ -20,7 +20,7 @@ The call's `result` is the snippet's top-level `return` value or, without one, t
 
 ## The `doc` object
 
-Methods for reading, building and rearranging. The others are in `restructure.md` (`resizeHeight`, `scale`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle` in full). `doc` has no attach-system, token-import or multi-document transaction methods; use `attach_design_system` to switch a design's system, `create_design` for another file and the `save` tool to write a design.
+Methods for reading, building and rearranging. The others are in `restructure.md` (`resizeHeight`, `scale`, `boolean`, `outlineStroke`), `components.md` (`descendants`, `override`, `setOverride`, `clearOverride`) and `design-system.md` (`applyTextStyle` in full). `doc` has no attach-system, token-import or multi-document transaction methods; use `attach_design_system` to switch a design's system, `create_design` for another file, `create_art` for artwork, `import_svg` for SVG markup, `place_art` for artwork from an art file and the `save` tool to write a design.
 
 - `doc.create(type, props, [parentId])` returns the new node id. It throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
 - `doc.createTree(parentId | null, spec)` builds a whole subtree in one call. `spec` is `{type, ...props, children: [spec]}`; child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.

@@ -291,7 +291,7 @@
  },
  {
   "name": "list_designs",
-  "description": "List the designs and design systems in the project's .blueline folder and its subfolders. Each design reports its filePath, its folder inside .blueline when it is in one, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
+  "description": "List the designs, design systems and art files in the project's .blueline folder and its subfolders. Art files are listed under art, each with its artboards (id, name, width, height). Each design reports its filePath, its folder inside .blueline when it is in one, screens, its metadata (text the person attached, such as the route or URL the design matches), whether it is open in the editor, and the name of the design system it is attached to (pass that name as designSystem to create_design). Use the filePath values with open_design, rename_design, execute, get_style and save.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": true,
@@ -330,7 +330,7 @@
  },
  {
   "name": "rename_design",
-  "description": "Rename a design's file in its project folder. The design opens if it is closed; its version history and place as the project's last design follow the new name, and so does its window when the app has it open. Returns the new filePath, which replaces the old one in later calls. Design systems cannot be renamed.",
+  "description": "Rename a design's file in its project folder. The design opens if it is closed; its version history and place as the project's last design follow the new name, and so does its window when the app has it open. Returns the new filePath, which replaces the old one in later calls. Design systems cannot be renamed. Renaming an art file updates the designs that place its artwork.",
   "annotations": {
    "destructiveHint": false,
    "idempotentHint": false,
@@ -358,7 +358,7 @@
  },
  {
   "name": "delete_design",
-  "description": "Delete a design from its project folder. The user is asked first and may decline; a declined call returns an error and deletes nothing. If the design is open its window closes, and its last state stays in the design's version history. Design systems are deleted with delete_design_system.",
+  "description": "Delete a design from its project folder. The user is asked first and may decline; a declined call returns an error and deletes nothing. If the design is open its window closes, and its last state stays in the design's version history. Design systems are deleted with delete_design_system. An art file whose artwork a design places cannot be deleted until those instances are removed.",
   "annotations": {
    "destructiveHint": true,
    "idempotentHint": false,
@@ -777,6 +777,166 @@
     "system"
    ]
   }
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Create Blueline art file"
+  },
+  "description": "Create an art file (.art.ble) for logos and illustrations in the project's .blueline folder and open it in Blueline. It starts with one empty 512x512 artboard, whose id is returned as artboardId. Each top-level frame of an art file is an artboard: draw inside it with execute, or add artboards as more top-level frames. Designs place an artboard with place_art, and follow later edits to it. Returns the filePath. Read read_skill {path:\"logo.md\"} or {path:\"illustration.md\"} first. The project is chosen as for create_design.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The art file's name, without extension. A number is added if the name is taken."
+    },
+    "designSystem": {
+     "type": "string",
+     "description": "Name of a design system in this project whose tokens the artwork can use. Omit for none."
+    }
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "name": "create_art"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Import SVG"
+  },
+  "description": "Add SVG markup to a design or art file as editable vector layers, in one undoable edit. Give exactly one of svg or svgFile. In an art file without parentId the artwork becomes a new artboard. Returns the root layer's nodeId, its width and height, and unsupported: what the markup asked for that the layers do not show (masks, filters, scripts, patterns and similar). Scripts are never run and nothing is fetched. A file that is not open is opened first.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design or art file to add to."
+    },
+    "svg": {
+     "type": "string",
+     "description": "The SVG markup."
+    },
+    "svgFile": {
+     "type": "string",
+     "description": "Absolute path of a .svg file to read instead of svg. In the Agent panel it must be inside the project."
+    },
+    "name": {
+     "type": "string",
+     "description": "The root layer's name. Defaults to the file's name."
+    },
+    "parentId": {
+     "type": "string",
+     "description": "A frame or group to add into. Omit for the top level."
+    },
+    "x": {
+     "type": "number",
+     "description": "Left edge, relative to the parent. At the top level the default is to the right of what is there."
+    },
+    "y": {
+     "type": "number",
+     "description": "Top edge, relative to the parent."
+    }
+   },
+   "required": [
+    "filePath"
+   ]
+  },
+  "name": "import_svg"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Place artwork"
+  },
+  "description": "Place an artboard from one of the project's art files in a design as a live vector instance, importing the art file when needed, in one undoable edit. Give width or height, or both, to scale the artwork: one side keeps the aspect, both fit the artwork inside them, centred. Without either it is its own size. Recolour one instance with doc.override on its layers. Returns the instance's nodeId, the import alias and its bounds. A file that is not open is opened first.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design to place into."
+    },
+    "art": {
+     "type": "string",
+     "description": "The art file, by name or filePath, as list_designs lists under art."
+    },
+    "artboard": {
+     "type": "string",
+     "description": "The artboard's id, or its name when only one artboard has it."
+    },
+    "parentId": {
+     "type": "string",
+     "description": "A frame or group to place into. Omit for the top level."
+    },
+    "x": {
+     "type": "number",
+     "description": "Left edge, relative to the parent."
+    },
+    "y": {
+     "type": "number",
+     "description": "Top edge, relative to the parent."
+    },
+    "width": {
+     "type": "number",
+     "description": "Width to fit the artwork to."
+    },
+    "height": {
+     "type": "number",
+     "description": "Height to fit the artwork to."
+    }
+   },
+   "required": [
+    "filePath",
+    "art",
+    "artboard"
+   ]
+  },
+  "name": "place_art"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": false,
+   "title": "Export layer as SVG"
+  },
+  "description": "Write one layer of a design or art file, with everything in it, as an SVG file whose viewBox is the layer's own box at 0 0. An artboard id exports that artwork. Writes to outPath, which an agent turn must keep inside its project, or its design's folder outside a project. An existing file is overwritten. A file that is not open is opened first; it is not changed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "filePath": {
+     "type": "string",
+     "description": "Absolute path of the design or art file."
+    },
+    "nodeId": {
+     "type": "string",
+     "description": "The layer to export; \"instanceId/path\" for one inside an instance."
+    },
+    "outPath": {
+     "type": "string",
+     "description": "Absolute path of the .svg file to write."
+    }
+   },
+   "required": [
+    "filePath",
+    "nodeId",
+    "outPath"
+   ]
+  },
+  "name": "export_svg"
  },
  {
   "name": "import_tokens",

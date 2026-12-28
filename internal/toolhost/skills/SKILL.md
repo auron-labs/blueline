@@ -4,6 +4,8 @@ Read references with `read_skill {path}` as the task calls for them, once per se
 
 For new screens or substantial redesign, read `craft.md`, the relevant platform and the reference for the screen’s primary job. For the working UI of a SaaS product or internal tool, also read `saas.md`. Pull in another screen reference only when a substantial part of the work needs it. Use `direction.md` when the request asks for a new look without naming one. Follow the first-screen render review and final verification in `craft.md`.
 
+Logos and illustrations are drawn in art files, not on screens: read `logo.md` or `illustration.md`, without the screen references above.
+
 For a new design system, read `design-system-editing.md`, `color.md` and `typography.md`, and `layout.md` for the spacing scale.
 
 Use `get_app_state` and `list_designs` when you need to locate the work or its selection. Read the attached system once with `get_style {name:"document", filePath}` for its actual token references, styles and components. Add new screen frames to the design for that feature. Use `create_design` when the feature needs its own file or the request asks for one.
@@ -34,6 +36,8 @@ Use `get_app_state` and `list_designs` when you need to locate the work or its s
 | Request for a new look that names no style | `direction.md` |
 | Named visual style | `styles.md` |
 | Chart or statistical display | `charts.md` |
+| Logo, mark, wordmark or app icon | `logo.md` |
+| Illustration, spot art or a drawn scene | `illustration.md` |
 | Empty, error, loading or first-run states, or invented people and company data | `copy.md` |
 | Explicit critique, audit, redesign, variants or other design pass | `passes.md` |
 | Choosing a palette or colour tokens, including for a new system | `color.md` |

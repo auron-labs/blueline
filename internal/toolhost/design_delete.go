@@ -11,6 +11,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"path"
@@ -114,6 +115,19 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		}
 		if ask == nil {
 			return deletion{}, errNoWindowToAsk
+		}
+		if d.Art {
+			consumers, err := c.SystemConsumers(p.FilePath)
+			if err != nil {
+				return deletion{}, err
+			}
+			if len(consumers) > 0 {
+				var users []string
+				for _, consumer := range consumers {
+					users = append(users, projects.ShortPath(consumer.path))
+				}
+				return deletion{}, fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(p.FilePath), textfmt.List(users))
+			}
 		}
 		plan := deletion{kind: kind, path: p.FilePath, project: project, ask: ask}
 		if kind.system {

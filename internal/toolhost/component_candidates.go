@@ -204,7 +204,7 @@ func ordinaryProjectDesigns(root string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list project designs: %w", err)
 	}
-	paths := slices.DeleteFunc(files, docpath.IsLibrary)
+	paths := slices.DeleteFunc(files, func(f string) bool { return docpath.IsLibrary(f) || docpath.IsArt(f) })
 	slices.Sort(paths)
 	return paths, nil
 }

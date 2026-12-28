@@ -185,7 +185,7 @@ func ExportProjectForAgents(path, dir string, scale float64) (string, error) {
 		if d.Err != nil {
 			return "", fmt.Errorf("%s: %w", d.Path, d.Err)
 		}
-		if d.System || d.Screens == 0 {
+		if d.System || d.Art || d.Screens == 0 {
 			continue
 		}
 		s, err := session.Load(d.Path)

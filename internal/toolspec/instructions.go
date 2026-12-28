@@ -11,7 +11,7 @@ const designPriorities = `Design priorities, in order:
 4. Give the product character that fits its use and audience. Carry forward a distinctive treatment that belongs to the product.
 5. Execute consistently, with semantic system bindings and shared components where available. Judge the rendered work and correct scoped defects.`
 
-const designLoop = `Start with read_skill and follow the task routes in its index. When composing screens, use craft.md, the relevant platform and the screen's reference, and use the first-screen render loop before extending the design. Before finishing, run check_design with the changed screens as nodeIds and inspect the changed screens with get_screenshot. Fix scoped correctness and quality issues, and keep justified stylistic choices.`
+const designLoop = `Start with read_skill and follow the task routes in its index. Logos and illustrations belong in art files: create_art, then follow logo.md or illustration.md. When composing screens, use craft.md, the relevant platform and the screen's reference, and use the first-screen render loop before extending the design. Before finishing, run check_design with the changed screens as nodeIds and inspect the changed screens with get_screenshot. Fix scoped correctness and quality issues, and keep justified stylistic choices.`
 
 // AgentInstructions is the system prompt every in-app or CLI agent session
 // starts with.

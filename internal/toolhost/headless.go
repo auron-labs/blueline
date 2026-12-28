@@ -8,6 +8,7 @@ package toolhost
 import (
 	"blueline/internal/agent"
 	"blueline/internal/designfile"
+	"blueline/internal/docpath"
 	"blueline/internal/history"
 	"blueline/internal/pagecapture"
 	"blueline/internal/projects"
@@ -56,8 +57,25 @@ func (e *headlessEnv) OpenDesign(path string) (string, error) { return e.host.Op
 // RenameDesign renames the design's file. The session keeps its unsaved edits
 // and saves to the new path from then on; the tool registers it there.
 func (e *headlessEnv) RenameDesign(from, to string) (string, error) {
+	// Designs name an art file by its file name, so their references follow a
+	// rename, which needs their edits on disk first.
+	art := docpath.IsArt(from)
+	if art {
+		for path, s := range e.host.sessions {
+			if s.WS.Dirty && s.Doc.ImportsPath(from) {
+				if err := s.Save(); err != nil {
+					return "", fmt.Errorf("save %s: %w", path, err)
+				}
+			}
+		}
+	}
 	if err := os.Rename(from, to); err != nil {
 		return "", fmt.Errorf("move the file: %w", err)
+	}
+	if art {
+		if err := projects.FollowMovedDesign(from, to); err != nil {
+			return "", fmt.Errorf("update the designs that place its artwork: %w", err)
+		}
 	}
 	if s := e.host.Session(from); s != nil {
 		s.Save = e.host.saveToFile(to, s)
