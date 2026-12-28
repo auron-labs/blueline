@@ -446,6 +446,7 @@ func canvasAfterEdit(cv *canvas, changed func()) func() {
 		changed()
 		cv.loadMissingFonts()
 		cv.loadIconifyIcons()
+		cv.warnOfRemovedArtboards()
 	}
 }
 
@@ -473,6 +474,7 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	sh.trackUndoHistory(s.WS, doc)
 	doc.OnClosed(func() { sh.designs.forget(s.WS.Doc) })
 	s.path = doc.Path
+	s.warnOfRemovedArtboards() // notes the artboards the file opens with
 	s.Save = doc.Save
 	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
 	s.AfterReload = s.loadMissingFonts

@@ -11,6 +11,8 @@ import (
 	"blueline/internal/render"
 	"blueline/internal/textfmt"
 	"context"
+	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +25,61 @@ import (
 
 // isArt is whether the file holds artwork.
 func (a *editorApp) isArt() bool { return a.cv.Doc.Art() != nil }
+
+// artboardWatch follows the artboards of an open art file, to say when one a
+// design places goes.
+type artboardWatch struct {
+	seen    []string // every artboard the file has had while open
+	missing []string // those of seen it has no longer
+	warning string
+}
+
+// warnOfRemovedArtboards names the designs that stop opening because an
+// artboard they place is gone. The project is searched only when the set of
+// missing artboards changes.
+func (s *canvas) warnOfRemovedArtboards() {
+	if s.Doc.Art() == nil || s.path == nil {
+		return
+	}
+	var here, missing []string
+	for _, board := range s.Doc.Artboards() {
+		here = append(here, board.ID)
+		if !slices.Contains(s.artboards.seen, board.ID) {
+			s.artboards.seen = append(s.artboards.seen, board.ID)
+		}
+	}
+	for _, id := range s.artboards.seen {
+		if !slices.Contains(here, id) {
+			missing = append(missing, id)
+		}
+	}
+	if slices.Equal(missing, s.artboards.missing) {
+		return
+	}
+	s.artboards.missing = missing
+	if s.Status == s.artboards.warning {
+		s.Status = ""
+	}
+	s.artboards.warning = ""
+	if missing == nil {
+		return
+	}
+	placements, err := s.sh.tools.ArtPlacements(s.path())
+	if err != nil {
+		slog.Warn("find designs placing a removed artboard", "path", s.path(), "error", err)
+		return
+	}
+	var users []string
+	for _, p := range placements {
+		if slices.ContainsFunc(p.Artboards, func(id string) bool { return slices.Contains(missing, id) }) {
+			users = append(users, projects.ShortPath(p.FilePath))
+		}
+	}
+	if users != nil {
+		s.artboards.warning = fmt.Sprintf("%s will not open once this file is saved, until you put the artboard back or stop placing it there", textfmt.List(users))
+		s.Status = s.artboards.warning
+	}
+}
 
 // screenCount says how many screens d has, which in an art file are its
 // artboards.
