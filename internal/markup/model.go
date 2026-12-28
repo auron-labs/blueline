@@ -626,7 +626,14 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 				continue
 			}
 			boxShadows = append(boxShadows, fmt.Sprintf("%s %s %s %s %s", x, y, blur, spread, c.Text))
-			dropShadows = append(dropShadows, fmt.Sprintf("drop-shadow(%s %s %s %s)", x, y, blur, c.Text))
+			// drop-shadow() takes the blur's standard deviation, half what
+			// box-shadow takes.
+			length := b.length(m["blur"], t, 0)
+			half := fmtPx(length.Num / 2)
+			if length.Token != "" {
+				half = fmt.Sprintf("calc(%s / 2)", length.Text)
+			}
+			dropShadows = append(dropShadows, fmt.Sprintf("drop-shadow(%s %s %s %s)", x, y, half, c.Text))
 			textShadows = append(textShadows, fmt.Sprintf("%s %s %s %s", x, y, blur, c.Text))
 		case ble.EffectLayerBlur:
 			filters = append(filters, fmt.Sprintf("blur(%s)", fmtPx(ble.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
@@ -634,12 +641,13 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 			backdrop = append(backdrop, fmt.Sprintf("blur(%s)", fmtPx(ble.BlurSigma(math.Max(0, b.length(m["radius"], t, 0).Num)))))
 		}
 	}
-	switch n.Type {
-	case "text":
+	switch {
+	case n.Type == "text":
 		if len(textShadows) > 0 {
 			el.set("text-shadow", strings.Join(textShadows, ","))
 		}
-	case "path", "polygon", "icon":
+	// An ellipse's border radius shapes its box shadow.
+	case n.Type != "ellipse" && b.doc.ShadowFollowsShape(n, t):
 		filters = append(dropShadows, filters...)
 	default:
 		if len(boxShadows) > 0 {

@@ -5,7 +5,8 @@ package markup
 // paint the shape itself; images and mesh gradients are embedded and clipped
 // to it. Angular gradients, which SVG has no form for, paint their first
 // stop's colour, and shader paints draw nothing, as in the HTML export.
-// Shadows and blurs are not written.
+// Shadows and layer blur are filters (svg_effects.go). Background blur has no
+// SVG form and is left out.
 //
 // It follows the painter (internal/render): a layer's opacity multiplies into
 // everything inside it, clipping holds a layer and its children to its box,
@@ -27,7 +28,7 @@ import (
 )
 
 // svgWriter accumulates an SVG document: the shapes in order, and the
-// gradients and clip paths they reference.
+// gradients, clip paths and filters they reference.
 type svgWriter struct {
 	src    Source
 	assets *exportAssets
@@ -86,11 +87,31 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 			own *= max(0, min(1, o))
 		}
 		groups := 0
+		shadows := render.Shadows(d, e.Node, t)
+		// A shadow on a layer that cannot be seen shows nothing.
+		if own == 0 {
+			shadows = nil
+		}
+		shaped := len(shadows) > 0 && d.ShadowFollowsShape(e.Node, t)
+		// Layer blur takes in the transform, as the painter's does.
+		if sigma := render.LayerBlurSigma(d, e.Node, t); sigma > 0 {
+			_, outer := render.EffectBounds(d, w.src.Layout.Boxes, e)
+			fmt.Fprintf(&w.body, `<g filter="url(#%s)">`, w.blurFilter(outer, sigma))
+			groups++
+		}
 		if xf := d.NodeTransform(e, r, t); !xf.Identity() {
 			m := xf.Matrix()
 			fmt.Fprintf(&w.body, `<g transform="matrix(%s %s %s %s %s %s)">`,
 				fmtNum(m[0]), fmtNum(m[1]), fmtNum(m[2]), fmtNum(m[3]), fmtNum(m[4]), fmtNum(m[5]))
 			groups++
+		}
+		if shaped {
+			local, _ := render.EffectBounds(d, w.src.Layout.Boxes, e)
+			fmt.Fprintf(&w.body, `<g filter="url(#%s)">`, w.shapeShadowFilter(shadows, local, own))
+			groups++
+		} else {
+			// Before the clip, which does not hold the layer's own drop shadow.
+			w.boxShadows(e.Node, r, t, shadows, false, own)
 		}
 		// Inside the transform, so the clip turns and flips with the box, as
 		// the painter's does.
@@ -102,6 +123,9 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 			groups++
 		}
 		w.node(e, r, own)
+		if !shaped {
+			w.boxShadows(e.Node, r, t, shadows, true, own)
+		}
 		w.layers(e.Children, own)
 		w.body.WriteString(strings.Repeat("</g>", groups))
 	}

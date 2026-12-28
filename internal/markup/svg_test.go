@@ -128,3 +128,24 @@ func TestSVGExportFollowsThePainter(t *testing.T) {
 		t.Errorf("%d text elements, want 1:\n%s", got, svg)
 	}
 }
+
+func TestSVGExportWritesShadows(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"ellipse","id":"e","x":0,"y":0,"width":40,"height":40,"fill":"#112233",
+  "effect":{"type":"shadow","offset":{"x":4,"y":6},"blur":8,"color":"#000000"}},
+ {"type":"rectangle","id":"r","x":60,"y":0,"width":40,"height":40,"fill":"#112233",
+  "effect":{"type":"shadow","offset":{"x":4,"y":6},"blur":8,"color":"#000000"}}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svg := exportedSVG(t, sourceOf(doc))
+	// The ellipse is filtered from what it paints; the rectangle casts its box,
+	// kept outside it.
+	shaped := regexp.MustCompile(`<g filter="url\(#(filter\d+)\)"><ellipse `).FindStringSubmatch(svg)
+	if shaped == nil || !regexp.MustCompile(`<filter id="`+shaped[1]+`"[^>]*filterUnits="userSpaceOnUse"[^>]*><feGaussianBlur in="SourceAlpha" stdDeviation="4"/>`).MatchString(svg) {
+		t.Errorf("the ellipse has no shadow filter:\n%s", svg)
+	}
+	if !regexp.MustCompile(`<g clip-path="url\(#clip\d+\)"><path fill-rule="evenodd" d="[^"]+" fill="#000000" filter="url\(#filter\d+\)"/></g>`).MatchString(svg) {
+		t.Errorf("the rectangle has no box shadow:\n%s", svg)
+	}
+}

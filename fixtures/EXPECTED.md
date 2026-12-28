@@ -31,10 +31,19 @@ checks layout against `golden/` and rendering against `rendered/`, and
 ## appearance.ble
 
 - Fills paint in order; stroke `inner` keeps all 4 units inside bounds.
+- `shadowed` has a drop shadow outside its rounded box and a white inner
+  highlight along its top edge.
 - `poly` is a regular pentagon rotated 18° CCW about its top-left.
 - `arc` renders a 270° clockwise ring sector, thickness 40% radius.
 - `path-shape` stroke-only, round caps/joins.
 - `flipped` draws mirrored horizontally with 0.6 alpha, rotated -30°.
+
+## shadows.ble
+
+- Shadows of a path, polygon, text, unfilled frame and stroked open path follow
+  what each paints, not its box: the ring's hole stays open and the frame casts
+  its two circles. `hollow` also has an inner shadow inside the triangle.
+- `clipped` keeps its own drop shadow although it clips its content.
 
 ## components.ble
 
@@ -106,8 +115,8 @@ Each is rejected when opened, and the file on disk is untouched:
 ## exports.ble
 
 - SVG export contains one `card` group with the text run and rounded
-  chip, plus the ellipse, in document order. SVG export omits effects,
-  so the shadow is not written.
+  chip, plus the ellipse, in document order. The card's shadow is written as
+  a filtered copy of its box.
 - PNG export at 1× and 2× covers the union of bounds, not the window.
 - HTML export produces absolutely positioned divs or a flex layout
   mirroring `layout` settings.

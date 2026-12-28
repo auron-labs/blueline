@@ -37,7 +37,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) error {
 		e := layers[i]
 		files[i].name = UniqueFileName(e.Name(), "."+strings.TrimPrefix(format, "."), taken)
 		if format == "svg" {
-			files[i].data = []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e})))
+			files[i].data = s.layerSVG(e)
 			return false, nil
 		}
 		return true, s.paintLayer(o, e, scale)
@@ -116,6 +116,11 @@ func (s *Session) SelectedLayers() ([]*ble.Expanded, error) {
 	return layers, nil
 }
 
+// layerSVG is e as an SVG document placed where it is in the design.
+func (s *Session) layerSVG(e *ble.Expanded) []byte {
+	return []byte(markup.SVG(s.markupSource(s.shadowedBox(e, s.Layout().Boxes.At(e)), []*ble.Expanded{e})))
+}
+
 // paintLayer draws e at scale with o.
 func (s *Session) paintLayer(o *offscreen, e *ble.Expanded, scale float64) error {
 	b := s.Layout().Boxes.At(e)
@@ -130,7 +135,7 @@ func (s *Session) paintLayer(o *offscreen, e *ble.Expanded, scale float64) error
 // at the given scale and returns the encoded bytes.
 func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) ([]byte, error) {
 	if format == "svg" {
-		return []byte(markup.SVG(s.markupSource(s.Layout().Boxes.At(e), []*ble.Expanded{e}))), nil
+		return s.layerSVG(e), nil
 	}
 	var o offscreen
 	if err := s.paintLayer(&o, e, scale); err != nil {

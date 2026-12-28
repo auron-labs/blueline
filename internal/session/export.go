@@ -303,7 +303,15 @@ func (s *Session) ExportFile(path string, scale float64) error {
 // is PNG).
 func (s *Session) Export(path, format string, scale float64) error {
 	if format == "svg" {
-		return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
+		box, roots := s.exportBox(), s.selectionRoots()
+		// Selected layers are shown with their shadows; a whole design covers
+		// what its picture does.
+		if _, selected := s.SelBox(); selected {
+			for _, e := range roots {
+				box = s.shadowedBox(e, box)
+			}
+		}
+		return writeExport(path, []byte(markup.SVG(s.markupSource(box, roots))))
 	}
 	scale = exportScale(scale)
 	var buf bytes.Buffer

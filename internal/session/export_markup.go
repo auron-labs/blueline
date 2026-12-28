@@ -6,6 +6,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
+	"blueline/internal/render"
 	"fmt"
 	"maps"
 	"os"
@@ -19,7 +20,8 @@ func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Sourc
 
 // NodeSVG is one layer and what it holds as an SVG document whose viewBox is
 // the layer's box at 0 0, or for a turned or flipped layer the box of what it
-// draws. nodeID may be "instanceId/path".
+// draws, widened to hold any drop shadow or layer blur. nodeID may be
+// "instanceId/path".
 func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
 	e := s.Layout().Find(nodeID)
 	if e == nil {
@@ -35,9 +37,34 @@ func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
 			return nil, fmt.Errorf("node %q draws nothing to export", nodeID)
 		}
 	}
+	box = s.shadowedBox(e, box)
 	src := s.markupSource(box, []*ble.Expanded{e})
 	src.AtOrigin = true
 	return []byte(markup.SVG(src)), nil
+}
+
+// shadowedBox is box, what an SVG of e would show without effects, widened to
+// hold the drop shadows and layer blurs of e and what it holds.
+func (s *Session) shadowedBox(e *ble.Expanded, box ble.Rect) ble.Rect {
+	if !s.castsOutside(e) {
+		return box
+	}
+	_, reach := render.EffectBounds(s.Doc, s.Layout().Boxes, e)
+	box = box.Union(reach)
+	// Turning and blurring leave noise in the last digits, which the viewBox
+	// would print.
+	return ble.Rect{X: ble.RoundTo(box.X, 3), Y: ble.RoundTo(box.Y, 3), W: ble.RoundTo(box.W, 3), H: ble.RoundTo(box.H, 3)}
+}
+
+// castsOutside reports whether e or anything it holds has a drop shadow or a
+// layer blur, which paint outside its box.
+func (s *Session) castsOutside(e *ble.Expanded) bool {
+	theme := s.Doc.ThemeAt(e)
+	if render.LayerBlurSigma(s.Doc, e.Node, theme) > 0 ||
+		slices.ContainsFunc(render.Shadows(s.Doc, e.Node, theme), func(sh render.Shadow) bool { return !sh.Inner }) {
+		return true
+	}
+	return slices.ContainsFunc(e.Children, s.castsOutside)
 }
 
 // drawnBounds is the box, in the space around e, of what e and its contents
