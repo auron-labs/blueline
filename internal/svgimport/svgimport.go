@@ -9,6 +9,7 @@ package svgimport
 import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -25,14 +26,16 @@ type Result struct {
 }
 
 type converter struct {
-	newID func(string) string
-	ids   map[string]*element
-	rules []rule
+	newID  func(string) string
+	ids    map[string]*element
+	styles stylesheet
 	// viewport is the root's user coordinate system, which percentages are of.
 	viewport ble.Rect
 	missing  []string
 	// drawn counts the elements converted and read the bytes of them.
 	drawn, read int
+	// measured is the bytes of text measured.
+	measured int
 	// using holds the elements a <use> is inside, which must not use them
 	// again.
 	using map[*element]bool
@@ -61,14 +64,14 @@ func Import(markup []byte, name string, newID func(typ string) string) (Result, 
 	}
 	c := &converter{newID: newID, ids: map[string]*element{}, using: map[*element]bool{}}
 	c.index(root)
-	rules, skipped := sheet(root)
-	c.rules = rules
+	styles, skipped := sheet(root)
+	c.styles = styles
 	if skipped {
 		c.unsupported("CSS rules other than element, class and id selectors")
 	}
 
 	width, height, place := c.size(root)
-	props := cascade(nil, root, c.rules)
+	props := c.cascade(nil, root)
 	layers, err := c.children(root, context{toRoot: place, props: props})
 	if err != nil {
 		return Result{}, err
@@ -88,19 +91,24 @@ func Import(markup []byte, name string, newID func(typ string) string) (Result, 
 	})
 	if o := opacity(props["opacity"]); o < 1 {
 		frame.Set("opacity", o)
+		c.groupOpacity(layers)
 	}
 	adopt(frame, layers, origin)
 	return Result{Root: frame, Unsupported: c.missing}, nil
 }
 
 // count adds what converting e reads to the total, and reports whether it is
-// still within bounds.
+// still within bounds. Each attribute and part costs at least one, so an
+// element that <use> repeats is paid for by what is looped over.
 func (c *converter) count(e *element) bool {
+	if c.read > maxRead {
+		return false
+	}
 	for _, v := range e.attrs {
-		c.read += len(v)
+		c.read += len(v) + 1
 	}
 	for _, p := range e.parts {
-		c.read += len(p.text)
+		c.read += len(p.text) + 1
 	}
 	return c.read <= maxRead
 }
@@ -139,7 +147,8 @@ func (c *converter) size(root *element) (width, height float64, place ble.Affine
 	}
 	width, height = side("width"), side("height")
 	if !boxed {
-		c.viewport = ble.Rect{W: width, H: height}
+		// Percentages of a side the file leaves out are of CSS's default size.
+		c.viewport = ble.Rect{W: cmp.Or(width, 300), H: cmp.Or(height, 150)}
 		return width, height, ble.IdentityAffine
 	}
 	c.viewport = vb
@@ -190,7 +199,7 @@ func (c *converter) element(e *element, ctx context) ([]layer, error) {
 			c.unsupported("animation")
 		}
 	}
-	props := cascade(ctx.props, e, c.rules)
+	props := c.cascade(ctx.props, e)
 	if props["display"] == "none" {
 		return nil, nil
 	}
@@ -232,11 +241,20 @@ func (c *converter) element(e *element, ctx context) ([]layer, error) {
 	}
 	if o < 1 {
 		whole.node.Set("opacity", ble.RoundTo(o, 4))
+		c.groupOpacity(layers)
 	}
 	if v := props["mix-blend-mode"]; v != "" && v != "normal" {
 		c.unsupported("blend mode")
 	}
 	return []layer{whole}, nil
+}
+
+// groupOpacity reports opacity over several shapes: SVG fades them as one
+// picture, so where they overlap the layers look different.
+func (c *converter) groupOpacity(layers []layer) {
+	if len(layers) > 1 || len(layers) == 1 && len(layers[0].node.Children()) > 1 {
+		c.unsupported("group opacity over several shapes")
+	}
 }
 
 // draw converts what e itself draws; group reports that it is a container.
@@ -263,7 +281,8 @@ func (c *converter) draw(e *element, ctx context) (layers []layer, group bool, e
 		}
 		return []layer{l}, false, nil
 	case "text":
-		return c.text(e, ctx), false, nil
+		layers, err = c.text(e, ctx)
+		return layers, false, err
 	}
 	c.unsupported(e.name + " element")
 	return nil, false, nil
@@ -317,7 +336,10 @@ func (c *converter) use(e *element, ctx context) ([]layer, error) {
 	if target.name == "symbol" || target.name == "svg" {
 		// The <use> sizes the symbol; its x and y are applied above.
 		placed := &element{attrs: map[string]string{"width": e.attrs["width"], "height": e.attrs["height"]}}
-		ctx.props = cascade(ctx.props, target, c.rules)
+		if !c.count(target) {
+			return nil, errTooComplex
+		}
+		ctx.props = c.cascade(ctx.props, target)
 		return c.viewportChildren(target, placed, ctx)
 	}
 	return c.element(target, ctx)
@@ -371,6 +393,10 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 		c.unsupported("clip path that is not a rectangle")
 		return clipRect{}, false
 	}
+	// Every element clipped by it reads it again.
+	if !c.count(target) {
+		return clipRect{}, false
+	}
 	var shapes []*element
 	for _, child := range target.children {
 		if child.name != "title" && child.name != "desc" {
@@ -382,6 +408,9 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 		return clipRect{}, false
 	}
 	rect := shapes[0]
+	if !c.count(rect) {
+		return clipRect{}, false
+	}
 	m := parseTransform(rect.attrs["transform"]).Then(parseTransform(target.attrs["transform"]))
 	wholeW, wholeH := c.viewport.W, c.viewport.H
 	if target.attrs["clipPathUnits"] == "objectBoundingBox" {

@@ -156,3 +156,17 @@ func TestImportRefusesOversizedAndExplodingMarkup(t *testing.T) {
 		}
 	}
 }
+
+func TestImportRefusesTextMultipliedByUse(t *testing.T) {
+	markup := `<svg viewBox="0 0 10 10"><defs><text id="t">` + strings.Repeat(`<tspan>a</tspan>`, 5000) +
+		`</text></defs>` + strings.Repeat(`<use href="#t"/>`, 5000) + `</svg>`
+	_, err := Import([]byte(markup), "big.svg", ble.NewDocument().IDAllocator())
+	if err == nil {
+		t.Fatal("imported")
+	}
+}
+
+func TestImportResolvesPercentagesWithoutASize(t *testing.T) {
+	d, _ := imported(t, `<svg><rect id="all" width="100%" height="50%"/></svg>`)
+	wantBox(t, named(t, d, "all"), 0, 0, 300, 75)
+}

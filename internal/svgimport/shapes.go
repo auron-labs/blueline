@@ -228,21 +228,32 @@ func (c *converter) plainShape(e *element, toRoot ble.Affine, stroked bool, prop
 // run is a stretch of text placed by one x and y.
 type run struct {
 	x, y  float64
-	text  string
+	text  []string
 	props properties
 }
 
 // runs splits a <text> where a <tspan> places itself.
-func (c *converter) runs(e *element, props properties, x, y float64) []run {
+func (c *converter) runs(e *element, props properties, x, y float64) ([]run, error) {
+	var tooMany error
 	out := []run{{x: x, y: y, props: props}}
 	var walk func(e *element, props properties)
 	walk = func(e *element, props properties) {
 		for _, p := range e.parts {
-			switch child := p.child; {
+			child := p.child
+			// A <tspan> is drawn as much as a shape is, and <use> repeats it.
+			if child != nil && (child.name == "tspan" || child.name == "a" || child.name == "textPath") {
+				c.drawn++
+				if c.drawn > maxElements || !c.count(child) {
+					tooMany = errTooComplex
+				}
+			}
+			switch {
+			case tooMany != nil:
+				return
 			case child == nil:
-				out[len(out)-1].text += p.text
+				out[len(out)-1].text = append(out[len(out)-1].text, p.text)
 			case child.name == "tspan" || child.name == "a":
-				own := cascade(props, child, c.rules)
+				own := c.cascade(props, child)
 				last := out[len(out)-1]
 				nx, hasX := length(child.attrs["x"], c.viewport.W)
 				ny, hasY := length(child.attrs["y"], c.viewport.H)
@@ -266,10 +277,10 @@ func (c *converter) runs(e *element, props properties, x, y float64) []run {
 		}
 	}
 	walk(e, props)
-	return out
+	return out, tooMany
 }
 
-func (c *converter) text(e *element, ctx context) []layer {
+func (c *converter) text(e *element, ctx context) ([]layer, error) {
 	x, _ := length(e.attrs["x"], c.viewport.W)
 	y, _ := length(e.attrs["y"], c.viewport.H)
 	m := ctx.toRoot
@@ -282,11 +293,18 @@ func (c *converter) text(e *element, ctx context) []layer {
 		c.unsupported("text stroke")
 	}
 
+	runs, err := c.runs(e, ctx.props, x, y)
+	if err != nil {
+		return nil, err
+	}
 	var out []layer
-	for _, r := range c.runs(e, ctx.props, x, y) {
-		content := strings.Join(strings.Fields(r.text), " ")
+	for _, r := range runs {
+		content := strings.Join(strings.Fields(strings.Join(r.text, "")), " ")
 		if content == "" {
 			continue
+		}
+		if c.measured += len(content); c.measured > maxText {
+			return nil, errTooComplex
 		}
 		size := 16.0
 		if v, ok := length(r.props["font-size"], 16); ok && v > 0 {
@@ -352,5 +370,5 @@ func (c *converter) text(e *element, ctx context) []layer {
 		}
 		out = append(out, layer{node: ble.NewNode(c.newID("text"), "text", props), box: box})
 	}
-	return out
+	return out, nil
 }

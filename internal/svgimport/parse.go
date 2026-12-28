@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -25,7 +26,10 @@ const (
 	maxUseDepth = 8
 	// maxRead bounds the attribute and text bytes converted, which <use> and
 	// shared gradients can multiply.
-	maxRead = 32 << 20
+	maxRead = 16 << 20
+	// maxText bounds the bytes of text measured, which costs far more each
+	// than the rest.
+	maxText = 200_000
 	// maxHrefs bounds a gradient referring to a gradient.
 	maxHrefs = 8
 )
@@ -36,6 +40,8 @@ type element struct {
 	name     string
 	attrs    map[string]string
 	children []*element
+	// classes are the names of the class attribute, each once.
+	classes []string
 	// parts are the element's character data and children in the order
 	// written, which text needs.
 	parts []part
@@ -86,6 +92,7 @@ func readTree(markup []byte) (*element, error) {
 					e.attrs[a.Name.Local] = a.Value
 				}
 			}
+			e.classes = slices.Compact(slices.Sorted(strings.FieldsSeq(e.attrs["class"])))
 			switch {
 			case len(stack) > 0:
 				parent := stack[len(stack)-1]

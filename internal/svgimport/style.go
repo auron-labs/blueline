@@ -25,9 +25,29 @@ var ownOnly = []string{
 	"clip-path", "display", "filter", "mask", "mix-blend-mode", "opacity", "stop-color", "stop-opacity",
 }
 
-// maxRules bounds the style sheet, whose rules every element is matched
-// against.
-const maxRules = 1000
+const (
+	// maxRules bounds the style sheet.
+	maxRules = 1000
+	// maxValue drops a property value too long to mean anything, which every
+	// element inheriting it would read again.
+	maxValue = 4096
+	// cascadeCost is what each declaration a style rule copies to an element
+	// takes of maxRead.
+	cascadeCost = 16
+)
+
+// set keeps a property that is read somewhere.
+func (p properties) set(name, value string) {
+	if (slices.Contains(inherited, name) || slices.Contains(ownOnly, name)) && len(value) <= maxValue {
+		p[name] = value
+	}
+}
+
+// stylesheet is the style rules, weakest first, found by their selector.
+type stylesheet struct {
+	rules      []rule
+	bySelector map[string][]int
+}
 
 type properties map[string]string
 
@@ -41,12 +61,14 @@ type rule struct {
 // sheet reads the style rules of every <style> element, weakest first. It
 // reports whether a rule was left out for a selector or an at-rule it cannot
 // follow.
-func sheet(root *element) (rules []rule, skipped bool) {
+func sheet(root *element) (styles stylesheet, skipped bool) {
+	var rules []rule
 	var walk func(e *element)
 	walk = func(e *element) {
 		if e.name == "style" {
 			found, left := parseRules(e.content())
 			rules, skipped = append(rules, found...), skipped || left
+			return
 		}
 		for _, c := range e.children {
 			walk(c)
@@ -57,7 +79,11 @@ func sheet(root *element) (rules []rule, skipped bool) {
 		rules, skipped = rules[:maxRules], true
 	}
 	slices.SortStableFunc(rules, func(a, b rule) int { return a.specificity - b.specificity })
-	return rules, skipped
+	styles = stylesheet{rules: rules, bySelector: map[string][]int{}}
+	for i, r := range rules {
+		styles.bySelector[r.selector] = append(styles.bySelector[r.selector], i)
+	}
+	return styles, skipped
 }
 
 func parseRules(text string) (rules []rule, skipped bool) {
@@ -89,7 +115,7 @@ func parseRules(text string) (rules []rule, skipped bool) {
 			}
 		case css.DeclarationGrammar:
 			if current != nil {
-				current[strings.ToLower(string(data))] = declared(p.Values())
+				current.set(strings.ToLower(string(data)), declared(p.Values()))
 			}
 		case css.EndRulesetGrammar:
 			for _, s := range selectors {
@@ -129,30 +155,36 @@ func declared(values []css.Token) string {
 	return strings.TrimSpace(out)
 }
 
-func (r rule) matches(e *element) bool {
-	switch r.selector[0] {
-	case '#':
-		return e.attrs["id"] == r.selector[1:]
-	case '.':
-		return slices.Contains(strings.Fields(e.attrs["class"]), r.selector[1:])
+// matching is the rules selecting e, weakest first.
+func (s stylesheet) matching(e *element) []int {
+	if len(s.rules) == 0 {
+		return nil
 	}
-	return e.name == r.selector
+	found := slices.Clone(s.bySelector[e.name])
+	if id := e.attrs["id"]; id != "" {
+		found = append(found, s.bySelector["#"+id]...)
+	}
+	for _, class := range e.classes {
+		found = append(found, s.bySelector["."+class]...)
+	}
+	slices.Sort(found)
+	return found
 }
 
 // cascade is the properties of e under parent.
-func cascade(parent properties, e *element, rules []rule) properties {
+func (c *converter) cascade(parent properties, e *element) properties {
 	own := properties{}
 	for _, list := range [][]string{inherited, ownOnly} {
 		for _, name := range list {
 			if v, ok := e.attrs[name]; ok {
-				own[name] = strings.TrimSpace(v)
+				own.set(name, strings.TrimSpace(v))
 			}
 		}
 	}
-	for _, r := range rules {
-		if r.matches(e) {
-			maps.Copy(own, r.set)
-		}
+	for _, i := range c.styles.matching(e) {
+		set := c.styles.rules[i].set
+		c.read += cascadeCost * len(set)
+		maps.Copy(own, set)
 	}
 	if style := e.attrs["style"]; style != "" {
 		p := css.NewParser(parse.NewInputString(style), true)
@@ -162,7 +194,7 @@ func cascade(parent properties, e *element, rules []rule) properties {
 				break
 			}
 			if grammar == css.DeclarationGrammar {
-				own[strings.ToLower(string(data))] = declared(p.Values())
+				own.set(strings.ToLower(string(data)), declared(p.Values()))
 			}
 		}
 	}

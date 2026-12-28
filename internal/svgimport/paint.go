@@ -104,6 +104,9 @@ func (c *converter) gradientDef(e *element) gradientDef {
 	def := gradientDef{attrs: map[string]string{}}
 	seen := map[*element]bool{}
 	for e != nil && !seen[e] && len(seen) < maxHrefs {
+		if !c.count(e) {
+			break
+		}
 		seen[e] = true
 		for k, v := range e.attrs {
 			if _, ok := def.attrs[k]; !ok {
@@ -137,7 +140,7 @@ func (c *converter) stops(def gradientDef, props properties, alpha float64) []an
 		if !c.count(s) {
 			break
 		}
-		own := cascade(props, s, c.rules)
+		own := c.cascade(props, s)
 		value := own["stop-color"]
 		if value == "" {
 			value = "black"

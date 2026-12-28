@@ -8,7 +8,6 @@ import (
 	"blueline/internal/domimport"
 	"blueline/internal/imagestore"
 	"blueline/internal/svgimport"
-	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"image"
@@ -145,7 +144,7 @@ func (s *canvas) ImportSVGString(markup, name string) error {
 	}
 	s.showError(s.SelectByID([]string{res.Root.ID}))
 	if len(res.Unsupported) > 0 {
-		s.Status = "Imported without " + textfmt.List(res.Unsupported)
+		s.Status = "Imported, but not shown exactly: " + strings.Join(res.Unsupported, "; ")
 	}
 	return nil
 }
