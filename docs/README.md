@@ -17,6 +17,7 @@ Blueline is a native desktop design editor with local projects and a local AI Ag
 | --- | --- |
 | [Editing designs](editing.md) | Add projects, draw, use components and slots, combine shapes, leave comments and restore earlier versions. |
 | [Design systems](design-systems.md) | Keep colours, type and components in one place, and import or export tokens. |
+| [Logos and illustrations](art.md) | Draw vector artwork in art files and place it in designs. |
 | [Component libraries](libraries.md) | Reuse components across projects, theme them with a design system and update them. |
 | [The Agent panel](agent.md) | Set up an agent, send requests, stay safe, and look up the tools it can use. |
 | [Bring in a web page](browser.md) | Import a page of a running app as layers or as a screenshot. |

@@ -6,7 +6,7 @@ Blueline is a local, native design editor where LLM agents and people design app
 
 - **Agents design projects, not just documents.** An agent can create, revise and organise several mockup files in a project's `.blueline/` directory, inspect its own output, and leave every change reviewable and undoable.
 - **The design system is the source of truth.** A project's `.lib.ble` design system holds tokens, modes, text styles, components and usage guidance. Mockups bind to it instead of copying values, so editing the system updates every mockup that uses it.
-- **Its own format.** Designs are `.ble` files (JSON, format version 1) and design systems are `.lib.ble`. Blueline writes only `.ble` and can import pen.dev `.pen` v2.22 files into a project as `.ble`. Blueline-specific data lives under the `blueline` key. Hosted services (accounts, sharing, web app) are out of scope unless requested.
+- **Its own format.** Designs are `.ble` files (JSON, format version 1), design systems are `.lib.ble` and art files (logos and illustrations) are `.art.ble`. Blueline writes only `.ble` and can import pen.dev `.pen` v2.22 files into a project as `.ble`. Blueline-specific data lives under the `blueline` key. Hosted services (accounts, sharing, web app) are out of scope unless requested.
 - **Local and provider-neutral.** Use agents the user already has installed. Project files stay in the project folder.
 
 ## Conventions
@@ -22,7 +22,7 @@ Reach for these before writing an equivalent. The lint rules in `.golangci.yml` 
 | Capability | Use |
 |---|---|
 | Per-user folders (config, cache, history, locks, conversations, runtime) and per-path folder names | `internal/appdata` (`Dir`, `CacheDir`, `HistoryDir`, `LocksDir`, `ConversationsDir`, `RuntimeDir`, `PathKey`) |
-| Design and design-system file names, the `.blueline` folder, one-segment names, path identity | `internal/docpath` (`DocumentExt`, `LibraryExt`, `DesignDirName`, `IsDocument`, `IsLibrary`, `Title`, `IsName`, `Numbered`, `EnclosingDesignDir`, `Canonical`) |
+| Design, design-system and art file names, the `.blueline` folder, one-segment names, path identity | `internal/docpath` (`DocumentExt`, `LibraryExt`, `ArtExt`, `DesignDirName`, `IsDocument`, `IsLibrary`, `IsArt`, `Ext`, `Title`, `IsName`, `Numbered`, `EnclosingDesignDir`, `Canonical`) |
 | Reading and writing `.ble`/`.lib.ble` files with their folder's images, fonts and systems | `internal/designfile` |
 | Crash-safe file replacement | `internal/atomicfile` (`WriteFile`, `WriteFileIn`, `WriteJSON`) |
 | Has a file changed (size and mtime) | `internal/filestamp` |
@@ -49,6 +49,7 @@ Reach for these before writing an equivalent. The lint rules in `.golangci.yml` 
 | Conversation model and storage | `internal/agentchat` |
 | Page capture, picking and screenshots | `internal/pagecapture`; captured DOM into layers: `internal/domimport` |
 | pen.dev import | `internal/penimport` |
+| SVG markup into layers | `internal/svgimport` |
 | Random tokens and ids | `crypto/rand.Text`, `github.com/google/uuid` |
 | Slugs | `github.com/gosimple/slug` |
 | Expiring caches; collapsing duplicate fetches | `github.com/jellydator/ttlcache/v3`; `golang.org/x/sync/singleflight` |
