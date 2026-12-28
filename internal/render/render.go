@@ -295,10 +295,9 @@ func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *no
 		}
 	}
 	if s.clip {
-		p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), func() {
-			st.withTransform(p, xf, draw)
-		})
-		return
+		// Inside the transform, so the clip turns and flips with the box.
+		unclipped := draw
+		draw = func() { p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), unclipped) }
 	}
 	st.withTransform(p, xf, draw)
 }

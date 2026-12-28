@@ -86,19 +86,19 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 			own *= max(0, min(1, o))
 		}
 		groups := 0
-		// The clip is the unturned box, as the painter's is, so it wraps the
-		// turning.
+		if xf := d.NodeTransform(e, r, t); !xf.Identity() {
+			m := xf.Matrix()
+			fmt.Fprintf(&w.body, `<g transform="matrix(%s %s %s %s %s %s)">`,
+				fmtNum(m[0]), fmtNum(m[1]), fmtNum(m[2]), fmtNum(m[3]), fmtNum(m[4]), fmtNum(m[5]))
+			groups++
+		}
+		// Inside the transform, so the clip turns and flips with the box, as
+		// the painter's does.
 		if clip, ok := d.EvalBool(e.Node, "clip", t); ok && clip {
 			radius, _, _ := d.CornerRadii(e.Node, t)
 			id := w.newID("clip")
 			fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><rect x=\"%g\" y=\"%g\" width=\"%g\" height=\"%g\" rx=\"%g\"/></clipPath>\n", id, r.X, r.Y, r.W, r.H, radius)
 			fmt.Fprintf(&w.body, `<g clip-path="url(#%s)">`, id)
-			groups++
-		}
-		if xf := d.NodeTransform(e, r, t); !xf.Identity() {
-			m := xf.Matrix()
-			fmt.Fprintf(&w.body, `<g transform="matrix(%s %s %s %s %s %s)">`,
-				fmtNum(m[0]), fmtNum(m[1]), fmtNum(m[2]), fmtNum(m[3]), fmtNum(m[4]), fmtNum(m[5]))
 			groups++
 		}
 		w.node(e, r, own)

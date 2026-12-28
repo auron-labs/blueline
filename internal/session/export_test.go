@@ -3,6 +3,7 @@ package session
 import (
 	"blueline/internal/ble"
 	"blueline/internal/markup"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,5 +73,38 @@ func TestNodeSVGOfATurnedLayerShowsAllOfIt(t *testing.T) {
 	// Turned a quarter, the bar stands upright.
 	if !strings.Contains(string(data), `viewBox="0 0 10 100"`) {
 		t.Errorf("%s", data)
+	}
+}
+
+func TestTurnedFramesClipToTheirTurnedBox(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"page","type":"rectangle","x":0,"y":0,"width":300,"height":300,"fill":"#FFFFFF"},
+ {"id":"turned","type":"frame","x":150,"y":50,"width":100,"height":100,"rotation":45,"clip":true,"fill":"#00FF00"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "out.png")
+	if err := New(doc).Export(path, "png", 1); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	img, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Left of where the frame would stand upright.
+	if r, g, _, _ := img.At(100, 120).RGBA(); r != 0 || g != 0xffff {
+		t.Errorf("pixel = %v", img.At(100, 120))
+	}
+	data, err := New(doc).NodeSVG("turned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svg := string(data); strings.Index(svg, "transform=\"matrix") > strings.Index(svg, "clip-path=") {
+		t.Errorf("the clip does not turn with the frame:\n%s", svg)
 	}
 }
