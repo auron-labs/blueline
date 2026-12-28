@@ -357,6 +357,13 @@ type Expanded struct {
 	Children    []*Expanded
 	ScriptError error // script node run error, surfaced on canvas+inspector
 
+	// While an instance expands: the artwork still to be scaled here, the
+	// properties instances wrote, and the instance whose override authored the
+	// layer. Instances are numbered by depth from 1, and 0 means none.
+	fits    []artFit
+	written map[string]int
+	by      int
+
 	// Set by a layout: the slash-joined ids from the top, the top-level node
 	// it is in and its box. index is its place in the layout's states.
 	path  string
@@ -401,6 +408,10 @@ func (d *Document) expandRef(ref *Node) *Expanded {
 type origins struct {
 	found map[string]*Node
 	props map[originKey]map[string]any
+	// depth counts the instances being expanded, and fitting notes that one of
+	// them placed artwork.
+	depth   int
+	fitting bool
 }
 
 type originKey struct {
@@ -446,7 +457,24 @@ func (o *origins) clone(origin *Node, prefix string, keepMark bool) *Node {
 	return n
 }
 
+// expandRef expands ref. Artwork is scaled once the whole instance is built,
+// as only then are the modes around each artboard known.
 func (o *origins) expandRef(d *Document, ref *Node) *Expanded {
+	o.depth++
+	root := o.expandInstance(d, ref)
+	o.depth--
+	if root != nil && o.depth == 0 && o.fitting {
+		o.fitting = false
+		theme := d.DefaultTheme()
+		if ref.parent != nil {
+			theme = d.NodeTheme(ref.parent)
+		}
+		d.fitExpansion(root, theme, ref.parent == nil)
+	}
+	return root
+}
+
+func (o *origins) expandInstance(d *Document, ref *Node) *Expanded {
 	origin := o.find(d, ref.RefID())
 	if origin == nil {
 		return nil
@@ -460,18 +488,19 @@ func (o *origins) expandRef(d *Document, ref *Node) *Expanded {
 		return nil
 	}
 	root.Node.ID = ref.ID
-	var fit artFit
 	if target := o.find(d, ref.RefID()); target.Artboard() {
-		fit = d.fitArtwork(root, ref)
+		w, _ := root.Node.get("width")
+		h, _ := root.Node.get("height")
+		root.fits = append(root.fits, artFit{depth: o.depth, width: w, height: h})
+		o.fitting = true
 	}
 	for k, v := range ref.props {
 		switch k {
 		case "ref", "descendants", "type", "children":
 		default:
-			root.Node.Set(k, v)
+			root.write(k, v, o.depth)
 		}
 	}
-	fit.centre(root)
 	o.applyDescendants(d, root, ref)
 	return root
 }
@@ -632,12 +661,14 @@ func (o *origins) applyDescendantSpec(d *Document, target *Expanded, spec map[st
 		if repl.Type == "ref" {
 			if replacement := o.expandRef(d, repl); replacement != nil {
 				target.Node, target.Children = replacement.Node, replacement.Children
+				target.fits, target.written, target.by = replacement.fits, replacement.written, o.depth
 				for _, child := range target.Children {
 					child.Parent = target
 				}
 			}
 			return
 		}
+		target.by, target.written = o.depth, nil
 		target.Node.ID = repl.ID
 		target.Node.Type = repl.Type
 		target.Node.props, target.Node.shared = repl.props, 0
@@ -655,14 +686,33 @@ func (o *origins) applyDescendantSpec(d *Document, target *Expanded, spec map[st
 			}
 			target.Node.children = nodes
 			target.Children, target.Node.children = o.expandClones(d, nodes, ref, target)
+			for _, child := range target.Children {
+				child.by = o.depth
+			}
 		}
 	}
 	for k, v := range spec {
 		if k == "children" || k == "id" {
 			continue
 		}
-		target.Node.Set(k, v)
+		target.write(k, v, o.depth)
 	}
+}
+
+// write sets a property an instance at depth gives the layer.
+func (e *Expanded) write(key string, value any, depth int) {
+	e.Node.Set(key, value)
+	if e.written == nil {
+		e.written = map[string]int{}
+	}
+	// Outer instances write last and reach further.
+	e.written[key] = depth
+}
+
+// wroteBy reports whether the instance at depth, or one around it, wrote key.
+func (e *Expanded) wroteBy(key string, depth int) bool {
+	by := e.written[key]
+	return by > 0 && by <= depth
 }
 
 // expandClones turns raw (replacement) children into expanded children,

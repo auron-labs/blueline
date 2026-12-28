@@ -156,3 +156,48 @@ func TestPlacedArtworkScalesTokenBoundValues(t *testing.T) {
 		t.Errorf("override x = %v, want 6", x)
 	}
 }
+
+// The mode an artwork is scaled in is the one where it is shown, not where the
+// component holding it is defined.
+func TestPlacedArtworkScalesInTheModeItIsShownIn(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		"Logo.art.ble": `{"version":"1","blueline":{"schemaVersion":1,"art":{}},"themes":{"Mode":["Light","Dark"]},
+		 "variables":{"size":{"type":"number","value":[{"value":100,"theme":{"Mode":"Light"}},{"value":160,"theme":{"Mode":"Dark"}}]}},
+		 "children":[{"id":"mark","type":"frame","width":"$size","height":"$size","layout":"none","children":[
+		  {"id":"box","type":"rectangle","width":40,"height":"$size"}]}]}`,
+		"Home.ble": `{"version":"1","themes":{"Mode":["Light","Dark"]},"imports":{"art":"Logo.art.ble"},"children":[
+		 {"id":"card","type":"frame","reusable":true,"layout":"none","children":[
+		  {"id":"logo","type":"ref","ref":"art:mark","width":320},
+		  {"id":"slot","type":"frame","layout":"none"}]},
+		 {"id":"wrap","type":"frame","reusable":true,"layout":"none","children":[{"id":"inner","type":"ref","ref":"card"}]},
+		 {"id":"light","type":"ref","ref":"card"},
+		 {"id":"dark","type":"ref","ref":"card","theme":{"Mode":"Dark"}},
+		 {"id":"nested","type":"ref","ref":"wrap","theme":{"Mode":"Dark"}},
+		 {"id":"slotted","type":"ref","ref":"card","theme":{"Mode":"Dark"},"descendants":{"slot":{"children":[
+		  {"id":"held","type":"ref","ref":"art:mark","width":320}]}}},
+		 {"id":"resized","type":"ref","ref":"card","descendants":{"logo":{"width":50}}}]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := readLibraryFile(filepath.Join(dir, "Home.ble"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	laid := d.Layout(nil)
+	// The box is 40 of an artboard 100 wide in light and 160 in dark.
+	for path, want := range map[string]float64{
+		"light/logo/box": 128, "dark/logo/box": 80, "nested/inner/logo/box": 80,
+		"slotted/held/box": 80, "resized/logo/box": 20,
+	} {
+		e := laid.Find(path)
+		if e == nil {
+			t.Fatalf("no layer %s", path)
+		}
+		if got := e.Node.NumOr("width", -1); got != want {
+			t.Errorf("%s width = %v, want %v", path, got, want)
+		}
+	}
+}

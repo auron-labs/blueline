@@ -170,77 +170,110 @@ func ReadArt(path string) (*Document, error) {
 	return d, nil
 }
 
-// artFit is how an instance of an artboard draws it: its contents moved by the
-// space left over on each axis of the instance's box.
-type artFit struct{ dx, dy float64 }
+// artFit is an instance of an artboard still to be scaled: the instance's
+// depth and the artboard's own size.
+type artFit struct {
+	depth         int
+	width, height any
+}
 
-// fitArtwork scales the expansion of an artboard to the box ref gives it: a
-// width or height alone scales by that side, both fit the artwork inside them,
-// centred. Sides given as fit_content or fill_container, or left out, do not
-// scale. It sets the side the ref leaves out.
-func (d *Document) fitArtwork(root *Expanded, ref *Node) artFit {
-	// The modes the artwork is drawn in: what surrounds the instance, then the
-	// artboard's own, then the instance's.
-	theme := d.DefaultTheme()
-	if ref.parent != nil {
-		theme = d.NodeTheme(ref.parent)
+// fitExpansion scales the artwork placed in an expanded subtree, innermost
+// first, each in the modes in force where it is shown.
+func (d *Document) fitExpansion(e *Expanded, around Theme, top bool) {
+	theme := maps.Clone(around)
+	d.applyTheme(theme, e.Node, top)
+	for _, child := range e.Children {
+		d.fitExpansion(child, theme, false)
 	}
-	d.applyTheme(theme, root.Node, false)
-	d.applyTheme(theme, ref, ref.parent == nil)
-	w, _ := d.EvalNum(root.Node, "width", theme)
-	h, _ := d.EvalNum(root.Node, "height", theme)
+	for _, fit := range e.fits {
+		d.fitArtwork(e, fit, theme)
+	}
+	e.fits = nil
+}
+
+// fitArtwork scales the expansion of an artboard to the box its instances give
+// it: a width or height alone scales by that side, both fit the artwork inside
+// them, centred. Sides given as fit_content or fill_container, or left out, do
+// not scale. It sets the side they leave out.
+func (d *Document) fitArtwork(root *Expanded, fit artFit, theme Theme) {
+	natural := func(value any) float64 {
+		n, _ := d.EvalNum(&Node{props: map[string]any{"size": value}}, "size", theme)
+		return n
+	}
+	w, h := natural(fit.width), natural(fit.height)
 	if w <= 0 || h <= 0 {
-		return artFit{}
+		return
 	}
-	wantW, hasW := d.EvalNum(ref, "width", theme)
-	wantH, hasH := d.EvalNum(ref, "height", theme)
-	hasW, hasH = hasW && wantW > 0, hasH && wantH > 0
-	var factor float64
-	var fit artFit
+	wanted := func(key string) (float64, bool) {
+		if !root.wroteBy(key, fit.depth) {
+			return 0, false
+		}
+		n, ok := d.EvalNum(root.Node, key, theme)
+		return n, ok && n > 0
+	}
+	wantW, hasW := wanted("width")
+	wantH, hasH := wanted("height")
+	var factor, dx, dy float64
 	switch {
 	case hasW && hasH:
 		factor = min(wantW/w, wantH/h)
-		fit = artFit{(wantW - w*factor) / 2, (wantH - h*factor) / 2}
+		dx, dy = (wantW-w*factor)/2, (wantH-h*factor)/2
 	case hasW:
 		factor = wantW / w
 	case hasH:
 		factor = wantH / h
 	default:
-		return artFit{}
+		return
 	}
-	d.scaleExpansion(root, factor, theme)
-	return fit
+	d.scaleExpansion(root, root, fit.depth, factor, theme)
+	if root.Node.Str("layout") != "none" {
+		return
+	}
+	// The artwork sits in the middle of the instance's box.
+	for _, child := range root.Children {
+		for key, by := range map[string]float64{"x": dx, "y": dy} {
+			if by != 0 && !child.wroteBy(key, fit.depth) {
+				child.Node.Set(key, RoundTo(child.Node.NumOr(key, 0)+by, 3))
+			}
+		}
+	}
 }
 
 // scaledLengths are the properties whose token bindings scaleExpansion reads
 // out: a bound value would not scale.
 var scaledLengths = []string{"x", "y", "width", "height", "gap", "padding", "cornerRadius", "strokeWidth", "fontSize", "letterSpacing"}
 
-// scaleExpansion scales the values of an expanded subtree. The artboard's own
-// origin is not moved: its x and y are where it sits on the art file's canvas.
-func (d *Document) scaleExpansion(e *Expanded, factor float64, theme Theme) {
+// scaleExpansion scales the values of the artwork below root. What the
+// instance at depth, or one around it, wrote is at its size already. The
+// artboard's own origin is not moved: its x and y are where it sits on the art
+// file's canvas.
+func (d *Document) scaleExpansion(root, e *Expanded, depth int, factor float64, theme Theme) {
+	// A layer the instance's override put here is at its size too.
+	if e != root && e.by > 0 && e.by <= depth {
+		return
+	}
 	n := e.Node
 	for _, key := range scaledLengths {
-		if raw, ok := n.get(key); ok && AnyVariableRef(raw, anyName) {
+		if raw, ok := n.get(key); ok && !e.wroteBy(key, depth) && AnyVariableRef(raw, anyName) {
 			n.Set(key, d.readRefs(raw, theme))
 		}
 	}
-	if raw, ok := n.get("effect"); ok && AnyVariableRef(raw, anyName) {
+	if raw, ok := n.get("effect"); ok && !e.wroteBy("effect", depth) && AnyVariableRef(raw, anyName) {
 		n.Set("effect", d.readEffectLengths(raw, theme))
 	}
 	// A stroke without a width is drawn 1 wide, which scales too.
-	if n.Has("stroke") && !n.Has("strokeWidth") {
+	if n.Has("stroke") && !n.Has("strokeWidth") && !e.wroteBy("stroke", depth) {
 		n.Set("strokeWidth", 1.0)
 	}
 	for key, v := range scaledProps(n.Type, n.props, factor) {
-		if e.Parent != nil || key != "x" && key != "y" {
+		if !e.wroteBy(key, depth) && (e != root || key != "x" && key != "y") {
 			n.Set(key, v)
 		}
 	}
 	for _, child := range e.Children {
 		t := maps.Clone(theme)
 		d.applyTheme(t, child.Node, false)
-		d.scaleExpansion(child, factor, t)
+		d.scaleExpansion(root, child, depth, factor, t)
 	}
 }
 
@@ -275,16 +308,4 @@ func (d *Document) readEffectLengths(value any, theme Theme) any {
 		return out
 	}
 	return d.readRefs(value, theme)
-}
-
-// centre moves the artwork into the middle of the instance's box.
-func (f artFit) centre(root *Expanded) {
-	if f == (artFit{}) || root.Node.Str("layout") != "none" {
-		return
-	}
-	for _, child := range root.Children {
-		n := child.Node
-		n.Set("x", RoundTo(n.NumOr("x", 0)+f.dx, 3))
-		n.Set("y", RoundTo(n.NumOr("y", 0)+f.dy, 3))
-	}
 }
