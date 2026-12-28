@@ -19,7 +19,7 @@ To use a design system's colours, attach it to the art file as you would to a de
 1. Open the design and choose **Assets**. The project's art files are listed with their artboards.
 2. Click an artboard, or drag it onto the canvas.
 
-The instance stays linked to the art file. Resizing it scales the whole drawing and keeps its aspect: in a box of another shape it sits in the middle. A width or height of **Fill** or **Fit** leaves the drawing at its own size. To recolour one instance, select a layer inside it and change its fill; the artboard and other instances keep theirs.
+The instance stays linked to the art file. A width or height given as a number scales the whole drawing and keeps its aspect; with two numbers the drawing fits inside that box and sits in the middle. **Fill** and **Fit** do not scale it, so with no number on either side it stays at its own size. To recolour one instance, select a layer inside it and change its fill; the artboard and other instances keep theirs.
 
 ## Export
 

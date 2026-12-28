@@ -204,6 +204,5 @@ func (a *editorApp) artboardPreview(id string) {
 				}
 			})
 		}
-		components.Text("Shown at 16, 32 and 64 pixels.").Style(style.FontSize(12), style.TextColor(palette.tertiary))
 	})
 }
