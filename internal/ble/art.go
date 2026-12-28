@@ -9,6 +9,7 @@ import (
 	"blueline/internal/docpath"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 )
 
@@ -66,6 +67,26 @@ func setArtboardDefaults(n *Node) {
 	if !n.Has("clip") {
 		n.Set("clip", true)
 	}
+}
+
+// CheckImportsInto fails when adding the imports to the file own would make a
+// file import itself, after which neither file would load. An import that
+// cannot be read is left for loading it to report.
+func CheckImportsInto(own string, imports map[string]string) error {
+	if own == "" {
+		return nil
+	}
+	own = docpath.Canonical(own)
+	for _, alias := range sortedKeys(imports) {
+		path := docpath.Canonical(imports[alias])
+		if path == own {
+			return fmt.Errorf("these layers use %s, so they can't go into that file itself", filepath.Base(path))
+		}
+		if lib, err := readLibraryFile(path); err == nil && lib.DependsOnSystem(own) {
+			return fmt.Errorf("these layers use %s, which already uses %s, so each would include the other", filepath.Base(path), filepath.Base(own))
+		}
+	}
+	return nil
 }
 
 // PlaceArt adds an instance of the artboard of the art file at path under
@@ -158,12 +179,19 @@ type artFit struct{ dx, dy float64 }
 // centred. Sides given as fit_content or fill_container, or left out, do not
 // scale. It sets the side the ref leaves out.
 func (d *Document) fitArtwork(root *Expanded, ref *Node) artFit {
-	natural := root.Node
-	w, h := natural.NumOr("width", 0), natural.NumOr("height", 0)
+	// The modes the artwork is drawn in: what surrounds the instance, then the
+	// artboard's own, then the instance's.
+	theme := d.DefaultTheme()
+	if ref.parent != nil {
+		theme = d.NodeTheme(ref.parent)
+	}
+	d.applyTheme(theme, root.Node, false)
+	d.applyTheme(theme, ref, ref.parent == nil)
+	w, _ := d.EvalNum(root.Node, "width", theme)
+	h, _ := d.EvalNum(root.Node, "height", theme)
 	if w <= 0 || h <= 0 {
 		return artFit{}
 	}
-	theme := d.NodeTheme(ref)
 	wantW, hasW := d.EvalNum(ref, "width", theme)
 	wantH, hasH := d.EvalNum(ref, "height", theme)
 	hasW, hasH = hasW && wantW > 0, hasH && wantH > 0
@@ -193,13 +221,12 @@ var scaledLengths = []string{"x", "y", "width", "height", "gap", "padding", "cor
 func (d *Document) scaleExpansion(e *Expanded, factor float64, theme Theme) {
 	n := e.Node
 	for _, key := range scaledLengths {
-		if raw, ok := n.get(key); ok {
-			if _, bound := VarName(raw); bound {
-				if v, err := d.Eval(raw, theme); err == nil {
-					n.Set(key, v)
-				}
-			}
+		if raw, ok := n.get(key); ok && AnyVariableRef(raw, anyName) {
+			n.Set(key, d.readRefs(raw, theme))
 		}
+	}
+	if raw, ok := n.get("effect"); ok && AnyVariableRef(raw, anyName) {
+		n.Set("effect", d.readEffectLengths(raw, theme))
 	}
 	// A stroke without a width is drawn 1 wide, which scales too.
 	if n.Has("stroke") && !n.Has("strokeWidth") {
@@ -211,8 +238,43 @@ func (d *Document) scaleExpansion(e *Expanded, factor float64, theme Theme) {
 		}
 	}
 	for _, child := range e.Children {
-		d.scaleExpansion(child, factor, theme)
+		t := maps.Clone(theme)
+		d.applyTheme(t, child.Node, false)
+		d.scaleExpansion(child, factor, t)
 	}
+}
+
+func anyName(string) bool { return true }
+
+// readRefs is value with the token references in it, in lists and maps too,
+// replaced by what they stand for in theme. One that does not resolve stays.
+func (d *Document) readRefs(value any, theme Theme) any {
+	return mapRefs(value, func(name string) (any, bool) {
+		v, err := d.Eval("$"+name, theme)
+		return v, err == nil
+	})
+}
+
+// readEffectLengths reads out the lengths of one effect or a list of them.
+// Their colours stay bound, as fills do.
+func (d *Document) readEffectLengths(value any, theme Theme) any {
+	switch t := value.(type) {
+	case []any:
+		out := make([]any, len(t))
+		for i, item := range t {
+			out[i] = d.readEffectLengths(item, theme)
+		}
+		return out
+	case map[string]any:
+		out := maps.Clone(t)
+		for _, key := range []string{"blur", "spread", "radius", "offset"} {
+			if item, ok := out[key]; ok {
+				out[key] = d.readRefs(item, theme)
+			}
+		}
+		return out
+	}
+	return d.readRefs(value, theme)
 }
 
 // centre moves the artwork into the middle of the instance's box.

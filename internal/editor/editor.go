@@ -49,6 +49,8 @@ type canvas struct {
 	viewport
 	// sh is the app the canvas is open in.
 	sh *shell
+	// path is the file the canvas edits, "" while it has none.
+	path func() string
 
 	snapOn      bool
 	shape       session.Tool // the shape tool the tool strip last showed

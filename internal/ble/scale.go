@@ -168,10 +168,20 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 		return err
 	}
 	if target := d.Reusable(ref.RefID()); target.Artboard() {
-		for key, v := range scaledProps(root.Node.Type, map[string]any{"width": root.Node.Value("width"), "height": root.Node.Value("height")}, factor) {
-			if key == "width" || key == "height" {
-				ref.Set(key, v)
+		// The artwork follows the box; what the instance overrides does not,
+		// so those lengths are scaled here.
+		theme := d.NodeTheme(ref)
+		for _, key := range []string{"width", "height"} {
+			if size, ok := d.EvalNum(root.Node, key, theme); ok {
+				ref.Set(key, RoundTo(size*factor, 3))
 			}
+		}
+		if overrides := ref.descendantsMap(); len(overrides) > 0 {
+			scaled := make(map[string]any, len(overrides))
+			for path, spec := range overrides {
+				scaled[path] = scaleOverride(spec, factor)
+			}
+			ref.Set("descendants", scaled)
 		}
 		return nil
 	}
@@ -215,6 +225,27 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 		ref.Set("descendants", all)
 	}
 	return nil
+}
+
+// scaleOverride scales the lengths a descendant override sets, including
+// those of the layers it replaces one with.
+func scaleOverride(spec any, f float64) any {
+	m, ok := spec.(map[string]any)
+	if !ok {
+		return spec
+	}
+	out := CloneValue(m).(map[string]any)
+	nodeType, _ := m["type"].(string)
+	if _, sized := m["fontSize"]; sized {
+		nodeType = "text"
+	}
+	maps.Copy(out, scaledProps(nodeType, m, f))
+	if children, ok := out["children"].([]any); ok {
+		for i, child := range children {
+			children[i] = scaleOverride(child, f)
+		}
+	}
+	return out
 }
 
 func scaledProps(nodeType string, props map[string]any, f float64) map[string]any {

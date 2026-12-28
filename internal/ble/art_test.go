@@ -117,3 +117,42 @@ func TestArtFileRoundTripAndCycles(t *testing.T) {
 		t.Error("a design was accepted as an art file")
 	}
 }
+
+// A binding kept while scaling would draw the artwork at the token's size.
+func TestPlacedArtworkScalesTokenBoundValues(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		"Logo.art.ble": `{"version":"1","blueline":{"schemaVersion":1,"art":{}},
+		 "variables":{"size":{"type":"number","value":40},"round":{"type":"number","value":4}},
+		 "children":[{"id":"mark","type":"frame","width":"$size","height":"$size","layout":"none","children":[
+		  {"id":"box","type":"rectangle","width":"$size","height":"$size","cornerRadius":["$round",0,"$round",0],
+		   "effect":[{"type":"shadow","color":"#000000","blur":"$round"}]}]}]}`,
+		"Home.ble": `{"version":"1","imports":{"art":"Logo.art.ble"},"children":[
+		 {"id":"placed","type":"ref","ref":"art:mark","width":80,"descendants":{"box":{"x":3}}}]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := readLibraryFile(filepath.Join(dir, "Home.ble"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := expandedBox(t, d, "placed")
+	radius, _ := box.Value("cornerRadius").([]any)
+	effects, _ := box.Value("effect").([]any)
+	if box.NumOr("width", 0) != 80 || len(radius) != 4 || radius[0] != 8.0 || len(effects) != 1 || effects[0].(map[string]any)["blur"] != 8.0 {
+		t.Fatalf("width %v, cornerRadius %v, effect %v", box.Value("width"), radius, effects)
+	}
+	// Scaling the instance takes what it overrides with it.
+	if err := NewWorkspace(d).EditSimple("Scale", func(d *Document) {
+		if err := d.ScaleNodes([]string{"placed"}, 2, Point{}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if x := expandedBox(t, d, "placed").NumOr("x", 0); x != 6 {
+		t.Errorf("override x = %v, want 6", x)
+	}
+}

@@ -22,7 +22,9 @@ import (
 type moveDialog struct {
 	open   bool
 	target string // name of the chosen design
-	err    string
+	// targets are the designs that can take the selection, found on opening.
+	targets []string
+	err     string
 }
 
 // moveTargets are the project's other designs the selection can move to.
@@ -42,8 +44,21 @@ func (a *editorApp) moveTargets() []string {
 
 func (a *editorApp) openMoveDialog() {
 	a.moveTo = moveDialog{open: true}
-	if targets := a.moveTargets(); len(targets) > 0 {
-		a.moveTo.target = projects.ShortPath(targets[0])
+	payload, err := a.cv.clipboardPayload()
+	if err != nil {
+		a.moveTo.err = err.Error()
+		return
+	}
+	for _, path := range a.moveTargets() {
+		if err := ble.CheckImportsInto(path, payload.Imports); err != nil {
+			a.moveTo.err = err.Error()
+			continue
+		}
+		a.moveTo.targets = append(a.moveTo.targets, path)
+	}
+	if len(a.moveTo.targets) > 0 {
+		// Only say why a design is missing when none is left to choose.
+		a.moveTo.target, a.moveTo.err = projects.ShortPath(a.moveTo.targets[0]), ""
 	}
 }
 
@@ -52,7 +67,7 @@ func (a *editorApp) moveDialogView() {
 	open := bound(func() bool { return d.open }, func(v bool) { d.open = v })
 	components.Dialog(open, components.DialogOptions{Label: "Move to design"}, func(panel ui.Element) {
 		observeChanges(panel)
-		targets := a.moveTargets()
+		targets := d.targets
 		names := make([]string, len(targets))
 		for i, path := range targets {
 			names[i] = projects.ShortPath(path)

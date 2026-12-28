@@ -472,6 +472,7 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 	sh.designs.trackCommittedText(s.WS)
 	sh.trackUndoHistory(s.WS, doc)
 	doc.OnClosed(func() { sh.designs.forget(s.WS.Doc) })
+	s.path = doc.Path
 	s.Save = doc.Save
 	s.AfterEdit = canvasAfterEdit(s, doc.Changed)
 	s.AfterReload = s.loadMissingFonts
