@@ -351,26 +351,15 @@ func (c *toolCall) withArtboardWarnings(result any, s *session.Session, had []*b
 	if removed == nil {
 		return result
 	}
-	consumers, err := c.SystemConsumers(c.filePath)
+	placements, err := c.ArtPlacements(c.filePath)
 	if err != nil {
 		slog.Warn("find designs placing a removed artboard", "path", c.filePath, "error", err)
 		return result
 	}
 	var warnings []string
-	for _, consumer := range consumers {
-		var placed []string
-		consumer.doc.EachNode(func(n *ble.Node) bool {
-			for _, alias := range consumer.aliases {
-				for _, id := range removed {
-					if n.Type == "ref" && n.RefID() == alias+":"+id && !slices.Contains(placed, id) {
-						placed = append(placed, id)
-					}
-				}
-			}
-			return true
-		})
-		if placed != nil {
-			warnings = append(warnings, fmt.Sprintf("%s places removed artboard %s and will not open once this file is saved; remove those instances, or undo the removal", projects.ShortPath(consumer.path), textfmt.List(placed)))
+	for _, p := range placements {
+		if placed := slices.DeleteFunc(p.Artboards, func(id string) bool { return !slices.Contains(removed, id) }); len(placed) > 0 {
+			warnings = append(warnings, fmt.Sprintf("%s places removed artboard %s and will not open once this file is saved; remove those instances, or undo the removal", projects.ShortPath(p.FilePath), textfmt.List(placed)))
 		}
 	}
 	if warnings == nil {

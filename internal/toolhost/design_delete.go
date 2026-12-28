@@ -138,26 +138,18 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 // CheckArtUnused fails when designs place artwork from the art file at path,
 // naming them: without the file they stop opening.
 func (h *Host) CheckArtUnused(path string) error {
-	consumers, err := h.SystemConsumers(path)
+	placements, err := h.ArtPlacements(path)
 	if err != nil {
 		return err
 	}
-	var users []string
-	for _, consumer := range consumers {
-		// The import stays after the last instance goes, so look at what the
-		// layers use.
-		_, _, imports, _ := consumer.doc.ClipboardDeps(consumer.doc.Children)
-		for _, used := range imports {
-			if docpath.Canonical(used) == docpath.Canonical(path) {
-				users = append(users, projects.ShortPath(consumer.path))
-				break
-			}
-		}
+	if placements == nil {
+		return nil
 	}
-	if users != nil {
-		return fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(path), textfmt.List(users))
+	users := make([]string, len(placements))
+	for i, p := range placements {
+		users[i] = projects.ShortPath(p.FilePath)
 	}
-	return nil
+	return fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(path), textfmt.List(users))
 }
 
 func attachedDesigns(found []projects.Design, system string) []string {

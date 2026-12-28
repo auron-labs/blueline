@@ -110,12 +110,13 @@ func TestArtworkStaysUsableByTheDesignsPlacingIt(t *testing.T) {
 	call("save", map[string]any{"filePath": art})
 	call("save", map[string]any{"filePath": f.design})
 
-	if _, err := f.deleteAs("", art); err == nil || !strings.Contains(err.Error(), "remove those instances first") {
-		t.Fatalf("delete of placed artwork: %v", err)
-	}
 	removed := call("execute", map[string]any{"filePath": art, "input": `doc.remove(doc.nodes().find(id => doc.find(id).name === "New"))`})
 	if warnings, _ := removed["warnings"].([]string); len(warnings) != 1 {
 		t.Errorf("removing a placed artboard: %v", removed)
+	}
+	// Nothing has read the design since it was saved, and it no longer loads.
+	if _, err := f.deleteAs("", art); err == nil || !strings.Contains(err.Error(), "remove those instances first") {
+		t.Fatalf("delete of placed artwork: %v", err)
 	}
 	call("execute", map[string]any{"filePath": f.design, "input": `doc.remove("` + placed["nodeId"].(string) + `")`})
 	call("save", map[string]any{"filePath": f.design})
