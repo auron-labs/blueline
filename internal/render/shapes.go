@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	mygostyle "github.com/auron-labs/mygo/style"
@@ -255,17 +254,11 @@ type textLine struct {
 // size, so a zoomed paint keeps the lines of the document.
 func wrappedLines(span ui.Span, width float32) []textLine {
 	layout := ui.ShapeRichText([]ui.Span{span}, span.Style, width)
-	units := utf16.Encode([]rune(span.Text))
-	lines := layout.Lines
-	out := make([]textLine, 0, len(lines))
-	runes, at := 0, 0
-	for _, l := range lines {
-		start, end := min(max(l.Start, at), len(units)), min(l.End, len(units))
-		runes += len(utf16.Decode(units[at:start]))
-		line := utf16.Decode(units[start:max(start, end)])
-		out = append(out, textLine{text: strings.TrimRight(string(line), " \t"), start: runes, y: l.Y, h: l.Height})
-		runes += len(line)
-		at = max(start, end)
+	out := make([]textLine, 0, len(layout.Lines))
+	// A line's Start and End index the layout's runes.
+	for _, l := range layout.Lines {
+		line := string(layout.Runes[l.Start:l.End])
+		out = append(out, textLine{text: strings.TrimRight(line, " \t"), start: l.Start, y: l.Y, h: l.Height})
 	}
 	return out
 }
