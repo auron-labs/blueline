@@ -34,12 +34,14 @@ func (a *editorApp) agentMarkdownOptions() *markdown.Options {
 			d, ok := designNamed(a.nav.designs, code)
 			return designLinkScheme + url.PathEscape(d.RelPath()), ok
 		},
-		OnLink: func(dest string) {
+		OnLink: func(dest string) bool {
 			if d, ok := designForLink(a.nav.designs, dest); ok {
 				a.openNavigationDocument(d.Path)
 			} else if ui.SafeToOpen(dest) {
 				c.OpenURL(dest)
 			}
+			// Other links stay closed: the view must not follow them itself.
+			return true
 		},
 	}
 }
