@@ -203,15 +203,21 @@ func folderDir(p Project, folder string) (root, dir string, err error) {
 // CreateDesignIn writes an empty design called name in folder, adding a number
 // when that name is taken.
 func CreateDesignIn(p Project, folder, name string) (string, error) {
-	_, dir, err := folderDir(p, folder)
-	if err != nil {
-		return "", err
-	}
 	var data strings.Builder
 	if err := ble.NewDocument().Write(&data); err != nil {
 		return "", err
 	}
-	return writeNewDesign(dir, name, []byte(data.String()))
+	return createIn(p, folder, name, []byte(data.String()))
+}
+
+// createIn writes data as a new document in folder of the project's design
+// folder, adding a number to name when the name is taken.
+func createIn(p Project, folder, name string, data []byte) (string, error) {
+	_, dir, err := folderDir(p, folder)
+	if err != nil {
+		return "", err
+	}
+	return writeNewDesign(dir, name, data)
 }
 
 // CreateFolder makes the folder name inside parent and returns its path.

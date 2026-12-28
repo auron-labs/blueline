@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -294,15 +295,19 @@ func Files(target string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var libs, designs []string
+	// What others import comes first: design systems, then art files.
+	var libs, art, designs []string
 	for _, p := range files {
-		if docpath.IsLibrary(p) {
+		switch {
+		case docpath.IsLibrary(p):
 			libs = append(libs, p)
-		} else {
+		case docpath.IsArt(p):
+			art = append(art, p)
+		default:
 			designs = append(designs, p)
 		}
 	}
-	return append(libs, designs...), nil
+	return slices.Concat(libs, art, designs), nil
 }
 
 func folderFiles(target string) ([]string, error) {

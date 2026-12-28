@@ -12,16 +12,23 @@ import (
 )
 
 // DesignRenameTarget is the path the design at from has once renamed to name,
-// given with or without the .ble extension. It is from when the name does not
-// change. A design cannot take a design system's name, and no other file may
-// be at the path.
+// given with or without the extension. It is from when the name does not
+// change. A file cannot change kind: a design cannot take a design system's or
+// an art file's name, and an art file stays one. No other file may be at the
+// path.
 func DesignRenameTarget(from, name string) (string, error) {
 	file := strings.TrimSpace(name)
-	if !docpath.IsDocument(file) {
+	switch {
+	case docpath.IsArt(from):
+		file = docpath.Title(file) + docpath.ArtExt
+	case !docpath.IsDocument(file):
 		file += docpath.DocumentExt
 	}
 	stem := file[:len(file)-len(docpath.DocumentExt)]
-	if !docpath.IsName(stem) || docpath.IsLibrary(file) && !docpath.IsLibrary(from) {
+	if docpath.IsArt(from) {
+		stem = docpath.Title(file)
+	}
+	if !docpath.IsName(stem) || docpath.IsLibrary(file) && !docpath.IsLibrary(from) || docpath.IsArt(file) && !docpath.IsArt(from) {
 		return "", fmt.Errorf("%q is not a valid design name", name)
 	}
 	target := filepath.Join(filepath.Dir(from), file)

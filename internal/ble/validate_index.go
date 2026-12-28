@@ -143,6 +143,9 @@ func (d *Document) validateHead() error {
 	if d.Blueline.SchemaVersion != BluelineSchemaVersion {
 		return fmt.Errorf("unsupported blueline schema version %d (supported: %d)", d.Blueline.SchemaVersion, BluelineSchemaVersion)
 	}
+	if d.Blueline.Art != nil && (d.Blueline.DesignSystem != nil || d.Blueline.ComponentLibrary != nil) {
+		return errors.New("an art file cannot also be a design system")
+	}
 	if err := validateComments(d.Blueline.Comments); err != nil {
 		return err
 	}
@@ -245,13 +248,13 @@ func (d *Document) checkRef(n *Node, ids, imported map[string]*Node) (*Node, err
 	if target == nil {
 		return nil, fmt.Errorf("ref %q targets missing node %q", n.ID, ref)
 	}
-	if !target.Reusable() {
+	if !target.Placeable() {
 		return nil, fmt.Errorf("ref %q targets non-reusable node %q", n.ID, ref)
 	}
 	if strings.IndexByte(ref, ':') > 0 {
 		imported[ref] = target
 	}
-	if n.Reusable() && ref == n.ID {
+	if n.Placeable() && ref == n.ID {
 		return nil, fmt.Errorf("ref %q targets itself", n.ID)
 	}
 	return target, nil
@@ -298,7 +301,7 @@ func appendRefEdges(edges [][2]string, n *Node) [][2]string {
 			edges = append(edges, [2]string{holder.ID, t})
 		}
 	}
-	if n.Reusable() {
+	if n.Placeable() {
 		for _, t := range targets {
 			edges = append(edges, [2]string{n.ID, t})
 		}

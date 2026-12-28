@@ -23,6 +23,9 @@ type BluelineMetadata struct {
 	DesignSystemAlias string                `json:"designSystemAlias,omitempty"`
 	// ComponentLibrary marks the document as a reusable component library.
 	ComponentLibrary *ComponentLibraryMetadata `json:"componentLibrary,omitempty"`
+	// Art marks the document as an art file, whose top-level frames are
+	// artboards.
+	Art *ArtMetadata `json:"art,omitempty"`
 	// Fonts are font files imported into this document, as paths relative to
 	// the document's folder.
 	Fonts    []string  `json:"fonts,omitempty"`
@@ -102,6 +105,10 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 	if p.ComponentLibrary != nil {
 		c.ComponentLibrary = p.ComponentLibrary.clone()
 	}
+	if p.Art != nil {
+		art := *p.Art
+		c.Art = &art
+	}
 	return &c
 }
 
@@ -151,6 +158,22 @@ func NewDesignSystem(title string) *Document {
 // ReadDesignSystem reads a .ble file and returns it as a design system
 // document, or an error when the file is not metadata-marked.
 func ReadDesignSystem(path string) (*Document, error) {
+	d, err := readLibraryFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if d.DesignSystem() == nil {
+		return nil, fmt.Errorf("%s is not a design system; choose a metadata-marked system document", filepath.Base(path))
+	}
+	if err := d.libraryLoadError(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// readLibraryFile parses the file at path as an import would: from its open
+// session's contents when it has unsaved edits, else from disk.
+func readLibraryFile(path string) (*Document, error) {
 	var src io.Reader
 	if contents, open := openLibraryContents(path); open {
 		src = bytes.NewReader(contents)
@@ -162,17 +185,7 @@ func ReadDesignSystem(path string) (*Document, error) {
 		defer func() { _ = f.Close() }()
 		src = f
 	}
-	d, err := Parse(src, filepath.Dir(path))
-	if err != nil {
-		return nil, err
-	}
-	if d.DesignSystem() == nil {
-		return nil, fmt.Errorf("%s is not a design system; choose a metadata-marked system document", filepath.Base(path))
-	}
-	if err := d.libraryLoadError(); err != nil {
-		return nil, err
-	}
-	return d, nil
+	return Parse(src, filepath.Dir(path))
 }
 
 func (d *Document) libraryLoadError() error {

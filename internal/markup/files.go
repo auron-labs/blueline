@@ -95,6 +95,9 @@ type Source struct {
 	Layout *ble.LaidOut
 	Box    ble.Rect
 	Roots  []*ble.Expanded
+	// AtOrigin makes an SVG's viewBox start at 0 0 instead of where Box is on
+	// the canvas.
+	AtOrigin bool
 }
 
 // Build renders src into the files of an export for opts: a Result whose

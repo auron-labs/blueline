@@ -296,6 +296,32 @@ func TestMovingADesignToAnotherFolderKeepsItsReferences(t *testing.T) {
 	}
 }
 
+func TestRenamingAnArtFileKeepsItsPlacedArtwork(t *testing.T) {
+	p := registered(t)
+	data, err := ble.NewArt().Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := writeAt(t, p, "Logo.art.ble", string(data))
+	design := writeAt(t, p, "Home.ble", `{"version":"1","imports":{"art":"Logo.art.ble"},"children":[{"type":"ref","id":"mark","ref":"art:artboard-1"}]}`)
+	to, err := DesignRenameTarget(art, "Brand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(to) != "Brand.art.ble" {
+		t.Fatalf("renamed to %s", to)
+	}
+	if err := os.Rename(art, to); err != nil {
+		t.Fatal(err)
+	}
+	if err := FollowMovedDesign(art, to); err != nil {
+		t.Fatal(err)
+	}
+	if !load(t, design).ImportsPath(to) {
+		t.Fatalf("imports %v", load(t, design).Imports)
+	}
+}
+
 func TestFolderDependentsAreTheDesignsOutsideThatUseIt(t *testing.T) {
 	p := registered(t)
 	system, err := ble.NewDesignSystem("Kit").Bytes()

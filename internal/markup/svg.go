@@ -52,14 +52,19 @@ func SVG(src Source) string {
 	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true)}
 	w.layers(src.Roots, 1)
 
+	origin, body := ble.Point{X: src.Box.X, Y: src.Box.Y}, w.body.String()
+	if src.AtOrigin && origin != (ble.Point{}) {
+		body = fmt.Sprintf("<g transform=\"translate(%s %s)\">%s</g>\n", fmtNum(-origin.X), fmtNum(-origin.Y), body)
+		origin = ble.Point{}
+	}
 	var out strings.Builder
 	fmt.Fprintf(&out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" width="%g" height="%g">`,
-		src.Box.X, src.Box.Y, src.Box.W, src.Box.H, src.Box.W, src.Box.H)
+		origin.X, origin.Y, src.Box.W, src.Box.H, src.Box.W, src.Box.H)
 	out.WriteByte('\n')
 	if w.defs.Len() > 0 {
 		out.WriteString("<defs>\n" + w.defs.String() + "</defs>\n")
 	}
-	out.WriteString(w.body.String())
+	out.WriteString(body)
 	out.WriteString("</svg>\n")
 	return out.String()
 }

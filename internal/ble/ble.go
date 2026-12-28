@@ -500,11 +500,11 @@ func (d *Document) FindLocal(id string) *Node {
 	return nil
 }
 
-// Reusable returns the component origin node for an id, following
-// library aliases.
+// Reusable returns the node an instance of id copies, a component or an
+// artboard, following library aliases.
 func (d *Document) Reusable(id string) *Node {
 	n := d.Find(id)
-	if n != nil && n.Reusable() {
+	if n != nil && n.Placeable() {
 		return n
 	}
 	return nil
@@ -662,11 +662,9 @@ func readAll(r io.Reader) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
-	data, err := readAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("read document: %w", err)
-	}
+// ParseUnlinked reads a document without loading what it imports or
+// validating it, to rewrite the files it names once one of them has moved.
+func ParseUnlinked(data []byte, dir string) (*Document, error) {
 	raw, layers, err := decodeDocument(data)
 	if err != nil {
 		return nil, err
@@ -681,6 +679,18 @@ func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *D
 		dir:       dir,
 	}
 	d.attach()
+	return d, nil
+}
+
+func parseDocument(r io.Reader, dir string, importing map[string]bool, cached *Document) (*Document, error) {
+	data, err := readAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("read document: %w", err)
+	}
+	d, err := ParseUnlinked(data, dir)
+	if err != nil {
+		return nil, err
+	}
 	if err := d.loadLibrariesFrom(importing, cached); err != nil {
 		return nil, err
 	}
@@ -1424,11 +1434,11 @@ func (d *Document) validate(changed map[*Node]bool) error {
 	return err
 }
 
-// componentOwner returns the nearest reusable ancestor (the component
-// that would include this node when instantiated).
+// componentOwner returns the nearest ancestor an instance can target (what
+// would include this node when instantiated).
 func (n *Node) componentOwner() *Node {
 	for p := n.parent; p != nil; p = p.parent {
-		if p.Reusable() {
+		if p.Placeable() {
 			return p
 		}
 	}
@@ -1441,6 +1451,9 @@ func (d *Document) AddChild(parent *Node, n *Node) {
 	d.touch()
 	if n.ID == "" {
 		n.ID = d.NewID(n.Type)
+	}
+	if parent == nil && n.Type == "frame" && d.Art() != nil {
+		setArtboardDefaults(n)
 	}
 	d.recordAttach(parent, n)
 	n.attachTo(d, parent)

@@ -460,6 +460,10 @@ func (o *origins) expandRef(d *Document, ref *Node) *Expanded {
 		return nil
 	}
 	root.Node.ID = ref.ID
+	var fit artFit
+	if target := o.find(d, ref.RefID()); target.Artboard() {
+		fit = d.fitArtwork(root, ref)
+	}
 	for k, v := range ref.props {
 		switch k {
 		case "ref", "descendants", "type", "children":
@@ -467,6 +471,7 @@ func (o *origins) expandRef(d *Document, ref *Node) *Expanded {
 			root.Node.Set(k, v)
 		}
 	}
+	fit.centre(root)
 	o.applyDescendants(d, root, ref)
 	return root
 }

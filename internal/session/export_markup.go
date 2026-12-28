@@ -17,6 +17,22 @@ func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Sourc
 	return markup.Source{Doc: s.Doc, Layout: s.Layout(), Box: box, Roots: roots}
 }
 
+// NodeSVG is one layer and what it holds as an SVG document whose viewBox is
+// the layer's box at 0 0. nodeID may be "instanceId/path".
+func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
+	e := s.Layout().Find(nodeID)
+	if e == nil {
+		return nil, fmt.Errorf("no node %q; for a node inside an instance use \"instanceId/path\"", nodeID)
+	}
+	box := s.Layout().Boxes.At(e)
+	if box.W <= 0 || box.H <= 0 {
+		return nil, fmt.Errorf("node %q has no size to export", nodeID)
+	}
+	src := s.markupSource(box, []*ble.Expanded{e})
+	src.AtOrigin = true
+	return []byte(markup.SVG(src)), nil
+}
+
 // buildMarkup renders the selection (the whole design when nothing is
 // selected) into the files for opts.
 func (s *Session) buildMarkup(opts markup.Options) (*markup.Result, error) {

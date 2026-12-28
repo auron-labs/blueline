@@ -12,6 +12,9 @@ func TestReportCountsLinksAndLeavesOutAnnotations(t *testing.T) {
 	p.write(t, ".blueline/More.ble", `{"version":"1","children":[
 		{"id":"settings","type":"frame","name":"Settings","width":100,"height":100},
 		{"id":"caption","type":"text","content":"A note"}]}`)
+	// Artwork is not a screen waiting to be built.
+	p.write(t, ".blueline/Logo.art.ble", `{"version":"1","blueline":{"schemaVersion":1,"art":{}},"children":[
+		{"id":"mark","type":"frame","width":64,"height":64}]}`)
 	p.mark(t, "button", "src/Button.tsx")
 	p.mark(t, "home", "src/Button.tsx")
 	p.write(t, "src/Button.tsx", "changed\n")

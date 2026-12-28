@@ -22,7 +22,8 @@ import (
 // factor about anchor (document coordinates). Nodes placed by a layout
 // keep their slot; only their size and contents scale. Instances scale
 // their expansion through descendant overrides, leaving the component
-// untouched. A node whose ancestor is also listed is scaled with that
+// untouched; an instance of an artboard scales its contents with its box, so
+// only its width and height change. A node whose ancestor is also listed is scaled with that
 // ancestor. meas sizes text for the layout that positions the nodes.
 func (d *Document) ScaleNodes(ids []string, factor float64, anchor Point, meas Measurer) error {
 	if factor <= 0 || !finite(factor) {
@@ -165,6 +166,14 @@ func (d *Document) scaleInstance(ref *Node, factor float64) error {
 	root, err := d.instanceRoot(ref)
 	if err != nil {
 		return err
+	}
+	if target := d.Reusable(ref.RefID()); target.Artboard() {
+		for key, v := range scaledProps(root.Node.Type, map[string]any{"width": root.Node.Value("width"), "height": root.Node.Value("height")}, factor) {
+			if key == "width" || key == "height" {
+				ref.Set(key, v)
+			}
+		}
+		return nil
 	}
 	own := scaledProps(root.Node.Type, root.Node.props, factor)
 	// The ref's position is placed by the caller; descendants of the

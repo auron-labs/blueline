@@ -436,7 +436,7 @@ func measureProject(dir string) (*runMetrics, error) {
 		if d.Err != nil {
 			return nil, fmt.Errorf("%s: %w", d.Path, d.Err)
 		}
-		if d.System || d.Library {
+		if d.System || d.Library || d.Art {
 			continue
 		}
 		s, err := session.Load(d.Path)

@@ -106,6 +106,11 @@ func retarget(doc *ble.Document, oldDir, newDir string, moved func(string) (stri
 func retargetedFile(file, oldDir, newDir string, moved func(string) (string, bool)) ([]byte, error) {
 	doc, err := designfile.Load(file)
 	if err != nil {
+		// A design whose instances need the file that moved no longer loads,
+		// though its names can still be rewritten.
+		doc, err = loadUnlinked(file)
+	}
+	if err != nil {
 		slog.Warn("references not updated in a design that does not load", "path", file, "error", err)
 		return nil, nil
 	}
@@ -117,6 +122,14 @@ func retargetedFile(file, oldDir, newDir string, moved func(string) (string, boo
 		return nil, fmt.Errorf("encode %s: %w", file, err)
 	}
 	return data, nil
+}
+
+func loadUnlinked(file string) (*ble.Document, error) {
+	data, err := os.ReadFile(file) //nolint:gosec // G304: a design of the project
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", file, err)
+	}
+	return ble.ParseUnlinked(data, filepath.Dir(file))
 }
 
 func rewriteFile(file string, data []byte) error {
