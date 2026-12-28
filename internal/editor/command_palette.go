@@ -119,7 +119,7 @@ func (w *editorWindow) paletteSources() (found []paletteProject, files []palette
 		found = append(found, project)
 		for _, e := range entries {
 			files = append(files, paletteFile{
-				project: p.Name, folder: projects.ParentFolder(e.rel), name: e.name, path: e.path, system: e.system,
+				project: p.Name, folder: projects.ParentFolder(e.rel), name: e.name, path: e.path, kind: e.kind,
 				modified: e.modified, app: e.app, unsaved: e.app != nil && e.app.doc.State().Edited,
 			})
 		}
@@ -440,8 +440,11 @@ func paletteFileContent(r paletteRow) {
 	p := palette
 	file := r.file
 	icon := lucide.LayoutTemplate()
-	if file.system {
+	switch file.kind { //nolint:exhaustive // only files that are not designs differ
+	case navSystem:
 		icon = lucide.Palette()
+	case navArt:
+		icon = lucide.PenTool()
 	}
 	ui.Row().Style(style.Width(24), style.Height(24), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		navIcon(icon, 16)
@@ -457,8 +460,11 @@ func paletteFileContent(r paletteRow) {
 		if file.folder != "" {
 			places = append(places, strings.Split(file.folder, "/")...)
 		}
-		if file.system {
+		switch file.kind { //nolint:exhaustive // only files that are not designs differ
+		case navSystem:
 			places = append(places, "Design system")
+		case navArt:
+			places = append(places, "Art")
 		}
 		ui.Row().Style(style.MaxWidth(style.Fill), style.Gap(4), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
 			for i, place := range places {

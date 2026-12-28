@@ -381,13 +381,15 @@ func (sh *shell) followDesignMove(doc *mygo.Document[*ble.Document], from string
 			}
 		}
 	}
-	if filepath.Dir(from) == filepath.Dir(st.Path) {
+	// Designs name an art file by its file name, so a rename alone breaks them.
+	if filepath.Dir(from) == filepath.Dir(st.Path) && !docpath.IsArt(st.Path) {
 		return
 	}
 	// Relative references changed meaning. They are rewritten on disk, which
 	// documents then read again, so those rewritten must not be newer in
-	// memory: this design, and for a design system the designs that import it.
-	system := docpath.IsLibrary(st.Path)
+	// memory: this design, and for a design system or art file the designs that
+	// import it.
+	system := docpath.IsLibrary(st.Path) || docpath.IsArt(st.Path)
 	for _, open := range sh.documents() {
 		importer := system && inProject && (projects.Project{Path: root}).Contains(open.Path())
 		if (open != doc && !importer) || !open.State().Edited {

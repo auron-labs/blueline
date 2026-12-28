@@ -196,7 +196,7 @@ func (a *editorApp) designSummary(view issueView) {
 	errs, warns := findingCounts(view.findings)
 	system := a.systemName()
 	if errs+warns == 0 {
-		checked := "Checked " + textfmt.Count(s.Doc.ScreenCount(), "screen", "screens")
+		checked := "Checked " + screenCount(s.Doc, s.Doc.ScreenCount())
 		if system != "" {
 			checked += " against " + system
 		}

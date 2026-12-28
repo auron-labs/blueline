@@ -71,8 +71,11 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 	export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })
 	export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
 	export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
-	m.Separator()
-	m.Item("Save copy as .lib.ble").OnClick(act(a.saveLibrary))
+	// Artwork is placed in designs, not used as a component library.
+	if !a.isArt() {
+		m.Separator()
+		m.Item("Save copy as .lib.ble").OnClick(act(a.saveLibrary))
+	}
 }
 
 // htmlExportMenu lists the HTML export choices: plain CSS or Tailwind, as one

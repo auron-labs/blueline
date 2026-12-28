@@ -80,6 +80,9 @@ func optionName(value string) string {
 // changes: its layout, what only its kind has, its appearance and then paint.
 func (a *editorApp) nodeInspector(e *ble.Expanded) {
 	a.layerHeader(e)
+	if n := a.cv.DocNode(e); n != nil && n.Artboard() {
+		a.artboardPreview(n.ID)
+	}
 	a.layoutSection(e)
 	a.overridesSection(e)
 	a.slotSection(e)

@@ -137,18 +137,29 @@ func (a *editorApp) activeProject() *projects.Project {
 }
 
 func (a *editorApp) newNavigationDocument() {
-	if a.nav.creating {
+	if a.activeProject() == nil {
+		a.cv.sh.docs.New()
 		return
 	}
+	a.newNavigationFile(projects.CreateDesignIn)
+}
+
+// newNavigationArt adds an art file to the open design's project and opens it.
+func (a *editorApp) newNavigationArt() {
+	a.newNavigationFile(func(p projects.Project, folder, name string) (string, error) {
+		return projects.CreateArt(p, folder, name, "")
+	})
+}
+
+func (a *editorApp) newNavigationFile(create func(p projects.Project, folder, name string) (string, error)) {
 	p := a.activeProject()
-	if p == nil {
-		a.cv.sh.docs.New()
+	if a.nav.creating || p == nil {
 		return
 	}
 	a.nav.creating = true
 	project := *p
-	inBackground(onWindow(a.win), "editorApp.newNavigationDocument", func() func() {
-		path, err := projects.CreateDesignIn(project, "", "Untitled")
+	inBackground(onWindow(a.win), "editorApp.newNavigationFile", func() func() {
+		path, err := create(project, "", "Untitled")
 		return func() {
 			if a.nav.closed {
 				return

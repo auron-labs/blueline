@@ -92,7 +92,7 @@ func (m *assetsModel) tokenCount() int {
 
 // empty tells that the Components view has nothing to show but a way to start.
 func (m *assetsModel) empty() bool {
-	return !m.a.assetsTab.tokens && m.componentCount() == 0 && !slices.ContainsFunc(m.groups.Get(), func(g componentGroup) bool { return g.library != nil })
+	return !m.a.assetsTab.tokens && m.componentCount() == 0 && len(m.a.artFiles()) == 0 && !slices.ContainsFunc(m.groups.Get(), func(g componentGroup) bool { return g.library != nil })
 }
 
 func (a *editorApp) assets() {
@@ -404,7 +404,7 @@ func (a *editorApp) componentGroups() []componentGroup {
 	}
 	for _, alias := range slices.Sorted(maps.Keys(doc.Imports)) {
 		lib := doc.Library(alias)
-		if lib == nil || alias == systemAlias {
+		if lib == nil || alias == systemAlias || lib.Art() != nil {
 			continue
 		}
 		out = append(out, componentGroup{
@@ -539,6 +539,7 @@ func (a *editorApp) assetComponents(m *assetsModel) {
 			return fmt.Sprintf("%d of %d components match", v.matched, v.total)
 		})).Style(mygostyle.Padding(12, 8, 0))
 	}, a.vendoredLibraryUses)
+	a.assetArtwork()
 }
 
 // componentGroupSection is one group of the Components view, found in view by key.
@@ -621,7 +622,7 @@ func (a *editorApp) componentRow(item componentItem, label string, indent float3
 			components.Text(item.name).Style(mygostyle.FontSize(13), mygostyle.TextColor(ink), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.SingleLine(true))
 			components.Icon(lucide.Plus()).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(p.muted), mygostyle.Opacity(0), mygostyle.GroupHover(mygostyle.Opacity(1)))
 		})
-		place.Drag("component:" + item.id)
+		place.Drag(componentDrag + item.id)
 		place.OnClick(func() {
 			a.placeComponent(item.id)
 		})

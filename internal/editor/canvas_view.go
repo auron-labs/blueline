@@ -8,7 +8,6 @@ import (
 	"blueline/internal/render"
 	"blueline/internal/session"
 	"math"
-	"strings"
 
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -63,18 +62,14 @@ func (a *editorApp) canvas() {
 				el.Focus()
 			}
 		})
-		// dropping a dragged component inserts an instance at the point
+		// Dropping a row dragged from the Assets tab places it at the point.
 		el.OnDrop(func(v string, at ui.Point) {
-			id, ok := strings.CutPrefix(v, "component:")
-			if !ok || a.cv.Doc.Reusable(id) == nil {
-				return
-			}
 			pt := ble.Point{X: 60, Y: 60}
 			if x, y, inside := el.WindowToLocal(at.X, at.Y); inside {
 				dp, o := a.cv.toDoc(ble.Point{X: float64(x), Y: float64(y)}), a.cv.drawOrigin()
 				pt = dp.Sub(o)
 			}
-			a.cv.insertInstanceID(id, pt)
+			a.dropAsset(v, pt)
 		})
 		// The canvas draws what the editor holds: paint again as it changes.
 		ui.Effect(func() {
