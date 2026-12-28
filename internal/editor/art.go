@@ -11,7 +11,6 @@ import (
 	"blueline/internal/render"
 	"blueline/internal/textfmt"
 	"context"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -76,7 +75,7 @@ func (s *canvas) warnOfRemovedArtboards() {
 		}
 	}
 	if users != nil {
-		s.artboards.warning = fmt.Sprintf("%s will not open once this file is saved, until you put the artboard back or stop placing it there", textfmt.List(users))
+		s.artboards.warning = textfmt.List(users) + " will not open once this file is saved, until you put the artboard back or stop placing it there"
 		s.Status = s.artboards.warning
 	}
 }
