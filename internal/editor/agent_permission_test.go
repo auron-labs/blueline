@@ -303,8 +303,11 @@ func TestNotifiesWhenAppIsInBackground(t *testing.T) {
 	}
 }
 
-func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
+func TestBadgeCountsAlertsUntilAWindowIsFocused(t *testing.T) {
 	p := newPermissionPanel(t)
+	t.Cleanup(p.a.cv.sh.watchActivation())
+	win := mygo.NewWindow(mygo.WindowOptions{})
+	t.Cleanup(win.Close)
 	fakeNotifications(p.a.cv.sh, true)
 	p.ask(context.Background(), agent.Permission{Title: "Run ls"})
 	p.pump(t)
@@ -312,9 +315,9 @@ func TestBadgeCountsAlertsUntilTheAppIsActive(t *testing.T) {
 	if got := apptest.Badge(); got != "2" {
 		t.Fatalf("badge=%q, want 2", got)
 	}
-	p.a.cv.sh.clearAgentBadge()
+	win.Focus()
 	if got := apptest.Badge(); got != "" {
-		t.Fatalf("badge=%q after the app became active", got)
+		t.Fatalf("badge=%q after a window gained focus", got)
 	}
 }
 
