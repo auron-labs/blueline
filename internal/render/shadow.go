@@ -185,7 +185,7 @@ type castKey struct {
 	colour  s.Color
 }
 
-// castShadow is the image of a worked-out shadow: at is where it goes relative
+// castShadow is the image of a worked-out shadow or noise mask: at is where it goes relative
 // to the layer's box, and tint what it is drawn with.
 type castShadow struct {
 	image *ui.Bitmap
@@ -249,10 +249,6 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 		draw(done)
 		return
 	}
-	// Made here so that the offscreen paints below share it.
-	if st.cast == nil {
-		st.cast = map[castKey]castShadow{}
-	}
 	// keep draws the finished image over at, and keeps it for the other
 	// shadows that include this one.
 	keep := func(cv *ui.Canvas, at ble.Rect, tint s.Color) {
@@ -261,26 +257,13 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 		draw(done)
 	}
 
-	// canvas returns the one for stage n of this effect. A canvas shows what
-	// was drawn into it last, so one that covers only what shows is not kept:
-	// another part of the frame may paint another part of the layer.
+	// canvas returns the one for stage n of this effect. Layer stages count
+	// down from -1.
 	canvas := func(n, w, h int) *ui.Canvas {
-		if !g.whole {
-			return ui.NewCanvas(w, h)
-		}
-		// Layer stages count down from -1.
-		return st.layerCanvas(e, -(i*shadowStages + n), w, h)
+		return st.gridCanvas(e, -(i*shadowStages + n), g.whole, w, h)
 	}
 	source := canvas(shadowSource, g.w, g.h)
-	// The boxes move to the canvas rather than the painter: it rasterises a
-	// path under a transform in tiles, whose seams show.
-	nested := st.offscreen(e, -(i*shadowStages + shadowSource), g.density)
-	nested.bare = e
-	nested.inSource = true
-	nested.once = st.once || !g.whole
-	nested.boxes = st.boxes.Shifted(-g.area.X, -g.area.Y)
-	moved := ble.Rect{X: box.X - g.area.X, Y: box.Y - g.area.Y, W: box.W, H: box.H}
-	source.Draw(p, func(cp *ui.Painter) { nested.body(cp, e, moved, style, 1) })
+	st.paintSource(p, source, e, box, style, -(i*shadowStages + shadowSource), g)
 
 	// A crisp black drop shadow is the layer itself, tinted: the painter does
 	// that without a shader.
@@ -348,6 +331,34 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 		shadowPass.Draw(cp, ui.Rect{W: float32(g.w), H: float32(g.h)}, options)
 	})
 	keep(coloured, at, s.Color{})
+}
+
+// gridCanvas returns the canvas of stage for e's effects. A canvas shows what
+// was drawn into it last, so one that covers only what shows (not whole) is
+// not kept: another part of the frame may paint another part of the layer.
+func (st *drawState) gridCanvas(e *ble.Expanded, stage int, whole bool, w, h int) *ui.Canvas {
+	if !whole {
+		return ui.NewCanvas(w, h)
+	}
+	return st.layerCanvas(e, stage, w, h)
+}
+
+// paintSource draws into source, on the pixels of g, what e paints without its
+// own effects. stage keys the layers painted inside it. It makes st.cast, which
+// the paints inside share.
+func (st *drawState) paintSource(p *ui.Painter, source *ui.Canvas, e *ble.Expanded, box ble.Rect, style *nodeStyle, stage int, g shadowGrid) {
+	if st.cast == nil {
+		st.cast = map[castKey]castShadow{}
+	}
+	// The boxes move to the canvas rather than the painter: it rasterises a
+	// path under a transform in tiles, whose seams show.
+	nested := st.offscreen(e, stage, g.density)
+	nested.bare = e
+	nested.inSource = true
+	nested.once = st.once || !g.whole
+	nested.boxes = st.boxes.Shifted(-g.area.X, -g.area.Y)
+	moved := ble.Rect{X: box.X - g.area.X, Y: box.Y - g.area.Y, W: box.W, H: box.H}
+	source.Draw(p, func(cp *ui.Painter) { nested.body(cp, e, moved, style, 1) })
 }
 
 // blurShadow draws the alpha of source into result, blurred by sigma pixels

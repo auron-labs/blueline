@@ -174,6 +174,20 @@ func TestInstanceEffectRemovalOverridesWithAnEmptyList(t *testing.T) {
 	}
 }
 
+func TestNoiseDensityIsEditedAsAPercentage(t *testing.T) {
+	s := effectsSession(t)
+	tt := inspectEffects(s, "card")
+	if err := chooseAdd(tt, "Noise"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	typeInto(t, tt, "Effect density", "20")
+	want := `{"color":"#00000040","density":0.2,"size":1,"type":"noise"}`
+	if got := effectJSON(t, s, "card"); got != want {
+		t.Errorf("noise = %s, want %s", got, want)
+	}
+}
+
 // typeInto replaces the text of the number input with the given label.
 func typeInto(t *testing.T, tt *ui.Tester, label, text string) {
 	t.Helper()

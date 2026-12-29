@@ -317,6 +317,14 @@ func scaleSize(v any, f float64) any {
 	return name + "(" + strconv.FormatFloat(RoundTo(kw.fallback*f, 3), 'f', -1, 64) + ")"
 }
 
+// effectLengths are the keys of an effect that hold lengths.
+func effectLengths(effect map[string]any) []string {
+	if EffectKind(effect) == EffectNoise {
+		return []string{"size"}
+	}
+	return []string{"blur", "spread", "radius", "offset"}
+}
+
 func scaleEffects(v any, f float64) any {
 	switch t := v.(type) {
 	case []any:
@@ -327,7 +335,10 @@ func scaleEffects(v any, f float64) any {
 		return out
 	case map[string]any:
 		out := CloneValue(t).(map[string]any)
-		for _, key := range []string{"blur", "spread", "radius", "offset"} {
+		if _, sized := out["size"]; !sized && EffectKind(t) == EffectNoise {
+			out["size"] = 1.0 // the default grain scales too
+		}
+		for _, key := range effectLengths(t) {
 			if item, ok := out[key]; ok {
 				out[key] = scaleLengths(item, f)
 			}

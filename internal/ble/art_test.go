@@ -8,7 +8,7 @@ import (
 
 const artFixture = `{"version":"1","blueline":{"schemaVersion":1,"art":{}},"children":[
  {"id":"mark","type":"frame","width":100,"height":50,"layout":"none","clip":true,"children":[
-  {"id":"box","type":"rectangle","x":10,"y":10,"width":40,"height":30,"cornerRadius":4,"fill":"#111111","stroke":"#222222"}]}]}`
+  {"id":"box","type":"rectangle","x":10,"y":10,"width":40,"height":30,"cornerRadius":4,"fill":"#111111","stroke":"#222222","effect":{"type":"noise"}}]}]}`
 
 // artDesign writes artFixture and a design beside it that imports it, holding
 // a component and the refs given.
@@ -61,6 +61,9 @@ func TestPlacedArtworkScalesToItsBoxBeforeOverrides(t *testing.T) {
 	want("wide", "x", 20)
 	want("wide", "cornerRadius", 8)
 	want("wide", "strokeWidth", 2)
+	if got := marshal(t, expandedBox(t, ws.Doc, "wide").Value("effect")); got != `{"size":2,"type":"noise"}` {
+		t.Errorf("wide effect = %s, want the grain scaled", got)
+	}
 	// A box of another shape centres the drawing.
 	want("square", "width", 80)
 	want("square", "y", 70)

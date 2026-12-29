@@ -1,7 +1,7 @@
 package render
 
-// effects.go paints a node's `effect` list: drop and inner shadows,
-// background blur and layer blur. Blur radii are read as Skia and Figma do,
+// effects.go paints a node's `effect` list: drop and inner shadows, noise
+// (noise.go), background blur and layer blur. Blur radii are read as Skia and Figma do,
 // the radius being twice the Gaussian's standard deviation.
 
 import (
@@ -63,12 +63,17 @@ func (st *drawState) shadow(m map[string]any, t ble.Theme) Shadow {
 	if o, ok := m["offset"].(map[string]any); ok {
 		sh.X, sh.Y = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
 	}
+	sh.Color = st.effectColor(m, t)
+	return sh
+}
+
+// effectColor is the colour of a shadow or noise effect.
+func (st *drawState) effectColor(m map[string]any, t ble.Theme) s.Color {
 	c, ok := EvalColor(st.d, cmp.Or(m["color"], ble.DefaultShadowColor), t)
 	if !ok {
-		c = s.RGBA(0, 0, 0, 0.2510)
+		return s.RGBA(0, 0, 0, 0.2510)
 	}
-	sh.Color = c
-	return sh
+	return c
 }
 
 func (st *drawState) shadows(n *ble.Node, t ble.Theme) []Shadow {
@@ -92,8 +97,8 @@ func LayerBlurSigma(d *ble.Document, n *ble.Node, t ble.Theme) float64 {
 }
 
 // effects paints the node's drop shadows and background blur, which sit under
-// its fill (inner false), or its inner shadows, which sit over it (inner
-// true). box is the node's box in document units. Layer blur is applied to the
+// its fill (inner false), or its inner shadows and noise, which sit over it
+// (inner true). box is the node's box in document units. Layer blur is applied to the
 // whole node by blurredLayer.
 func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *nodeStyle, opacity float32, inner bool) {
 	n, t := e.Node, style.theme
@@ -122,6 +127,12 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style
 		case ble.EffectBackgroundBlur:
 			if !inner {
 				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t))
+			}
+		case ble.EffectNoise:
+			if inner {
+				g := st.grain(m, t, i)
+				g.colour = WithAlpha(g.colour, opacity)
+				st.noise(p, e, box, style, g, r, float32(radius))
 			}
 		case ble.EffectShader:
 			if inner {

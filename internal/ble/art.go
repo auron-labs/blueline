@@ -300,7 +300,7 @@ func (d *Document) readEffectLengths(value any, theme Theme) any {
 		return out
 	case map[string]any:
 		out := maps.Clone(t)
-		for _, key := range []string{"blur", "spread", "radius", "offset"} {
+		for _, key := range effectLengths(t) {
 			if item, ok := out[key]; ok {
 				out[key] = d.readRefs(item, theme)
 			}

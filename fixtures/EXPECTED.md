@@ -46,6 +46,18 @@ checks layout against `golden/` and rendering against `rendered/`, and
   triangle.
 - `clipped` keeps its own drop shadow although it clips its content.
 
+## noise.ble
+
+- Grain stays inside each layer's paint: the card's rounded box, the ellipses,
+  the path, the glyphs and the group's two shapes. The group's shadow is cast
+  by the grained shapes, the path's by the path alone.
+- `sheet` has no fill: its grain lies over the two layers under it, inside its
+  own rounded box.
+- `ball` stacks a dark and a light grain on different cells.
+- `glass` has a translucent fill, so its grain is faint as the fill is.
+- `turned` rotates with its grain.
+- `fine` has cells under a pixel: an even grey.
+
 ## components.ble
 
 - `save-alert` resolves: message text replaced; ok-button/label "Save";

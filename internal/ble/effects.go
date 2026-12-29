@@ -14,6 +14,7 @@ const (
 	EffectLayerBlur      = "layer_blur"
 	EffectBackgroundBlur = "background_blur"
 	EffectShader         = "shader"
+	EffectNoise          = "noise"
 )
 
 // EffectList is FillList for an effect value.
@@ -58,6 +59,8 @@ func NewEffect(kind string) map[string]any {
 		return map[string]any{"type": "blur", "radius": 8.0}
 	case EffectBackgroundBlur:
 		return map[string]any{"type": "background_blur", "radius": 8.0}
+	case EffectNoise:
+		return map[string]any{"type": "noise", "size": 1.0, "density": 0.5, "color": DefaultShadowColor}
 	}
 	return map[string]any{
 		"type": "shadow", "shadowType": "outer",
@@ -66,33 +69,37 @@ func NewEffect(kind string) map[string]any {
 }
 
 // ConvertEffect turns an effect into another kind, keeping what the two
-// share: visibility, a shadow's offset and colour, and the blur amount.
+// share: visibility, a shadow's offset, the colour of a shadow or noise, and
+// the blur amount.
 func ConvertEffect(effect any, kind string) map[string]any {
 	out := NewEffect(kind)
 	src, _ := effect.(map[string]any)
-	if v, ok := src["enabled"]; ok {
-		out["enabled"] = v
+	from := EffectKind(effect)
+	keep := func(key string) {
+		if v, ok := src[key]; ok {
+			out[key] = CloneValue(v)
+		}
+	}
+	keep("enabled")
+	colored := func(k string) bool { return IsShadowKind(k) || k == EffectNoise }
+	if colored(from) && colored(kind) {
+		keep("color")
+	}
+	if IsShadowKind(from) && IsShadowKind(kind) {
+		keep("offset")
 	}
 	var amount any
-	switch EffectKind(effect) {
+	switch from {
 	case EffectDropShadow, EffectInnerShadow:
 		amount = src["blur"]
-		if IsShadowKind(kind) {
-			for _, key := range []string{"offset", "color"} {
-				if v, ok := src[key]; ok {
-					out[key] = CloneValue(v)
-				}
-			}
-		}
 	case EffectLayerBlur, EffectBackgroundBlur:
 		amount = src["radius"]
 	}
-	if amount == nil {
-		return out
-	}
-	if IsShadowKind(kind) {
+	switch {
+	case amount == nil:
+	case IsShadowKind(kind):
 		out["blur"] = amount
-	} else {
+	case kind == EffectLayerBlur || kind == EffectBackgroundBlur:
 		out["radius"] = amount
 	}
 	return out

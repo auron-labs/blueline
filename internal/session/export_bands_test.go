@@ -26,6 +26,7 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 		"shadow":          `{"type":"drop_shadow","offset":{"x":0,"y":8},"blur":20,"color":"#00000080"}`,
 		"layer blur":      `{"type":"layer_blur","radius":12}`,
 		"background blur": `{"type":"background_blur","radius":12}`,
+		"noise":           `{"type":"noise","size":1.5,"color":"#000000"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			var rows strings.Builder

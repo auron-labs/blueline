@@ -168,7 +168,7 @@ func TestCompareFixtures(t *testing.T) {
 		"nested-frame.ble", "components.ble", "layout-flex.ble",
 		"text-typography.ble", "appearance.ble", "themes.ble",
 		"imports.ble", "exports.ble", "browser-node.ble",
-		"script-node.ble", "shadows.ble",
+		"script-node.ble", "shadows.ble", "noise.ble",
 		"romlin.lib.ble", "romlin.ble",
 	}
 	update := os.Getenv("UPDATE_GOLDEN") == "1"

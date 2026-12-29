@@ -601,6 +601,8 @@ func (b *htmlBuilder) transform(el *htmlElem, x ble.Transform) {
 	el.set("transform", strings.Join(parts, " "))
 }
 
+// effects writes n's shadows and blurs as CSS. Noise and shader effects have no
+// CSS form and are left out.
 func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 	var boxShadows, dropShadows, textShadows, filters, backdrop []string
 	for _, eff := range ble.EffectList(n.Value("effect")) {

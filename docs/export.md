@@ -21,7 +21,7 @@ Comment pins, slot hatching and agent highlights are editor chrome. They never a
 
 Text is saved as shapes, so a wordmark looks the same on a machine without its font. It stays editable text, drawn with the viewer's own fonts, when Blueline has no font file for it: text with no font family, which uses the system font, and characters the font lacks, such as emoji.
 
-Drop shadows, inner shadows and layer blur are saved in SVG as filters. Background blur is left out.
+Drop shadows, inner shadows and layer blur are saved in SVG as filters. Background blur and noise are left out.
 
 ## Export selected layers
 
@@ -57,6 +57,8 @@ Each top-level frame is a slide. In the **Export…** menu:
 | **Tailwind React file…** | React components with Tailwind classes in one `.tsx` file. |
 
 The last item in the menu sets how images are written. **Images: embedded in the page** puts them inside the file. Choose it to switch to **Images: copied to assets/**, which writes them beside the page.
+
+HTML and React leave noise effects out.
 
 ## Copy to the clipboard
 
