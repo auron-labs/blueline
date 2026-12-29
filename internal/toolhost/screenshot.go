@@ -87,9 +87,7 @@ func (c *toolCall) screenshot() (any, error) {
 	}
 	// The view's own layout names the fonts a breakpoint asks for.
 	c.loadRemoteAssets(view)
-	var data []byte
-	var info map[string]any
-	c.onMain(func() { data, info, err = view.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
+	data, info, err := view.ScreenshotPNG(c.onMain, nodeID, p.Scale, region, p.Theme)
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}
