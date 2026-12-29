@@ -305,7 +305,7 @@ func commandHint(c designCommand, selected int, whole string) slashHint {
 	switch {
 	case c.group == reviewGroup:
 		return slashHint{lucide.MessageSquare(), "Comments on " + target}
-	case c.verb == "variants" || c.verb == "adapt":
+	case c.verb == "variants":
 		return slashHint{lucide.PencilLine(), "Builds beside " + target}
 	case c.verb == "states":
 		return slashHint{lucide.PencilLine(), "Adds states for " + target}

@@ -15,7 +15,7 @@ A breakpoint is how one screen adapts to less space. The layer tree is the deskt
 
 ## Overriding
 
-`doc.set(layerId, property, value, {breakpoint})` sets a property at one breakpoint; `null` removes the override. `doc.applyTextStyle(id, name, {breakpoint})` overrides a text layer's typography, without its colour. Other `doc` methods, `move` and `reorder` among them, always change the desktop design.
+`doc.set(layerId, property, value, {breakpoint})` sets a property at one breakpoint; `null` removes the override. `doc.applyTextStyle(id, name, {breakpoint})` overrides a text layer's typography, without its colour. Other `doc` methods, `move` and `reorder` among them, always change the desktop design; `doc.clone` of a screen to the top level keeps its breakpoints.
 
     doc.set("sidebar", "width", 72, {breakpoint: "tablet"});
     doc.set("sidebar", "enabled", false, {breakpoint: "mobile"});
