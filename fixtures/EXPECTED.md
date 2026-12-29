@@ -40,9 +40,10 @@ checks layout against `golden/` and rendering against `rendered/`, and
 
 ## shadows.ble
 
-- Shadows of a path, polygon, text, unfilled frame and stroked open path follow
-  what each paints, not its box: the ring's hole stays open and the frame casts
-  its two circles. `hollow` also has an inner shadow inside the triangle.
+- Shadows of a path, polygon, text, stroked open path and a frame with no fill
+  or border follow what each paints, not its box: the ring's hole stays open and
+  the frame casts its two circles. `hollow` also has an inner shadow inside the
+  triangle.
 - `clipped` keeps its own drop shadow although it clips its content.
 
 ## components.ble

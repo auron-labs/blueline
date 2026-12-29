@@ -4,11 +4,12 @@ package render
 // their shape (ble.ShadowFollowsShape): the layer is painted offscreen without
 // its effects, its alpha is blurred, and a shader colours the result. A layer
 // that is one filled outline needs less: its crisp shadows are paths, and its
-// outline clips its inner ones. It also measures what shadows and layer blurs
+// outline clips its blurred inner ones. It also measures what shadows and layer blurs
 // reach.
 
 import (
 	"blueline/internal/ble"
+	"image"
 	"math"
 
 	s "github.com/auron-labs/mygo/style"
@@ -18,19 +19,19 @@ import (
 
 // shadowBlurPass is one direction of a Gaussian blur of alpha alone, coloured
 // by Color; with Invert 1 it colours what the blur leaves clear instead. The
-// CPU interpreter runs shaders a pixel at a time, so it reads few pixels:
-// shadows are blurred at a low enough resolution (maxShadowSigma), with weights
-// worked out beforehand (blurWeights).
+// CPU interpreter runs shaders a pixel at a time, so it runs on a picture
+// halved until the blur is narrow (maxShadowSigma), with weights worked out
+// beforehand (blurWeights).
 var shadowBlurPass = shader.MustCompile(`package main
 
 var Dir vec2
 var Color vec4
 var Invert float
-var Weights [4]float
+var Weights [7]float
 
 func Fragment(dst vec4, pos vec2) vec4 {
 	a := image0At(dst.xy).a * Weights[0]
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 6; i++ {
 		d := Dir * float(i)
 		a += (image0At(dst.xy+d).a + image0At(dst.xy-d).a) * Weights[i]
 	}
@@ -39,17 +40,16 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 
 // maxShadowSigma is the widest shadow blur, in pixels, shadowBlurPass reads.
-const maxShadowSigma = 1
+const maxShadowSigma = 2
 
-// maxShadowPassPixels is the most pixels a shadow shader runs over, about a quarter
-// a second a pass on the CPU interpreter. The shadows of larger layers are
-// worked out at a lower resolution and scaled up, which softens their edges.
-const maxShadowPassPixels = 256 << 10
+// maxShadowBlurPixels is the most pixels a blur pass runs over. Layers that
+// would need more for their blur are blurred smaller, and so a little softer.
+const maxShadowBlurPixels = 1 << 20
 
 // blurWeights are shadowBlurPass's weights for a blur of sigma pixels: that of
 // the pixel itself and of the pixels each further step to both sides.
 func blurWeights(sigma float64) []float32 {
-	weights := make([]float32, 4)
+	weights := make([]float32, 7)
 	var total float64
 	for i := range weights {
 		w := math.Exp(-float64(i*i) / (2 * sigma * sigma))
@@ -93,37 +93,104 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // only what shows.
 const maxWholeShadowPixels = 4 << 20
 
+// maxShadowReach is how many source pixels beyond what shows a shadow of a
+// larger layer may read; one that reaches further is painted smaller.
+const maxShadowReach = 1024
+
 // Stages of a node's shadow layers, below zero: those of its blur, text fills
 // and blends are from zero up. Each effect has its own.
 const (
 	shadowSource = iota + 1
 	shadowAcross
 	shadowBlurred
-	shadowShape
 	shadowColoured
-	shadowStages
+	shadowHalved // and one more for each further halving
+	shadowStages = shadowHalved + 32
 )
 
-// castKey names a drop shadow worked out during a paint: effect number i of a
-// layer in one colour, at density pixels a unit.
+// shadowGrid is the pixels a shadow is worked out on.
+type shadowGrid struct {
+	// area is what the source picture covers, in document units, density
+	// its pixels a unit, and w and h its size in pixels.
+	area    ble.Rect
+	density float64
+	w, h    int
+	// shrink is how many source pixels a pixel of the blurred picture spans
+	// each way, a power of two, and sigma the blur in those pixels.
+	shrink int
+	sigma  float64
+	// whole says the area holds all of the layer's shadow, not only what
+	// shows.
+	whole bool
+}
+
+// shadowGrid lays out the pixels of shadow sh of e, false when none of it
+// shows. The source has the pixels e is painted with, and everything but the
+// area's extent follows from the whole layer, so that a repaint of one part
+// matches the parts painted before.
+func (st *drawState) shadowGrid(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *nodeStyle, sh Shadow) (shadowGrid, bool) {
+	sigma := max(sh.Blur, 0) / 2
+	k := st.zoom * float64(p.Scale())
+	all := st.inkBounds(e, box, style).Inflate(3*sigma + 1/k)
+	if sh.Inner {
+		// What lies the offset away shades the layer.
+		all = all.Union(ble.Rect{X: all.X - sh.X, Y: all.Y - sh.Y, W: all.W, H: all.H})
+	}
+	g := shadowGrid{area: all, density: k, shrink: 1, whole: all.W*all.H*k*k <= maxWholeShadowPixels}
+	reach := math.Abs(sh.X) + math.Abs(sh.Y) + 3*sigma
+	for g.whole && max(all.W, all.H)*g.density > maxLayerSide || !g.whole && reach*g.density > maxShadowReach {
+		g.density /= 2
+	}
+	if sigma > 0 {
+		for sigma*g.density/float64(g.shrink) > maxShadowSigma ||
+			all.W*all.H*math.Pow(g.density/float64(g.shrink), 2) > maxShadowBlurPixels {
+			g.shrink *= 2
+		}
+		g.sigma = sigma * g.density / float64(g.shrink)
+		if g.shrink > 1 {
+			// Halving and scaling back up blur a little themselves.
+			g.sigma = math.Sqrt(max(g.sigma*g.sigma-0.25, 1))
+		}
+	}
+	if !g.whole {
+		// A few blurred pixels more, for what the passes read.
+		g.area = all.Intersect(st.visibleUnits(p).Inflate(reach + 8*float64(g.shrink)/g.density))
+	}
+	if g.area.Empty() {
+		return g, false
+	}
+	// The source's pixels keep the phase the layer's box has on p, and halve
+	// from the same places wherever the area starts.
+	cell := float64(g.shrink)
+	span := func(origin, from, size float64) (float64, int) {
+		anchor := math.Floor(origin*g.density+1e-6) / g.density
+		start := anchor + math.Floor((from-anchor)*g.density/cell+1e-6)*cell/g.density
+		cells := math.Ceil((from+size-start)*g.density/cell - 1e-6)
+		return start, max(1, int(cells)) * g.shrink
+	}
+	g.area.X, g.w = span(box.X, g.area.X, g.area.W)
+	g.area.Y, g.h = span(box.Y, g.area.Y, g.area.H)
+	g.area.W, g.area.H = float64(g.w)/g.density, float64(g.h)/g.density
+	return g, true
+}
+
+// castKey names a shadow worked out during a paint: effect number i of a layer
+// in one colour, over the pixels cells of a grid from the layer's box.
 type castKey struct {
 	e       *ble.Expanded
 	i       int
 	density float64
+	shrink  int
+	cells   image.Rectangle
 	colour  s.Color
 }
 
-// castShadow is the image of a worked-out drop shadow: at is where it goes
-// relative to the layer's box, and tint what it is drawn with.
+// castShadow is the image of a worked-out shadow: at is where it goes relative
+// to the layer's box, and tint what it is drawn with.
 type castShadow struct {
 	image *ui.Bitmap
 	at    ble.Rect
 	tint  s.Color
-}
-
-// draw puts the image over at, in document units.
-func (c castShadow) draw(st *drawState, p *ui.Painter, at ble.Rect) {
-	p.ImageRegion(c.image, ui.Rect{}, st.paintRect(at), ui.ImageOptions{Tint: c.tint})
 }
 
 // shapedShadow paints effect number i of e, the shadow sh in colour c, from
@@ -134,7 +201,6 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 	if c.A == 0 || greeked || sh.Inner && sh.X == 0 && sh.Y == 0 && sh.Blur <= 0 {
 		return
 	}
-	sigma := max(sh.Blur, 0) / 2
 
 	// An outline is as opaque as its fill, and so are its shadows.
 	var outline *ui.Path
@@ -142,7 +208,9 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 	if isOutline {
 		outline = st.shapePath(e, boxRect(st.scaleBox(box)), style.theme)
 	}
-	if outline != nil && sigma == 0 && st.crispShadow(p, e, box, style, outline, sh, WithAlpha(c, fillAlpha)) {
+	// A translucent fill also shows an inner shadow inside the shifted
+	// outline, which paths do not give.
+	if outline != nil && sh.Blur <= 0 && (!sh.Inner || fillAlpha == 1) && st.crispShadow(p, e, box, style, outline, sh, WithAlpha(c, fillAlpha)) {
 		return
 	}
 
@@ -152,95 +220,90 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 		st.whole = true
 		return
 	}
-	k := st.zoom * float64(p.Scale())
-	area := st.inkBounds(e, box, style).Inflate(3*sigma + 1/k)
-	if sh.Inner {
-		// What lies the offset away shades the layer.
-		area = area.Union(ble.Rect{X: area.X - sh.X, Y: area.Y - sh.Y, W: area.W, H: area.H})
-	}
-	whole := area.W*area.H*k*k <= maxWholeShadowPixels
-	if !whole {
-		area = area.Intersect(st.visibleUnits(p).Inflate(math.Abs(sh.X) + math.Abs(sh.Y) + 3*sigma))
-	}
-	if area.Empty() {
+	g, ok := st.shadowGrid(p, e, box, style, sh)
+	if !ok {
 		return
 	}
-	// On the pixel grid, the offscreen shape lines up with the one shown.
-	x, y := math.Floor(area.X*k)/k, math.Floor(area.Y*k)/k
-	area = ble.Rect{X: x, Y: y, W: area.X + area.W - x, H: area.Y + area.H - y}
-
-	// What shaders read and write stays within their budget.
-	budget := math.Sqrt(maxShadowPassPixels / (area.W * area.H))
-	// A crisp black drop shadow is the layer itself, tinted: the painter does
-	// that without a shader.
-	tinted := sigma == 0 && !sh.Inner && c.R == 0 && c.G == 0 && c.B == 0
-	density := k
-	switch {
-	case tinted:
-	case sigma == 0:
-		density = min(k, budget)
-	default:
-		density = min(k, budget, maxShadowSigma/sigma)
-	}
-	sw, rows, density := layerSize(area, density)
-
-	// An outline clips its inner shadow: the blur colours what is outside the
-	// shifted shape, and no full-resolution mask is needed.
-	clipped := sh.Inner && outline != nil && sigma > 0
+	// An outline clips its blurred inner shadow: the blur colours what is
+	// outside the shifted shape, and no mask pass is needed.
+	clipped := sh.Inner && outline != nil && g.sigma > 0
 	if clipped {
 		c = WithAlpha(c, fillAlpha)
 	}
+	offset := func(b ble.Rect) ble.Rect { return ble.Rect{X: b.X + sh.X, Y: b.Y + sh.Y, W: b.W, H: b.H} }
+	draw := func(done castShadow) {
+		at := ble.Rect{X: box.X + done.at.X, Y: box.Y + done.at.Y, W: done.at.W, H: done.at.H}
+		image := func() {
+			p.ImageRegion(done.image, ui.Rect{}, st.paintRect(at), ui.ImageOptions{Tint: done.tint})
+		}
+		if clipped {
+			p.ClipPath(outline, image)
+		} else {
+			image()
+		}
+	}
 
-	// Only drop shadows are asked for more than once: inner ones are left out
-	// of the pictures other shadows are cast from.
-	key := castKey{e, i, density, c}
-	keep := !sh.Inner && whole
-	if found, ok := st.cast[key]; ok && keep {
-		found.draw(st, p, ble.Rect{X: box.X + found.at.X, Y: box.Y + found.at.Y, W: found.at.W, H: found.at.H})
+	left, top := int(math.Round((g.area.X-box.X)*g.density)), int(math.Round((g.area.Y-box.Y)*g.density))
+	key := castKey{e, i, g.density, g.shrink, image.Rect(left, top, left+g.w, top+g.h), c}
+	if done, ok := st.cast[key]; ok {
+		draw(done)
 		return
 	}
 	// Made here so that the offscreen paints below share it.
 	if st.cast == nil {
 		st.cast = map[castKey]castShadow{}
 	}
+	// keep draws the finished image over at, and keeps it for the other
+	// shadows that include this one.
+	keep := func(cv *ui.Canvas, at ble.Rect, tint s.Color) {
+		done := castShadow{image: cv.Bitmap(), at: ble.Rect{X: at.X - box.X, Y: at.Y - box.Y, W: at.W, H: at.H}, tint: tint}
+		st.cast[key] = done
+		draw(done)
+	}
 
-	// Layer stages count down from -1.
-	stage := func(n int) int { return -(i*shadowStages + n) }
+	// canvas returns the one for stage n of this effect. A canvas shows what
+	// was drawn into it last, so one that covers only what shows is not kept:
+	// another part of the frame may paint another part of the layer.
+	canvas := func(n, w, h int) *ui.Canvas {
+		if !g.whole {
+			return ui.NewCanvas(w, h)
+		}
+		// Layer stages count down from -1.
+		return st.layerCanvas(e, -(i*shadowStages + n), w, h)
+	}
+	source := canvas(shadowSource, g.w, g.h)
 	// The boxes move to the canvas rather than the painter: it rasterises a
 	// path under a transform in tiles, whose seams show.
-	paintShape := func(n, w, h int, density float64) *ui.Canvas {
-		cv := st.layerCanvas(e, stage(n), w, h)
-		nested := st.offscreen(e, stage(n), density)
-		nested.bare = e
-		nested.alphaOnly = true
-		nested.boxes = st.boxes.Shifted(-area.X, -area.Y)
-		moved := ble.Rect{X: box.X - area.X, Y: box.Y - area.Y, W: box.W, H: box.H}
-		cv.Draw(p, func(cp *ui.Painter) { nested.body(cp, e, moved, style, 1) })
-		return cv
-	}
-	// covered is where an image of w by h pixels at density lies.
-	covered := func(w, h int, density float64) ble.Rect {
-		return ble.Rect{X: area.X, Y: area.Y, W: float64(w) / density, H: float64(h) / density}
-	}
-	offset := func(b ble.Rect) ble.Rect { return ble.Rect{X: b.X + sh.X, Y: b.Y + sh.Y, W: b.W, H: b.H} }
-	// show draws the finished image over at, and keeps a drop shadow's.
-	show := func(cv *ui.Canvas, at ble.Rect, tint s.Color) {
-		done := castShadow{image: cv.Bitmap(), at: ble.Rect{X: at.X - box.X, Y: at.Y - box.Y, W: at.W, H: at.H}, tint: tint}
-		done.draw(st, p, at)
-		if keep {
-			st.cast[key] = done
-		}
-	}
+	nested := st.offscreen(e, -(i*shadowStages + shadowSource), g.density)
+	nested.bare = e
+	nested.inSource = true
+	nested.once = st.once || !g.whole
+	nested.boxes = st.boxes.Shifted(-g.area.X, -g.area.Y)
+	moved := ble.Rect{X: box.X - g.area.X, Y: box.Y - g.area.Y, W: box.W, H: box.H}
+	source.Draw(p, func(cp *ui.Painter) { nested.body(cp, e, moved, style, 1) })
 
-	source := paintShape(shadowSource, sw, rows, density)
-	if tinted {
-		show(source, offset(covered(sw, rows, density)), c)
+	// A crisp black drop shadow is the layer itself, tinted: the painter does
+	// that without a shader.
+	if g.sigma == 0 && !sh.Inner && c.R == 0 && c.G == 0 && c.B == 0 {
+		keep(source, offset(g.area), c)
 		return
 	}
 	alpha := float32(c.A) / 255
 	colour := []float32{float32(c.R) / 255 * alpha, float32(c.G) / 255 * alpha, float32(c.B) / 255 * alpha, alpha}
-	blurred := source
-	if sigma > 0 {
+	blurred, density := source, g.density/float64(g.shrink)
+	if g.sigma > 0 {
+		// Each halving averages squares of four pixels, so that nothing thin
+		// is stepped over.
+		small := source
+		for level, n := 0, g.shrink; n > 1; level, n = level+1, n/2 {
+			w, h := small.Size()
+			half := canvas(shadowHalved+level, w/2, h/2)
+			from := small.Bitmap()
+			half.Draw(p, func(cp *ui.Painter) {
+				cp.ImageRegion(from, ui.Rect{}, ui.Rect{W: float32(w / 2), H: float32(h / 2)})
+			})
+			small = half
+		}
 		tint, invert := []float32{0, 0, 0, 1}, float32(0)
 		switch {
 		case clipped:
@@ -248,52 +311,43 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 		case !sh.Inner:
 			tint = colour
 		}
-		blurred = st.layerCanvas(e, stage(shadowBlurred), sw, rows)
-		blurShadow(p, source, st.layerCanvas(e, stage(shadowAcross), sw, rows), blurred, sigma*density, tint, invert)
-	}
-	switch {
-	case clipped:
-		p.ClipPath(outline, func() { show(blurred, offset(covered(sw, rows, density)), s.Color{}) })
-		return
-	case sigma > 0 && !sh.Inner:
-		show(blurred, offset(covered(sw, rows, density)), s.Color{})
-		return
+		w, h := small.Size()
+		blurred = canvas(shadowBlurred, w, h)
+		blurShadow(p, small, canvas(shadowAcross, w, h), blurred, g.sigma, tint, invert)
+		if clipped || !sh.Inner {
+			keep(blurred, offset(g.area), s.Color{})
+			return
+		}
 	}
 
-	// The shape that holds an inner shadow stays as sharp as the budget
-	// allows however wide the blur is.
-	w, h, full := layerSize(area, min(k, budget))
+	// What is left colours the alpha at full resolution: an inner shadow is
+	// held by the source's shape, however wide its blur.
 	images := [4]*ui.Bitmap{blurred.Bitmap()}
 	shift, inner := []float32{0, 0}, 0
-	at := covered(w, h, full)
 	if sh.Inner {
-		shape := blurred
-		if sigma > 0 {
-			shape = paintShape(shadowShape, w, h, full)
-		}
-		images[1] = shape.Bitmap()
+		images[1] = source.Bitmap()
 		shift, inner = []float32{float32(sh.X), float32(sh.Y)}, 1
 	}
-	uniforms := map[string]any{
-		"Color": colour, "Extent": []float32{float32(at.W), float32(at.H)}, "Offset": shift,
-		"Density": float32(density), "ShapeDensity": float32(full), "Inner": inner,
-	}
-	options := shader.Options{Images: images, Uniforms: uniforms}
+	options := shader.Options{Images: images, Uniforms: map[string]any{
+		"Color": colour, "Extent": []float32{float32(g.area.W), float32(g.area.H)}, "Offset": shift,
+		"Density": float32(density), "ShapeDensity": float32(g.density), "Inner": inner,
+	}}
+	at := g.area
 	if !sh.Inner {
 		at = offset(at)
 	}
 	// Drawn straight onto p the shader runs on every core, which it does not
-	// into a canvas. The canvas is for a shadow worked out below full
-	// resolution, and for a layer with children, whose drop shadow is kept.
-	if full == k && (sh.Inner || len(e.Children) == 0) {
+	// into a canvas. A shadow needs one as the source of another, which will
+	// ask for it again, and below full resolution.
+	if !st.inSource && g.density == st.zoom*float64(p.Scale()) {
 		shadowPass.Draw(p, st.paintRect(at), options)
 		return
 	}
-	coloured := st.layerCanvas(e, stage(shadowColoured), w, h)
+	coloured := canvas(shadowColoured, g.w, g.h)
 	coloured.Draw(p, func(cp *ui.Painter) {
-		shadowPass.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, options)
+		shadowPass.Draw(cp, ui.Rect{W: float32(g.w), H: float32(g.h)}, options)
 	})
-	show(coloured, at, s.Color{})
+	keep(coloured, at, s.Color{})
 }
 
 // blurShadow draws the alpha of source into result, blurred by sigma pixels

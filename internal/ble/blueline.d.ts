@@ -77,7 +77,7 @@ declare module "blueline" {
         shadowType?: "outer" | "inner";
         offset?: { x: number; y: number };
         blur?: number;
-        /** Box shadows only: filled rectangles and frames, notes, scripts and browsers. */
+        /** Box shadows only: rectangles, frames with a fill or a border, notes, scripts and browsers. */
         spread?: number;
         color?: Color;
       }

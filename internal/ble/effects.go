@@ -4,6 +4,8 @@ package ble
 // a list of them, held and edited like fills, so the list operations here
 // are those of fills.go under effect names.
 
+import "slices"
+
 // Effect kinds an editor can create. Shadows share the format's `shadow`
 // type and differ by `shadowType`.
 const (
@@ -116,14 +118,21 @@ func SetEffectEnabled(value any, i int, enabled bool) any {
 }
 
 // ShadowFollowsShape reports whether n's shadows are cast by what it paints
-// (its fills, stroke and glyphs, and for a group or unfilled frame its
-// children) rather than by its box. `spread` applies only to box shadows.
+// (its fills, stroke and glyphs, and for a group or bare frame its children)
+// rather than by its box. A rectangle casts from its box, as does a frame with
+// a fill or a stroke that paints. `spread` applies only to box shadows.
 func (d *Document) ShadowFollowsShape(n *Node, t Theme) bool {
 	switch n.Type {
 	case "ellipse", "polygon", "path", "text", "icon", "group":
 		return true
-	case "frame", "rectangle":
-		return len(ResolvePaints(nil, d, n.Value("fill"), t)) == 0
+	case "frame":
+		if len(ResolvePaints(nil, d, n.Value("fill"), t)) > 0 {
+			return false
+		}
+		if n.Has("stroke") && d.StrokeWidth(n, t) > 0 {
+			return !slices.ContainsFunc(ResolvePaints(nil, d, n.Value("stroke"), t), func(p Paint) bool { return p.HasColor })
+		}
+		return true
 	}
 	return false
 }

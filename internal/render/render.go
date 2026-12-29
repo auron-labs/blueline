@@ -67,11 +67,10 @@ type drawState struct {
 	// and bare is the layer painted there without its own effects.
 	within uint64
 	bare   *ble.Expanded
-	// alphaOnly says this paint is inside a shadow source or shape mask, an
-	// offscreen picture of which only the alpha is read.
-	alphaOnly bool
-	// cast keeps the drop shadows this paint has worked out, so that nested
-	// ones are not worked out again for every shadow that includes them.
+	// inSource says this paint is inside the source picture of a shadow.
+	inSource bool
+	// cast keeps the shadows this paint has worked out, so that nested ones
+	// are not worked out again for every shadow that includes them.
 	cast map[castKey]castShadow
 	// once says the paint keeps no layer canvases for a later one. Exports
 	// make the pixels of one picture while they paint the next, so a canvas
@@ -307,14 +306,12 @@ func (st *drawState) content(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *no
 // body paints e and its children in e's own frame, before its transform.
 func (st *drawState) body(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
 	own := s.effects && st.bare != e
-	// Inner shadows do not change a layer's alpha.
-	inner := own && !st.alphaOnly
-	// A group's or unfilled frame's shape is its children, so its inner
+	// A group's or bare frame's shape is its children, so its inner
 	// shadows go over them.
-	overChildren := inner && s.shaped && (e.Node.Type == "group" || e.Node.Type == "frame")
+	overChildren := own && s.shaped && (e.Node.Type == "group" || e.Node.Type == "frame")
 	inside := func() {
 		st.paint(p, e, box, s, opacity)
-		if inner && !overChildren {
+		if own && !overChildren {
 			st.effects(p, e, box, s, opacity, true)
 		}
 		xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}

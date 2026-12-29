@@ -3,8 +3,11 @@ package editor
 import (
 	"blueline/internal/ble"
 	"image"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/auron-labs/mygo/ui"
 )
 
 // A pan or an edit paints only part of the scene again; the window must look
@@ -15,20 +18,7 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 	settle(tt)
 	check := func(step string) {
 		t.Helper()
-		if a.cv.scene.spare == nil {
-			t.Fatalf("after %s, the whole scene was painted again", step)
-		}
-		got := image.NewRGBA(tt.Image().Bounds())
-		copy(got.Pix, tt.Image().Pix)
-		a.cv.scene = sceneCache{}
-		settle(tt)
-		want := tt.Image()
-		for i := 0; i < len(got.Pix); i += 4 {
-			if string(got.Pix[i:i+4]) != string(want.Pix[i:i+4]) {
-				w := got.Bounds().Dx()
-				t.Fatalf("after %s, pixel (%d, %d) is %v; a full paint gives %v", step, i/4%w, i/4/w, got.Pix[i:i+4], want.Pix[i:i+4])
-			}
-		}
+		matchesFullPaint(t, a, tt, step)
 	}
 	move := func(path string, dx float64) {
 		t.Helper()
@@ -57,4 +47,48 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 	move("s5", -120)
 	tt.Wheel(pt(800, 400), 4, 9, false, 0)
 	check("an edit and a pan in one frame")
+}
+
+// matchesFullPaint fails unless the partial paint on screen is pixel for pixel
+// what painting the whole scene afresh gives.
+func matchesFullPaint(t *testing.T, a *editorApp, tt *ui.Tester, step string) {
+	t.Helper()
+	if a.cv.scene.spare == nil {
+		t.Fatalf("after %s, the whole scene was painted again", step)
+	}
+	got := image.NewRGBA(tt.Image().Bounds())
+	copy(got.Pix, tt.Image().Pix)
+	a.cv.scene = sceneCache{}
+	settle(tt)
+	want := tt.Image()
+	for i := 0; i < len(got.Pix); i += 4 {
+		if string(got.Pix[i:i+4]) != string(want.Pix[i:i+4]) {
+			w := got.Bounds().Dx()
+			t.Fatalf("after %s, pixel (%d, %d) is %v; a full paint gives %v", step, i/4%w, i/4/w, got.Pix[i:i+4], want.Pix[i:i+4])
+		}
+	}
+}
+
+// Zoomed in until only part of a shadowed shape shows, a pan must not change
+// how the shadow looks.
+func TestZoomedShadowDoesNotDependOnWhatIsVisible(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+	 {"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":800,"height":700,"fill":"#FFFFFF","children":[
+	  {"id":"g","type":"group","x":100,"y":100,"width":500,"height":400,
+	   "effect":{"type":"shadow","offset":{"x":14,"y":14},"blur":0,"color":"#CC0000"},"children":[
+	    {"id":"e","type":"ellipse","x":0,"y":0,"width":300,"height":250,"fill":"#F4A53C"},
+	    {"id":"e2","type":"ellipse","x":200,"y":150,"width":300,"height":250,"fill":"#3B82F6"}]}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &editorApp{doc: &stubDocument{}, cv: newCanvas(doc)}
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
+	// Part of the group and its shadow, at 5x.
+	a.cv.zoom, a.cv.panX, a.cv.panY, a.cv.scene = 5, -1550, -770, sceneCache{}
+	tt.Advance(16 * time.Millisecond)
+	settle(tt)
+	tt.Advance(16 * time.Millisecond)
+	tt.Wheel(pt(700, 450), 90, 0, false, 0)
+	matchesFullPaint(t, a, tt, "a zoomed pan")
 }

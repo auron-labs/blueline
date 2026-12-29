@@ -29,7 +29,7 @@ These are flat vector drawings: shapes, paths, gradients and text. They are not 
 
 - `doc.create` (`execute.md`) suits simple geometry, token bindings and text, and you can adjust each layer by id.
 - `import_svg` suits curved and organic shapes that are easier to write as markup. Write a `viewBox` the size of the artboard, group with `<g id="...">` so groups become named layers, and use paths, basic shapes, linear and radial gradients and rectangular clips. Masks, filters, patterns, markers and scripts are left out and listed under `unsupported`: redraw what they were meant to do. Pass the artboard as `parentId` to draw into it, or omit it to add an artboard, then bind colours to tokens with `execute`.
-- Add soft shadows, inner shading and soft glows after drawing, with the `effect` property (`execute.md`), instead of faking them with offset shapes. Drop shadow, inner shadow and layer blur follow what a layer paints (a filled rectangle or frame casts its shadows from its box), and a shadow on a group shadows everything in it.
+- Add soft shadows, inner shading and soft glows after drawing, with the `effect` property (`execute.md`), instead of faking them with offset shapes. Drop shadow, inner shadow and layer blur follow what a layer paints (a rectangle, or a frame with a fill or a border, casts its shadows from its box), and a shadow on a group shadows everything in it.
 
 ## Check
 
