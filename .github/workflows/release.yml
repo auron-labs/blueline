@@ -41,7 +41,7 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.ref }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           cache: false
       - run: mise run ext:build
@@ -66,7 +66,7 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.ref }}
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           cache: false
       - run: mise run ext:build:safari
@@ -90,7 +90,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: auron-labs/release-actions@284df820f43a70a275f91644c741dcb56fe02a26 # v1.4.0
+      - uses: auron-labs/release-actions@b65d2ef9e0bb686ee3e0f6583893e4581daed85c # v1.6.0
         with:
           command: publish
           tag: ${{ needs.release.outputs.tag }}
