@@ -106,12 +106,12 @@ func New(doc *ble.Document) *Session {
 	s.InvalidateLayout()
 	s.WS.OnChange = func() {
 		s.invalidateEdited()
-		s.dropStaleViews()
+		s.DropStaleViews()
 		s.AfterEdit()
 	}
 	s.WS.OnRestore = func() {
 		s.InvalidateLayout()
-		s.dropStaleViews()
+		s.DropStaleViews()
 	}
 	s.WS.OnHistoryStep = s.restorePruned
 	s.LoadDocumentFonts()
@@ -132,8 +132,8 @@ func (s *Session) InvalidateLayout() {
 	s.layoutGen++
 }
 
-// dropStaleViews forgets the previews of screens that have no breakpoints left.
-func (s *Session) dropStaleViews() {
+// DropStaleViews forgets the previews of screens that have no breakpoints left.
+func (s *Session) DropStaleViews() {
 	for id := range s.Doc.FrameViewports {
 		if len(s.Doc.Breakpoints(id)) == 0 {
 			delete(s.Doc.FrameViewports, id)
@@ -154,7 +154,7 @@ func (s *Session) SetAsidePreviews() (restore func()) {
 	return func() {
 		s.Doc.FrameViewports = shown
 		s.InvalidateLayout()
-		s.dropStaleViews()
+		s.DropStaleViews()
 	}
 }
 

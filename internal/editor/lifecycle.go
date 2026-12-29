@@ -498,6 +498,7 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		s.loadMissingFonts()
 		s.loadIconifyIcons()
 		s.InvalidateLayout()
+		s.DropStaleViews()
 		sh.tools.LibraryReplaced(doc.Path(), s.Session)
 	})
 	return s
