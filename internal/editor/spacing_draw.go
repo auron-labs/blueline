@@ -25,11 +25,11 @@ func (cv *canvas) trackHover(pt ble.Point, alt bool) bool {
 // updateHover recomputes what a click at the pointer would select and the
 // cursor over it, and reports whether either changed.
 func (cv *canvas) updateHover() bool {
-	hover, cursor := cv.hoverTarget()
+	hover, hoverCopy, cursor := cv.hoverTarget()
 	sig := cv.spacingSignature()
 	pointed := cv.pointedScreen()
-	changed := hover != cv.hover || cursor != cv.cursor || sig != cv.spacingSig || pointed != cv.pointed
-	cv.hover, cv.cursor, cv.spacingSig, cv.pointed = hover, cursor, sig, pointed
+	changed := hover != cv.hover || hoverCopy != cv.hoverCopy || cursor != cv.cursor || sig != cv.spacingSig || pointed != cv.pointed
+	cv.hover, cv.hoverCopy, cv.cursor, cv.spacingSig, cv.pointed = hover, hoverCopy, cursor, sig, pointed
 	return changed
 }
 
@@ -38,52 +38,53 @@ var handleCursors = [8]style.CursorShape{
 	style.CursorResizeNWSE, style.CursorResizeNS, style.CursorResizeNESW, style.CursorResizeEW,
 }
 
-func (cv *canvas) hoverTarget() (string, style.CursorShape) {
+func (cv *canvas) hoverTarget() (path, breakpoint string, cursor style.CursorShape) {
 	if cv.drag != nil {
-		return "", cv.cursor // a gesture keeps the cursor it started with
+		return "", "", cv.cursor // a gesture keeps the cursor it started with
 	}
 	if cv.present.active() && !cv.pointerOff {
 		if _, ok := cv.presentLinkAt(cv.hoverPt); ok {
-			return "", style.CursorPointer
+			return "", "", style.CursorPointer
 		}
-		return "", style.CursorDefault
+		return "", "", style.CursorDefault
 	}
 	if cv.textEdit.active() || cv.pathEdit.active() || cv.pointerOff {
-		return "", style.CursorDefault
+		return "", "", style.CursorDefault
 	}
 	if cv.zoomDown {
-		return "", style.CursorCrosshair
+		return "", "", style.CursorCrosshair
 	}
 	if cv.spaceDown || cv.Tool == session.ToolHand {
-		return "", style.CursorGrab
+		return "", "", style.CursorGrab
 	}
 	if cv.Tool != session.ToolSelect && cv.Tool != session.ToolScale {
-		return "", style.CursorCrosshair
+		return "", "", style.CursorCrosshair
 	}
 	if _, _, ok := cv.switcherAt(cv.hoverPt); ok {
-		return "", style.CursorPointer
+		return "", "", style.CursorPointer
 	}
 	switch h := cv.handleAt(cv.hoverPt); {
 	case h >= 8:
-		return "", style.CursorGrab
+		return "", "", style.CursorGrab
 	case h >= 0:
-		return "", handleCursors[h]
+		return "", "", handleCursors[h]
 	}
 	if h, ok := cv.spacingHandleAt(cv.hoverPt); ok {
-		return "", h.cursor()
+		return "", "", h.cursor()
 	}
 	if cv.Tool == session.ToolSelect && cv.Enter == "" && cv.titleAt(cv.hoverPt) != nil {
-		return "", style.CursorDefault
+		return "", "", style.CursorDefault
 	}
 	dp := cv.toDoc(cv.hoverPt)
 	e := cv.hit(dp)
 	if cv.deepHeld {
 		e = cv.hitRaw(dp)
 	}
-	if e == nil || slices.Contains(cv.Sel, e.Path()) {
-		return "", style.CursorDefault
+	// A selected layer still shows as hovered in a copy it is not selected in.
+	if e == nil || slices.Contains(cv.Sel, e.Path()) && !cv.layout().Beside(e) {
+		return "", "", style.CursorDefault
 	}
-	return e.Path(), style.CursorDefault
+	return e.Path(), e.CopyBreakpoint(), style.CursorDefault
 }
 
 // hoverMeasureTarget is the layer under the pointer when Alt measurements
@@ -97,7 +98,8 @@ func (cv *canvas) hoverMeasureTarget() (sel, target ble.Rect, ok bool) {
 		return
 	}
 	e := cv.hit(cv.toDoc(cv.hoverPt))
-	if e == nil {
+	// Distances are measured within one copy of a screen.
+	if e == nil || cv.layout().Beside(e) {
 		return ble.Rect{}, ble.Rect{}, false
 	}
 	if slices.ContainsFunc(cv.Sel, func(id string) bool { return within(e, id) }) {

@@ -53,9 +53,12 @@ var screenOnlyFixed = []string{"enabled", "width", "x", "y"}
 // Viewport is the size a screen is shown at. A Height of 0 keeps the frame's
 // own. With a Breakpoint and no Width, the screen takes that breakpoint's
 // preview size as it now stands, and its own size once the breakpoint is gone.
+// All shows its other sizes beside it too (see rows.go), and the rest of the
+// Viewport is then the size being edited.
 type Viewport struct {
 	Width, Height float64
 	Breakpoint    string
+	All           bool
 }
 
 // viewport is the size the screen with these breakpoints is shown at instead

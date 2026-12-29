@@ -99,19 +99,16 @@ func (s *canvas) computedNumber(e *ble.Expanded, property string, value any) (fl
 	if !ok {
 		return 0, false
 	}
-	var parent ble.Rect
-	if e.Parent != nil {
-		parent = s.layout().Boxes.At(e.Parent)
-	}
+	origin := s.parentOrigin(e)
 	switch property {
 	case "width":
 		return box.W, true
 	case "height":
 		return box.H, true
 	case "x":
-		return box.X - parent.X, true
+		return box.X - origin.X, true
 	case "y":
-		return box.Y - parent.Y, true
+		return box.Y - origin.Y, true
 	case "opacity":
 		return 1, true
 	case "cornerRadius":

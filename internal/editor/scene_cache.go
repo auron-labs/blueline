@@ -142,7 +142,7 @@ func (c *sceneCache) paint(p *ui.Painter, r ui.Rect, d *ble.Document, layout fun
 					if region != nil {
 						view = ble.Rect{X: float64(region.Min.X-ox) / px, Y: float64(region.Min.Y-oy) / px, W: float64(region.Dx()) / px, H: float64(region.Dy()) / px}
 					}
-					render.DrawCached(d, cp, laid.Boxes, laid.Roots, render.Measurer{Painter: cp}, images, px, &view, true, c.extents)
+					render.DrawCached(d, cp, laid.Boxes, laid.Shown(), render.Measurer{Painter: cp}, images, px, &view, true, c.extents)
 				})
 			}
 			if full {
@@ -176,7 +176,7 @@ func (c *sceneCache) changed(d *ble.Document, laid *ble.LaidOut) (r ble.Rect, ok
 	}
 	var painted []ble.Rect
 	last := -1
-	for _, e := range laid.Roots {
+	for _, e := range laid.Shown() {
 		i, kept := was[e]
 		if !kept {
 			if b, ok := c.extents.Bounds(d, laid.Boxes, e); ok {
@@ -202,9 +202,9 @@ func (c *sceneCache) changed(d *ble.Document, laid *ble.LaidOut) (r ble.Rect, ok
 // remember notes the layers just drawn and where they paint, which the next
 // paint compares its layout with.
 func (c *sceneCache) remember(d *ble.Document, laid *ble.LaidOut) {
-	c.roots = laid.Roots
-	c.bounds = make(map[*ble.Expanded]ble.Rect, len(laid.Roots))
-	for _, e := range laid.Roots {
+	c.roots = laid.Shown()
+	c.bounds = make(map[*ble.Expanded]ble.Rect, len(c.roots))
+	for _, e := range c.roots {
 		if b, ok := c.extents.Bounds(d, laid.Boxes, e); ok {
 			c.bounds[e] = b
 		}

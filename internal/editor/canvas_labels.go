@@ -145,6 +145,12 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		pointed = slices.DeleteFunc(pointed, func(e *ble.Expanded) bool { return e == hovered })
 		pointed = slices.Insert(pointed, 0, hovered)
 	}
+	// A screen shown at all its sizes is named by the size of each copy.
+	inCopies := func(e *ble.Expanded) bool { return e.Parent == nil && laid.Copies(e.Node.ID) != nil }
+	if cv.zoom >= screenNamesZoom {
+		cv.addCopyLabels(&labels, view, ink)
+	}
+	pointed = slices.DeleteFunc(pointed, inCopies)
 	for _, e := range pointed {
 		b, ok := laid.Boxes.Get(e)
 		if !ok {
@@ -197,7 +203,7 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 			continue
 		}
 		box := cv.scrRect(b)
-		if !labelledIn(view, box) || cv.labelFor(e) != labelAlways || slices.Contains(pointed, e) {
+		if !labelledIn(view, box) || cv.labelFor(e) != labelAlways || slices.Contains(pointed, e) || inCopies(e) {
 			continue
 		}
 		width := nameRoom(e, box)
@@ -224,6 +230,46 @@ func (cv *canvas) canvasLabels(view ui.Rect, ink canvasInk) []canvasLabel {
 		}
 	}
 	return labels
+}
+
+// addCopyLabels names each copy of the screens shown at all their sizes by its
+// size, accenting the one being edited. The desktop copy carries the screen's
+// name too, unless the design titles the screen.
+func (cv *canvas) addCopyLabels(labels *labelSet, view ui.Rect, ink canvasInk) {
+	laid := cv.layout()
+	for _, root := range laid.Roots {
+		copies := laid.Copies(root.Node.ID)
+		if copies == nil {
+			continue
+		}
+		breakpoints := cv.Doc.Breakpoints(root.Node.ID)
+		for _, e := range copies {
+			b, ok := laid.Boxes.Get(e)
+			if !ok {
+				continue
+			}
+			bounds := cv.screenBounds(e, b)
+			box := uiRect(bounds)
+			name := "Desktop"
+			if i := slices.IndexFunc(breakpoints, func(bp ble.Breakpoint) bool { return bp.ID == e.CopyBreakpoint() }); i >= 0 {
+				name = breakpointLabel(breakpoints[i])
+			} else if title, titled := cv.titleText(e); titled {
+				box.Y = min(box.Y, cv.scrRect(title).Y)
+			} else if e.Screen() {
+				name = cv.layerName(e) + " · Desktop"
+			}
+			if !labelledIn(view, box) {
+				continue
+			}
+			color := ink.label
+			if !laid.Beside(e) {
+				color = palette.accentText
+			}
+			text, w := cv.labels.fit(name, lookName, max(box.W, frameLabelMinWidth))
+			at := ui.Rect{X: box.X, Y: box.Y - nameRise, W: w, H: nameHeight}
+			labels.add(canvasLabel{text: text, color: color, at: at, x: at.X, y: at.Y})
+		}
+	}
 }
 
 // nameLabel is e's name above box, cut to width.

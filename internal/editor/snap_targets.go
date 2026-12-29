@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 )
 
 // snapTargets are the edges a move snaps to, kept for the length of the
@@ -14,6 +15,8 @@ import (
 // again on each step.
 type snapTargets struct {
 	moving string // the path of the moving layer they leave out
+	// layers are the top-level layers snapped to, in order.
+	layers []*ble.Expanded
 	roots  map[*ble.Expanded]*rootSnapEdges
 }
 
@@ -38,8 +41,14 @@ func (cv *canvas) snapTargetsFor(g *gesture, laid *ble.LaidOut, moving string) *
 	if t == nil || t.moving != moving {
 		t = &snapTargets{moving: moving}
 	}
-	roots := make(map[*ble.Expanded]*rootSnapEdges, len(laid.Roots))
-	for _, root := range laid.Roots {
+	// A screen being arranged snaps to where the others are, not to whichever
+	// copy of theirs is edited.
+	t.layers = laid.Roots
+	if !strings.Contains(moving, "/") {
+		t.layers = laid.Placed()
+	}
+	roots := make(map[*ble.Expanded]*rootSnapEdges, len(t.layers))
+	for _, root := range t.layers {
 		if edges, ok := t.roots[root]; ok {
 			roots[root] = edges
 		} else {
@@ -84,7 +93,7 @@ func gatherSnapEdges(laid *ble.LaidOut, root *ble.Expanded, moving map[string]bl
 // snap finds on each axis the closest edge within tolerance of one of the
 // moving box's start, centre and end, as considering every target in turn
 // would: the nearest wins, and of equally near ones, the first considered.
-func (t *snapTargets) snap(laid *ble.LaidOut, mx, my [3]float64, cx, cy *snapAxis) {
+func (t *snapTargets) snap(mx, my [3]float64, cx, cy *snapAxis) {
 	type best struct {
 		ok          bool
 		dist        float64
@@ -94,7 +103,7 @@ func (t *snapTargets) snap(laid *ble.LaidOut, mx, my [3]float64, cx, cy *snapAxi
 	}
 	find := func(axis func(*rootSnapEdges) []snapEdge, ms [3]float64, s *snapAxis) {
 		var b best
-		for ri, root := range laid.Roots {
+		for ri, root := range t.layers {
 			edges := axis(t.roots[root])
 			for fi, m := range ms {
 				// A wide window, so that rounding cannot hide an edge the exact

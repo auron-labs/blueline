@@ -16,6 +16,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +24,22 @@ import (
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
+
+// forExport is the session an export reads: s, or, while screens are shown at
+// all their sizes, a copy of it showing each at the size being edited, where
+// the screen sits.
+func (s *Session) forExport() *Session {
+	if s.Doc.ShowsOneSizeEach() {
+		return s
+	}
+	doc := s.Doc.Clone()
+	doc.ShowOneSizeEach()
+	view := New(doc)
+	view.meas, view.images, view.HTMLFiles = s.meas, s.images, s.HTMLFiles
+	view.Sel, view.Enter = slices.Clone(s.Sel), s.Enter
+	view.InvalidateLayout()
+	return view
+}
 
 // exportBox returns the selection's union box, or the whole document's when
 // nothing is selected.
@@ -279,6 +296,7 @@ func (s *Session) renderSelection(scale float64) (*image.RGBA, error) {
 // SelectionPNG renders the selection (or the whole document) to PNG bytes at
 // scale.
 func (s *Session) SelectionPNG(scale float64) ([]byte, error) {
+	s = s.forExport()
 	var buf bytes.Buffer
 	err := s.encodeSelection(&buf, scale, imageenc.NewPNGEncoder)
 	if err != nil {
@@ -303,6 +321,7 @@ func (s *Session) ExportFile(path string, scale float64) ([]string, error) {
 // is PNG). For svg it returns what the file does not hold as the canvas shows
 // it (markup.SVG).
 func (s *Session) Export(path, format string, scale float64) (unsupported []string, err error) {
+	s = s.forExport()
 	if format == "svg" {
 		box, roots := s.exportBox(), s.selectionRoots()
 		// Selected layers are shown with their shadows; a whole design covers

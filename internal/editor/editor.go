@@ -75,7 +75,10 @@ type canvas struct {
 	depsSet bool
 	// hover is what a click at the pointer would select, layerHover the row
 	// under the pointer in the Layers panel; expanded paths, "" none.
+	// hoverCopy is the breakpoint of the copy hover is in, of a screen shown at
+	// all its sizes.
 	hover      string
+	hoverCopy  string
 	hoverGen   uint64 // layoutGen hover was last checked against
 	spacingSig int    // which spacing handles are revealed and hot; see spacingSignature
 	// pointed is the screen under the pointer, whose breakpoint switcher shows.
@@ -431,7 +434,7 @@ func (cv *canvas) hit(p ble.Point) *ble.Expanded {
 // node's layout frame through the inverse of its ancestors' transforms and
 // its own, so the empty corners of a rotated node's bounds fall through.
 func (cv *canvas) hitRaw(p ble.Point) *ble.Expanded {
-	roots := cv.layout().Roots
+	roots := cv.layout().Shown()
 	for _, root := range slices.Backward(roots) {
 		if e := cv.hitIn(root, p, cv.Enter); e != nil {
 			return e
@@ -531,9 +534,19 @@ func (cv *canvas) press(pt ble.Point, ev ui.InputEvent) {
 		}
 	}
 	cv.commitSectionTitle()
-	if screen, breakpoint, ok := cv.switcherAt(pt); ok {
-		cv.showBreakpoint(screen, breakpoint)
+	cv.releaseRows()
+	if screen, segment, ok := cv.switcherAt(pt); ok {
+		if segment.all {
+			cv.showAllSizes(screen)
+		} else {
+			cv.showSize(screen, segment.breakpoint)
+		}
 		return
+	}
+	// A press in another copy of a screen acts on that size. The handles and
+	// comment pins are on the one already edited.
+	if cv.Tool != session.ToolHand && cv.handleAt(pt) < 0 && cv.pinAt(pt) == "" {
+		cv.actAt(dp)
 	}
 	if cv.pressComments(pt) {
 		return
@@ -713,10 +726,17 @@ func (cv *canvas) handleAt(pt ble.Point) int {
 	if !ok {
 		return -1
 	}
+	heightOnly := cv.heightOnly()
 	for i, h := range handles {
+		if heightOnly && i != 1 && i != 5 {
+			continue
+		}
 		if math.Abs(pt.X-h.X) <= 6 && math.Abs(pt.Y-h.Y) <= 6 {
 			return i
 		}
+	}
+	if heightOnly {
+		return -1
 	}
 	// rotate zones: just outside the four corners (handles 8–11).
 	corners := [4]ble.Point{handles[0], handles[2], handles[4], handles[6]}
@@ -764,6 +784,7 @@ func (cv *canvas) dragMove(pt ble.Point, ev ui.InputEvent) {
 			}
 			g.moved = true
 			g.kind = gestMove
+			cv.Doc.HoldRows(cv.layout())
 			cv.WS.BeginGesture()
 		}
 		if g.moved && !g.pinned {
@@ -960,12 +981,13 @@ func (cv *canvas) setPosition(e *ble.Expanded, x, y float64) {
 	cv.setProp(e, "y", y-o.Y)
 }
 
-// parentOrigin is the document-space point e's x and y are relative to.
+// parentOrigin is the canvas point e's x and y are relative to.
 func (cv *canvas) parentOrigin(e *ble.Expanded) ble.Point {
-	if e.Parent != nil {
-		if b, ok := cv.layout().Boxes.Get(e.Parent); ok {
-			return ble.Point{X: b.X, Y: b.Y}
-		}
+	if e.Parent == nil {
+		return e.Shift()
+	}
+	if b, ok := cv.layout().Boxes.Get(e.Parent); ok {
+		return ble.Point{X: b.X, Y: b.Y}
 	}
 	return ble.Point{}
 }
@@ -1062,6 +1084,7 @@ func (cv *canvas) applyMarquee(g *gesture) {
 	if mr.W < 2 && mr.H < 2 {
 		return
 	}
+	cv.actInMarquee(mr)
 	list := screensIn(cv.layout().Roots)
 	if cv.Enter != "" {
 		if e := cv.FindPath(cv.Enter); e != nil {
@@ -1147,7 +1170,7 @@ func (cv *canvas) snapDelta(g *gesture, dx, dy float64) (float64, float64) {
 	laid := cv.layout()
 	mx := [3]float64{moving.X, moving.X + moving.W/2, moving.X + moving.W}
 	my := [3]float64{moving.Y, moving.Y + moving.H/2, moving.Y + moving.H}
-	cv.snapTargetsFor(g, laid, id).snap(laid, mx, my, cx, cy)
+	cv.snapTargetsFor(g, laid, id).snap(mx, my, cx, cy)
 	sibs := cv.siblingBoxes(g)
 	spX := equalSpacingSnap(moving, sibs, true, cx.tol)
 	spY := equalSpacingSnap(moving, sibs, false, cy.tol)
@@ -1183,13 +1206,13 @@ func (cv *canvas) siblingBoxes(g *gesture) []ble.Rect {
 	if e == nil {
 		return nil
 	}
-	list := cv.layout().Roots
+	list := cv.layout().Placed()
 	if e.Parent != nil {
 		list = e.Parent.Children
 	}
 	var out []ble.Rect
 	for _, sib := range list {
-		if sib == e {
+		if sib.Path() == e.Path() {
 			continue
 		}
 		if b, ok := cv.layout().Boxes.Get(sib); ok {
@@ -1213,7 +1236,7 @@ func (cv *canvas) drop(pt ble.Point, ev ui.InputEvent) {
 		return
 	}
 	// Why a drag changed nothing stays up after it ends.
-	if !g.pinned && cv.Status != instanceSizesStatus {
+	if !g.pinned && cv.Status != instanceSizesStatus && cv.Status != copyWidthStatus {
 		cv.Status = ""
 	}
 	if g.mode != nil {
@@ -1228,6 +1251,7 @@ func (cv *canvas) drop(pt ble.Point, ev ui.InputEvent) {
 			cv.rejoinSections(g)
 		}
 		cv.WS.EndGesture()
+		cv.releaseRows()
 	case gestReorder:
 		cv.finishReorder(g)
 	case gestPress:

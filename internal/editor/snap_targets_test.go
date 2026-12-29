@@ -65,7 +65,7 @@ func checkSnapMatchesWalk(t *testing.T, cv *canvas, g *gesture, rng *rand.Rand) 
 		mx := [3]float64{x, x + box.W/2, x + box.W}
 		my := [3]float64{y, y + box.H/2, y + box.H}
 		gx, gy := &snapAxis{tol: tol}, &snapAxis{tol: tol}
-		cv.snapTargetsFor(g, laid, moving).snap(laid, mx, my, gx, gy)
+		cv.snapTargetsFor(g, laid, moving).snap(mx, my, gx, gy)
 		wx, wy := walkSnap(cv, moving, mx, my, tol)
 		if *gx != wx || *gy != wy {
 			t.Fatalf("moving %s to (%g, %g) with tolerance %g snapped x %+v y %+v, want x %+v y %+v", moving, x, y, tol, *gx, *gy, wx, wy)
@@ -120,7 +120,7 @@ func TestSnapTiesGoToTheFirstLayer(t *testing.T) {
 		mx := [3]float64{50, 70, 90}
 		my := [3]float64{150, 155, 160}
 		gx, gy := &snapAxis{tol: 6}, &snapAxis{tol: 6}
-		cv.snapTargetsFor(g, cv.layout(), "m").snap(cv.layout(), mx, my, gx, gy)
+		cv.snapTargetsFor(g, cv.layout(), "m").snap(mx, my, gx, gy)
 		wx, _ := walkSnap(cv, "m", mx, my, 6)
 		if *gx != wx {
 			t.Fatalf("with %s first, snapped %+v, want %+v", order[0], *gx, wx)

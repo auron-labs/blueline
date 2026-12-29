@@ -213,15 +213,19 @@ func (s *Session) Layout() *ble.LaidOut {
 	s.components, s.slots = s.components[:0], s.slots[:0]
 	var fonts []ble.FontUse
 	var iconify []string
-	marks := make(map[*ble.Expanded]*layerMarks, len(laid.Roots))
-	for _, r := range laid.Roots {
+	marks := make(map[*ble.Expanded]*layerMarks, len(laid.Shown()))
+	// The other copies of a screen shown at all its sizes can use fonts and
+	// icons of their own, but hold no further components or slots.
+	for _, r := range laid.Shown() {
 		m, ok := s.marks[r]
 		if !ok {
 			m = s.gatherMarks(r)
 		}
 		marks[r] = m
-		s.components = append(s.components, m.components...)
-		s.slots = append(s.slots, m.slots...)
+		if !laid.Beside(r) {
+			s.components = append(s.components, m.components...)
+			s.slots = append(s.slots, m.slots...)
+		}
 		fonts = append(fonts, m.fonts...)
 		for _, name := range m.iconify {
 			if !slices.Contains(iconify, name) {

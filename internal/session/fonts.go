@@ -185,7 +185,7 @@ func (s *Session) fontFaces() map[string][]fonts.Face {
 			walk(child)
 		}
 	}
-	for _, root := range s.Layout().Roots {
+	for _, root := range s.Layout().Shown() {
 		walk(root)
 	}
 	return faces

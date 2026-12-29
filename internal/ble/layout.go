@@ -320,8 +320,12 @@ type LaidOut struct {
 	Boxes Boxes
 
 	doc *Document
-	// held are the Roots.
+	// held are the trees that have boxes: Shown.
 	held map[*Expanded]bool
+	// rows are the screens shown at all their sizes, by id, and shown is Roots
+	// with their copies among them, nil when there are none.
+	rows  map[string]*row
+	shown []*Expanded
 	// layers is the top-level document node each root expands.
 	layers []*Node
 }
@@ -345,12 +349,18 @@ func (d *Document) Relayout(meas Measurer, prev *LaidOut, edited map[*Node]bool)
 	if prev != nil {
 		kept = make(map[*Node]*Expanded, len(prev.layers))
 		for i, n := range prev.layers {
-			if !edited[n] {
-				kept[n] = prev.Roots[i]
+			if e := prev.Roots[i]; !edited[n] && prev.rows[n.ID] == nil {
+				kept[n] = e
 			}
 		}
 	}
+	var allSizes []int // the places in Roots of the screens shown at all sizes
 	for _, c := range d.Children {
+		if d.ShowsAllSizes(c.ID) {
+			allSizes = append(allSizes, len(l.Roots))
+			l.Roots, l.layers = append(l.Roots, nil), append(l.layers, c)
+			continue
+		}
 		e, ok := kept[c]
 		if !ok {
 			if e = ctx.expand(c); e == nil {
@@ -361,6 +371,9 @@ func (d *Document) Relayout(meas Measurer, prev *LaidOut, edited map[*Node]bool)
 		}
 		l.Roots, l.layers = append(l.Roots, e), append(l.layers, c)
 		l.held[e] = true
+	}
+	if len(allSizes) > 0 {
+		ctx.layoutRows(l, prev, edited, allSizes)
 	}
 	return l
 }
@@ -542,11 +555,11 @@ func nearestDescendant(e *Expanded, id string) *Expanded {
 	return nil
 }
 
-// Bounds returns the union of the top-level layers' boxes, or false when
-// there are none.
+// Bounds returns the union of the boxes of what is shown at the top level, or
+// false when there is nothing.
 func (l *LaidOut) Bounds() (Rect, bool) {
-	boxes := make([]Rect, 0, len(l.Roots))
-	for _, e := range l.Roots {
+	boxes := make([]Rect, 0, len(l.Shown()))
+	for _, e := range l.Shown() {
 		if b, ok := l.Boxes.Get(e); ok {
 			boxes = append(boxes, b)
 		}

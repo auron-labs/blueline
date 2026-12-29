@@ -66,8 +66,9 @@ func (a *editorApp) canvas() {
 		el.OnDrop(func(v string, at ui.Point) {
 			pt := ble.Point{X: 60, Y: 60}
 			if x, y, inside := el.WindowToLocal(at.X, at.Y); inside {
-				dp, o := a.cv.toDoc(ble.Point{X: float64(x), Y: float64(y)}), a.cv.drawOrigin()
-				pt = dp.Sub(o)
+				dp := a.cv.toDoc(ble.Point{X: float64(x), Y: float64(y)})
+				a.cv.actAt(dp)
+				pt = dp.Sub(a.cv.drawOrigin())
 			}
 			a.dropAsset(v, pt)
 		})
@@ -304,6 +305,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 			col = violet
 		}
 		s.outlineNode(p, e, col, 1.5)
+		s.markInCopies(p, e, col)
 	}
 	a.drawHoverOutline(p, accent)
 	s.drawLabels(p, r, ink)
@@ -314,7 +316,11 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	s.drawSpacingHandles(p)
 	// handles on the union box, or on the drawn shape of a lone rotated node
 	if handles, ok := s.handlePoints(); ok {
-		for _, hx := range handles {
+		heightOnly := s.heightOnly()
+		for i, hx := range handles {
+			if heightOnly && i != 1 && i != 5 {
+				continue
+			}
 			p.Fill(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, style.RGB(255, 255, 255), 1)
 			p.Border(ui.Rect{X: float32(hx.X) - 3.5, Y: float32(hx.Y) - 3.5, W: 7, H: 7}, accent, 1, 1)
 		}
@@ -415,17 +421,32 @@ func (cv *canvas) outlineNode(p *ui.Painter, e *ble.Expanded, col style.Color, w
 	p.Border(cv.scrRect(b), col, width, 0)
 }
 
+// markInCopies lightly outlines a selected layer in the other copies of a
+// screen shown at all its sizes.
+func (cv *canvas) markInCopies(p *ui.Painter, e *ble.Expanded, col style.Color) {
+	laid := cv.layout()
+	for _, c := range laid.Copies(screenOf(e).Node.ID) {
+		twin := laid.ByPathAt(e.Path(), c.CopyBreakpoint())
+		if twin == nil || twin == e {
+			continue
+		}
+		if on, ok := cv.Doc.EvalBool(twin.Node, "enabled", cv.Doc.ThemeAt(twin)); ok && !on {
+			continue
+		}
+		cv.outlineNode(p, twin, col.Alpha(0.45), 1)
+	}
+}
+
 // hoveredLayer is what a click would select, or the layer under the pointer in
 // the Layers panel; nil for none and during a gesture.
 func (cv *canvas) hoveredLayer() *ble.Expanded {
 	if cv.drag != nil {
 		return nil
 	}
-	path := cv.hover
 	if cv.layerHover != "" {
-		path = cv.layerHover
+		return cv.FindPath(cv.layerHover)
 	}
-	return cv.FindPath(path)
+	return cv.layout().ByPathAt(cv.hover, cv.hoverCopy)
 }
 
 func (a *editorApp) drawHoverOutline(p *ui.Painter, accent style.Color) {
