@@ -39,7 +39,7 @@ func TestServerRoutesHeldProjectsAndYieldsTheRest(t *testing.T) {
 		if root != routedRoot {
 			return nil
 		}
-		return func(_, _, name string, _ json.RawMessage) (json.RawMessage, error) {
+		return func(_, _, _, name string, _ json.RawMessage) (json.RawMessage, error) {
 			return json.Marshal(map[string]string{"relayed": name})
 		}
 	})
@@ -162,7 +162,7 @@ func TestServerRefusesWhileTheAppOwnsTheSocket(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	app, err := toolbus.TryClaim(appSocket(t), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil }, toolbus.Control{Owner: toolbus.OwnerApp})
+	app, err := toolbus.TryClaim(appSocket(t), func(string, string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil }, toolbus.Control{Owner: toolbus.OwnerApp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestServerFailsWhenTheDaemonWillNotLeave(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	stubborn, err := toolbus.TryClaim(appSocket(t), func(string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil },
+	stubborn, err := toolbus.TryClaim(appSocket(t), func(string, string, string, string, json.RawMessage) (json.RawMessage, error) { return nil, nil },
 		toolbus.Control{Owner: toolbus.OwnerDaemon, Release: func() error { return errors.New("busy") }})
 	if err != nil {
 		t.Fatal(err)

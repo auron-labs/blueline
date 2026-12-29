@@ -131,7 +131,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		space.agent.running, space.agent.turnID = true, token
 		for _, name := range designs {
 			input := `{"filePath":` + strconv.Quote(path(name)) + `,"input":"doc.create('frame',{width:100,height:200})"}`
-			if _, err := h.Serve(token, "", "execute", json.RawMessage(input)); err != nil {
+			if _, err := h.Serve(token, "", "", "execute", json.RawMessage(input)); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -94,7 +94,7 @@ func TestArtworkStaysUsableByTheDesignsPlacingIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := f.h.callIn("", f.project.Path, name, payload)
+		out, err := f.h.callIn("", f.project.Path, "", name, payload)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

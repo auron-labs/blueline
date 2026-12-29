@@ -165,12 +165,12 @@ func TestConversationTokenServesEachTurnAndIsRefusedBetweenThem(t *testing.T) {
 		if err != nil || token != "conversation-token" {
 			t.Fatalf("turn %d: token %q, %v", turn, token, err)
 		}
-		call, err := h.newCall(token, "", nil)
+		call, err := h.newCall(token, "", "", nil)
 		if err != nil || call.turn == nil {
 			t.Fatalf("turn %d: a call from the running turn must be scoped to it: %v", turn, err)
 		}
 		h.EndTurn(token)
-		if _, err := h.newCall(token, "", nil); err == nil {
+		if _, err := h.newCall(token, "", "", nil); err == nil {
 			t.Fatalf("turn %d: a kept agent made an unscoped call after its turn ended", turn)
 		}
 	}
@@ -212,7 +212,7 @@ func TestTurnReportsTouchedScreens(t *testing.T) {
 		`const gone = doc.create("frame",{width:10,height:10}); doc.remove(gone); doc.create("rectangle",{width:5,height:5})`,
 	} {
 		payload, _ := json.Marshal(map[string]string{"filePath": "/p/a.ble", "input": input})
-		if _, err := h.Serve(token, "", "execute", payload); err != nil {
+		if _, err := h.Serve(token, "", "", "execute", payload); err != nil {
 			t.Fatal(err)
 		}
 	}

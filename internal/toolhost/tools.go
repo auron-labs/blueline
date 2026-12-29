@@ -96,6 +96,7 @@ type toolCall struct {
 	turn     *agentTurn // the in-app agent turn making the call; nil for other clients
 	clientID string
 	root     string // the project folder the client was started in, if it says
+	codeRoot string // the checkout that holds the client's code, if it says
 	payload  json.RawMessage
 	filePath string // the payload's filePath, which scopes the call
 	path     string // the payload's path (read_skill)
@@ -103,11 +104,11 @@ type toolCall struct {
 
 // newCall refuses a call from a finished turn, a payload that is not JSON, and
 // a design outside the calling turn's scope, whichever tool is called.
-func (h *Host) newCall(clientID, root string, payload json.RawMessage) (*toolCall, error) {
+func (h *Host) newCall(clientID, root, codeRoot string, payload json.RawMessage) (*toolCall, error) {
 	if h.endedTurns[clientID] {
 		return nil, errors.New("this agent turn has ended")
 	}
-	c := &toolCall{Host: h, turn: h.turns[clientID], clientID: clientID, root: root, payload: payload}
+	c := &toolCall{Host: h, turn: h.turns[clientID], clientID: clientID, root: root, codeRoot: codeRoot, payload: payload}
 	var p struct {
 		FilePath string `json:"filePath"`
 		Path     string `json:"path"`

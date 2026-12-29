@@ -92,10 +92,7 @@ func Run(notice string) error {
 
 	startToolHost(sh)
 
-	mygo.App.OnDidBecomeActive(func() {
-		sh.clearAgentBadge()
-		sh.clearSeenReply()
-	})
+	sh.watchActivation()
 	// The click that launched the app arrives before it is ready for windows.
 	mygo.App.OnNotificationClick(func(id string) {
 		mygo.App.WhenReady(func() { sh.openNotification(id) })

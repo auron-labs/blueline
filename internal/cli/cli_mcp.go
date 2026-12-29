@@ -24,8 +24,9 @@ func newMCPCmd() *cobra.Command {
 running, and otherwise in a background process shared by all agents, which
 starts when a call needs it (see 'daemon'). The project is the git
 repository holding the current directory (the main worktree's folder for a
-linked worktree) unless --project is given. Outside a git repository the
-client's user is asked for the folder.`,
+linked worktree) unless --project is given. Implementation tracking then
+reads the code of the worktree it was started in. Outside a git repository
+the client's user is asked for the folder.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := mcpserver.Serve(project); err != nil {

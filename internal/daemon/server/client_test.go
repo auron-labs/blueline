@@ -109,7 +109,7 @@ func TestCallReplacesADaemonFromAnotherBuild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	client := &daemon.Client{ID: "c", MayStart: true}
-	if _, err := client.Call(ctx, root, "list_designs", json.RawMessage(`{}`)); err != nil {
+	if _, err := client.Call(ctx, root, "", "list_designs", json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	if !released.Load() {

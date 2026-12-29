@@ -239,7 +239,7 @@ func TestATabHoldsItsProjectAndRunsItsToolCalls(t *testing.T) {
 	}
 	done := make(chan reply, 1)
 	go func() {
-		out, err := route("agent", ts.project, "list_designs", json.RawMessage(`{"x":1}`))
+		out, err := route("agent", ts.project, "", "list_designs", json.RawMessage(`{"x":1}`))
 		done <- reply{out, err}
 	}()
 	req, _ := http.NewRequest(http.MethodGet, ts.http.URL+"/api/calls", nil) //nolint:noctx // a test request
@@ -375,7 +375,7 @@ func TestATabsAgentTurnRunsOnTheServer(t *testing.T) {
 
 	// The agent's MCP server sends no project with a turn's calls; its token
 	// finds the tab.
-	go func() { _, _ = ts.agentTools("token", "", "list_designs", json.RawMessage(`{}`)) }()
+	go func() { _, _ = ts.agentTools("token", "", "", "list_designs", json.RawMessage(`{}`)) }()
 	req, _ := http.NewRequest(http.MethodGet, ts.http.URL+"/api/calls", nil) //nolint:noctx // a test request
 	req.Header.Set("X-Blueline-Session", id)
 	calls, err := http.DefaultClient.Do(req)

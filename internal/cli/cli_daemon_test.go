@@ -62,7 +62,7 @@ func TestConcurrentClientsShareOneDaemon(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			client := &daemon.Client{ID: fmt.Sprintf("client-%d", i), MayStart: true}
-			out, err := client.Call(ctx, root, "list_designs", nil)
+			out, err := client.Call(ctx, root, "", "list_designs", nil)
 			errs[i], replies[i] = err, string(out)
 		})
 	}

@@ -233,7 +233,7 @@ func TestServeActsOnTheProjectTheCallerNames(t *testing.T) {
 
 	serve := func(root, name string, payload string) map[string]any {
 		t.Helper()
-		raw, err := h.Serve("client", root, name, json.RawMessage(payload))
+		raw, err := h.Serve("client", root, "", name, json.RawMessage(payload))
 		if err != nil {
 			t.Fatalf("%s in %q: %v", name, root, err)
 		}

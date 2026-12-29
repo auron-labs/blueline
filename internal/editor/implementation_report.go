@@ -110,7 +110,7 @@ func (a *editorApp) refreshImplementationReport() {
 		open[path] = doc.Clone()
 	}
 	compute := func() (implementation.ProjectReport, error) {
-		return implementation.Report(root, "", func(design string) (*ble.Document, error) {
+		return implementation.Report(root, root, "", func(design string) (*ble.Document, error) {
 			if doc, ok := open[docpath.Canonical(implementation.DesignPath(root, design))]; ok {
 				return doc, nil
 			}
@@ -204,7 +204,7 @@ func (a *editorApp) implementationUndesigned(files []string) {
 		}
 		for _, file := range shown {
 			a.implementationUntracked("code/"+file, lucide.FileCode, file, "No design", nil, func(root string) error {
-				return implementation.SetCodeIgnored(root, file, true)
+				return implementation.SetCodeIgnored(root, root, file, true)
 			})
 		}
 		if hidden := len(files) - len(shown); hidden > 0 {

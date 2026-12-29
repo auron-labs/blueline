@@ -34,14 +34,14 @@ func (e *NoReplyError) Unwrap() error { return e.Err }
 
 // Call sends one tool call for clientID to the socket at sock and returns the
 // tool's result as JSON. projectRoot is the project the client was started
-// for, "" when unknown. A failed call returns the tool's error message,
+// for and codeRoot the checkout that holds its code, "" when unknown. A failed call returns the tool's error message,
 // except: *DialError when nothing was listening, ErrRetry when the owner did
 // not run the call, and *NoReplyError when it was sent and not answered.
-func Call(ctx context.Context, sock, clientID, projectRoot, name string, args json.RawMessage) (json.RawMessage, error) {
+func Call(ctx context.Context, sock, clientID, projectRoot, codeRoot, name string, args json.RawMessage) (json.RawMessage, error) {
 	if len(args) == 0 {
 		args = json.RawMessage(`{}`)
 	}
-	req := toolRequest{ClientID: clientID, ProjectRoot: projectRoot, RequestID: int(requestID.Add(1)), Name: name, Payload: args}
+	req := toolRequest{ClientID: clientID, ProjectRoot: projectRoot, CodeRoot: codeRoot, RequestID: int(requestID.Add(1)), Name: name, Payload: args}
 	resp, err := roundTrip[toolRequest, toolResponse](ctx, sock, frame[toolRequest]{Type: "tool_request", Data: req}, "tool_response")
 	switch {
 	case err != nil:

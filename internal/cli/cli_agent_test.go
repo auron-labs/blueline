@@ -477,7 +477,7 @@ func TestExecKeepsAnotherClientsUnsavedEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, _ := json.Marshal(map[string]string{"filePath": design, "input": `doc.create("frame", {name: "FromMCP"})`})
-	if _, err := (&daemon.Client{ID: "mcp-test", MayStart: true}).Call(context.Background(), root, "execute", payload); err != nil {
+	if _, err := (&daemon.Client{ID: "mcp-test", MayStart: true}).Call(context.Background(), root, "", "execute", payload); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, code := runCLI(t, `doc.create("frame", {name: "FromExec"})`, "exec", design, "-")

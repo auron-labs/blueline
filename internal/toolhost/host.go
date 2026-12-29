@@ -112,15 +112,15 @@ func (h *Host) Call(name string, payload json.RawMessage) (any, error) {
 }
 
 func (h *Host) callFrom(clientID, name string, payload json.RawMessage) (any, error) {
-	return h.callIn(clientID, "", name, payload)
+	return h.callIn(clientID, "", "", name, payload)
 }
 
-// callIn runs a tool for a client started in the project folder root, which
-// may be empty; an in-app agent turn's token as client groups its edits (see
+// callIn runs a tool for a client started in the project folder root, with its
+// code in codeRoot, which may both be empty; an in-app agent turn's token as client groups its edits (see
 // agent_turn.go).
 //
 //nolint:contextcheck,nolintlint // the trace starts here; contextcheck reads this itself, so it looks unused
-func (h *Host) callIn(clientID, root, name string, payload json.RawMessage) (any, error) {
+func (h *Host) callIn(clientID, root, codeRoot, name string, payload json.RawMessage) (any, error) {
 	tx := sentry.StartTransaction(context.Background(), "tool "+name,
 		sentry.WithOpName("mcp.tool"), sentry.WithTransactionSource(sentry.SourceTask))
 	defer tx.Finish()
@@ -128,7 +128,7 @@ func (h *Host) callIn(clientID, root, name string, payload json.RawMessage) (any
 	t, known := toolNamed(name)
 	var c *toolCall
 	var err error
-	newCall := func() { c, err = h.newCall(clientID, root, payload) }
+	newCall := func() { c, err = h.newCall(clientID, root, codeRoot, payload) }
 	if t.offUI {
 		// The host's turns are the UI thread's state, which an offUI tool is not on.
 		h.env.OnMain(newCall)

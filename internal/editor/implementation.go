@@ -98,7 +98,7 @@ func (st *implementationState) loadDetails(win *mygo.Window, doc *ble.Document) 
 		details := map[string]implementation.Detail{}
 		for _, l := range links {
 			if check, ok := stale[l.Node]; ok {
-				details[l.Node] = l.Detail(root, snapshot, check)
+				details[l.Node] = l.Detail(root, root, snapshot, check)
 			}
 		}
 		return func() {
@@ -265,7 +265,7 @@ func (a *editorApp) markImplemented(nodeID string, chooseFiles bool) {
 		st.stale = true
 		node, err := implementation.Linkable(a.cv.Doc, nodeID)
 		if err == nil {
-			_, err = implementation.Mark(st.root, st.design, node, paths)
+			_, err = implementation.Mark(st.root, st.root, st.design, node, paths)
 		}
 		a.cv.showError(err)
 	}

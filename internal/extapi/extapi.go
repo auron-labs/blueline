@@ -188,14 +188,14 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 	if !httpjson.Decode(w, r, &body, maxBody) {
 		return
 	}
-	result, err := s.call(ClientID, body.Project, toolspec.ImportPage, toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
+	result, err := s.call(ClientID, body.Project, "", toolspec.ImportPage, toolArgs(map[string]string{"filePath": body.FilePath, "url": body.URL, "capture": body.Capture}))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	filePath := toolArgs(map[string]string{"filePath": body.FilePath})
 	for _, tool := range []string{"save", "open_design"} {
-		if _, err := s.call(ClientID, body.Project, tool, filePath); err != nil {
+		if _, err := s.call(ClientID, body.Project, "", tool, filePath); err != nil {
 			fail(w, err)
 			return
 		}
@@ -204,7 +204,7 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) respond(w http.ResponseWriter, root, tool string, payload json.RawMessage) {
-	result, err := s.call(ClientID, root, tool, payload)
+	result, err := s.call(ClientID, root, "", tool, payload)
 	if err != nil {
 		fail(w, err)
 		return
