@@ -26,15 +26,17 @@ func EffectEnabled(d *ble.Document, m map[string]any, t ble.Theme) bool {
 }
 
 func (st *drawState) effectNum(v any, t ble.Theme) float64 {
+	f, _ := st.effectNumber(v, t)
+	return f
+}
+
+// effectNumber is effectNum, reporting whether v resolves to a number.
+func (st *drawState) effectNumber(v any, t ble.Theme) (float64, bool) {
 	v, err := st.d.Eval(v, t)
 	if err != nil {
-		return 0
+		return 0, false
 	}
-	f, ok := ble.Number(v)
-	if !ok {
-		return 0
-	}
-	return f
+	return ble.Number(v)
 }
 
 func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
@@ -108,6 +110,8 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style
 	for i := range corners {
 		corners[i] = float64(st.px(corners[i]))
 	}
+	// grains counts the noise effects painted, which sets their patterns apart.
+	grains := 0
 	for i, m := range st.effectMaps(n, t) {
 		switch kind := ble.EffectKind(m); kind {
 		case ble.EffectDropShadow, ble.EffectInnerShadow:
@@ -129,10 +133,14 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style
 				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t))
 			}
 		case ble.EffectNoise:
-			if inner {
-				g := st.grain(m, t, i)
-				g.colour = WithAlpha(g.colour, opacity)
+			if !inner {
+				continue
+			}
+			g := st.grain(m, t, grains)
+			g.colour = WithAlpha(g.colour, opacity)
+			if g.colour.A > 0 && g.density > 0 {
 				st.noise(p, e, box, style, g, r, float32(radius))
+				grains++
 			}
 		case ble.EffectShader:
 			if inner {
@@ -282,6 +290,8 @@ func (st *drawState) offscreen(e *ble.Expanded, stage int, k float64) *drawState
 	nested := *st
 	nested.zoom, nested.baked = k, true
 	nested.visible = nil
+	// A canvas is painted upright, whatever it is drawn under.
+	nested.turned = false
 	nested.within = maphash.Comparable(layerSeed, layerKey{e.Node, stage, st.within})
 	return &nested
 }

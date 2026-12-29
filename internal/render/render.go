@@ -52,6 +52,8 @@ type drawState struct {
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
+	// turned says the painter is rotated.
+	turned bool
 	// styles, when set, keeps what layers' properties were read as for
 	// later paints (Extents).
 	styles map[*ble.Expanded]*nodeStyle
@@ -346,6 +348,11 @@ func (st *drawState) withTransform(p *ui.Painter, x ble.Transform, fn func()) {
 	if x.Identity() {
 		fn()
 		return
+	}
+	if x.Rot != 0 {
+		turned := st.turned
+		st.turned = true
+		defer func() { st.turned = turned }()
 	}
 	x.Box = st.scaleBox(x.Box)
 	m := x.Matrix()

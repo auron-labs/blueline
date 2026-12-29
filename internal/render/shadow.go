@@ -89,8 +89,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 
 // maxWholeShadowPixels is the largest layer, in pixels, a shadow covers whole,
-// so that its canvases keep their size as the view moves. A larger one covers
-// only what shows.
+// so that its canvases keep their size as the view moves. A larger one, or one
+// with a side past maxLayerSide, covers only what shows.
 const maxWholeShadowPixels = 4 << 20
 
 // maxShadowReach is how many source pixels beyond what shows a shadow of a
@@ -122,6 +122,9 @@ type shadowGrid struct {
 	// whole says the area holds all of the layer's shadow, not only what
 	// shows.
 	whole bool
+	// all is what the area would hold if it did, which follows from the
+	// layer alone.
+	all ble.Rect
 }
 
 // shadowGrid lays out the pixels of shadow sh of e, false when none of it
@@ -136,9 +139,10 @@ func (st *drawState) shadowGrid(p *ui.Painter, e *ble.Expanded, box ble.Rect, st
 		// What lies the offset away shades the layer.
 		all = all.Union(ble.Rect{X: all.X - sh.X, Y: all.Y - sh.Y, W: all.W, H: all.H})
 	}
-	g := shadowGrid{area: all, density: k, shrink: 1, whole: all.W*all.H*k*k <= maxWholeShadowPixels}
+	whole := all.W*all.H*k*k <= maxWholeShadowPixels && max(all.W, all.H)*k <= maxLayerSide
+	g := shadowGrid{area: all, density: k, shrink: 1, whole: whole, all: all}
 	reach := math.Abs(sh.X) + math.Abs(sh.Y) + 3*sigma
-	for g.whole && max(all.W, all.H)*g.density > maxLayerSide || !g.whole && reach*g.density > maxShadowReach {
+	for !g.whole && reach*g.density > maxShadowReach {
 		g.density /= 2
 	}
 	if sigma > 0 {
@@ -197,8 +201,7 @@ type castShadow struct {
 // what e paints.
 func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *nodeStyle, i int, sh Shadow, c s.Color) {
 	// Greeked text casts nothing that would show.
-	greeked := e.Node.Type == "text" && st.visible != nil && style.fontSize*st.zoom < greekFontPixels
-	if c.A == 0 || greeked || sh.Inner && sh.X == 0 && sh.Y == 0 && sh.Blur <= 0 {
+	if c.A == 0 || st.greeked(e, style) || sh.Inner && sh.X == 0 && sh.Y == 0 && sh.Blur <= 0 {
 		return
 	}
 

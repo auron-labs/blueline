@@ -83,7 +83,7 @@ declare module "blueline" {
       }
     | { type: "blur" | "background_blur"; radius: number }
     | {
-        /** Grain for film, felt or paper texture, painted over the layer. Not written to SVG. */
+        /** Grain for film, felt or paper texture, painted over the layer. Not written to SVG or HTML. */
         type: "noise";
         /** The grain's size in document units. Default 1. */
         size?: number;

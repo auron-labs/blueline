@@ -268,6 +268,11 @@ func wrappedLines(span ui.Span, width float32) []textLine {
 // thousands of such runs is the bulk of a zoomed-out frame.
 const greekFontPixels = 3.5
 
+// greeked reports whether e is text a viewport paint shows as bars.
+func (st *drawState) greeked(e *ble.Expanded, style *nodeStyle) bool {
+	return e.Node.Type == "text" && st.visible != nil && style.fontSize*st.zoom < greekFontPixels
+}
+
 // greekText paints the lines of the text whose style is s as bars when its
 // text is too small to read, and reports whether it did.
 func (st *drawState) greekText(p *ui.Painter, s *nodeStyle, box ble.Rect, opacity float32) bool {
@@ -629,10 +634,10 @@ func (st *drawState) pictureSlot(p *ui.Painter, box ble.Rect, direction string, 
 
 func (st *drawState) browserNode(p *ui.Painter, e *ble.Expanded, box ble.Rect, t ble.Theme) {
 	r := boxRect(box)
-	p.Fill(r, BrowserCard, st.px(8))
+	p.Fill(r, BrowserCard, st.px(BrowserRadius))
 	url, _ := st.d.EvalStr(e.Node, "url", t)
 	bar := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: st.px(28)}
-	p.Fill(bar, mygostyle.RGBA(226, 230, 240, 1.0000), st.px(8))
+	p.Fill(bar, mygostyle.RGBA(226, 230, 240, 1.0000), st.px(BrowserRadius))
 	if url != "" {
 		RichText(p, r.X+st.px(10), r.Y+st.px(7), r.W-st.px(20), ui.Span{Text: url, Style: mygostyle.Of(mygostyle.FontSize(st.px(12)), mygostyle.TextColor(mygostyle.RGB(70, 74, 90)))})
 	}

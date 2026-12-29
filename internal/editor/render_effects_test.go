@@ -5,6 +5,7 @@ import (
 	"blueline/internal/session"
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -186,5 +187,51 @@ func TestNoiseDensitySetsTheShareOfGrains(t *testing.T) {
 	// Grains under a pixel are an even tint.
 	if _, levels := painted("0.25", "0.5"); len(levels) != 1 || levels[0] || levels[255] {
 		t.Errorf("fine grain is not an even grey: %v", levels)
+	}
+}
+
+// A layer too long for one canvas is masked where it shows, at full density.
+func TestNoiseOfALongShapedLayerStaysInsideItsPaint(t *testing.T) {
+	const layer = `{"id":"l","type":"group","x":0,"y":0,"width":9000,"height":100%s,"children":[
+	 {"id":"e","type":"ellipse","x":20,"y":20,"width":60,"height":60,"fill":"#FF8800"},
+	 {"id":"far","type":"rectangle","x":8999,"y":0,"width":1,"height":1,"fill":"#FF8800"}]}`
+	plain := effectsRender(t, fmt.Sprintf(layer, ""), 1)
+	grainy := effectsRender(t, fmt.Sprintf(layer, `,"effect":{"type":"noise","density":1,"color":"#000000"}`), 1)
+	for y := range 100 {
+		for x := range 100 {
+			was, is := plain.RGBAAt(x, y), grainy.RGBAAt(x, y)
+			if was.G == 255 && is != was || was.G == 0x88 && is.R != 0 {
+				t.Fatalf("pixel (%d, %d) is %v over %v", x, y, is, was)
+			}
+		}
+	}
+}
+
+func TestNoiseIgnoresWhatDoesNotPaintIt(t *testing.T) {
+	const layer = `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"fill":"#FF8800","effect":[%s]}`
+	want := effectsRender(t, fmt.Sprintf(layer, `{"type":"noise","color":"#000000"}`), 1)
+	for name, effects := range map[string]string{
+		// The fill covers this shadow.
+		"another effect before it":  `{"type":"shadow","color":"#000000"},{"type":"noise","color":"#000000"}`,
+		"an unresolvable density":   `{"type":"noise","density":"$missing","color":"#000000"}`,
+		"a noise of no grain first": `{"type":"noise","density":0},{"type":"noise","color":"#000000"}`,
+	} {
+		if got := effectsRender(t, fmt.Sprintf(layer, effects), 1); !slices.Equal(got.Pix, want.Pix) {
+			t.Errorf("%s changes the grain", name)
+		}
+	}
+}
+
+func TestNoiseFollowsWhatTheLayerPaintsAtThisSize(t *testing.T) {
+	const noise = `,"effect":{"type":"noise","density":1,"color":"#000000"}}`
+	// A note's corners are its own, not cornerRadius.
+	note := effectsRender(t, `{"id":"n","type":"note","x":20,"y":20,"width":60,"height":60`+noise, 1)
+	if corner, centre := note.RGBAAt(20, 20).R, note.RGBAAt(50, 50).R; corner != 255 || centre != 0 {
+		t.Errorf("note: corner %d, centre %d; want grain inside its rounded corners only", corner, centre)
+	}
+	// Text shown as bars has none.
+	text := `{"id":"t","type":"text","x":4,"y":20,"content":"Too small to read","fontSize":12,"fill":"#FF0000"`
+	if got := effectsRender(t, text+noise, 0.25); !slices.Equal(got.Pix, effectsRender(t, text+`}`, 0.25).Pix) {
+		t.Error("greeked text has grain")
 	}
 }

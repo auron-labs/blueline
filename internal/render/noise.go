@@ -6,7 +6,10 @@ package render
 // a shader fetches it, so that the GPU and the CPU interpreter, which round
 // float arithmetic differently, agree on the pattern. Box layers and single
 // filled outlines clip the shader; other shaped layers mask it with the alpha
-// of what they paint offscreen.
+// of what they paint offscreen. The rectangle the shader fills follows from
+// the layer alone, never from what shows: its positions, and so the cell each
+// pixel falls in, round the same in every repaint. That holds for upright
+// layers; under a turn, pixels on a cell's edge can differ between repaints.
 
 import (
 	"blueline/internal/ble"
@@ -37,7 +40,9 @@ var noiseTile = sync.OnceValue(func() *ui.Bitmap {
 
 // noisePass colours the cells of image 0, of noiseTileSide a side, whose byte
 // is under Threshold. Sharp fades from that grain to its average, Average.
-// With Masked 1 the alpha of image 1 multiplies it.
+// With Masked 1 the alpha of image 1 multiplies it, taking the pixel at the
+// position, and with Masked 2 blending those around it, for a mask that does
+// not lie on the target's pixels. Nothing shows outside image 1.
 var noisePass = shader.MustCompile(`package main
 
 var Color vec4
@@ -64,6 +69,11 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	}
 	if Masked == 1 {
 		a *= image1At((pos + MaskStart) * MaskDensity).a
+	}
+	if Masked == 2 {
+		q := (pos + MaskStart) * MaskDensity
+		in := step(vec2(0), q) - step(image1Size(), q)
+		a *= image1Sample(q).a * in.x * in.y
 	}
 	return Color * a
 }
@@ -95,19 +105,29 @@ func (st *drawState) grain(m map[string]any, t ble.Theme, index int) grain {
 		}
 	}
 	if v, ok := m["density"]; ok {
-		g.density = min(max(st.effectNum(v, t), 0), 1)
+		if density, ok := st.effectNumber(v, t); ok {
+			g.density = min(max(density, 0), 1)
+		}
 	}
 	return g
 }
 
-// noise paints the grain g over the layer e: over its box r, rounded by radius
-// as its fill is, for a box layer, and held to what it paints for a shaped one.
+// noise paints the grain g over the layer e: over its box r, rounded as its
+// fill is, radius being its corner radius, for a box layer, and held to what it
+// paints for a shaped one.
 func (st *drawState) noise(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *nodeStyle, g grain, r ui.Rect, radius float32) {
-	if g.colour.A == 0 || g.density == 0 {
+	// Greeked text has no grain that would show.
+	if st.greeked(e, style) {
 		return
 	}
 	if !style.shaped {
-		p.Clip(r, radius, func() { st.drawGrain(p, box, g, st.scaleBox(box), shader.Options{}) })
+		switch e.Node.Type {
+		case "note":
+			radius = st.px(NoteRadius)
+		case "browser":
+			radius = st.px(BrowserRadius)
+		}
+		p.Clip(r, radius, func() { st.drawGrain(p, box, g, st.scaleBox(box), nil) })
 		return
 	}
 
@@ -116,7 +136,7 @@ func (st *drawState) noise(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *
 			g.colour = WithAlpha(g.colour, alpha)
 			b := outline.Bounds()
 			area := ble.Rect{X: float64(b.X), Y: float64(b.Y), W: float64(b.W), H: float64(b.H)}
-			p.ClipPath(outline, func() { st.drawGrain(p, box, g, area, shader.Options{}) })
+			p.ClipPath(outline, func() { st.drawGrain(p, box, g, area, nil) })
 			return
 		}
 	}
@@ -132,11 +152,7 @@ func (st *drawState) noise(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *
 		return
 	}
 	mask, at := st.noiseMask(p, e, box, style, grid)
-	area := st.scaleBox(at)
-	st.drawGrain(p, box, g, area, shader.Options{
-		Images:   [4]*ui.Bitmap{nil, mask},
-		Uniforms: map[string]any{"Masked": 1, "MaskDensity": float32(float64(grid.w) / area.W)},
-	})
+	st.drawGrain(p, box, g, st.scaleBox(grid.all), &grainMask{image: mask, at: st.scaleBox(at), width: grid.w})
 }
 
 // noiseMask is the picture of what e paints on the pixels of g, and where it
@@ -153,14 +169,23 @@ func (st *drawState) noiseMask(p *ui.Painter, e *ble.Expanded, box ble.Rect, sty
 	return source.Bitmap(), g.area
 }
 
+// grainMask holds grain to the alpha of image, width pixels wide, which lies
+// at at in the painter's units.
+type grainMask struct {
+	image *ui.Bitmap
+	at    ble.Rect
+	width int
+}
+
 // drawGrain runs the grain g of the layer with box over area, in the painter's
-// units, with the mask that o gives, whose first pixel is at area's corner.
-func (st *drawState) drawGrain(p *ui.Painter, box ble.Rect, g grain, area ble.Rect, o shader.Options) {
+// units, held to mask unless it is nil.
+func (st *drawState) drawGrain(p *ui.Painter, box ble.Rect, g grain, area ble.Rect, mask *grainMask) {
 	scale := float64(p.Scale())
 	// Edges on whole pixels, which the painter keeps: the shader's positions
-	// then start exactly where Start and MaskStart are measured from.
-	x0, y0 := math.Floor(area.X*scale)/scale, math.Floor(area.Y*scale)/scale
-	x1, y1 := math.Ceil((area.X+area.W)*scale)/scale, math.Ceil((area.Y+area.H)*scale)/scale
+	// then start exactly where Start and MaskStart are measured from. An edge
+	// a rounding error off a pixel counts as on it.
+	x0, y0 := math.Floor(area.X*scale+1e-6)/scale, math.Floor(area.Y*scale+1e-6)/scale
+	x1, y1 := math.Ceil((area.X+area.W)*scale-1e-6)/scale, math.Ceil((area.Y+area.H)*scale-1e-6)/scale
 	origin := st.scaleBox(box)
 	alpha := float32(g.colour.A) / 255
 	// A thousandth of a pixel keeps a pixel's centre on a cell's edge from
@@ -169,13 +194,18 @@ func (st *drawState) drawGrain(p *ui.Painter, box ble.Rect, g grain, area ble.Re
 	// Cells under a pixel fade to their average, which they reach at half.
 	sharp := min(max(2*g.size*st.zoom*scale-1, 0), 1)
 
-	if o.Uniforms == nil {
-		o.Uniforms = map[string]any{}
+	o := shader.Options{Images: [4]*ui.Bitmap{noiseTile()}, Uniforms: map[string]any{}}
+	if mask != nil {
+		o.Images[1] = mask.image
+		o.Uniforms["Masked"] = 1
+		if st.turned {
+			o.Uniforms["Masked"] = 2
+		}
+		o.Uniforms["MaskStart"] = []float32{float32(x0 - mask.at.X), float32(y0 - mask.at.Y)}
+		o.Uniforms["MaskDensity"] = float32(float64(mask.width) / mask.at.W)
 	}
-	o.Images[0] = noiseTile()
 	o.Uniforms["Color"] = []float32{float32(g.colour.R) / 255 * alpha, float32(g.colour.G) / 255 * alpha, float32(g.colour.B) / 255 * alpha, alpha}
 	o.Uniforms["Start"] = []float32{float32(x0 - origin.X + nudge), float32(y0 - origin.Y + nudge)}
-	o.Uniforms["MaskStart"] = []float32{float32(x0 - area.X), float32(y0 - area.Y)}
 	o.Uniforms["Cell"] = st.px(g.size)
 	o.Uniforms["Shift"] = []float32{float32(g.index * 101 % noiseTileSide), float32(g.index * 57 % noiseTileSide)}
 	o.Uniforms["Threshold"] = float32(g.density * 256)

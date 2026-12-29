@@ -56,6 +56,14 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 			if banded := s.renderRegion(s.documentBox(), 2); !bytes.Equal(banded.Pix, whole.Pix) {
 				t.Error("the picture painted in bands differs from the one painted whole")
 			}
+			// A scale that is not whole puts the bands' edges between units.
+			minBandPixels = 1 << 30
+			fractional := New(d).renderRegion(s.documentBox(), 1.5)
+			minBandPixels = 1
+			if banded := New(d).renderRegion(s.documentBox(), 1.5); !bytes.Equal(banded.Pix, fractional.Pix) {
+				t.Error("at scale 1.5 the picture painted in bands differs from the one painted whole")
+			}
+			minBandPixels = 1
 			var direct bytes.Buffer
 			if err := png.Encode(&direct, whole); err != nil {
 				t.Fatal(err)
