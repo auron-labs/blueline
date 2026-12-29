@@ -40,7 +40,7 @@ func (p project) markTokens(t *testing.T, code ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MarkTokens(p.root, "Theme.lib.ble", d, code); err != nil {
+	if _, err := MarkTokens(p.root, p.root, "Theme.lib.ble", d, code); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -129,7 +129,7 @@ func TestTokensCannotLinkAScreenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MarkTokens(p.root, p.design, d, []string{"src/Button.tsx"}); err == nil {
+	if _, err := MarkTokens(p.root, p.root, p.design, d, []string{"src/Button.tsx"}); err == nil {
 		t.Fatal("linked the tokens of a design that is not a design system")
 	}
 }
@@ -147,7 +147,7 @@ func TestDetailListsChangedTokensByMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := link.Detail(p.root, d, check).Design
+	got := link.Detail(p.root, p.root, d, check).Design
 	if got == nil || got.Total != 1 {
 		t.Fatalf("design detail = %+v", got)
 	}

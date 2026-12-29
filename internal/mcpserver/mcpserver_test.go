@@ -5,6 +5,7 @@ import (
 	"blueline/internal/daemon/server"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/gitrepo"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"blueline/internal/testsupport/testhome"
@@ -413,7 +414,7 @@ func countSpawns(t *testing.T) *atomic.Int32 {
 // empty result unless check returns an error.
 func serveStandIn(t *testing.T, check func(clientID, root string) error) {
 	t.Helper()
-	handler := func(clientID, root, _ string, _ json.RawMessage) (json.RawMessage, error) {
+	handler := func(clientID, root, _, _ string, _ json.RawMessage) (json.RawMessage, error) {
 		if err := check(clientID, root); err != nil {
 			return nil, err
 		}
@@ -547,6 +548,102 @@ func TestProjectIsTheGitRoot(t *testing.T) {
 	if res.IsError || !strings.Contains(resultText(t, res), "a.ble") {
 		t.Fatalf("list_designs: %+v", res)
 	}
+}
+
+// git runs git in dir and returns what it printed.
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	args = append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)
+	out, err := gitrepo.Run(context.Background(), dir, nil, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// An agent in a linked worktree edits the main worktree's links, but they
+// describe the code the agent has in front of it.
+func TestTrackingInALinkedWorktreeReadsItsCode(t *testing.T) {
+	isolate(t)
+	main, design := newProject(t, "Home.ble")
+	write := func(dir, name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Dir(design), "Home.ble", `{"version":"1","children":[{"type":"frame","id":"home","name":"Home","width":10,"height":10}]}`)
+	write(main, "app.go", "main\n")
+	write(main, ".gitignore", ".worktrees\n")
+	git(t, main, "init", "-q")
+	git(t, main, "add", "-A")
+	git(t, main, "commit", "-qm", "main")
+	linked := filepath.Join(main, ".worktrees", "task")
+	git(t, main, "worktree", "add", "-q", "-b", "task", linked)
+	write(linked, "app.go", "branch\n")
+	write(linked, "new.go", "new\n")
+
+	status := func(cs *mcp.ClientSession) implementation.LinkReport {
+		t.Helper()
+		res := callTool(t, cs, "get_implementation_status", nil)
+		if res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		var report implementation.ProjectReport
+		if err := json.Unmarshal([]byte(resultText(t, res)), &report); err != nil {
+			t.Fatal(err)
+		}
+		return report.Designs[0].Links[0]
+	}
+
+	t.Chdir(linked)
+	cs := connect(t, "")
+	// new.go exists only in the worktree; app.go is given by its full path.
+	res := callTool(t, cs, "mark_implemented", map[string]any{
+		"filePath": design, "nodeId": "home", "codePaths": []string{"new.go", filepath.Join(linked, "app.go")},
+	})
+	if res.IsError {
+		t.Fatal(resultText(t, res))
+	}
+	file, err := implementation.Load(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, ok := file.Find("Home.ble", "home")
+	if !ok || len(link.Code) != 2 || link.Code[0].Path != "new.go" || link.Code[1].Path != "app.go" {
+		t.Fatalf("link in the main worktree: %+v", link)
+	}
+	if got := status(cs); got.Status != implementation.InSync {
+		t.Fatalf("status in the worktree: %+v", got)
+	}
+
+	git(t, linked, "add", "-A")
+	git(t, linked, "commit", "-qm", "branch")
+	write(linked, "app.go", "branch\nmore\n")
+	got := status(cs)
+	if got.Status != implementation.Unverified || got.Detail == nil || len(got.Detail.Code) != 1 {
+		t.Fatalf("status after an edit in the worktree: %+v", got)
+	}
+	want := implementation.CodeChange{Path: "app.go", Base: git(t, linked, "rev-parse", "HEAD"), Added: 1}
+	if got.Detail.Code[0] != want {
+		t.Fatalf("change %+v, want %+v", got.Detail.Code[0], want)
+	}
+
+	t.Run("main worktree", func(t *testing.T) {
+		t.Chdir(main)
+		if got := status(connect(t, "")); got.Status != implementation.Unverified || !got.Code[0].Missing {
+			t.Fatalf("the unmerged code reads as present in the main worktree: %+v", got)
+		}
+	})
+	t.Run("ignored code keeps its project path", func(t *testing.T) {
+		res := callTool(t, cs, "ignore_implementation", map[string]any{"codePath": filepath.Join(linked, "new.go"), "ignored": true})
+		if res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		if file, err := implementation.Load(main); err != nil || !slices.Equal(file.Ignore.Code, []string{"new.go"}) {
+			t.Fatalf("ignored %v, %v", file.Ignore.Code, err)
+		}
+	})
 }
 
 // Outside git, the client's user is asked which folder is the project.

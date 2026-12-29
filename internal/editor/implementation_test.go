@@ -30,7 +30,7 @@ func TestImplementationStatusFollowsDesignAndCodeChanges(t *testing.T) {
 	if err := implementation.SetEnabled(root, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := implementation.Mark(root, "Home.ble", doc.FindLocal("screen"), []string{"App.tsx"}); err != nil {
+	if _, err := implementation.Mark(root, root, "Home.ble", doc.FindLocal("screen"), []string{"App.tsx"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +87,7 @@ func TestImplementationTabListsWhatNeedsAttention(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen := a.cv.Doc.FindLocal("screen")
-	if _, err := implementation.Mark(root, harnessDesign, screen, []string{"app.go"}); err != nil {
+	if _, err := implementation.Mark(root, root, harnessDesign, screen, []string{"app.go"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(code, []byte("two"), 0o644); err != nil {

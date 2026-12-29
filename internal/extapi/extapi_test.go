@@ -31,7 +31,7 @@ func startAPI(t *testing.T, call toolbus.Handler) (*Server, string) {
 	return s, key
 }
 
-func noCall(string, string, string, json.RawMessage) (json.RawMessage, error) {
+func noCall(string, string, string, string, json.RawMessage) (json.RawMessage, error) {
 	return json.RawMessage(`{}`), nil
 }
 
@@ -125,7 +125,7 @@ func TestOversizedBodyIsRefused(t *testing.T) {
 }
 
 func TestRetryIs503AndToolErrorsPassThrough(t *testing.T) {
-	call := func(_, _, name string, _ json.RawMessage) (json.RawMessage, error) {
+	call := func(_, _, _, name string, _ json.RawMessage) (json.RawMessage, error) {
 		if name == "list_designs" {
 			return nil, toolbus.ErrRetry
 		}

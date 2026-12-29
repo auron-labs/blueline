@@ -21,7 +21,7 @@ func TestProjectHeldByAnotherSessionIsRefused(t *testing.T) {
 	if err := sh.holdProject(key); !projectlock.IsHeld(err) {
 		t.Fatalf("holdProject while a browser has it = %v, want it refused", err)
 	}
-	if _, err := sh.toolsHandler("c", root, "list_designs", json.RawMessage(`{}`)); !projectlock.IsHeld(err) {
+	if _, err := sh.toolsHandler("c", root, "", "list_designs", json.RawMessage(`{}`)); !projectlock.IsHeld(err) {
 		t.Fatalf("a tool call while a browser has it = %v, want it refused", err)
 	}
 	if err := web.Release(); err != nil {

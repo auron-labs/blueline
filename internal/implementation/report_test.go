@@ -16,7 +16,7 @@ func TestReportCountsLinksAndLeavesOutAnnotations(t *testing.T) {
 	p.mark(t, "home", "src/Button.tsx")
 	p.write(t, "src/Button.tsx", "changed\n")
 
-	report, err := Report(p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
+	report, err := Report(p.root, p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestReportCountsLinksAndLeavesOutAnnotations(t *testing.T) {
 
 func TestReportRefusesAProjectThatDoesNotTrack(t *testing.T) {
 	p := newProject(t, false)
-	if _, err := Report(p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) }); !errors.Is(err, ErrNotEnabled) {
+	if _, err := Report(p.root, p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) }); !errors.Is(err, ErrNotEnabled) {
 		t.Fatalf("err = %v, want ErrNotEnabled", err)
 	}
 }
@@ -45,7 +45,7 @@ func TestReportRefusesAProjectThatDoesNotTrack(t *testing.T) {
 func TestReportKeepsGoingPastADesignThatCannotBeRead(t *testing.T) {
 	p := newProject(t, true)
 	p.write(t, ".blueline/Bad.ble", "{")
-	report, err := Report(p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
+	report, err := Report(p.root, p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +72,11 @@ func TestUndesignedSkipsLinkedAndIgnoredCode(t *testing.T) {
 	if err := SetUIPaths(p.root, []string{"ui"}); err != nil {
 		t.Fatal(err)
 	}
-	if SetUIPaths(p.root, []string{"../elsewhere"}) == nil || SetCodeIgnored(p.root, "/etc/passwd", true) == nil {
+	if SetUIPaths(p.root, []string{"../elsewhere"}) == nil || SetCodeIgnored(p.root, p.root, "/etc/passwd", true) == nil {
 		t.Fatal("accepted a path outside the project")
 	}
 	for _, code := range []string{"*_test.go", "ui/pathops.go", "gen", "ui/skip", "[id].go"} {
-		if err := SetCodeIgnored(p.root, code, true); err != nil {
+		if err := SetCodeIgnored(p.root, p.root, code, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func TestUndesignedSkipsLinkedAndIgnoredCode(t *testing.T) {
 		t.Fatalf("undesigned = %v, want %v", got, want)
 	}
 
-	if err := SetCodeIgnored(p.root, "ui/skip", false); err != nil {
+	if err := SetCodeIgnored(p.root, p.root, "ui/skip", false); err != nil {
 		t.Fatal(err)
 	}
 	f, _ = Load(p.root)
@@ -107,14 +107,14 @@ func TestIgnoredNodesLeaveTheUnlinkedList(t *testing.T) {
 	if err := SetUIPaths(p.root, []string{"src"}); err != nil {
 		t.Fatal(err)
 	}
-	only, err := Report(p.root, "Home.ble", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
+	only, err := Report(p.root, p.root, "Home.ble", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
 	if err != nil || len(only.Undesigned) != 0 || only.Totals.Undesigned != 0 {
 		t.Fatalf("a report for one design lists undesigned code: %+v, %v", only, err)
 	}
 	if err := SetNodeIgnored(p.root, "More.ble", "settings", true); err != nil {
 		t.Fatal(err)
 	}
-	report, err := Report(p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
+	report, err := Report(p.root, p.root, "", func(design string) (*ble.Document, error) { return LoadDesign(p.root, design) })
 	if err != nil {
 		t.Fatal(err)
 	}

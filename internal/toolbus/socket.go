@@ -17,7 +17,7 @@ import (
 )
 
 // frame is the wire form of every message:
-// {"type":"tool_request","data":{"client_id","project_root","request_id","name","payload"}}.
+// {"type":"tool_request","data":{"client_id","project_root","code_root","request_id","name","payload"}}.
 type frame[T any] struct {
 	Type string `json:"type"`
 	Data T      `json:"data"`
@@ -26,6 +26,7 @@ type frame[T any] struct {
 type toolRequest struct {
 	ClientID    string          `json:"client_id"`
 	ProjectRoot string          `json:"project_root,omitempty"`
+	CodeRoot    string          `json:"code_root,omitempty"`
 	RequestID   int             `json:"request_id"`
 	Name        string          `json:"name"`
 	Payload     json.RawMessage `json:"payload"`
@@ -41,9 +42,9 @@ type toolResponse struct {
 }
 
 // Handler runs one tool call. projectRoot is the project folder the client was
-// started for, "" when it did not say. A handler that returns ErrRetry has not
-// run the call.
-type Handler func(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error)
+// started for and codeRoot the checkout that holds its code, "" when it did not
+// say. A handler that returns ErrRetry has not run the call.
+type Handler func(clientID, projectRoot, codeRoot, name string, payload json.RawMessage) (json.RawMessage, error)
 
 // ErrRetry is returned by a Handler, and by Call, when the owner did not run
 // the call and the client should find the owner again.
@@ -139,7 +140,7 @@ func answerTool(h Handler, raw []byte) frame[toolResponse] {
 	}
 	resp.Data.RequestID = req.Data.RequestID
 	var err error
-	resp.Data.Result, err = h(req.Data.ClientID, req.Data.ProjectRoot, req.Data.Name, req.Data.Payload)
+	resp.Data.Result, err = h(req.Data.ClientID, req.Data.ProjectRoot, req.Data.CodeRoot, req.Data.Name, req.Data.Payload)
 	switch {
 	case errors.Is(err, ErrRetry):
 		resp.Data.Retry = true

@@ -70,6 +70,21 @@ func RootOf(path string) (string, bool) {
 	return filepath.Dir(dir), true
 }
 
+// CodeRootOfDir is the folder that holds the code of the project at root for a
+// command started in dir: the linked worktree holding dir when the project is
+// its repository, else root. Every checkout shares the project's designs, but
+// each has its own code.
+func CodeRootOfDir(dir, root string) string {
+	repo, inGit, err := gitrepo.Find(dir)
+	if err != nil {
+		logging.ReportUnexpected(context.Background(), slog.Default(), "CodeRootOfDir", "projects", err)
+	}
+	if !inGit || repo.Main != root {
+		return root
+	}
+	return repo.WorkTree
+}
+
 // RootOfDir is the project a command started in dir works on: the git
 // repository holding dir (the main worktree's folder for a linked worktree,
 // so every checkout of a repository shares one project), else the nearest

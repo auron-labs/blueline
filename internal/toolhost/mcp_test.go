@@ -20,7 +20,7 @@ func connectMCP(t *testing.T, h *Host) *mcp.ClientSession {
 	server := mcp.NewServer(&mcp.Implementation{Name: "blueline", Version: "0"}, nil)
 	for _, definition := range definitions {
 		server.AddTool(definition, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			result, err := h.Serve(os.Getenv(AgentTurnEnv), "", req.Params.Name, req.Params.Arguments)
+			result, err := h.Serve(os.Getenv(AgentTurnEnv), "", "", req.Params.Name, req.Params.Arguments)
 			if err != nil {
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil //nolint:nilerr // a failed tool call is a tool error result, not a protocol error
 			}

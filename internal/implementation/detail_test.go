@@ -38,7 +38,7 @@ func (p project) detail(t *testing.T) Detail {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return link.Detail(p.root, d, check)
+	return link.Detail(p.root, p.root, d, check)
 }
 
 func gitProject(t *testing.T) project {
@@ -101,7 +101,7 @@ func TestDetailListsDesignChanges(t *testing.T) {
 	if err != nil || check.Status != DesignAhead {
 		t.Fatalf("check: %+v, %v", check, err)
 	}
-	got := link.Detail(p.root, d, check).Design
+	got := link.Detail(p.root, p.root, d, check).Design
 	if got == nil {
 		t.Fatal("no design detail")
 	}

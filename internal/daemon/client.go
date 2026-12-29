@@ -53,11 +53,11 @@ type Client struct {
 }
 
 // Call runs a tool call on the owner of the shared tool socket, for the
-// project at projectRoot ("" when unknown). It starts the daemon when nothing
+// project at projectRoot with its code in codeRoot ("" when unknown). It starts the daemon when nothing
 // listens and MayStart is set, and it follows an owner that asks to be found
 // again, all within one budget of a few seconds. A call that was sent and got
 // no reply is returned as an error and never sent again.
-func (c *Client) Call(ctx context.Context, projectRoot, name string, args json.RawMessage) (json.RawMessage, error) {
+func (c *Client) Call(ctx context.Context, projectRoot, codeRoot, name string, args json.RawMessage) (json.RawMessage, error) {
 	sock, err := toolbus.AppSocketPath()
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (c *Client) Call(ctx context.Context, projectRoot, name string, args json.R
 			}
 		}
 		var err error
-		result, err = toolbus.Call(ctx, sock, c.ID, projectRoot, name, args)
+		result, err = toolbus.Call(ctx, sock, c.ID, projectRoot, codeRoot, name, args)
 		var dial *toolbus.DialError
 		if errors.As(err, &dial) || errors.Is(err, toolbus.ErrRetry) {
 			c.ownerChanged()

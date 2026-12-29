@@ -66,7 +66,7 @@ func TestMergeRenamesClashesAndUsesTheFirstSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := implementation.Mark(root, "sub/Two.ble", two.FindLocal("screen"), []string{"two.go"}); err != nil {
+	if _, err := implementation.Mark(root, root, "sub/Two.ble", two.FindLocal("screen"), []string{"two.go"}); err != nil {
 		t.Fatal(err)
 	}
 

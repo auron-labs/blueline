@@ -9,6 +9,7 @@ import (
 	"blueline/internal/projects"
 	"blueline/internal/textfmt"
 	"fmt"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -68,16 +69,21 @@ type ProjectReport struct {
 }
 
 // Report checks every link of the project at root and lists what is not linked.
+// The code is read in codeRoot, as for Mark.
 // open returns a design's document, nil when it no longer exists, so a caller
 // can answer with designs that hold unsaved edits. Only the named design is
 // reported when only is not "". It runs git for each link that is not in sync.
-func Report(root, only string, open func(design string) (*ble.Document, error)) (ProjectReport, error) {
+func Report(root, codeRoot, only string, open func(design string) (*ble.Document, error)) (ProjectReport, error) {
 	file, err := Load(root)
 	if err != nil {
 		return ProjectReport{}, err
 	}
 	if !file.Enabled {
 		return ProjectReport{}, ErrNotEnabled
+	}
+	// Without this, a worktree that was removed reads as every file missing.
+	if _, err := os.Stat(codeRoot); err != nil {
+		return ProjectReport{}, fmt.Errorf("code folder: %w", err)
 	}
 	found, err := projects.DiscoverDesigns(projects.Project{Path: root})
 	if err != nil {
@@ -97,7 +103,7 @@ func Report(root, only string, open func(design string) (*ble.Document, error)) 
 	}
 	report := ProjectReport{Undesigned: []string{}}
 	if only == "" {
-		if report.Undesigned, err = Undesigned(root, file); err != nil {
+		if report.Undesigned, err = Undesigned(codeRoot, file); err != nil {
 			return ProjectReport{}, err
 		}
 		report.Totals.Undesigned = len(report.Undesigned)
@@ -115,7 +121,7 @@ func Report(root, only string, open func(design string) (*ble.Document, error)) 
 			continue
 		}
 		for _, l := range file.ForDesign(design) {
-			d.Links = append(d.Links, linkReport(root, l, doc))
+			d.Links = append(d.Links, linkReport(root, codeRoot, l, doc))
 		}
 		d.Unlinked = unlinked(doc, file, design)
 		if len(d.Links)+len(d.Unlinked) == 0 {
@@ -127,7 +133,7 @@ func Report(root, only string, open func(design string) (*ble.Document, error)) 
 	return report, nil
 }
 
-func linkReport(root string, l Link, doc *ble.Document) LinkReport {
+func linkReport(root, codeRoot string, l Link, doc *ble.Document) LinkReport {
 	r := LinkReport{Node: l.Node, StampedAt: l.StampedAt}
 	if doc != nil && l.Node == TokensNode {
 		r.Name = "Tokens"
@@ -136,13 +142,13 @@ func linkReport(root string, l Link, doc *ble.Document) LinkReport {
 			r.Name = n.Name()
 		}
 	}
-	check, err := l.Check(root, doc)
+	check, err := l.Check(codeRoot, doc)
 	if err != nil {
 		r.Error = err.Error()
 		return r
 	}
 	r.Status, r.Code, r.TokenDrift = check.Status, check.Code, check.TokenDrift
-	if detail := l.Detail(root, doc, check); detail.Code != nil || detail.Design != nil {
+	if detail := l.Detail(root, codeRoot, doc, check); detail.Code != nil || detail.Design != nil {
 		r.Detail = &detail
 	}
 	return r
