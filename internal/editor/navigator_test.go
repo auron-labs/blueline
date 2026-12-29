@@ -148,24 +148,97 @@ func TestSidebarCollapsesAndComesBack(t *testing.T) {
 	}
 }
 
-func TestEditorBesideSidebarFitsTheMinimumWindow(t *testing.T) {
-	a, _ := newChromeTester(t, 960, 620)
-	doc := &stubDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
-	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
-	a.doc, a.space = doc, w.openSpace("", "")
-	a.space.editors = []*editorApp{a}
-	tt := newTester(w.view, 960, 620)
-	for _, label := range []string{"Hide sidebar", "Resize inspector", "Toggle inspector", "Design canvas"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("%s is missing", label)
-		}
-		if r.X < 0 || r.W <= 0 || r.X+r.W > 960 {
-			t.Errorf("%s is outside the minimum window: %+v", label, r)
-		}
+func TestCollapsedSidebarRailSwitchesProjects(t *testing.T) {
+	w := testWindow(&editorWindow{dash: &dashboard{}})
+	w.sh.prefs.NavigatorCollapsed = true
+	var shown documentHandle
+	w.shown = func() documentHandle { return shown }
+	for _, name := range []string{"shop", "docs"} {
+		root := t.TempDir()
+		s := w.openSpace(root, name)
+		doc := &stubDocument{state: mygo.DocumentState{Name: "Home.ble", Path: filepath.Join(root, ".blueline", "Home.ble")}}
+		doc.onSelect = func() { s.last, shown = doc, doc }
+		s.editors = []*editorApp{{doc: doc, space: s}}
+		s.last = doc
 	}
-	if r, _ := tt.Find("Resize inspector"); r.X > 960-inspectorSize.min+panelHandleWidth {
-		t.Errorf("the inspector is narrower than its least or cut off: handle at %v", r.X)
+	shop, docs := w.spaces[0], w.spaces[1]
+	shown, w.home = shop.last, true
+	tt := newTester(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(w.navigatorRail)
+	}, 400, 600)
+	marked := func() []string {
+		var out []string
+		for _, label := range []string{"Home", "Project shop", "Project docs"} {
+			if tt.Checked(label) {
+				out = append(out, label)
+			}
+		}
+		return out
+	}
+
+	if got := marked(); !slices.Equal(got, []string{"Home"}) {
+		t.Fatalf("on Home the rail marks %q", got)
+	}
+	docs.unseenReply = true
+	settle(tt)
+	dot, ok := tt.Find("Agent replied")
+	tile, _ := tt.Find("Project docs")
+	if !ok || dot.Y > tile.Y+tile.H/2 || dot.Y+dot.H < tile.Y-dot.H {
+		t.Fatalf("the reply's dot is at %+v, its project's tile at %+v", dot, tile)
+	}
+
+	click(t, tt, "Project docs")
+	if w.editor() != docs.editors[0] {
+		t.Fatal("the tile did not show its project")
+	}
+	if got := marked(); !slices.Equal(got, []string{"Project docs"}) {
+		t.Fatalf("the rail marks %q", got)
+	}
+	if _, ok := tt.Find("Agent replied"); ok {
+		t.Fatal("the reply is still marked unseen")
+	}
+
+	click(t, tt, "Project shop")
+	if w.editor() != shop.editors[0] {
+		t.Fatal("the tile did not switch project")
+	}
+	click(t, tt, "Home")
+	if w.editor() != nil {
+		t.Fatal("Home is not shown")
+	}
+}
+
+func TestEditorBesideSidebarFitsTheMinimumWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		collapsed bool
+		toggle    string
+	}{
+		{name: "sidebar", toggle: "Hide sidebar"},
+		{name: "rail", collapsed: true, toggle: "Show sidebar"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newChromeTester(t, 960, 620)
+			doc := &stubDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
+			w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
+			w.sh.prefs.NavigatorCollapsed = tc.collapsed
+			a.cv.sh = w.sh
+			a.doc, a.space = doc, w.openSpace("", "")
+			a.space.editors = []*editorApp{a}
+			tt := newTester(w.view, 960, 620)
+			for _, label := range []string{tc.toggle, "Resize inspector", "Toggle inspector", "Design canvas"} {
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("%s is missing", label)
+				}
+				if r.X < 0 || r.W <= 0 || r.X+r.W > 960 {
+					t.Errorf("%s is outside the minimum window: %+v", label, r)
+				}
+			}
+			if r, _ := tt.Find("Resize inspector"); r.X > 960-inspectorSize.min+panelHandleWidth {
+				t.Errorf("the inspector is narrower than its least or cut off: handle at %v", r.X)
+			}
+		})
 	}
 }
 

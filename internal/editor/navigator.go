@@ -92,11 +92,6 @@ func (w *editorWindow) revealInSidebar(root, folder string) {
 	changed()
 }
 
-// showNavigatorButton brings the collapsed sidebar back, from the title bar.
-func showNavigatorButton(prefs *prefs) {
-	navButton(lucide.PanelLeft(), "Show sidebar", 28).OnClick(func() { prefs.setNavigatorShown(true) })
-}
-
 // navButton is a quiet icon button of the sidebar, size square.
 func navButton(icon *ui.SVG, label string, size float32) ui.Element {
 	return components.IconButton(icon, label, components.IconButtonPlain).Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0), style.Radius(6), style.TextColor(palette.tertiary))

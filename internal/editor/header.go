@@ -31,11 +31,14 @@ func (a *editorApp) header() {
 		return button.Style(style.When(live(on), style.Background(p.raised), style.TextColor(p.text)))
 	}
 	prefs := a.cv.sh.prefs
-	besideSidebar := func() bool { return a.space != nil && prefs.navigatorShown() }
-	titleRow(besideSidebar).Children(func() {
-		if a.space != nil {
-			ui.Show(live(func() bool { return !prefs.navigatorShown() }), func() { showNavigatorButton(prefs) })
+	// An editor outside the window, as in tests, has no sidebar beside it.
+	beside := func() float32 {
+		if a.space == nil {
+			return 0
 		}
+		return prefs.navigatorColumnWidth()
+	}
+	titleRow(beside).Children(func() {
 		a.breadcrumb()
 		ui.Show(live(a.isSystem), a.systemViewSwitch)
 		ui.Spacer().Style(style.Grow(1))

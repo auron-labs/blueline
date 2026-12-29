@@ -200,7 +200,7 @@ func (w *editorWindow) view() {
 				w.nav.focused = ""
 			}
 		}).Children(func() {
-			ui.Show(live(w.sh.prefs.navigatorShown), w.navigator)
+			ui.Show(live(w.sh.prefs.navigatorShown), w.navigator, w.navigatorRail)
 			ui.Column().Style(style.Grow(1), style.MinWidth(live(w.pageMinWidth)), style.Height(style.Fill)).Children(func() {
 				ui.DynamicOn(live(w.page), func(page windowPage) {
 					switch {
@@ -257,24 +257,21 @@ const (
 )
 
 // titleBarPadding is the padding of a row in the title bar: clear of the
-// window's own controls on the right, and on the left of the window controls
-// unless the sidebar is beside the row, under them.
-func titleBarPadding(besideSidebar func() bool) style.Attr {
+// window's own controls on the right, and on the left of as much of the window
+// controls as reaches past beside, the width of what stands left of the row.
+func titleBarPadding(beside func() float32) style.Attr {
 	bar := ui.Current().TitleBar()
 	return style.Dynamic(func() style.Attr {
 		b := bar.Get()
-		if live(besideSidebar)() {
-			return style.Padding(0, b.Right+8, 0, 16)
-		}
-		return style.Padding(0, b.Right+8, 0, max(b.Left, trafficLightsRight)+16)
+		return style.Padding(0, b.Right+8, 0, max(max(b.Left, trafficLightsRight)-live(beside)(), 0)+16)
 	})
 }
 
 // titleRow is the row across the top of what is beside the sidebar. It moves
 // the window; its buttons keep their clicks.
-func titleRow(besideSidebar func() bool) ui.Element {
+func titleRow(beside func() float32) ui.Element {
 	p := palette
-	return ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), titleBarPadding(besideSidebar), style.Gap(8), style.Align(style.Center), style.Background(p.bg), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).DragWindow()
+	return ui.Row().Style(style.Width(style.Fill), style.Height(titleBarHeight), style.NoShrink(true), titleBarPadding(beside), style.Gap(8), style.Align(style.Center), style.Background(p.bg), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).DragWindow()
 }
 
 // titleBar is the window's title bar on Home and Settings. An editor has the
@@ -282,8 +279,7 @@ func titleRow(besideSidebar func() bool) ui.Element {
 func (w *editorWindow) titleBar() {
 	p := palette
 	prefs := w.sh.prefs
-	titleRow(prefs.navigatorShown).Children(func() {
-		ui.Show(live(func() bool { return !prefs.navigatorShown() }), func() { showNavigatorButton(prefs) })
+	titleRow(prefs.navigatorColumnWidth).Children(func() {
 		if !w.settings {
 			navIcon(lucide.House(), 14)
 			components.Text("Home").Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true))
