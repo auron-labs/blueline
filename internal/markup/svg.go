@@ -142,7 +142,7 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		if clip, ok := d.EvalBool(e.Node, "clip", t); ok && clip {
 			radius, _, _ := d.CornerRadii(e.Node, t)
 			id := w.newID("clip")
-			fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><rect x=\"%g\" y=\"%g\" width=\"%g\" height=\"%g\" rx=\"%g\"/></clipPath>\n", id, r.X, r.Y, r.W, r.H, radius)
+			fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><rect x=\"%g\" y=\"%g\" width=\"%g\" height=\"%g\" rx=\"%g\"/></clipPath>\n", id, r.X, r.Y, r.W, r.H, cornerWithin(r, radius))
 			fmt.Fprintf(&w.body, `<g clip-path="url(#%s)">`, id)
 			groups++
 		}
@@ -287,6 +287,12 @@ func (w *svgWriter) boxStroke(n *ble.Node, r ble.Rect, t ble.Theme, opacity floa
 	w.body.WriteString(w.box(n, r, t, inset)(` fill="none"` + stroke))
 }
 
+// cornerWithin is a corner radius held to half the shorter side of r, as the
+// canvas draws it: SVG rounds a rect with a larger one into an ellipse.
+func cornerWithin(r ble.Rect, radius float64) float64 {
+	return max(0, min(radius, r.W/2, r.H/2))
+}
+
 // box is the rectangle of a node's box, drawn inset from its edges, with its
 // corner radii.
 func (w *svgWriter) box(n *ble.Node, r ble.Rect, t ble.Theme, inset float64) svgShape {
@@ -302,7 +308,7 @@ func (w *svgWriter) box(n *ble.Node, r ble.Rect, t ble.Theme, inset float64) svg
 		return func(attrs string) string { return fmt.Sprintf(`<path d="%s"%s/>`, path, attrs) }
 	}
 	return func(attrs string) string {
-		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g"%s/>`, r.X, r.Y, r.W, r.H, radii[0], attrs)
+		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g"%s/>`, r.X, r.Y, r.W, r.H, cornerWithin(r, radii[0]), attrs)
 	}
 }
 
@@ -490,7 +496,7 @@ func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 
 func (w *svgWriter) noteShape(r ble.Rect) svgShape {
 	return func(attrs string) string {
-		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%d"%s/>`, r.X, r.Y, r.W, r.H, render.NoteRadius, attrs)
+		return fmt.Sprintf(`<rect x="%g" y="%g" width="%g" height="%g" rx="%g"%s/>`, r.X, r.Y, r.W, r.H, cornerWithin(r, render.NoteRadius), attrs)
 	}
 }
 

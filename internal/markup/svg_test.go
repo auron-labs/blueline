@@ -68,7 +68,9 @@ func TestSVGExportHonoursPerCornerRadiiAndDefaultPolygon(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
  {"type":"rectangle","id":"a","x":0,"y":0,"width":40,"height":40,"cornerRadius":[8,0,0,0],"fill":"#112233"},
  {"type":"rectangle","id":"b","x":50,"y":0,"width":40,"height":40,"cornerRadius":[6,6,6,6],"fill":"#112233"},
- {"type":"polygon","id":"c","x":100,"y":0,"width":40,"height":40,"fill":"#112233"}]}`), t.TempDir())
+ {"type":"polygon","id":"c","x":100,"y":0,"width":40,"height":40,"fill":"#112233"},
+ {"type":"frame","id":"pill","x":0,"y":50,"width":80,"height":24,"cornerRadius":9999,"clip":true,"fill":"#112233","children":[
+  {"type":"rectangle","id":"inner","x":0,"y":0,"width":10,"height":10,"fill":"#FFFFFF"}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +80,10 @@ func TestSVGExportHonoursPerCornerRadiiAndDefaultPolygon(t *testing.T) {
 	}
 	if !strings.Contains(svg, `rx="6"`) {
 		t.Errorf("equal corners should stay a rect with one radius:\n%s", svg)
+	}
+	// A radius past half the shorter side is a pill, in the box and its clip.
+	if strings.Contains(svg, `rx="9999"`) || strings.Count(svg, `rx="12"`) < 2 {
+		t.Errorf("an oversized radius is not held to a pill:\n%s", svg)
 	}
 	if got := strings.Count(regexp.MustCompile(`<polygon points="([^"]*)"`).FindStringSubmatch(svg)[1], " ") + 1; got != 3 {
 		t.Errorf("polygon without a count has %d vertices, want 3", got)
