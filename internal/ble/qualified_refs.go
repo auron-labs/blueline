@@ -74,17 +74,21 @@ func (d *Document) mapQualifiedRefs(from, to string, write bool) QualifiedUse {
 		}
 		return value, true
 	}
-	d.EachNode(func(n *Node) bool {
+	// A layer counts once, however many breakpoints override it.
+	counted := map[string]bool{}
+	d.eachStyled(func(n *Node) {
 		if n.props == nil {
-			return true
+			return
 		}
 		if props, hit := remap(n.props); hit {
-			use.Nodes++
+			if !counted[n.ID] {
+				counted[n.ID] = true
+				use.Nodes++
+			}
 			if write {
 				n.SetProps(props.(map[string]any))
 			}
 		}
-		return true
 	})
 	for _, variable := range d.Variables {
 		if variable == nil {

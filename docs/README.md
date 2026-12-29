@@ -30,6 +30,7 @@ Blueline is a native desktop design editor with local projects and a local AI Ag
 | Page | Contents |
 | --- | --- |
 | [Command line](cli.md) | `blueline-cli` commands: validate, render, export, import, agents, MCP clients and the editor in a browser. |
+| [Responsive screens](responsive.md) | The breakpoint format, how it resolves and how to render a width. |
 | [Keyboard shortcuts](shortcuts.md) | Every shortcut, by area. |
 | [Agent tools](agent.md#tools) | The tools the Agent panel and MCP clients can call. |
 

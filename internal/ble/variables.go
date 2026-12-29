@@ -96,11 +96,10 @@ func (d *Document) RenameVariable(old, target string) error {
 		}
 		return name
 	}
-	d.EachNode(func(n *Node) bool {
+	d.eachStyled(func(n *Node) {
 		if n.props != nil {
 			n.SetProps(MapVariableRefs(n.props, rename).(map[string]any))
 		}
-		return true
 	})
 	for _, variable := range d.Variables {
 		variable.Value = MapVariableRefs(variable.Value, rename)
@@ -328,6 +327,10 @@ func (d *Document) VariableBindingErrors() []string {
 		if _, selected := d.VariableValue(name, d.DefaultTheme()); selected {
 			report("$"+name, "variable $"+name, d.DefaultTheme())
 		}
+	}
+	overrides, _ := d.overrideNodes()
+	for _, n := range overrides {
+		report(n.props, n.parent.Name()+" at a breakpoint", d.NodeTheme(n))
 	}
 	return out
 }

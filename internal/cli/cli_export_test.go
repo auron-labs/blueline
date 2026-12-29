@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,6 +107,53 @@ func TestCLIExportFormatsAndFailures(t *testing.T) {
 	for name, args := range fails {
 		if code := Run(append([]string{"export", src}, args...)); code == 0 {
 			t.Errorf("%s: want a nonzero exit", name)
+		}
+	}
+}
+
+func TestCLIExportAtBreakpointAndWidth(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "d.ble")
+	if err := os.WriteFile(src, []byte(`{"version":"1",
+		"blueline":{"schemaVersion":1,"responsive":{"home":{"breakpoints":[
+			{"id":"mobile","maxWidth":120,"previewWidth":100,"previewHeight":80}]}}},
+		"children":[{"type":"frame","id":"home","width":200,"height":120,"fill":"#FFFFFF"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "home.png")
+	export := func(args ...string) int {
+		return Run(append([]string{"export", src, "-o", out, "--scale", "1"}, args...))
+	}
+	for _, at := range []struct {
+		args []string
+		want image.Point
+	}{
+		{[]string{"--node", "home", "--breakpoint", "mobile"}, image.Pt(100, 80)},
+		{[]string{"--node", "home", "--width", "150"}, image.Pt(150, 120)},
+	} {
+		if code := export(at.args...); code != 0 {
+			t.Fatalf("export %v: exit %d", at.args, code)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := image.Pt(config.Width, config.Height); got != at.want {
+			t.Errorf("export %v = %v, want %v", at.args, got, at.want)
+		}
+	}
+	for _, args := range [][]string{
+		{"--breakpoint", "mobile"},
+		{"--node", "home", "--breakpoint", "watch"},
+		{"--node", "home", "--width", "-1"},
+		{"--node", "home", "--width", "100", "--breakpoint", "mobile"},
+	} {
+		if code := export(args...); code == 0 {
+			t.Errorf("export %v succeeded", args)
 		}
 	}
 }

@@ -40,7 +40,7 @@ Layout turns what matters on a screen into reading order, grouping and rhythm. F
 
 ## Other sizes
 
-A screen that must work at another width is restructured, not scaled: panes collapse, columns stack, navigation changes shape. The platform file says how. Show the other size as its own frame.
+A screen that must work at another width is restructured, not scaled: panes collapse, columns stack, navigation changes shape. The platform file says how. Draw it as breakpoints of the same screen (`responsive.md`). Where the other size needs layers to move to another parent, show it as its own frame.
 
 ## Checking
 

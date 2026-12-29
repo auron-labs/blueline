@@ -38,6 +38,9 @@ type BluelineMetadata struct {
 	// KeptValues are literals that equal a token and are to stay literals, by
 	// layer id and then property.
 	KeptValues map[string]map[string]any `json:"keptValues,omitempty"`
+	// Responsive holds the breakpoints of screens, by the id of their
+	// top-level frame.
+	Responsive map[string]*ResponsiveScreen `json:"responsive,omitempty"`
 }
 
 // DesignSystemMetadata is the catalogue a design system document declares:
@@ -109,6 +112,7 @@ func (p *BluelineMetadata) Clone() *BluelineMetadata {
 		art := *p.Art
 		c.Art = &art
 	}
+	c.Responsive = maps.Clone(p.Responsive)
 	return &c
 }
 
@@ -369,11 +373,10 @@ func (d *Document) moveSystemBindings(from, to string, system *Document) {
 		}
 		return id
 	}
-	d.EachNode(func(n *Node) bool {
+	d.eachStyled(func(n *Node) {
 		if n.props != nil {
 			n.SetProps(mapComponentRefs(MapVariableRefs(n.props, token), component).(map[string]any))
 		}
-		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
@@ -391,7 +394,7 @@ func (d *Document) SystemBindings(alias string) []string {
 			seen["$"+name] = true
 		}
 	}
-	d.EachNode(func(n *Node) bool {
+	d.eachStyled(func(n *Node) {
 		eachVariableRef(n.props, token)
 		anyComponentRef(n.props, func(id string) bool {
 			if strings.HasPrefix(id, alias+":") {
@@ -399,7 +402,6 @@ func (d *Document) SystemBindings(alias string) []string {
 			}
 			return false
 		})
-		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
@@ -541,6 +543,12 @@ func (d *Document) libraryUsers(alias string) []string {
 		}
 		return true
 	})
+	overrides, _ := d.overrideNodes()
+	for _, n := range overrides {
+		if AnyVariableRef(n.props, ours) {
+			users = append(users, n.parent.Name())
+		}
+	}
 	return users
 }
 

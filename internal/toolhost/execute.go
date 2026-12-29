@@ -251,9 +251,24 @@ func runSnippet(s *session.Session, input, label string, helpers ...helper) (out
 				written = append(written, n.ID)
 				return n.ID, nil
 			},
-			"set": func(id, key string, v any) (bool, error) {
-				if err := propError(key, v); err != nil {
-					return false, err
+			// set(id, key, value, {breakpoint}) overrides the property at a
+			// breakpoint instead; a null value removes the override.
+			"set": func(id, key string, v any, opts ...map[string]any) (bool, error) {
+				breakpoint, err := breakpointOption(opts)
+				if err != nil {
+					return false, fmt.Errorf("doc.set: %w", err)
+				}
+				if v != nil || breakpoint == "" {
+					if err := propError(key, v); err != nil {
+						return false, err
+					}
+				}
+				if breakpoint != "" {
+					if err := d.SetBreakpointOverride(id, breakpoint, key, v); err != nil {
+						return false, err
+					}
+					written = append(written, id)
+					return true, nil
 				}
 				switch key {
 				case "id", "type", "children":

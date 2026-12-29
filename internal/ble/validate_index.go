@@ -132,6 +132,9 @@ func (d *Document) validateIndexed(changed map[*Node]bool, prev *validIndex, kee
 	if err := idx.checkRefCycles(); err != nil {
 		return nil, err
 	}
+	if err := d.validateResponsive(idx.ids); err != nil {
+		return nil, err
+	}
 	return idx, nil
 }
 

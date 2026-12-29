@@ -101,7 +101,8 @@ func (n *Node) BoundValues(alias string) int {
 	return count
 }
 
-// BoundVariables is what BoundValues counts in the document's own variables.
+// BoundVariables is what BoundValues counts outside the layers: in the
+// document's own variables and breakpoint overrides.
 func (d *Document) BoundVariables(alias string) int {
 	count := 0
 	visit := countBound(alias, &count)
@@ -109,6 +110,10 @@ func (d *Document) BoundVariables(alias string) int {
 		if variable != nil {
 			eachVariableRef(variable.Value, visit)
 		}
+	}
+	overrides, _ := d.overrideNodes()
+	for _, n := range overrides {
+		eachVariableRef(n.props, visit)
 	}
 	return count
 }
@@ -123,11 +128,10 @@ func countBound(alias string, count *int) func(name string) {
 }
 
 // eachBinding calls fn with the name of every variable reference in the
-// document's layers and variables.
+// document's layers, breakpoint overrides and variables.
 func (d *Document) eachBinding(fn func(name string)) {
-	d.EachNode(func(n *Node) bool {
+	d.eachStyled(func(n *Node) {
 		eachVariableRef(n.props, fn)
-		return true
 	})
 	for _, variable := range d.Variables {
 		if variable != nil {
@@ -232,16 +236,15 @@ func (d *Document) plainValue(value any, theme Theme, unmatched func(string) boo
 // plainLayerValues makes the unmatched values of every layer plain, read in the
 // layer's own mode, and counts those with no value.
 func (d *Document) plainLayerValues(unmatched func(string) bool) (missing int) {
-	d.EachNode(func(n *Node) bool {
+	d.eachStyled(func(n *Node) {
 		if n.props == nil {
-			return true
+			return
 		}
 		props, replaced, lost := d.plainValue(n.props, d.NodeTheme(n), unmatched)
 		missing += lost
 		if replaced > 0 {
 			n.SetProps(props.(map[string]any))
 		}
-		return true
 	})
 	return missing
 }

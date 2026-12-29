@@ -27,10 +27,13 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 	for i, n := range src.Children {
 		nodes[i] = n.Clone()
 	}
-	notes, err = d.MergeClipDefs(nil, src.Variables, nodes, imports, src.Themes, src.dir)
+	// Breakpoint overrides take the same renamed variables as the layers.
+	overrides, store := src.overrideNodes()
+	notes, err = d.MergeClipDefs(nil, src.Variables, append(slices.Clone(nodes), overrides...), imports, src.Themes, src.dir)
 	if err != nil {
 		return nil, nil, err
 	}
+	store()
 	for _, n := range nodes {
 		d.AddChild(nil, n)
 	}
@@ -69,6 +72,9 @@ func (d *Document) MergeDesign(src *Document) (renamed map[string]string, notes 
 		to.KeptValues = map[string]map[string]any{}
 	}
 	maps.Copy(to.KeptValues, from.KeptValues)
+	for _, screenID := range sortedKeys(from.Responsive) {
+		d.setScreen(screenID, from.Responsive[screenID])
+	}
 	return renamed, notes, d.Validate()
 }
 
@@ -196,6 +202,7 @@ func (d *Document) renameTaken(other *Document) map[string]string {
 			keptValues[path(nil, id)] = values
 		}
 		b.LayerMetadata, b.KeptValues = layerMetadata, keptValues
+		d.renameResponsive(name)
 	}
 
 	for i, n := range nodes {

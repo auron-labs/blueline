@@ -57,6 +57,7 @@ Use `get_app_state` and `list_designs` when you need to locate the work or its s
 | Vendored component libraries | `component-libraries.md` |
 | `check_design` findings, cropping or scaling a screenshot, or review comments | `review.md` |
 | Resize, scale, simplify, combine or edit layers in bulk | `restructure.md` |
+| One screen that adapts to other widths with breakpoints | `responsive.md` |
 | Repeating or data-driven mockups with script nodes | `scripting.md` |
 | Web page or element import in the app | `browser.md` |
 | Implement or verify designs in the project code | `implement.md` |

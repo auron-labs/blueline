@@ -420,6 +420,10 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	w.Doc.changes.rec = newRecording()
 	err = fn(w.Doc)
 	c := w.Doc.takeChanges()
+	// A layer that left its screen takes its breakpoint overrides with it.
+	if err == nil && (c.all || len(c.rec.lists) > 0) {
+		w.Doc.pruneResponsive()
+	}
 	if err == nil {
 		var touched map[*Node]bool
 		if !c.all {

@@ -38,11 +38,13 @@ func DecodeResult(raw json.RawMessage) any {
 
 func (c *toolCall) screenshot() (any, error) {
 	p, err := decode[struct {
-		FilePath string    `json:"filePath"`
-		NodeID   string    `json:"nodeId"`
-		Scale    *float64  `json:"scale"`
-		Theme    ble.Theme `json:"theme"`
-		Region   *struct {
+		FilePath   string    `json:"filePath"`
+		NodeID     string    `json:"nodeId"`
+		Scale      *float64  `json:"scale"`
+		Theme      ble.Theme `json:"theme"`
+		Breakpoint string    `json:"breakpoint"`
+		Width      *float64  `json:"width"`
+		Region     *struct {
 			X      float64 `json:"x"`
 			Y      float64 `json:"y"`
 			Width  float64 `json:"width"`
@@ -64,16 +66,38 @@ func (c *toolCall) screenshot() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.loadRemoteAssets(s)
+	nodeID := strings.TrimSpace(p.NodeID)
+	// A screen at another size is rendered from a copy, so that the open design
+	// stays as it is shown.
+	view := s
+	if p.Breakpoint != "" || p.Width != nil {
+		if nodeID == "" {
+			return nil, errors.New("get_screenshot: breakpoint and width need nodeId, the screen to show")
+		}
+		var width float64
+		if p.Width != nil {
+			if width = *p.Width; width <= 0 {
+				return nil, errors.New("get_screenshot: width must be greater than 0")
+			}
+		}
+		c.env.OnMain(func() { view, err = s.ViewAt(nodeID, p.Breakpoint, width) })
+		if err != nil {
+			return nil, fmt.Errorf("get_screenshot: %w", err)
+		}
+	}
+	// The view's own layout names the fonts a breakpoint asks for.
+	c.loadRemoteAssets(view)
 	var data []byte
 	var info map[string]any
-	nodeID := strings.TrimSpace(p.NodeID)
-	c.env.OnMain(func() { data, info, err = s.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
+	c.env.OnMain(func() { data, info, err = view.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}
 	res := &ImageResult{Type: "image", MimeType: "image/png", Data: data, Info: info}
 	c.env.OnMain(func() { s.MarkAgent(false, nodeID) })
 	res.Info["filePath"] = p.FilePath
+	if p.Breakpoint != "" {
+		res.Info["breakpoint"] = p.Breakpoint
+	}
 	return res, nil
 }
