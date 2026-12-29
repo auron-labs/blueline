@@ -50,9 +50,9 @@ func (f File) ignoresCode(file string) bool {
 	return false
 }
 
-// Undesigned lists the files under the project's uiPaths that no link names
-// and the ignore list does not cover, sorted.
-func Undesigned(root string, f File) ([]string, error) {
+// Undesigned lists the files under the project's uiPaths in codeRoot that no
+// link names and the ignore list does not cover, sorted.
+func Undesigned(codeRoot string, f File) ([]string, error) {
 	linked := map[string]bool{}
 	for _, l := range f.Links {
 		for _, c := range l.Code {
@@ -63,7 +63,7 @@ func Undesigned(root string, f File) ([]string, error) {
 	if len(f.UIPaths) == 0 {
 		return files, nil
 	}
-	all, err := uiFiles(root, f.UIPaths)
+	all, err := uiFiles(codeRoot, f.UIPaths)
 	if err != nil {
 		return nil, err
 	}
@@ -174,9 +174,10 @@ func SetUIPaths(root string, paths []string) error {
 	})
 }
 
-// SetCodeIgnored adds or removes an ignore entry for code.
-func SetCodeIgnored(root, code string, ignored bool) error {
-	code, err := insideProject(root, code)
+// SetCodeIgnored adds or removes an ignore entry for code, a path absolute or
+// relative to codeRoot.
+func SetCodeIgnored(root, codeRoot, code string, ignored bool) error {
+	code, err := insideProject(codeRoot, code)
 	if err != nil {
 		return err
 	}

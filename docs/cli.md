@@ -111,6 +111,7 @@ blueline-cli status [--project dir] [--json] [--check]
 
 For a project that [tracks implementation](implementation.md), prints every design's links that are not in sync, with what changed behind each (the code files with lines added and removed, how many layers changed in the design, or for a design system's tokens how many values changed or differ from the code), the screens and components that have no link, the code in the project's interface folders that no link names, and a count of each. It reads the files on disk, so unsaved edits in the app are not included. The project is chosen as for `import`. A project that does not track implementation is an error.
 
+- In a linked git worktree it compares that worktree's code with the main worktree's designs, unless you pass `--project`.
 - `--json` prints the report as the `get_implementation_status` tool returns it.
 - `--check` exits with status 1 when any link is not in sync. Screens and components without a link, and code with no design, do not fail it.
 

@@ -132,7 +132,7 @@ func (d *testDaemon) call(client, root, tool string, args any) (map[string]any, 
 	raw, _ := json.Marshal(args)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := toolbus.Call(ctx, d.sock, client, root, tool, raw)
+	out, err := toolbus.Call(ctx, d.sock, client, root, "", tool, raw)
 	if err != nil {
 		return nil, err
 	}

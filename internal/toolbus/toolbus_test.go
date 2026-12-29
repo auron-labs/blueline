@@ -23,14 +23,14 @@ func shortSocket(t *testing.T) string {
 	return filepath.Join(dir, "blueline.sock")
 }
 
-func echo(clientID, projectRoot, name string, _ json.RawMessage) (json.RawMessage, error) {
+func echo(clientID, projectRoot, codeRoot, name string, _ json.RawMessage) (json.RawMessage, error) {
 	switch name {
 	case "retry":
 		return nil, ErrRetry
 	case "fail":
 		return nil, errors.New("tool failed")
 	}
-	return json.RawMessage(strconv.Quote(clientID + "|" + projectRoot + "|" + name)), nil
+	return json.RawMessage(strconv.Quote(clientID + "|" + projectRoot + "|" + codeRoot + "|" + name)), nil
 }
 
 func claimAs(t *testing.T, sock string, ctl Control) *Claim {
@@ -48,18 +48,18 @@ func TestCallCarriesRootAndDistinguishesFailures(t *testing.T) {
 	claimAs(t, sock, Control{Owner: OwnerApp})
 	ctx := context.Background()
 
-	got, err := Call(ctx, sock, "c1", "/proj", "list", nil)
-	if err != nil || string(got) != `"c1|/proj|list"` {
+	got, err := Call(ctx, sock, "c1", "/proj", "/code", "list", nil)
+	if err != nil || string(got) != `"c1|/proj|/code|list"` {
 		t.Fatalf("got %s, %v", got, err)
 	}
-	if _, err := Call(ctx, sock, "c1", "", "retry", nil); !errors.Is(err, ErrRetry) {
+	if _, err := Call(ctx, sock, "c1", "", "", "retry", nil); !errors.Is(err, ErrRetry) {
 		t.Fatalf("want ErrRetry, got %v", err)
 	}
-	if _, err := Call(ctx, sock, "c1", "", "fail", nil); err == nil || err.Error() != "tool failed" {
+	if _, err := Call(ctx, sock, "c1", "", "", "fail", nil); err == nil || err.Error() != "tool failed" {
 		t.Fatalf("want the tool's error, got %v", err)
 	}
 
-	_, err = Call(ctx, filepath.Join(filepath.Dir(sock), "none.sock"), "c1", "", "list", nil)
+	_, err = Call(ctx, filepath.Join(filepath.Dir(sock), "none.sock"), "c1", "", "", "list", nil)
 	if _, ok := errors.AsType[*DialError](err); !ok {
 		t.Fatalf("want DialError, got %v", err)
 	}
@@ -79,7 +79,7 @@ func TestCallWithoutReplyIsNotRetryable(t *testing.T) {
 		}
 	}()
 	var noReply *NoReplyError
-	if _, err := Call(context.Background(), sock, "c", "", "list", nil); !errors.As(err, &noReply) {
+	if _, err := Call(context.Background(), sock, "c", "", "", "list", nil); !errors.As(err, &noReply) {
 		t.Fatalf("want NoReplyError, got %v", err)
 	}
 }
@@ -94,7 +94,7 @@ func TestClaimClearsStaleSocket(t *testing.T) {
 	_ = stale.Close()
 
 	claimAs(t, sock, Control{Owner: OwnerDaemon})
-	if _, err := Call(context.Background(), sock, "c", "", "list", nil); err != nil {
+	if _, err := Call(context.Background(), sock, "c", "", "", "list", nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -113,7 +113,7 @@ func TestHeldLockIsNeverUnlinked(t *testing.T) {
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatalf("socket was touched: %v", err)
 	}
-	if _, err := Call(context.Background(), sock, "c", "", "list", nil); err != nil {
+	if _, err := Call(context.Background(), sock, "c", "", "", "list", nil); err != nil {
 		t.Fatalf("owner no longer serves: %v", err)
 	}
 }
@@ -175,7 +175,7 @@ func TestTakeoverTimesOutWhenOwnerStays(t *testing.T) {
 	if _, err := Takeover(ctx, sock, echo, Control{Owner: OwnerApp}); !errors.Is(err, ErrHeld) {
 		t.Fatalf("want ErrHeld, got %v", err)
 	}
-	if _, err := Call(context.Background(), sock, "c", "", "list", nil); err != nil {
+	if _, err := Call(context.Background(), sock, "c", "", "", "list", nil); err != nil {
 		t.Fatalf("owner no longer serves: %v", err)
 	}
 }

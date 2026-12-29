@@ -6,6 +6,7 @@ package toolhost
 
 import (
 	"blueline/internal/ble"
+	"blueline/internal/docpath"
 	"blueline/internal/implementation"
 	"blueline/internal/projects"
 	"fmt"
@@ -22,6 +23,16 @@ func (c *toolCall) requireTracking(name string) error {
 		return fmt.Errorf("%s: implementation tracking is off for this project; turn on \"Track implementation\" in the project's settings on the Blueline dashboard", name)
 	}
 	return nil
+}
+
+// codeRootOf is the folder a tracking tool reads the project's code in: the
+// client's checkout, unless the call acts on another project than the one the
+// client was started in.
+func (c *toolCall) codeRootOf(project projects.Project) string {
+	if c.codeRoot != "" && docpath.Canonical(c.root) == docpath.Canonical(project.Path) {
+		return c.codeRoot
+	}
+	return project.Path
 }
 
 // trackedDesign is a design of the project a tracking tool acts on: its name
@@ -103,9 +114,9 @@ func (c *toolCall) markImplemented() (any, error) {
 	}
 	var link implementation.Link
 	if target.nodeID == implementation.TokensNode {
-		link, err = implementation.MarkTokens(target.project.Path, target.design, target.doc, args.CodePaths)
+		link, err = implementation.MarkTokens(target.project.Path, c.codeRootOf(target.project), target.design, target.doc, args.CodePaths)
 	} else {
-		link, err = implementation.Mark(target.project.Path, target.design, target.doc.FindLocal(target.nodeID), args.CodePaths)
+		link, err = implementation.Mark(target.project.Path, c.codeRootOf(target.project), target.design, target.doc.FindLocal(target.nodeID), args.CodePaths)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -136,7 +147,7 @@ func (c *toolCall) markImplementedItems(name, filePath string, alsoSingle bool, 
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	if err := implementation.MarkAll(project.Path, design, doc, items); err != nil {
+	if err := implementation.MarkAll(project.Path, c.codeRootOf(project), design, doc, items); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return map[string]any{"ok": true, "filePath": filePath, "marked": len(items)}, nil
@@ -177,7 +188,7 @@ func (c *toolCall) ignoreImplementation() (any, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	if args.CodePath != "" {
-		if err := implementation.SetCodeIgnored(project.Path, args.CodePath, *args.Ignored); err != nil {
+		if err := implementation.SetCodeIgnored(project.Path, c.codeRootOf(project), args.CodePath, *args.Ignored); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		return map[string]any{"ok": true, "codePath": args.CodePath, "ignored": *args.Ignored}, nil
@@ -216,7 +227,7 @@ func (c *toolCall) implementationStatus() (any, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	report, err := implementation.Report(project.Path, only, func(design string) (*ble.Document, error) {
+	report, err := implementation.Report(project.Path, c.codeRootOf(project), only, func(design string) (*ble.Document, error) {
 		return c.designDocument(project, design)
 	})
 	if err != nil {

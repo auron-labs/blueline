@@ -138,7 +138,7 @@ func (p project) mark(t *testing.T, node string, code ...string) Link {
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := Mark(p.root, p.design, n, code)
+	link, err := Mark(p.root, p.root, p.design, n, code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestEnablingKeepsLinks(t *testing.T) {
 		t.Fatal("tracking still on after turning it off")
 	}
 	d, _ := LoadDesign(p.root, p.design)
-	if _, err := Mark(p.root, p.design, d.FindLocal("home"), []string{"src/Button.tsx"}); err == nil {
+	if _, err := Mark(p.root, p.root, p.design, d.FindLocal("home"), []string{"src/Button.tsx"}); err == nil {
 		t.Fatal("marked a node in a project that does not track")
 	}
 
@@ -248,7 +248,7 @@ func TestMarkCodePaths(t *testing.T) {
 	p := newProject(t, true)
 	d, _ := LoadDesign(p.root, p.design)
 	home := d.FindLocal("home")
-	if _, err := Mark(p.root, p.design, home, nil); err == nil {
+	if _, err := Mark(p.root, p.root, p.design, home, nil); err == nil {
 		t.Error("a new link needs code files")
 	}
 	outside := filepath.Join(t.TempDir(), "other.ts")
@@ -256,7 +256,7 @@ func TestMarkCodePaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{outside, "../outside.ts", "src/Missing.tsx", "src"} {
-		if _, err := Mark(p.root, p.design, home, []string{path}); err == nil {
+		if _, err := Mark(p.root, p.root, p.design, home, []string{path}); err == nil {
 			t.Errorf("accepted %q", path)
 		}
 	}

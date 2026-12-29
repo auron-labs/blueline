@@ -292,7 +292,7 @@ func (d *service) end(p *projectHost) {
 	d.calls.Done()
 }
 
-func (d *service) handle(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
+func (d *service) handle(clientID, projectRoot, codeRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
 	if projectRoot == "" {
 		return nil, errNoRoot
 	}
@@ -302,7 +302,7 @@ func (d *service) handle(clientID, projectRoot, name string, payload json.RawMes
 	}
 	if d.route != nil {
 		if relay := d.route(root); relay != nil {
-			return relay(clientID, projectRoot, name, payload)
+			return relay(clientID, projectRoot, codeRoot, name, payload)
 		}
 	}
 	p, err := d.begin(root)
@@ -310,7 +310,7 @@ func (d *service) handle(clientID, projectRoot, name string, payload json.RawMes
 		return nil, err
 	}
 	defer d.end(p)
-	return p.host.Serve(clientID, projectRoot, name, payload)
+	return p.host.Serve(clientID, projectRoot, codeRoot, name, payload)
 }
 
 // canonicalRoot is the docpath.Canonical path of an existing project folder,

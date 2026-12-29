@@ -81,7 +81,7 @@ func TestToolHostSerializesConcurrentEdits(t *testing.T) {
 	for range 12 {
 		wg.Go(func() {
 			payload := json.RawMessage(`{"filePath":"/design.ble","input":"doc.create('rectangle',{width:20,height:20})"}`)
-			if _, err := h.Serve("", "", "execute", payload); err != nil {
+			if _, err := h.Serve("", "", "", "execute", payload); err != nil {
 				t.Error(err)
 			}
 		})
@@ -102,7 +102,7 @@ func TestToolHostDispatchEncodesBeforeReturning(t *testing.T) {
 		fn()
 		s.Doc.Variables["color"].Value = "#000000"
 	}
-	raw, err := h.Serve("", "", "get_style", json.RawMessage(`{"name":"document"}`))
+	raw, err := h.Serve("", "", "", "get_style", json.RawMessage(`{"name":"document"}`))
 	if err != nil || !dispatched {
 		t.Fatalf("dispatch: %v", err)
 	}

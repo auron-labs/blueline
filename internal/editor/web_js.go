@@ -72,6 +72,7 @@ type relayedCall struct {
 	ID       int64           `json:"id"`
 	ClientID string          `json:"clientId"`
 	Root     string          `json:"root"`
+	CodeRoot string          `json:"codeRoot"`
 	Name     string          `json:"name"`
 	Payload  json.RawMessage `json:"payload"`
 }
@@ -123,7 +124,7 @@ func runRelayedCall(tools *toolhost.Host, origin, session string, c relayedCall)
 		Result json.RawMessage `json:"result,omitempty"`
 		Error  string          `json:"error,omitempty"`
 	}
-	result, err := tools.Serve(c.ClientID, c.Root, c.Name, c.Payload)
+	result, err := tools.Serve(c.ClientID, c.Root, c.CodeRoot, c.Name, c.Payload)
 	if err != nil {
 		reply.Error = err.Error()
 	} else {

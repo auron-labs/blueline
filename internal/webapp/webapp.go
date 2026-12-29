@@ -97,6 +97,7 @@ type call struct {
 	ID       int64           `json:"id"`
 	ClientID string          `json:"clientId"`
 	Root     string          `json:"root"`
+	CodeRoot string          `json:"codeRoot"`
 	Name     string          `json:"name"`
 	Payload  json.RawMessage `json:"payload"`
 	reply    chan callResult
@@ -423,8 +424,8 @@ func (s *Server) Route(root string) toolbus.Handler {
 	if sess == nil {
 		return nil
 	}
-	return func(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
-		return s.relay(sess, &call{ClientID: clientID, Root: projectRoot, Name: name, Payload: payload})
+	return func(clientID, projectRoot, codeRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
+		return s.relay(sess, &call{ClientID: clientID, Root: projectRoot, CodeRoot: codeRoot, Name: name, Payload: payload})
 	}
 }
 

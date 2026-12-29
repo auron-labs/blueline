@@ -42,14 +42,14 @@ type turnMessage struct {
 // on; the shared socket may be the app's, which would refuse a project a tab
 // holds. A call carries its turn's token as the client ID, as in the app, and
 // runs in the tab that started the turn.
-func (s *Server) agentTools(clientID, projectRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
+func (s *Server) agentTools(clientID, projectRoot, codeRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
 	s.mu.Lock()
 	sess := s.turnTabs[clientID]
 	s.mu.Unlock()
 	if sess == nil {
 		return nil, errNotInBrowser
 	}
-	return s.relay(sess, &call{ClientID: clientID, Root: projectRoot, Name: name, Payload: payload})
+	return s.relay(sess, &call{ClientID: clientID, Root: projectRoot, CodeRoot: codeRoot, Name: name, Payload: payload})
 }
 
 // provider finds the installed agent by name, detecting agents again when it

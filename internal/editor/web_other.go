@@ -60,7 +60,7 @@ func startToolHost(sh *shell) { sh.socket.serve(sh.toolsHandler) }
 // toolsHandler runs a call in the app unless it names a project another
 // session holds. A free project is not taken: an agent reading a project
 // leaves it free for others until a design of it opens here.
-func (sh *shell) toolsHandler(clientID, root, name string, payload json.RawMessage) (json.RawMessage, error) {
+func (sh *shell) toolsHandler(clientID, root, codeRoot, name string, payload json.RawMessage) (json.RawMessage, error) {
 	if root != "" && !sh.holdsProject(docpath.Canonical(root)) {
 		l, err := projectlock.Acquire(root, projectlock.Holder{Kind: projectlock.KindDesktop})
 		if err != nil {
@@ -70,7 +70,7 @@ func (sh *shell) toolsHandler(clientID, root, name string, payload json.RawMessa
 			return nil, err
 		}
 	}
-	return sh.tools.Serve(clientID, root, name, payload)
+	return sh.tools.Serve(clientID, root, codeRoot, name, payload)
 }
 
 // toolSocket is the app's place on the shared tool socket.

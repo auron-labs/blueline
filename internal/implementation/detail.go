@@ -64,8 +64,9 @@ type Detail struct {
 }
 
 // Detail describes how the link differs from its stamp, given its current
-// Check. It runs git, so it is not for the inspector's poll.
-func (l Link) Detail(root string, design *ble.Document, check Check) Detail {
+// Check. Its design is in the project at root and its code in codeRoot, as for
+// Mark. It runs git, so it is not for the inspector's poll.
+func (l Link) Detail(root, codeRoot string, design *ble.Document, check Check) Detail {
 	var d Detail
 	if check.Status != Unverified && (check.Status != DesignAhead || design == nil) {
 		return d
@@ -83,7 +84,7 @@ func (l Link) Detail(root string, design *ble.Document, check Check) Detail {
 		for i, c := range l.Code {
 			// A theme file compared by value has no stamped version to diff.
 			if state := check.Code[i]; (state.Changed || state.Missing) && !state.Compared {
-				change, found, changeErr := codeChange(root, c)
+				change, found, changeErr := codeChange(codeRoot, c)
 				if found {
 					d.Code = append(d.Code, change)
 				}
@@ -97,12 +98,12 @@ func (l Link) Detail(root string, design *ble.Document, check Check) Detail {
 	return d
 }
 
-func codeChange(root string, c CodeFile) (CodeChange, bool, error) {
-	base, err := baseCommit(root, c.Path, c.Hash, func(data []byte) bool { return hashBytes(data) == c.Hash })
+func codeChange(codeRoot string, c CodeFile) (CodeChange, bool, error) {
+	base, err := baseCommit(codeRoot, c.Path, c.Hash, func(data []byte) bool { return hashBytes(data) == c.Hash })
 	if base == "" {
 		return CodeChange{}, false, err
 	}
-	out, err := gitrepo.Run(context.Background(), root, nil, "diff", "--numstat", base, "--", c.Path)
+	out, err := gitrepo.Run(context.Background(), codeRoot, nil, "diff", "--numstat", base, "--", c.Path)
 	if err != nil {
 		return CodeChange{}, false, err
 	}

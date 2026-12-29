@@ -239,12 +239,13 @@ func hashBytes(data []byte) string {
 }
 
 // resolveCode finds a code file of the project: path is absolute or relative
-// to root. It returns the file's location and its path relative to root.
-func resolveCode(root, path string) (abs, rel string, err error) {
+// to codeRoot. It returns the file's location and its path relative to
+// codeRoot, which is the same in every checkout of the repository.
+func resolveCode(codeRoot, path string) (abs, rel string, err error) {
 	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, filepath.FromSlash(path))
+		path = filepath.Join(codeRoot, filepath.FromSlash(path))
 	}
-	realRoot, err := filepath.EvalSymlinks(root)
+	realRoot, err := filepath.EvalSymlinks(codeRoot)
 	if err != nil {
 		return "", "", fmt.Errorf("project folder: %w", err)
 	}
@@ -280,17 +281,19 @@ func hashFile(path string) (string, error) {
 
 // Mark stamps the link of node n of design with the current hashes of the
 // design and its code files. codePaths replace the link's files; without them
-// an existing link keeps its own, and a new link needs some.
-func Mark(root, design string, n *ble.Node, codePaths []string) (Link, error) {
+// an existing link keeps its own, and a new link needs some. The link is kept
+// in the project at root and the code is read in codeRoot: root itself, or a
+// linked worktree of its repository.
+func Mark(root, codeRoot, design string, n *ble.Node, codePaths []string) (Link, error) {
 	hash, err := designHash(n)
 	if err != nil {
 		return Link{}, err
 	}
-	return mark(root, design, n.ID, hash, codePaths)
+	return mark(root, codeRoot, design, n.ID, hash, codePaths)
 }
 
 // MarkTokens stamps the link of a design system's tokens, as Mark does a node.
-func MarkTokens(root, design string, d *ble.Document, codePaths []string) (Link, error) {
+func MarkTokens(root, codeRoot, design string, d *ble.Document, codePaths []string) (Link, error) {
 	if _, err := LinkName(d, TokensNode); err != nil {
 		return Link{}, err
 	}
@@ -298,10 +301,10 @@ func MarkTokens(root, design string, d *ble.Document, codePaths []string) (Link,
 	if err != nil {
 		return Link{}, err
 	}
-	return mark(root, design, TokensNode, hash, codePaths)
+	return mark(root, codeRoot, design, TokensNode, hash, codePaths)
 }
 
-func mark(root, design, node, designHash string, codePaths []string) (Link, error) {
+func mark(root, codeRoot, design, node, designHash string, codePaths []string) (Link, error) {
 	f, err := Load(root)
 	if err != nil {
 		return Link{}, err
@@ -309,7 +312,7 @@ func mark(root, design, node, designHash string, codePaths []string) (Link, erro
 	if !f.Enabled {
 		return Link{}, ErrNotEnabled
 	}
-	link, err := f.stamp(root, design, node, designHash, codePaths)
+	link, err := f.stamp(codeRoot, design, node, designHash, codePaths)
 	if err != nil {
 		return Link{}, err
 	}
@@ -324,7 +327,7 @@ type Entry struct {
 
 // MarkAll stamps every entry as Mark and MarkTokens do, in one write: when an
 // entry cannot be stamped, none is, and the error names it.
-func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
+func MarkAll(root, codeRoot, design string, d *ble.Document, entries []Entry) error {
 	f, err := Load(root)
 	if err != nil {
 		return err
@@ -345,7 +348,7 @@ func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
 			}
 		}
 		if err == nil {
-			_, err = f.stamp(root, design, e.Node, hash, e.CodePaths)
+			_, err = f.stamp(codeRoot, design, e.Node, hash, e.CodePaths)
 		}
 		if err != nil {
 			return fmt.Errorf("node %q: %w", e.Node, err)
@@ -355,7 +358,7 @@ func MarkAll(root, design string, d *ble.Document, entries []Entry) error {
 }
 
 // stamp sets the link of node in f, which the caller saves.
-func (f *File) stamp(root, design, node, hash string, codePaths []string) (Link, error) {
+func (f *File) stamp(codeRoot, design, node, hash string, codePaths []string) (Link, error) {
 	previous, linked := f.Find(design, node)
 	if len(codePaths) == 0 {
 		if !linked {
@@ -368,7 +371,7 @@ func (f *File) stamp(root, design, node, hash string, codePaths []string) (Link,
 	link := Link{Design: design, Node: node, DesignHash: hash, StampedAt: time.Now().UTC().Format(time.RFC3339)}
 	seen := map[string]bool{}
 	for _, p := range codePaths {
-		abs, rel, err := resolveCode(root, p)
+		abs, rel, err := resolveCode(codeRoot, p)
 		if err != nil {
 			return Link{}, err
 		}
@@ -543,8 +546,8 @@ func (c Check) Changed() []string {
 }
 
 // Check compares the link with its design, nil when the design file no longer
-// exists, and with its code files under root.
-func (l Link) Check(root string, design *ble.Document) (Check, error) {
+// exists, and with its code files under codeRoot.
+func (l Link) Check(codeRoot string, design *ble.Document) (Check, error) {
 	hash, found, err := linkHash(design, l.Node)
 	if err != nil {
 		return Check{}, err
@@ -557,7 +560,7 @@ func (l Link) Check(root string, design *ble.Document) (Check, error) {
 	declared, allCompared := map[string]bool{}, true
 	for i, c := range l.Code {
 		state := CodeState{Path: c.Path}
-		abs, _, err := resolveCode(root, c.Path)
+		abs, _, err := resolveCode(codeRoot, c.Path)
 		if err != nil {
 			state.Missing = true
 		} else if cmp, ok := l.compareTheme(design, abs); ok {

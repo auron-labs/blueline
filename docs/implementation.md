@@ -59,6 +59,8 @@ When tracking is on, agents get four more tools. They appear only in projects th
 | `unlink_implementation {filePath, nodeId}` | Removes a link. |
 | `ignore_implementation {codePath \| filePath + nodeId, ignored}` | Sets aside a code file, folder or pattern, or a screen or component with no link, so it is no longer listed; `ignored: false` lists it again. |
 
+An agent started in a linked git worktree works on the main worktree's designs and links, but its own worktree's code: a link it makes stores the hash of that code. Until the branch merges, the app compares the link with the main worktree's code and shows **Code changed**. An MCP client started with `--project` reads the code in that folder instead.
+
 An agent marks a design after implementing it. When a link reports that the code changed, it compares the code with the design and either marks it again or reports the difference. When the design changed, it updates the code. The steps are in the bundled skill, which an agent reads with `read_skill {path:"implement.md"}`.
 
 ## Where it is stored

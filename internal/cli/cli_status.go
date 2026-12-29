@@ -33,6 +33,16 @@ func projectRoot(flag string) (string, error) {
 	return cwd, nil
 }
 
+// codeRootOf is the folder that holds the code of the project at root for a
+// command run in the current directory.
+func codeRootOf(root string) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("current directory: %w", err)
+	}
+	return projects.CodeRootOfDir(cwd, root), nil
+}
+
 func newStatusCmd() *cobra.Command {
 	var project string
 	var asJSON, check bool
@@ -43,7 +53,8 @@ func newStatusCmd() *cobra.Command {
 their status and what changed behind the ones that are not in sync, and the
 screens and components that have no link, and the interface code (the
 project's uiPaths) that no link names. It reads the files on disk. The
-project is chosen as for import.
+project is chosen as for import. In a linked worktree, that worktree's code
+is compared with the main worktree's designs.
 
 --json prints the report as the get_implementation_status tool returns it.
 --check exits with status 1 when any link is not in sync; screens without a
@@ -54,7 +65,13 @@ link and code with no design do not fail it.`,
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
-			report, err := implementation.Report(root, "", func(design string) (*ble.Document, error) {
+			codeRoot := root
+			if project == "" {
+				if codeRoot, err = codeRootOf(root); err != nil {
+					return cliexit.Fail(cmd.Name(), err)
+				}
+			}
+			report, err := implementation.Report(root, codeRoot, "", func(design string) (*ble.Document, error) {
 				return implementation.LoadDesign(root, design)
 			})
 			if errors.Is(err, implementation.ErrNotEnabled) {
