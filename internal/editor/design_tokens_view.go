@@ -138,7 +138,7 @@ func (a *editorApp) tokenExchangeView() {
 	size := ui.Current().Size()
 	open := bound(func() bool { return x.open }, func(v bool) { x.open = v })
 	components.Dialog(open, components.DialogOptions{Label: "Import token JSON"}, func(panel ui.Element) {
-		observeChanges(panel).Label(live(func() string {
+		observeModal(panel).Label(live(func() string {
 			if x.exporting {
 				return "Export token JSON"
 			}

@@ -221,7 +221,7 @@ func (w *editorWindow) navigatorSearch(rows *ui.Memo[[]navRow], cursor *ui.Memo[
 			})
 			ui.Show(searching, func() {
 				ui.Text(live(func() string { return matchCount(rows.Get()) })).Style(style.FontSize(12), style.TextColor(p.tertiary), style.NoShrink(true))
-			}, func() { navCaption(searchKey.String()) })
+			}, func() { navCaption(searchKeysText()) })
 		})
 	})
 }

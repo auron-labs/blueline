@@ -468,6 +468,7 @@ func (a *editorApp) canvasHover(pt ble.Point) {
 // canvasScroll zooms or pans. ⌘/Ctrl+scroll always zooms; WheelZoom makes bare
 // scroll zoom too. Shift turns vertical scroll into horizontal pan.
 func (a *editorApp) canvasScroll(ev ui.ScrollEvent) bool {
+	shiftTaps.cancel()
 	s := a.cv
 	at := ble.Point{X: float64(ev.X), Y: float64(ev.Y)}
 	switch {

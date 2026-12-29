@@ -300,7 +300,7 @@ func (w *editorWindow) deleteDesignDialog() {
 		}
 	})
 	components.Dialog(open, components.DialogOptions{Label: "Confirm design deletion"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		path := w.nav.deleting
 		if path == "" {
 			return

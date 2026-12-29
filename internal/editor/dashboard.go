@@ -236,7 +236,7 @@ func (w *editorWindow) reinitDialog() {
 	d, p := w.dash, palette
 	open := bound(func() bool { return d.reinitOpen }, func(v bool) { d.reinitOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Set up project"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		panel.Style(style.Width(440), style.Padding(28), style.Gap(16), style.Background(p.panel), style.Radius(12))
 		panel.Children(func() {
 			components.Text(d.reinit.Name+" has no .blueline folder").Style(style.FontWeight(style.Bold), style.FontSize(20))
@@ -347,7 +347,7 @@ func (d *dashboard) openProjectSettings(project projects.Project) {
 func (d *dashboard) projectSettingsDialog() {
 	open := bound(func() bool { return d.settings }, func(v bool) { d.settings = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project settings"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		p := palette
 		rule := func() {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(p.border))
@@ -536,7 +536,7 @@ func (d *dashboard) removeProject(path string) {
 func (d *dashboard) projectLibrariesDialog() {
 	open := bound(func() bool { return d.libsOpen }, func(v bool) { d.libsOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "Project libraries"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		panel.Label(d.libsProject.Name+" libraries").Style(style.Width(720), style.Padding(28), style.Gap(16), style.Background(palette.panel))
 		panel.Children(func() {
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(560)).Children(func() {

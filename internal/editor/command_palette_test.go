@@ -212,14 +212,20 @@ func TestPaletteOpensFindsEveryProjectAndSwitches(t *testing.T) {
 	}
 }
 
-func TestPaletteEscapeReturnsFocusToTheCanvas(t *testing.T) {
+// editorWindowTester shows a window with one design open in its editor.
+func editorWindowTester(t *testing.T) (*editorWindow, *ui.Tester) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, _ := newChromeTester(t, 1440, 900)
 	doc := &stubDocument{state: mygo.DocumentState{Name: "Sketch.ble"}}
 	w := testWindow(&editorWindow{shown: func() documentHandle { return doc }})
 	a.doc, a.space = doc, w.openSpace("", "")
 	a.space.editors = []*editorApp{a}
-	tt := newTester(w.view, 1440, 900)
+	return w, newTester(w.view, 1440, 900)
+}
+
+func TestPaletteEscapeReturnsFocusToTheCanvas(t *testing.T) {
+	w, tt := editorWindowTester(t)
 	if err := tt.Click("Design canvas"); err != nil {
 		t.Fatal(err)
 	}

@@ -172,7 +172,7 @@ Blueline refuses to combine or outline text, icons, frames and layers inside com
 
 ### Search projects and files
 
-Press ⌘K (Ctrl+K on Windows and Linux) from any view to search every project on Home, open or not, and the designs and design systems in them.
+Press ⌘K (Ctrl+K on Windows and Linux), or Shift twice, from any view to search every project on Home, open or not, and the designs and design systems in them.
 
 - Before you type, it lists the projects in the sidebar, with the current one selected, then the files edited most recently.
 - Type part of a name or folder to narrow the list. Press Tab to switch between **All**, **Projects** and **Files**.

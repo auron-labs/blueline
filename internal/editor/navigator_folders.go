@@ -146,7 +146,7 @@ func (w *editorWindow) deleteFolderDialog() {
 		}
 	})
 	components.Dialog(open, components.DialogOptions{Label: "Confirm folder deletion"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		s, folder, dependents := asked.space, asked.folder, asked.dependents
 		if s == nil {
 			return

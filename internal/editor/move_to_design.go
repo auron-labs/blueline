@@ -66,7 +66,7 @@ func (a *editorApp) moveDialogView() {
 	d := &a.moveTo
 	open := bound(func() bool { return d.open }, func(v bool) { d.open = v })
 	components.Dialog(open, components.DialogOptions{Label: "Move to design"}, func(panel ui.Element) {
-		observeChanges(panel)
+		observeModal(panel)
 		targets := d.targets
 		names := make([]string, len(targets))
 		for i, path := range targets {

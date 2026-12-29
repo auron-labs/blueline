@@ -63,7 +63,7 @@ func (d *systemDocumentDialog) view(create func()) {
 		if d.source == "" {
 			width = 624
 		}
-		observeChanges(panel).Label(title).Style(s.Width(width), s.Padding(24), s.Gap(16), s.Background(palette.panel))
+		observeModal(panel).Label(title).Style(s.Width(width), s.Padding(24), s.Gap(16), s.Background(palette.panel))
 		components.Text(title).Style(s.FontSize(20), s.FontWeight(s.Bold))
 		if d.source == "" {
 			components.Text("System name")
