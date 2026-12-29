@@ -139,9 +139,11 @@ func TestDropShadowDarkensPixelsOutsideTheShape(t *testing.T) {
 
 func TestNoiseStaysInsideWhatTheLayerPaints(t *testing.T) {
 	const full = `,"effect":{"type":"noise","density":1,"color":"#000000"}}`
+	// The group turned about its corner still has its circle centred on (50, 50).
 	for name, layer := range map[string]string{
 		"ellipse":       `{"id":"l","type":"ellipse","x":20,"y":20,"width":60,"height":60,"fill":"#FFFFFF"` + full,
 		"group":         `{"id":"l","type":"group","x":20,"y":20,"width":60,"height":60,"children":[{"id":"c","type":"ellipse","x":0,"y":0,"width":60,"height":60,"fill":"#FFFFFF"}]` + full,
+		"turned group":  `{"id":"l","type":"group","x":50,"y":7.57,"rotation":45,"width":60,"height":60,"children":[{"id":"c","type":"ellipse","x":0,"y":0,"width":60,"height":60,"fill":"#FFFFFF"}]` + full,
 		"unfilled rect": `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"cornerRadius":30` + full,
 		"own corners":   `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"cornerRadius":[30,30,30,30.5]` + full,
 	} {

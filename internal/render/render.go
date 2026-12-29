@@ -52,7 +52,8 @@ type drawState struct {
 	// transformed counts the rotated or flipped ancestors being painted
 	// inside; their local frame is no longer the document's, so no culling.
 	transformed int
-	// turned says the painter is rotated.
+	// turned says the painter is rotated off the pixel grid: by anything but
+	// quarter turns.
 	turned bool
 	// styles, when set, keeps what layers' properties were read as for
 	// later paints (Extents).
@@ -349,7 +350,7 @@ func (st *drawState) withTransform(p *ui.Painter, x ble.Transform, fn func()) {
 		fn()
 		return
 	}
-	if x.Rot != 0 {
+	if math.Mod(x.Rot, 90) != 0 {
 		turned := st.turned
 		st.turned = true
 		defer func() { st.turned = turned }()
