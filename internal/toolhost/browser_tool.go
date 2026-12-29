@@ -114,7 +114,7 @@ func (c *toolCall) browserTool() (any, error) {
 		return nil, err
 	}
 	var target browserTarget
-	c.env.OnMain(func() { target, err = c.openBrowserTarget(req) })
+	c.onMain(func() { target, err = c.openBrowserTarget(req) })
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func (c *toolCall) placeScreenshot(t browserTarget, req browserRequest) (any, er
 		return nil, err
 	}
 	var node *ble.Node
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var addErr error
 			node, addErr = t.session.AddScreenshot(shot.PNG, shot.Width, shot.Height, x, y, shot.URL)
@@ -233,7 +233,7 @@ func (c *toolCall) importElement(t browserTarget, req browserRequest) (any, erro
 		return nil, pageError(err)
 	}
 	var imported session.DOMImport
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		start := time.Now()
 		err = c.editBrowserDesign(t, func(x, y float64) error {
 			var importErr error
@@ -295,7 +295,7 @@ func (c *toolCall) importPage() (any, error) {
 	}
 	var imported session.DOMImport
 	var path string
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		var s *session.Session
 		if s, err = c.pickOrOpen(c.turn, p.FilePath); err != nil {
 			return

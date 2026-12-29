@@ -17,7 +17,7 @@ const minScale = 0.01
 // top-left corner) over the current selection.
 func (cv *canvas) beginScale(h int) {
 	box, ok := cv.SelBox()
-	if !ok {
+	if !ok || cv.desktopOnly("scale layers", cv.SelectionNodes()...) {
 		return
 	}
 	g := &gesture{kind: gestScale, handle: h, scaleBox: box}

@@ -64,6 +64,8 @@ func (cv *canvas) openBrowserWindow(e *ble.Expanded) {
 	}
 	cv.browserWins[n.ID] = win
 	win.OnClosed(func() { delete(cv.browserWins, n.ID) })
+	// Page state is saved on the layer itself, not on its copy at a breakpoint.
+	layer := e.Writable()
 	if z, ok := n.Num("zoom"); ok && z > 0 {
 		p.SetZoomFactor(z)
 	}
@@ -74,20 +76,20 @@ func (cv *canvas) openBrowserWindow(e *ble.Expanded) {
 		_, _ = p.Eval(fmt.Sprintf("scrollTo(%g,%g)", sx, sy))
 	})
 	p.OnDidNavigate(func(newURL string) {
-		cv.setNodeProp(n, "url", newURL)
+		cv.setNodeProp(layer, "url", newURL)
 	})
 	// Persist scroll+zoom while the page still exists.
 	win.OnClose(func(_ *mygo.CloseEvent) {
 		if st, err := mygo.EvalAs[map[string]any](p,
 			"({x: scrollX, y: scrollY})"); err == nil {
 			if x, ok := st["x"].(float64); ok {
-				cv.setNodeProp(n, "scrollX", x)
+				cv.setNodeProp(layer, "scrollX", x)
 			}
 			if y, ok := st["y"].(float64); ok {
-				cv.setNodeProp(n, "scrollY", y)
+				cv.setNodeProp(layer, "scrollY", y)
 			}
 		}
-		cv.setNodeProp(n, "zoom", p.ZoomFactor())
+		cv.setNodeProp(layer, "zoom", p.ZoomFactor())
 	})
 }
 
@@ -101,10 +103,9 @@ func (cv *canvas) browserPage(e *ble.Expanded) *mygo.Page {
 // setBrowserDevice applies a device preset's viewport size to a browser
 // node; the live window adopts it on next open.
 func (cv *canvas) setBrowserDevice(e *ble.Expanded, w, h float64) {
-	n := e.Node
-	cv.showError(cv.WS.EditSimple("Set device", func(_ *ble.Document) {
-		n.Set("width", w)
-		n.Set("height", h)
+	cv.showError(cv.editProps("Set device", func() {
+		cv.setProp(e, "width", w)
+		cv.setProp(e, "height", h)
 	}))
 }
 

@@ -56,7 +56,7 @@ func (s *canvas) setSlots(label string, takes func(*ble.Expanded) bool, slot any
 	}
 	s.showError(s.WS.EditSimple(label, func(*ble.Document) {
 		for _, e := range frames {
-			e.Node.Set("slot", slot)
+			e.Writable().Set("slot", slot)
 		}
 	}))
 }
@@ -81,7 +81,7 @@ func (s *canvas) toggleSlotSuggestion(e *ble.Expanded, id string) {
 	if len(next) < len(current) {
 		label = "Remove slot suggestion"
 	}
-	s.showError(s.WS.EditSimple(label, func(*ble.Document) { e.Node.Set("slot", next) }))
+	s.showError(s.WS.EditSimple(label, func(*ble.Document) { e.Writable().Set("slot", next) }))
 }
 
 // slotChoices lists the components a slot can suggest: this file's, then each

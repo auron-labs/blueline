@@ -644,7 +644,8 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 	// and returns the copy's id. It goes after the original unless parent
 	// (null for the top level) or at says otherwise; children: false copies the
 	// layer alone. A copy is never a component origin, so cloning one gives an
-	// independent layer; place an instance with doc.create("ref") instead.
+	// independent layer; place an instance with doc.create("ref") instead. A
+	// screen copied to the top level keeps its breakpoints.
 	doc["clone"] = func(id string, opts ...map[string]any) (string, error) {
 		n, err := mustFind(id)
 		if err != nil {
@@ -681,7 +682,11 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 				}
 			}
 		}
-		cp.ReID(d.IDAllocator())
+		var screen *ble.ResponsiveScreen
+		if n.Parent() == nil && parent == nil {
+			screen = d.Responsive(n.ID)
+		}
+		screen = ble.ReIDScreen(cp, d.IDAllocator(), screen)
 		cp.Each(func(c *ble.Node) bool { c.Set("reusable", nil); return true })
 		for _, key := range []string{"x", "y"} {
 			if v, ok := o[key]; ok {
@@ -693,6 +698,9 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 			}
 		}
 		d.Insert(parent, pos, cp)
+		if screen != nil {
+			d.SetResponsive(cp.ID, screen)
+		}
 		note(true, cp.ID)
 		return cp.ID, nil
 	}

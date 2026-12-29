@@ -42,7 +42,7 @@ func (h *Host) ApplyLibraryUpdate(p projects.Project, store libraries.Store, slu
 		if err != nil {
 			return result, err
 		}
-		next.KeepViewThemes(s.Doc)
+		next.KeepView(s.Doc)
 		s.WS.ReplaceDocument(next)
 		s.Status = fmt.Sprintf("Updated to revision %d; undo history cleared", result.ToRevision)
 		s.InvalidateLayout()

@@ -1,6 +1,6 @@
 # Responsive screens
 
-A screen can adapt to other widths through breakpoints. Its layer tree is the desktop design, and each breakpoint holds only the properties it changes on individual layers. Agents define breakpoints and `blueline-cli` renders them; the editor shows the desktop design.
+A screen can adapt to other widths through breakpoints. Its layer tree is the desktop design, and each breakpoint holds only the properties it changes on individual layers. People and agents define breakpoints, and the editor and `blueline-cli` render them.
 
 ## Format
 
@@ -62,9 +62,23 @@ Resolution never rewrites layers. Overrides hold token references like any prope
 - A layer that any breakpoint shows or hides takes no space while it is hidden, at every width.
 - Layers cannot move to another parent between breakpoints.
 - Layers inside a component instance, and layers a script generates, cannot be overridden. The instance or script node itself can.
-- Duplicating or copying a screen does not copy its breakpoints.
+- Duplicating, copy-pasting or moving a screen to another design takes its breakpoints along. A duplicated layer inside a screen does not take its overrides.
 - A screen that is put inside another layer is no longer a screen, and loses its breakpoints.
 - [Implementation tracking](implementation.md) does not report a change to breakpoints alone.
+
+## In the editor
+
+A screen with breakpoints has a switcher above it while it is pointed at or selected. Each screen is previewed on its own; the preview is not saved in the design and is not an undo step. With a screen selected, the Responsive section adds, edits and removes its breakpoints.
+
+While a screen shows a breakpoint:
+
+- Changes to the properties above, in the inspector or on the canvas, are written as that breakpoint's overrides. The inspector marks what the breakpoint overrides and resets it.
+- Other properties, such as text and fills, are shared by every width.
+- Adding, deleting, grouping and moving layers to another parent apply to every width.
+- Rotating by dragging, scaling, editing path points and combining shapes are done on the desktop design.
+- Dragging the screen's side or corner handle changes the width it is previewed at, going through the breakpoints as it does. The design's width does not change. Its top or bottom handle overrides the height.
+
+Agent tools and exports of the saved file see the design as saved, whatever the editor previews. Exports made from the editor show what is on the canvas.
 
 ## Render a width
 

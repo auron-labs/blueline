@@ -139,7 +139,10 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 	ui.DynamicOn(live(mode), func(m fieldMode) {
 		if m.bound {
 			cell := func() ui.Element {
-				return a.tokenCell(key, label, m.name, tokenKind, m.text, cellHeight, func() { cellLabel(label) }, nil, bind, unlink)
+				return a.tokenCell(key, label, m.name, tokenKind, m.text, cellHeight, func() {
+					a.overrideMark(e, property)
+					cellLabel(label)
+				}, nil, bind, unlink)
 			}
 			width := mygostyle.Of(mygostyle.Width(mygostyle.Fill))
 			if numeric {
@@ -164,6 +167,7 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 				o.Suffix = "°"
 			}
 			o.Step, o.Bindable = 1, tokenKind != ""
+			o.Mark = func() { a.overrideMark(e, property) }
 			number := func() float64 {
 				value, _ := resolved()
 				if v, ok := s.computedNumber(layer(), property, value); ok {
@@ -192,6 +196,7 @@ func (a *editorApp) fieldWith(e *ble.Expanded, property, label, kind string, o n
 		}
 		cell := inspectorCell(key, cellHeight).Style(mygostyle.Width(mygostyle.Fill))
 		cell.Children(func() {
+			a.overrideMark(e, property)
 			cellLabel(label)
 			if kind == "font" {
 				a.fontPickerButton(e, text)

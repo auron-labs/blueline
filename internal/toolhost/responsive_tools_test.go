@@ -1,6 +1,7 @@
 package toolhost
 
 import (
+	"blueline/internal/ble"
 	"bytes"
 	"testing"
 )
@@ -69,5 +70,32 @@ func TestExecuteDefinesBreakpointsAndScreenshotShowsThem(t *testing.T) {
 	f.editsOne(`doc.removeBreakpoint("dashboard", "mobile")`)
 	if got := f.mustExecute(`doc.breakpoints("dashboard")`).([]any); len(got) != 0 {
 		t.Errorf("breakpoints after removal = %v", got)
+	}
+}
+
+func TestToolsSeeTheSavedDesignWhileABreakpointIsPreviewed(t *testing.T) {
+	f := newInspectFixtureFrom(t, responsiveDesign)
+	f.editsOne(`doc.setBreakpoint("dashboard", {id: "mobile", maxWidth: 120, previewWidth: 100, previewHeight: 80})`)
+	f.editsOne(`doc.set("sidebar", "width", 20, {breakpoint: "mobile"})`)
+	f.s.Doc.SetView("dashboard", ble.Viewport{Breakpoint: "mobile"})
+	f.s.InvalidateLayout()
+
+	got := f.mustExecute(`[doc.bounds("dashboard").width, doc.bounds("sidebar").width]`).([]any)
+	if got[0] != 200.0 || got[1] != 50.0 {
+		t.Errorf("bounds = %v, want the saved 200 and 50", got)
+	}
+	if w, _, _ := decodePNG(t, f.screenshot(map[string]any{"nodeId": "dashboard", "scale": 1})); w != 200 {
+		t.Errorf("screenshot width = %d, want 200", w)
+	}
+	// The editor's preview is left as it was.
+	e := f.s.FindPath("dashboard")
+	if w := f.s.Layout().Boxes.At(e).W; w != 100 {
+		t.Errorf("previewed width = %v, want 100", w)
+	}
+
+	id := f.mustExecute(`doc.clone("dashboard", {parent: null, x: 400})`).(string)
+	list := f.mustExecute(`doc.breakpoints("` + id + `")`).([]any)
+	if len(list) != 1 || len(list[0].(map[string]any)["overrides"].(map[string]any)) != 1 {
+		t.Errorf("cloned screen's breakpoints = %v", list)
 	}
 }

@@ -79,13 +79,13 @@ func (c *toolCall) checkDesign() (any, error) {
 		return nil, errors.New("check_design: filePath required")
 	}
 	var s *session.Session
-	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
+	c.onMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
 	var scope map[string]bool
 	if len(p.NodeIDs) > 0 {
-		c.env.OnMain(func() { scope, err = scopeNodeIDs(s.Doc, p.NodeIDs) })
+		c.onMain(func() { scope, err = scopeNodeIDs(s.Doc, p.NodeIDs) })
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +93,7 @@ func (c *toolCall) checkDesign() (any, error) {
 	result := map[string]any{"filePath": p.FilePath}
 	if p.Bind {
 		var bound int
-		c.env.OnMain(func() { bound, err = s.WS.ConnectTokens() })
+		c.onMain(func() { bound, err = s.WS.ConnectTokens() })
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +101,7 @@ func (c *toolCall) checkDesign() (any, error) {
 	}
 	c.loadRemoteAssets(s)
 	var findings []ble.Finding
-	c.env.OnMain(func() { findings = append(s.CheckFindings(), session.FontFallbackFindings(s.MissingFonts())...) })
+	c.onMain(func() { findings = append(s.CheckFindings(), session.FontFallbackFindings(s.MissingFonts())...) })
 	findings = append(findings, c.componentCandidateFindings(p.FilePath)...)
 	if scope != nil {
 		findings = slices.DeleteFunc(findings, func(f ble.Finding) bool { return !inScope(scope, f) })
@@ -119,7 +119,7 @@ func (c *toolCall) checkDesign() (any, error) {
 	result["counts"] = counts
 	result["findings"] = findings
 	var noSystem bool
-	c.env.OnMain(func() { noSystem = s.Doc.DesignSystemContext() == nil })
+	c.onMain(func() { noSystem = s.Doc.DesignSystemContext() == nil })
 	if noSystem {
 		result["message"] = "No design system is attached, so values cannot be matched to tokens or components."
 	}

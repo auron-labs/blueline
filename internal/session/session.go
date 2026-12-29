@@ -106,9 +106,13 @@ func New(doc *ble.Document) *Session {
 	s.InvalidateLayout()
 	s.WS.OnChange = func() {
 		s.invalidateEdited()
+		s.DropStaleViews()
 		s.AfterEdit()
 	}
-	s.WS.OnRestore = s.InvalidateLayout
+	s.WS.OnRestore = func() {
+		s.InvalidateLayout()
+		s.DropStaleViews()
+	}
 	s.WS.OnHistoryStep = s.restorePruned
 	s.LoadDocumentFonts()
 	s.WS.OnHistoryError = func(err error) {
@@ -126,6 +130,32 @@ func (s *Session) InvalidateLayout() {
 	s.derived = documentChecks{}
 	clear(s.layerChecks)
 	s.layoutGen++
+}
+
+// DropStaleViews forgets the previews of screens that have no breakpoints left.
+func (s *Session) DropStaleViews() {
+	for id := range s.Doc.FrameViewports {
+		if len(s.Doc.Breakpoints(id)) == 0 {
+			delete(s.Doc.FrameViewports, id)
+			s.InvalidateLayout()
+		}
+	}
+}
+
+// SetAsidePreviews lays the screens out as the document saves them, without the
+// breakpoints being previewed, until restore is called.
+func (s *Session) SetAsidePreviews() (restore func()) {
+	shown := s.Doc.FrameViewports
+	if len(shown) == 0 {
+		return func() {}
+	}
+	s.Doc.FrameViewports = nil
+	s.InvalidateLayout()
+	return func() {
+		s.Doc.FrameViewports = shown
+		s.InvalidateLayout()
+		s.DropStaleViews()
+	}
 }
 
 // invalidateEdited marks stale what the workspace's last change touched, so
@@ -403,7 +433,7 @@ func (s *Session) DocNode(e *ble.Expanded) *ble.Node {
 		}
 		return nil
 	}
-	return e.Node
+	return e.Writable()
 }
 
 // SelectedDocNodes are the document nodes of the selected layers, in
@@ -424,7 +454,7 @@ func (s *Session) SelectedDocNodes() []*ble.Node {
 func (s *Session) DrawParent() *ble.Node {
 	if s.Enter != "" {
 		if e := s.FindPath(s.Enter); e != nil && IsContainer(e.Node) {
-			return e.Node
+			return e.Writable()
 		}
 	}
 	return nil

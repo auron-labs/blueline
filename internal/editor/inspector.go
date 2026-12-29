@@ -50,6 +50,11 @@ func (a *editorApp) sectionWith(title string, o sectionOptions, body func()) {
 						return p.muted
 					}))
 					ui.Spacer().Style(style.Grow(1))
+					if sharedSections[title] {
+						ui.Show(live(a.cv.selectionPreviewed), func() {
+							components.Text("All sizes").Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
+						})
+					}
 					if o.summary != "" {
 						ui.Show(func() bool { return o.list || !open() }, func() {
 							components.Text(o.summary).Style(style.FontSize(12), style.TextColor(p.tertiary), style.SingleLine(true))
@@ -235,6 +240,7 @@ func (a *editorApp) selectField(e *ble.Expanded, key, label, def string, options
 		}
 	})
 	ui.Row().Key("select-"+key).Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+		a.overrideMark(e, key)
 		components.Text(label).Style(style.FontSize(12), style.TextColor(palette.muted), style.Grow(1))
 		ui.Select(value, options).Key("value").Style(style.Width(150), style.Height(cellHeight), style.Background(palette.bg)).Label(label)
 	})

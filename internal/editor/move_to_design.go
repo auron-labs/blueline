@@ -111,6 +111,9 @@ func (a *editorApp) moveDialogView() {
 func (a *editorApp) moveSelection(path string) error {
 	s := a.cv
 	var boxes []ble.Rect
+	// The layers move as they are designed, not as a preview lays them out.
+	restore := s.SetAsidePreviews()
+	defer restore()
 	for _, e := range s.SelectionNodes() {
 		n := s.DocNode(e)
 		if n == nil {
@@ -186,7 +189,7 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 		newID := d.IDAllocator()
 		for i, n := range nodes {
 			box := boxes[i]
-			n.ReID(newID)
+			screen := ble.ReIDScreen(n, newID, p.Screens[n.ID])
 			n.Set("x", x0+box.X-all.X)
 			n.Set("y", y0+box.Y-all.Y)
 			if n.Value("width") == "fill_container" {
@@ -196,6 +199,9 @@ func (s *canvas) receiveMoved(p clipPayload, boxes []ble.Rect, label string) err
 				n.Set("height", box.H)
 			}
 			d.AddChild(nil, n)
+			if screen != nil && n.Type == "frame" {
+				d.SetResponsive(n.ID, screen)
+			}
 		}
 		return nil
 	})

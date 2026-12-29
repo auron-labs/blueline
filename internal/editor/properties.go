@@ -83,6 +83,8 @@ func (a *editorApp) nodeInspector(e *ble.Expanded) {
 	if n := a.cv.DocNode(e); n != nil && n.Artboard() {
 		a.artboardPreview(n.ID)
 	}
+	a.responsiveSection(e)
+	a.breakpointSection(e)
 	a.layoutSection(e)
 	a.overridesSection(e)
 	a.slotSection(e)
@@ -224,6 +226,9 @@ func (a *editorApp) kindSections(e *ble.Expanded) {
 func (a *editorApp) typographyFields(e *ble.Expanded) {
 	note := e.Node.Type == "note"
 	a.strField(e, "content", "Content")
+	ui.Show(live(a.cv.selectionPreviewed), func() {
+		components.Text("Content applies to all sizes.").Style(style.FontSize(12), style.TextColor(palette.muted), style.Width(style.Fill))
+	})
 	a.inspectorField(e, "fontFamily", "Font", "font", 0, 0)
 	a.missingFontNote(e)
 	fieldRow(func() {

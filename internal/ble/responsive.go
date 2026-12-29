@@ -51,8 +51,175 @@ var breakpointProperties = []string{
 var screenOnlyFixed = []string{"enabled", "width", "x", "y"}
 
 // Viewport is the size a screen is shown at. A Height of 0 keeps the frame's
-// own.
-type Viewport struct{ Width, Height float64 }
+// own. With a Breakpoint and no Width, the screen takes that breakpoint's
+// preview size as it now stands, and its own size once the breakpoint is gone.
+type Viewport struct {
+	Width, Height float64
+	Breakpoint    string
+}
+
+// viewport is the size the screen with these breakpoints is shown at instead
+// of its own, if any.
+func (d *Document) viewport(screenID string, list []Breakpoint) (Viewport, bool) {
+	view, ok := d.FrameViewports[screenID]
+	if !ok || view.Width > 0 {
+		return view, ok
+	}
+	i := slices.IndexFunc(list, func(b Breakpoint) bool { return b.ID == view.Breakpoint })
+	if i < 0 {
+		return Viewport{}, false
+	}
+	view.Width, view.Height = list[i].PreviewWidth, list[i].PreviewHeight
+	return view, true
+}
+
+// View is the size the screen is shown at instead of its own, if any.
+func (d *Document) View(screenID string) (Viewport, bool) {
+	if len(d.FrameViewports) == 0 {
+		return Viewport{}, false
+	}
+	return d.viewport(screenID, d.Breakpoints(screenID))
+}
+
+// SetView shows the screen at view instead of its own size, or as designed when
+// view is zero. Like ShowScreen, it changes only how the document is laid out.
+func (d *Document) SetView(screenID string, view Viewport) {
+	if view == (Viewport{}) {
+		delete(d.FrameViewports, screenID)
+	} else {
+		if d.FrameViewports == nil {
+			d.FrameViewports = map[string]Viewport{}
+		}
+		d.FrameViewports[screenID] = view
+	}
+	d.touch()
+}
+
+// ActiveBreakpoint is the narrowest breakpoint that applies at the size the
+// screen is shown at. It reports false while the screen shows its own design.
+func (d *Document) ActiveBreakpoint(screenID string) (Breakpoint, bool) {
+	if len(d.FrameViewports) == 0 {
+		return Breakpoint{}, false
+	}
+	list := d.Breakpoints(screenID)
+	view, ok := d.viewport(screenID, list)
+	if !ok {
+		return Breakpoint{}, false
+	}
+	for _, b := range slices.Backward(list) {
+		if b.MaxWidth >= view.Width {
+			return b, true
+		}
+	}
+	return Breakpoint{}, false
+}
+
+// Overridable reports whether a breakpoint can override property on some layer.
+func Overridable(property string) bool { return slices.Contains(breakpointProperties, property) }
+
+// Responsive returns a copy of the screen's breakpoints and their overrides,
+// or nil when it has none.
+func (d *Document) Responsive(screenID string) *ResponsiveScreen {
+	if screen := d.responsive()[screenID]; screen != nil {
+		return screen.clone()
+	}
+	return nil
+}
+
+// SetResponsive replaces the screen's breakpoints and their overrides. It is
+// meant to run inside an edit, which validates the result.
+func (d *Document) SetResponsive(screenID string, screen *ResponsiveScreen) {
+	d.setScreen(screenID, screen)
+}
+
+// ReIDScreen gives n, a copy of a layer, fresh ids and returns screen, the
+// breakpoints of the screen it is copied from or nil, following them.
+func ReIDScreen(n *Node, newID func(prefix string) string, screen *ResponsiveScreen) *ResponsiveScreen {
+	var layers []*Node
+	var ids []string
+	n.Each(func(c *Node) bool {
+		layers, ids = append(layers, c), append(ids, c.ID)
+		return true
+	})
+	n.ReID(newID)
+	if screen == nil {
+		return nil
+	}
+	renamed := make(map[string]string, len(layers))
+	for i, c := range layers {
+		renamed[ids[i]] = c.ID
+	}
+	return screen.renamed(func(id string) string {
+		if to, ok := renamed[id]; ok {
+			return to
+		}
+		return id
+	})
+}
+
+// renamed is a copy of s with the layers its overrides name renamed by name.
+func (s *ResponsiveScreen) renamed(name func(string) string) *ResponsiveScreen {
+	out := s.clone()
+	for i, b := range out.Breakpoints {
+		if b.Overrides == nil {
+			continue
+		}
+		overrides := make(map[string]map[string]any, len(b.Overrides))
+		for layerID, props := range b.Overrides {
+			if ids, ok := childOrder(props[ChildOrder]); ok {
+				list := make([]any, len(ids))
+				for j, id := range ids {
+					list[j] = name(id)
+				}
+				props[ChildOrder] = list
+			}
+			overrides[name(layerID)] = props
+		}
+		out.Breakpoints[i].Overrides = overrides
+	}
+	return out
+}
+
+// OverrideNodes is each layer's overrides at each breakpoint as a detached node
+// under that layer of the screen frame, so that what reads or rewrites the
+// values of layers reaches overrides too. store writes back into s what was set
+// on the nodes and reports whether anything was.
+func (s *ResponsiveScreen) OverrideNodes(frame *Node) (nodes []*Node, store func() bool) {
+	layers := map[string]*Node{}
+	frame.Each(func(n *Node) bool {
+		layers[n.ID] = n
+		return true
+	})
+	return s.overrideNodes(layers)
+}
+
+func (s *ResponsiveScreen) overrideNodes(layers map[string]*Node) (nodes []*Node, store func() bool) {
+	var stores []func() bool
+	for _, b := range s.Breakpoints {
+		for _, layerID := range sortedKeys(b.Overrides) {
+			layer := layers[layerID]
+			if layer == nil {
+				continue
+			}
+			props := b.Overrides[layerID]
+			n := &Node{ID: layer.ID, Type: layer.Type, props: maps.Clone(props), parent: layer}
+			nodes = append(nodes, n)
+			stores = append(stores, func() bool {
+				if sameValue(props, n.props) {
+					return false
+				}
+				b.Overrides[layerID] = n.props
+				return true
+			})
+		}
+	}
+	return nodes, func() (changed bool) {
+		for _, store := range stores {
+			changed = store() || changed
+		}
+		return changed
+	}
+}
 
 func (d *Document) responsive() map[string]*ResponsiveScreen {
 	if d.Blueline == nil {
@@ -426,10 +593,8 @@ func (d *Document) pruneResponsive() {
 	}
 }
 
-// overrideNodes is each layer's overrides at each breakpoint as a detached node
-// under that layer, so that what reads or rewrites the values of layers reaches
-// overrides too, in the layer's own mode. store writes back what was set on the
-// nodes.
+// overrideNodes is ResponsiveScreen.OverrideNodes of every screen, each node
+// in its layer's own mode. store writes back what was set on the nodes.
 func (d *Document) overrideNodes() (nodes []*Node, store func()) {
 	all := d.responsive()
 	if len(all) == 0 {
@@ -442,27 +607,11 @@ func (d *Document) overrideNodes() (nodes []*Node, store func()) {
 	})
 	var stores []func()
 	for _, screenID := range sortedKeys(all) {
-		screen, changed := all[screenID].clone(), false
-		for _, b := range screen.Breakpoints {
-			for _, layerID := range sortedKeys(b.Overrides) {
-				layer := layers[layerID]
-				if layer == nil {
-					continue
-				}
-				props := b.Overrides[layerID]
-				n := &Node{ID: layer.ID, Type: layer.Type, props: maps.Clone(props), parent: layer}
-				nodes = append(nodes, n)
-				stores = append(stores, func() {
-					if !sameValue(props, n.props) {
-						b.Overrides[layerID] = n.props
-						changed = true
-					}
-				})
-			}
-		}
-		// Runs after the screen's layers, which are stored first.
+		screen := all[screenID].clone()
+		list, changed := screen.overrideNodes(layers)
+		nodes = append(nodes, list...)
 		stores = append(stores, func() {
-			if changed {
+			if changed() {
 				d.setScreen(screenID, screen)
 			}
 		})
@@ -496,22 +645,7 @@ func (d *Document) renameResponsive(name func(string) string) {
 	}
 	renamed := make(map[string]*ResponsiveScreen, len(all))
 	for screenID, screen := range all {
-		screen = screen.clone()
-		for i, b := range screen.Breakpoints {
-			overrides := make(map[string]map[string]any, len(b.Overrides))
-			for layerID, props := range b.Overrides {
-				if ids, ok := childOrder(props[ChildOrder]); ok {
-					list := make([]any, len(ids))
-					for j, id := range ids {
-						list[j] = name(id)
-					}
-					props[ChildOrder] = list
-				}
-				overrides[name(layerID)] = props
-			}
-			screen.Breakpoints[i].Overrides = overrides
-		}
-		renamed[name(screenID)] = screen
+		renamed[name(screenID)] = screen.renamed(name)
 	}
 	d.Blueline.Responsive = renamed
 }
@@ -541,8 +675,11 @@ func (d *Document) responsiveLayout() responsiveLayout {
 			}
 		}
 	}
-	for screenID, view := range d.FrameViewports {
-		r.apply(screenID, view, d.Breakpoints(screenID))
+	for screenID := range d.FrameViewports {
+		list := d.Breakpoints(screenID)
+		if view, ok := d.viewport(screenID, list); ok {
+			r.apply(screenID, view, list)
+		}
 	}
 	return r
 }

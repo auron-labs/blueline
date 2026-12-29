@@ -50,6 +50,7 @@ type editorApp struct {
 	layerMetaValue       string
 	layerMetaFocus       int    // bumped to focus the new-entry key field
 	layerMetaAdding      string // the layer whose empty Metadata section shows the new-entry row
+	editingBreakpoint    string // "screen/breakpoint" whose form is open in the inspector
 	metadataValue        string
 	metadataAdding       bool // the empty Metadata section shows the new-entry row
 	metadataFocus        int  // bumped to focus the new-entry key field

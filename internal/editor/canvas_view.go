@@ -307,6 +307,7 @@ func (a *editorApp) drawChrome(p *ui.Painter, r ui.Rect, ink canvasInk) {
 	}
 	a.drawHoverOutline(p, accent)
 	s.drawLabels(p, r, ink)
+	s.drawSwitchers(p)
 	s.drawAgentActivity(p, r)
 	s.drawCommentPins(p, r)
 	s.drawFillChrome(p)

@@ -177,6 +177,9 @@ func (cv *canvas) commitPen() {
 // node is first normalized so geometry coords equal doc coords minus
 // the node's x/y (geometry units → doc units, no viewBox scaling).
 func (cv *canvas) enterPathEdit(e *ble.Expanded) {
+	if cv.desktopOnly("edit points", e) {
+		return
+	}
 	n := e.Node
 	path := e.Path()
 	geom, _ := cv.Doc.EvalStr(n, "geometry", cv.Doc.ThemeAt(e))

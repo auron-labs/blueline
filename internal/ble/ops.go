@@ -400,7 +400,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 	if err != nil {
 		return err
 	}
-	nd.KeepViewThemes(w.Doc)
+	nd.KeepView(w.Doc)
 	w.Doc.ReplaceWith(nd)
 	return nil
 }
@@ -497,7 +497,12 @@ func (w *Workspace) fitSections(c *changes, before, after *docText) map[*Node]bo
 		}
 	}
 	w.Doc.changes.rec = c.rec
+	// Sections are fitted around screens at their own size, however they are
+	// being looked at.
+	shown := w.Doc.FrameViewports
+	w.Doc.FrameViewports = nil
 	w.Doc.fitSections(w.Measurer, edited)
+	w.Doc.FrameViewports = shown
 	fitted := w.Doc.takeChanges().layers
 	for layer := range fitted {
 		if c.layers == nil {

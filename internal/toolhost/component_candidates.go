@@ -216,7 +216,7 @@ func ordinaryProjectDesigns(root string) ([]string, error) {
 // serialize the document after all. Snapshots are keyed by canonical path.
 func (c *toolCall) openComponentSnapshots(paths []string) map[string]componentOpenSnapshot {
 	snapshots := map[string]componentOpenSnapshot{}
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		for _, path := range paths {
 			key := c.sessionKey(path)
 			if key == "" {
