@@ -187,6 +187,15 @@ func (w *editorWindow) view() {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
 	ui.Shortcut(searchKey.mods, searchKey.key, act(w.openPalette))
+	c := ui.Current()
+	ui.Watch(c.Modifiers, func(held, before ui.Modifiers) {
+		if shiftTaps.modifiers(held, before, c.Now()) && !w.palette.open {
+			w.openPalette()
+			changed()
+		}
+	})
+	// A key breaks the taps off even with nothing focused to observe it.
+	ui.WatchFunc(c.KeysDown, func(_, _ []ui.Key) { shiftTaps.cancel() }, slices.Equal[[]ui.Key])
 	ui.Shortcut(newDesignKey.mods, newDesignKey.key, act(w.newDesign))
 	ui.Shortcut(newFolderKey.mods, newFolderKey.key, act(func() {
 		if s, folder, ok := w.currentFolder(); ok {

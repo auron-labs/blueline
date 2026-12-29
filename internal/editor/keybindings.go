@@ -153,6 +153,10 @@ func (sc shortcut) String() string {
 	return strings.Join(sc.caps(), separator)
 }
 
+// searchKeysText shows what opens the command palette: two taps of Shift,
+// which no shortcut can name, and searchKey.
+func searchKeysText() string { return "⇧⇧, " + searchKey.String() }
+
 // fixedShortcut is a key Blueline uses outside the command list, which no
 // command may take.
 type fixedShortcut struct {

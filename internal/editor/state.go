@@ -130,11 +130,17 @@ func bound[T comparable](get func() T, set func(T)) *ui.Signal[T] {
 
 // observeChanges makes el call changed after every input the window or an
 // overlay shows it: presses, keys, typed text and menu commands. The state the
-// handlers of the input change reaches the views through it.
+// handlers of the input change reaches the views through it. The same input,
+// and scrolls, break off a double press of Shift, as do presses in popups
+// opened from el: those are inside or outside it, but not observed.
 func observeChanges(el ui.Element) ui.Element {
 	c := ui.Current()
-	return el.ObserveInput(func(ev ui.InputEvent) {
+	return el.OnScroll(func(ui.ScrollEvent) bool {
+		shiftTaps.cancel()
+		return false
+	}).OnPressInside(shiftTaps.cancel).OnPressOutside(shiftTaps.cancel).ObserveInput(func(ev ui.InputEvent) {
 		pointerHeld = ev.Kind == ui.InputPointerDown
+		shiftTaps.observe(ev)
 		c.Post(changed)
 	})
 }

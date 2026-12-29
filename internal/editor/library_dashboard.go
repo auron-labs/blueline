@@ -210,7 +210,7 @@ func (d *dashboard) newLibraryDialog() {
 	colors := palette
 	open := bound(func() bool { return d.libs.newOpen }, func(v bool) { d.libs.newOpen = v })
 	components.Dialog(open, components.DialogOptions{Label: "New library"}, func(panel ui.Element) {
-		observeChanges(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
+		observeModal(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
 		components.Text("New component library").Style(s.FontWeight(s.Bold), s.FontSize(20))
 		components.Text("It starts with a small token contract you can edit in its catalogue.").Style(s.TextColor(colors.muted), s.FontSize(13))
 		submit := func() {
@@ -237,7 +237,7 @@ func (d *dashboard) deleteLibraryDialog() {
 	open := bound(func() bool { return d.libs.deleteOpen }, func(v bool) { d.libs.deleteOpen = v })
 	// The panel is built each time the dialog opens, after the library to delete is chosen.
 	components.Dialog(open, components.DialogOptions{Label: "Confirm library deletion"}, func(panel ui.Element) {
-		observeChanges(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
+		observeModal(panel).Style(s.Width(440), s.Padding(28), s.Gap(16), s.Background(colors.panel), s.Radius(12))
 		components.Text("Delete "+d.libs.deleteTarget.Name+"?").Style(s.FontWeight(s.Bold), s.FontSize(20))
 		components.Text("This removes the library and its assets from your libraries. Projects that already use a copy keep it. Export it first to keep a backup.").Style(s.TextColor(colors.muted), s.FontSize(13))
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(10)).Children(func() {
