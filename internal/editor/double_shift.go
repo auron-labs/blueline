@@ -20,7 +20,7 @@ type doubleShift struct {
 	steps   int // presses and releases of Shift that nothing has broken off
 	last    time.Time
 	pointer bool // the primary button is down, as for a drag Shift constrains
-	dialogs int  // modal dialogs open, under which the window's shortcuts wait
+	holds   int  // modal dialogs and shortcut recordings shown, which hold it back
 }
 
 var shiftTaps doubleShift
@@ -49,7 +49,7 @@ func (d *doubleShift) modifiers(held, before ui.Modifiers, now time.Time) bool {
 		return false
 	}
 	d.steps = 0
-	return d.dialogs == 0
+	return d.holds == 0
 }
 
 // cancel breaks off the taps so far.
@@ -73,9 +73,18 @@ func (d *doubleShift) observe(ev ui.InputEvent) {
 	}
 }
 
+// holdShiftTaps keeps double Shift from opening the palette until what is
+// being made goes. Taps made until then do not pair with later ones.
+func holdShiftTaps() {
+	shiftTaps.holds++
+	ui.OnCleanup(func() {
+		shiftTaps.holds--
+		shiftTaps.cancel()
+	})
+}
+
 // observeModal is observeChanges for the panel of a modal dialog.
 func observeModal(panel ui.Element) ui.Element {
-	shiftTaps.dialogs++
-	ui.OnCleanup(func() { shiftTaps.dialogs-- })
+	holdShiftTaps()
 	return observeChanges(panel)
 }

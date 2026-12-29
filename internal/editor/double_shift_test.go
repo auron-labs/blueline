@@ -239,3 +239,63 @@ func TestDoubleShiftWaitsForAModalDialog(t *testing.T) {
 		t.Fatal("two taps after the dialog closed did not open the palette")
 	}
 }
+
+func TestDoubleShiftWaitsForAShortcutBeingRecorded(t *testing.T) {
+	record := func(t *testing.T, w *editorWindow, tt *ui.Tester) {
+		t.Helper()
+		w.home, w.settings = true, true
+		w.prefs.tab, w.prefs.search = "Keyboard", "Duplicate"
+		settle(tt)
+		if err := tt.Click("Change shortcut for Duplicate"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, stop := range map[string]func(t *testing.T, w *editorWindow, tt *ui.Tester){
+		"a shortcut set": func(_ *testing.T, _ *editorWindow, tt *ui.Tester) { tt.Key(ui.Cmd|ui.Alt, ui.KeyJ) },
+		"Esc":            func(_ *testing.T, _ *editorWindow, tt *ui.Tester) { tt.Key(0, ui.KeyEscape) },
+		"another settings page": func(t *testing.T, _ *editorWindow, tt *ui.Tester) {
+			if err := tt.Click("General"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		// Without input, which would itself break the taps off.
+		"Settings left": func(_ *testing.T, w *editorWindow, tt *ui.Tester) {
+			w.leaveHome()
+			settle(tt)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, tt, _ := shiftWindow(t)
+			record(t, w, tt)
+			tapShift(tt)
+			tapShift(tt)
+			if w.palette.open {
+				t.Fatal("the palette opened over the recording")
+			}
+			tapShift(tt)
+			stop(t, w, tt)
+			tapShift(tt)
+			if w.palette.open {
+				t.Fatal("a tap made while recording counted")
+			}
+			tt.Advance(time.Second)
+			tapShift(tt)
+			tapShift(tt)
+			if !w.palette.open {
+				t.Fatal("two taps after recording did not open the palette")
+			}
+		})
+	}
+
+	t.Run("the window closed", func(t *testing.T) {
+		w, tt, _ := shiftWindow(t)
+		record(t, w, tt)
+		tt.Close()
+		w, tt = editorWindowTester(t)
+		tapShift(tt)
+		tapShift(tt)
+		if !w.palette.open {
+			t.Fatal("two taps in a new window did not open the palette")
+		}
+	})
+}

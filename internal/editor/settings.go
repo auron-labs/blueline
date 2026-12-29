@@ -467,6 +467,7 @@ func (s *settingsPage) shortcutRow(l *settingsList, sh *shell, cmd *command) {
 			}
 		})
 		if recording {
+			holdShiftTaps()
 			components.Button("", components.ButtonGhost).Label("New shortcut for "+name).AutoFocus().
 				OnKey(func(ev ui.KeyEvent) bool { return s.record(sh, cmd, ev) }).
 				Style(style.Height(26), style.Padding(0, 8), style.Radius(6), style.Background(p.subtle), style.BorderWidth(1), style.BorderColor(p.accent)).
