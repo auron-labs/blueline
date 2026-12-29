@@ -122,7 +122,7 @@ func (d *Document) ShadowFollowsShape(n *Node, t Theme) bool {
 	switch n.Type {
 	case "ellipse", "polygon", "path", "text", "icon", "group":
 		return true
-	case "frame":
+	case "frame", "rectangle":
 		return len(ResolvePaints(nil, d, n.Value("fill"), t)) == 0
 	}
 	return false

@@ -1,10 +1,12 @@
 package session
 
 import (
+	"archive/zip"
 	"blueline/internal/ble"
 	"blueline/internal/markup"
 	"bytes"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,11 +114,17 @@ func TestTurnedFramesClipToTheirTurnedBox(t *testing.T) {
 
 func TestShadowsFollowShapesAndOutliveClips(t *testing.T) {
 	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
- {"id":"page","type":"frame","x":0,"y":0,"width":200,"height":100,"layout":"none","fill":"#FFFFFF","children":[
+ {"id":"page","type":"frame","x":0,"y":0,"width":300,"height":200,"layout":"none","fill":"#FFFFFF","children":[
   {"id":"tri","type":"path","x":20,"y":20,"width":40,"height":40,"geometry":"M0 0H40L0 40Z","fill":"#3366FF",
    "effect":{"type":"shadow","offset":{"x":10,"y":10},"blur":0,"color":"#000000"}},
   {"id":"card","type":"frame","x":110,"y":20,"width":40,"height":40,"layout":"none","clip":true,"fill":"#3366FF",
-   "effect":{"type":"shadow","offset":{"x":10,"y":10},"blur":0,"color":"#000000"}}]}]}`), t.TempDir())
+   "effect":{"type":"shadow","offset":{"x":10,"y":10},"blur":0,"color":"#000000"}},
+  {"id":"soft","type":"ellipse","x":20,"y":120,"width":60,"height":60,"fill":"#3366FF",
+   "effect":{"type":"shadow","offset":{"x":20,"y":0},"blur":8,"color":"#000000"}},
+  {"id":"dent","type":"ellipse","x":130,"y":120,"width":60,"height":60,"fill":"#3366FF",
+   "effect":{"type":"shadow","shadowType":"inner","offset":{"x":12,"y":0},"blur":4,"color":"#000000"}},
+  {"id":"uneven","type":"rectangle","x":220,"y":20,"width":70,"height":60,"cornerRadius":[0,30,4,16],"fill":"#3366FF",
+   "effect":{"type":"shadow","shadowType":"inner","offset":{"x":6,"y":6},"blur":0,"color":"#000000"}}]}]}`), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,17 +136,76 @@ func TestShadowsFollowShapesAndOutliveClips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The bounds of the red channel, which the shadows darken.
+	const black, fill, white = 0x20, 0x33, 0xff
 	for _, c := range []struct {
-		what string
-		x, y int
-		dark bool
+		what     string
+		x, y     int
+		from, to uint32
 	}{
-		{"the corner of the box the triangle leaves empty", 58, 58, false},
-		{"beside the triangle, where the offset takes its shadow", 48, 45, true},
-		{"beside the clipped card", 155, 45, true},
+		{"the corner of the box the triangle leaves empty", 58, 58, white, white},
+		{"beside the triangle, where the offset takes its shadow", 48, 45, 0, black},
+		{"beside the clipped card", 155, 45, 0, black},
+		{"deep in the blurred shadow", 90, 150, 0, black},
+		{"the soft edge of the blurred shadow", 100, 150, 0x50, 0xb0},
+		{"the corner of the box the soft shadow leaves empty", 98, 178, 0xf8, white},
+		{"inside the dented edge", 134, 150, 0, black},
+		{"the middle of the dented ellipse", 165, 150, fill, fill},
+		{"outside the dented ellipse", 128, 150, white, white},
+		{"the corner the fill rounds off", 223, 23, white, white},
+		{"inside the uneven rectangle's inner shadow", 223, 50, 0, black},
 	} {
-		if r, _, _, _ := img.At(c.x, c.y).RGBA(); (r < 0x2000) != c.dark {
+		r, _, _, _ := img.At(c.x, c.y).RGBA()
+		if r>>8 < c.from || r>>8 > c.to {
 			t.Errorf("%s: pixel = %v", c.what, img.At(c.x, c.y))
+		}
+	}
+}
+
+// The pictures of an export are turned into pixels while the next are
+// painted, so a layer painted in two of them must not share an offscreen
+// canvas between them. Under -race a shared one is reported.
+func TestExportSelectionOfOverlappingShadowedLayers(t *testing.T) {
+	const effects = `"effect":[{"type":"shadow","offset":{"x":6,"y":6},"blur":8,"color":"#000000"},{"type":"blur","radius":2}]`
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"group","type":"group","x":0,"y":0,"width":80,"height":80,"children":[
+  {"id":"a","type":"ellipse","x":0,"y":0,"width":60,"height":60,"fill":"#3366FF",`+effects+`},
+  {"id":"b","type":"ellipse","x":20,"y":20,"width":60,"height":60,"fill":"#AA0000",`+effects+`}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(doc)
+	if err := s.SelectByID([]string{"group", "a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "out.zip")
+	if err := s.ExportSelectionZip(path, "png", 1); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = archive.Close() }()
+	layers := s.SelectionNodes()
+	if len(archive.File) != len(layers) {
+		t.Fatalf("%d pictures of %d layers", len(archive.File), len(layers))
+	}
+	for i, f := range archive.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		alone, err := s.LayerBytes(layers[i], "png", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, alone) {
+			t.Errorf("%s differs from the layer exported alone", f.Name)
 		}
 	}
 }

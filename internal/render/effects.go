@@ -103,7 +103,6 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style
 	for i := range corners {
 		corners[i] = float64(st.px(corners[i]))
 	}
-	radii := [4]float32{float32(corners[0]), float32(corners[1]), float32(corners[2]), float32(corners[3])}
 	for i, m := range st.effectMaps(n, t) {
 		switch kind := ble.EffectKind(m); kind {
 		case ble.EffectDropShadow, ble.EffectInnerShadow:
@@ -116,7 +115,7 @@ func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style
 			case style.shaped:
 				st.shapedShadow(p, e, box, style, i, sh, c)
 			case inner:
-				p.InsetShadowRadii(r, radii, 0, st.px(sh.X), st.px(sh.Y), st.px(sh.Blur), st.px(sh.Spread), c)
+				p.InsetShadow(r, float32(radius), st.px(sh.X), st.px(sh.Y), st.px(sh.Blur), st.px(sh.Spread), c)
 			default:
 				p.Shadow(r, float32(radius), st.px(sh.X), st.px(sh.Y), st.px(sh.Blur), st.px(sh.Spread), c)
 			}
@@ -256,7 +255,7 @@ func layerSize(area ble.Rect, k float64) (w, h int, density float64) {
 // between frames so a repaint does not allocate textures.
 func (st *drawState) layerCanvas(e *ble.Expanded, stage, w, h int) *ui.Canvas {
 	st.whole = true
-	if st.images == nil {
+	if st.images == nil || st.once {
 		return ui.NewCanvas(w, h)
 	}
 	return st.images.layer(layerKey{e.Node, stage, st.within}, w, h)
@@ -323,8 +322,8 @@ func (st *drawState) computeBounds(e *ble.Expanded) (ble.Rect, bool) {
 		}
 	}
 	// A shaped layer's shadow follows all it paints, not only its box.
-	if st.d.ShadowFollowsShape(e.Node, t) {
-		b = withShadows(b, st.shadows(e.Node, t))
+	if shadows := st.shadows(e.Node, t); len(shadows) > 0 && st.d.ShadowFollowsShape(e.Node, t) {
+		b = withShadows(b, shadows)
 	}
 	if x := st.d.NodeTransform(e, box, st.themeAt(e)); !x.Identity() {
 		b = x.Matrix().MapRect(b)
@@ -350,10 +349,11 @@ func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
 	}
-	if st.d.ShadowFollowsShape(e.Node, t) {
+	shadows := st.shadows(e.Node, t)
+	if len(shadows) == 0 || st.d.ShadowFollowsShape(e.Node, t) {
 		return reach
 	}
-	for _, sh := range st.shadows(e.Node, t) {
+	for _, sh := range shadows {
 		if !sh.Inner {
 			reach = max(reach, math.Abs(sh.X)+math.Abs(sh.Y)+sh.Blur+max(sh.Spread, 0))
 		}
