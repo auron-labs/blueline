@@ -355,6 +355,7 @@ func (w *editorWindow) navigatorFolderRow(r navRow) {
 				navChevron(r.open)
 				navIcon(icon, 16)
 				components.Text(r.name).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				navDot("Changed by agent", p.accent, func() bool { return r.unseen })
 				navCaption(strconv.Itoa(r.count))
 			})
 		})
@@ -420,6 +421,7 @@ func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
 				if r.space.key == "" {
 					agentStatus(r.space)
 				}
+				navDot("Changed by agent", p.accent, func() bool { return r.space.unseenChange(r.path) })
 				navDot("Unsaved changes", p.warning, func() bool { return r.app != nil && r.app.doc.State().Edited })
 			})
 		})

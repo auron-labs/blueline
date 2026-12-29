@@ -101,6 +101,7 @@ func (w *editorWindow) renameFolder(s *workspace, folder, name string) {
 	renamed, err := renameProjectFolder(projects.Project{Name: s.name, Path: s.key}, folder, name, open)
 	if renamed != "" {
 		w.sh.prefs.renameRows(folderRowKey(s.key, folder), folderRowKey(s.key, renamed))
+		s.moveUnseenChanges(folderRowKey(s.key, folder), folderRowKey(s.key, renamed))
 	}
 	if err != nil {
 		reportError(err)

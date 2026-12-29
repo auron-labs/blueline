@@ -579,6 +579,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	if reply.Ended == agentchat.Failed {
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
 	}
+	a.space.markUnseenChanges(reply.Changed)
 	p.notice = ""
 	for i := range conversation.Messages {
 		conversation.Messages[i].Changed = nil

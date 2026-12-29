@@ -44,6 +44,9 @@ type navRow struct {
 	folder string
 	open   bool // whether a project or folder shows what it holds
 	app    *editorApp
+	// unseen tells that a folded folder holds a changed design the person has
+	// not viewed.
+	unseen bool
 	// inHeader tells that the header's name stands in for the row.
 	inHeader bool
 }
@@ -193,7 +196,17 @@ func designRowKey(root, rel string) string { return "design:" + root + "\x00" + 
 // systems, then its folders, then its designs. A query leaves the designs it
 // matches and, open, the folders they are in.
 func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool, query string) []navRow {
-	tree := folderTree(s.scan.folders, s.entries())
+	entries := s.entries()
+	tree := folderTree(s.scan.folders, entries)
+	unseen := map[string]bool{} // folders holding a changed design, at any depth
+	for _, e := range entries {
+		if !s.unseenChange(e.path) {
+			continue
+		}
+		for folder := projects.ParentFolder(e.rel); folder != ""; folder = projects.ParentFolder(folder) {
+			unseen[folder] = true
+		}
+	}
 	var rows []navRow
 	var list func(folder string, depth int)
 	list = func(folder string, depth int) {
@@ -213,7 +226,7 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool, 
 			key := folderRowKey(s.key, child)
 			open := query != "" || expanded(key, false)
 			at := len(rows)
-			rows = append(rows, navRow{kind: navFolder, key: key, space: s, depth: depth, folder: child, name: path.Base(child), count: tree[child].count, open: open})
+			rows = append(rows, navRow{kind: navFolder, key: key, space: s, depth: depth, folder: child, name: path.Base(child), count: tree[child].count, open: open, unseen: !open && unseen[child]})
 			if open {
 				list(child, depth+1)
 			}

@@ -52,6 +52,9 @@ type workspace struct {
 	// unseenReply tells that the agent finished a turn while the person was not
 	// looking at the project.
 	unseenReply bool
+	// unseenChanges are the canonical paths of the designs the agent changed
+	// that the person has not viewed since.
+	unseenChanges map[string]bool
 	// scan is what the project's folder held when last read; watchProject
 	// keeps it current until stop closes.
 	scan   projectScan
@@ -186,6 +189,12 @@ func (w *editorWindow) view() {
 	for i, key := range projectKeys {
 		ui.Shortcut(ui.Cmd, key, act(func() { w.switchToIndex(i) }))
 	}
+	// A design that comes into view while the person is there has been seen.
+	ui.Watch(live(w.editor), func(_, _ *editorApp) {
+		if !w.sh.desktop.inBackground() {
+			w.clearSeenChange()
+		}
+	})
 	ui.Shortcut(searchKey.mods, searchKey.key, act(w.openPalette))
 	ui.Shortcut(newDesignKey.mods, newDesignKey.key, act(w.newDesign))
 	ui.Shortcut(newFolderKey.mods, newFolderKey.key, act(func() {

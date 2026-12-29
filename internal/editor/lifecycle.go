@@ -313,6 +313,7 @@ func (sh *shell) makeWindow(doc *mygo.Document[*ble.Document]) *mygo.Window {
 			sh.tools.RegisterSession(from, st.Path, app.cv.Session)
 			if from != "" {
 				sh.followDesignMove(doc, from, st)
+				s.moveUnseenChanges(from, st.Path)
 			}
 		}
 		w.retitle()
