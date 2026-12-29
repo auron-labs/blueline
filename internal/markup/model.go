@@ -617,6 +617,9 @@ func (b *htmlBuilder) effects(el *htmlElem, n *ble.Node, t ble.Theme) {
 			x, y := b.length(offset["x"], t, 0).Text, b.length(offset["y"], t, 0).Text
 			blur := b.length(m["blur"], t, 0).Text
 			spread := b.length(m["spread"], t, 0).Text
+			if b.doc.ShadowFollowsShape(n, t) {
+				spread = "0px"
+			}
 			c, ok := b.color(cmp.Or(m["color"], ble.DefaultShadowColor), t)
 			if !ok {
 				c, _ = b.color(ble.DefaultShadowColor, t)

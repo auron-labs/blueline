@@ -96,7 +96,7 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		// Layer blur takes in the transform, as the painter's does.
 		if sigma := render.LayerBlurSigma(d, e.Node, t); sigma > 0 {
 			_, outer := render.EffectBounds(d, w.src.Layout.Boxes, e)
-			fmt.Fprintf(&w.body, `<g filter="url(#%s)">`, w.blurFilter(outer, sigma))
+			w.openFiltered(w.blurFilter(outer, sigma), outer, len(e.Children))
 			groups++
 		}
 		if xf := d.NodeTransform(e, r, t); !xf.Identity() {
@@ -107,7 +107,8 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		}
 		if shaped {
 			local, _ := render.EffectBounds(d, w.src.Layout.Boxes, e)
-			fmt.Fprintf(&w.body, `<g filter="url(#%s)">`, w.shapeShadowFilter(shadows, local, own))
+			id, region := w.shapeShadowFilter(shadows, local, own)
+			w.openFiltered(id, region, len(e.Children))
 			groups++
 		} else {
 			// Before the clip, which does not hold the layer's own drop shadow.

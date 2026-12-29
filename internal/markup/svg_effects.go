@@ -24,6 +24,18 @@ func (w *svgWriter) filter(region ble.Rect, primitives string) string {
 	return id
 }
 
+// openFiltered opens a group drawn through the filter id over region, holding
+// a layer with that many children. Chrome sizes what such a group paints from
+// its geometry, not from the filters inside it, and so crops nested shadows:
+// an unpainted rectangle over the region keeps them.
+func (w *svgWriter) openFiltered(id string, region ble.Rect, children int) {
+	fmt.Fprintf(&w.body, `<g filter="url(#%s)">`, id)
+	if children > 0 {
+		fmt.Fprintf(&w.body, `<rect x="%s" y="%s" width="%s" height="%s" fill="none"/>`,
+			fmtNum(region.X), fmtNum(region.Y), fmtNum(region.W), fmtNum(region.H))
+	}
+}
+
 func (w *svgWriter) blurFilter(region ble.Rect, sigma float64) string {
 	return w.filter(region, fmt.Sprintf(`<feGaussianBlur stdDeviation="%s"/>`, fmtNum(sigma)))
 }
@@ -35,8 +47,9 @@ func shadowReach(sh render.Shadow) float64 {
 
 // shapeShadowFilter defines the filter that draws the shadows of the shape it
 // filters: drop shadows under it, inner shadows over it, each in list order.
-// bounds holds the shape and its drop shadows.
-func (w *svgWriter) shapeShadowFilter(shadows []render.Shadow, bounds ble.Rect, opacity float64) string {
+// bounds holds the shape and its drop shadows. It returns the filter's id and
+// region.
+func (w *svgWriter) shapeShadowFilter(shadows []render.Shadow, bounds ble.Rect, opacity float64) (string, ble.Rect) {
 	var margin float64
 	var prims, under, over strings.Builder
 	for i, sh := range shadows {
@@ -59,7 +72,8 @@ func (w *svgWriter) shapeShadowFilter(shadows []render.Shadow, bounds ble.Rect, 
 		fmt.Fprintf(&over, `<feMergeNode in="shadow%d"/>`, i)
 	}
 	fmt.Fprintf(&prims, `<feMerge>%s<feMergeNode in="SourceGraphic"/>%s</feMerge>`, under.String(), over.String())
-	return w.filter(bounds.Inflate(margin), prims.String())
+	region := bounds.Inflate(margin)
+	return w.filter(region, prims.String()), region
 }
 
 // boxShadows writes the box layer's drop shadows, or its inner shadows.
