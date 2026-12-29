@@ -30,7 +30,31 @@ const (
 // text stays legible. Scale is clamped to a range that keeps the image
 // affordable. A theme renders the top-level frames in those modes instead,
 // without changing the document or what the editor shows.
-func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Rect, theme ble.Theme) ([]byte, map[string]any, error) {
+//
+// onMain runs a step where the session may be used, the main thread while the
+// app has a window, and waits for it. Call ScreenshotPNG off that thread:
+// making the pixels can take many seconds, as blurs, noise and blends run a
+// pixel at a time on the CPU.
+func (s *Session) ScreenshotPNG(onMain func(func()), nodeID string, scaleArg *float64, region *ble.Rect, theme ble.Theme) ([]byte, map[string]any, error) {
+	var o *offscreen
+	var info map[string]any
+	var err error
+	onMain(func() { o, info, err = s.paintScreenshot(nodeID, scaleArg, region, theme) })
+	if err != nil {
+		return nil, nil, err
+	}
+	defer onMain(o.giveBack)
+	var buf bytes.Buffer
+	if err := imageenc.PNG(&buf, imageenc.OnWhite(o.image())); err != nil { // the model sees a page, not a transparent canvas
+		return nil, nil, fmt.Errorf("encode screenshot: %w", err)
+	}
+	return buf.Bytes(), info, nil
+}
+
+// paintScreenshot paints the picture ScreenshotPNG describes, without making
+// its pixels, and returns the window holding it, for the caller to give back,
+// and the picture's details.
+func (s *Session) paintScreenshot(nodeID string, scaleArg *float64, region *ble.Rect, theme ble.Theme) (*offscreen, map[string]any, error) {
 	if scaleArg != nil && (math.IsNaN(*scaleArg) || *scaleArg <= 0) {
 		return nil, nil, errors.New("scale must be a positive number")
 	}
@@ -75,13 +99,10 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	if side := math.Max(box.W, box.H) * scale; side > maxScreenshotSide {
 		scale *= maxScreenshotSide / side
 	}
-	img := imageenc.OnWhite(s.renderRegion(box, scale)) // the model sees a page, not a transparent canvas
-	var buf bytes.Buffer
-	if err := imageenc.PNG(&buf, img); err != nil {
-		return nil, nil, fmt.Errorf("encode screenshot: %w", err)
-	}
+	o := borrowOffscreen()
+	s.paintRegion(o, box, scale, s.Layout().Roots, true, s.extents)
 	info := map[string]any{
-		"width": img.Bounds().Dx(), "height": img.Bounds().Dy(), "scale": scale,
+		"width": int(box.W * scale), "height": int(box.H * scale), "scale": scale,
 		"bounds": BoxInfo(box),
 	}
 	if nodeID != "" {
@@ -93,7 +114,7 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	if len(theme) > 0 {
 		info["theme"] = theme
 	}
-	return buf.Bytes(), info, nil
+	return o, info, nil
 }
 
 // ViewAt is a session over a copy of the design in which the screen holding

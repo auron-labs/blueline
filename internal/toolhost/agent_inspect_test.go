@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -172,6 +173,31 @@ func TestScreenshotRendersDocumentAndNode(t *testing.T) {
 		if res := f.screenshot(args); !res.IsError {
 			t.Errorf("%s: want an error, got %v", name, res.Content)
 		}
+	}
+}
+
+// Noise is drawn a pixel at a time, which takes far longer than painting: were
+// it done on the UI thread, the app would hang for as long as the call takes.
+func TestScreenshotLeavesTheUIThreadFreeWhileMakingPixels(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"id":"grain","type":"rectangle","x":0,"y":0,"width":1000,"height":1000,"fill":"#7FA7C9",
+  "effect":[{"type":"noise","size":2,"density":0.5,"color":"#00000080"},{"type":"noise","size":3,"density":0.5,"color":"#FFFFFF80"}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newTestHost(map[string]*session.Session{inspectPath: session.New(doc)})
+	var busy time.Duration
+	testEnv(h).dispatch = func(step func()) {
+		start := time.Now()
+		step()
+		busy += time.Since(start)
+	}
+	start := time.Now()
+	if _, err := h.Call("get_screenshot", json.RawMessage(`{"filePath":"`+inspectPath+`","nodeId":"grain"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); busy > took/2 {
+		t.Errorf("the UI thread was busy for %v of the %v a screenshot took", busy, took)
 	}
 }
 
