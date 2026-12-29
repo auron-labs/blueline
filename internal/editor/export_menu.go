@@ -68,9 +68,9 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 			export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.reportUnsupported(s.ExportSelectionZip(p, f, 2)) })
 		}
 	})
-	export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })
-	export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.ExportSlidesPDF(p, 2) })
-	export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.ExportSlides(p, 2) })
+	export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.reportUnsupported(nil, s.ExportSelectionPDF(p, 2)) })
+	export(m, "Export slides as PDF", "slides.pdf", func(p string) error { return s.reportUnsupported(nil, s.ExportSlidesPDF(p, 2)) })
+	export(m, "Export slides ZIP", "slides.zip", func(p string) error { return s.reportUnsupported(nil, s.ExportSlides(p, 2)) })
 	// Artwork is placed in designs, not used as a component library.
 	if !a.isArt() {
 		m.Separator()
@@ -131,8 +131,11 @@ func (a *editorApp) exportHTML(opts markup.Options) {
 		reportError(err)
 		return
 	}
-	_, err = a.cv.ExportHTMLAs(path, opts)
-	reportError(err)
+	if _, err = a.cv.ExportHTMLAs(path, opts); err != nil {
+		reportError(err)
+		return
+	}
+	update(a.win, func() { _ = a.cv.reportUnsupported(nil, nil) })
 }
 
 // importMenu is the Import… menu: what can be brought into the design.

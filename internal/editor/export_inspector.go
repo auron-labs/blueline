@@ -120,11 +120,18 @@ func (s *canvas) exportDesign(path, format string, scale float64) error {
 	return s.reportUnsupported(s.Export(path, exportExtensions[format], scale))
 }
 
+const svgDiffers = "Exported, but the SVG differs: "
+
 // reportUnsupported shows what an SVG export does not hold as the canvas shows
-// it, as a lossy import is shown, and passes err on.
+// it, as a lossy import is shown, takes that message down after an export that
+// holds everything, and passes err on.
 func (s *canvas) reportUnsupported(unsupported []string, err error) error {
-	if err == nil && len(unsupported) > 0 {
-		s.Status = "Exported, but the SVG differs: " + strings.Join(unsupported, "; ")
+	switch {
+	case err != nil:
+	case len(unsupported) > 0:
+		s.Status = svgDiffers + strings.Join(unsupported, "; ")
+	case strings.HasPrefix(s.Status, svgDiffers):
+		s.Status = ""
 	}
 	return err
 }
@@ -139,7 +146,7 @@ func (s *canvas) exportSelected(path, format string, scale float64) error {
 	}
 	switch {
 	case ext == "pdf":
-		return s.ExportSelectionPDF(path, scale)
+		return s.reportUnsupported(nil, s.ExportSelectionPDF(path, scale))
 	case len(layers) > 1:
 		return s.reportUnsupported(s.ExportSelectionZip(path, ext, scale))
 	}
