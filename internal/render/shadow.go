@@ -44,7 +44,7 @@ const maxShadowSigma = 2
 
 // maxShadowBlurPixels is the most pixels a blur pass runs over. Layers that
 // would need more for their blur are blurred smaller, and so a little softer.
-const maxShadowBlurPixels = 1 << 20
+const maxShadowBlurPixels = 4 << 20
 
 // blurWeights are shadowBlurPass's weights for a blur of sigma pixels: that of
 // the pixel itself and of the pixels each further step to both sides.
