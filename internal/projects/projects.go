@@ -167,11 +167,22 @@ type Design struct {
 	Modified time.Time
 	Screens  int
 	System   bool
-	Library  bool     // a component library, not a design system to bind to
-	Uses     string   // path of the design system a design is attached to
-	Fonts    []string // font family values its text requests, in order of first use
-	Metadata map[string]string
-	Err      error
+	Library  bool // a component library, not a design system to bind to
+	Art      bool // an art file; Screens is 0 and Artboards lists its artwork
+	// Artboards are an art file's pieces of artwork.
+	Artboards []Artboard
+	Uses      string   // path of the design system a design is attached to
+	Fonts     []string // font family values its text requests, in order of first use
+	Metadata  map[string]string
+	Err       error
+}
+
+// Artboard is one piece of artwork in an art file.
+type Artboard struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
 }
 
 func projectsPath() (string, error) {
@@ -358,7 +369,7 @@ func DiscoverDesigns(p Project) ([]Design, error) {
 // show them: ignoring case.
 func CompareNames(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 
-func designName(file string) string { return strings.TrimSuffix(file, filepath.Ext(file)) }
+func designName(file string) string { return docpath.Title(file) }
 
 type designStamp struct {
 	modified time.Time
@@ -411,7 +422,13 @@ func readDesign(path, file string, fi os.FileInfo) Design {
 	for _, use := range doc.FontUses() {
 		d.Fonts = append(d.Fonts, use.Family)
 	}
-	d.Screens = doc.ScreenCount()
+	if d.Art = doc.Art() != nil; !d.Art {
+		d.Screens = doc.ScreenCount()
+		return d
+	}
+	for _, n := range doc.Artboards() {
+		d.Artboards = append(d.Artboards, Artboard{ID: n.ID, Name: n.Name(), Width: n.NumOr("width", 0), Height: n.NumOr("height", 0)})
+	}
 	return d
 }
 
@@ -444,6 +461,32 @@ func designSystemFileName(title string) (string, error) {
 	return title + docpath.LibraryExt, nil
 }
 
+// CreateArt writes a new art file with one empty artboard into folder, adding
+// a number to name when the name is taken. system, when not "", is the design
+// system file whose tokens the artwork can use.
+func CreateArt(p Project, folder, name, system string) (string, error) {
+	art := ble.NewArt()
+	if system != "" {
+		source, err := ble.ReadDesignSystem(system)
+		if err != nil {
+			return "", err
+		}
+		_, dir, err := folderDir(p, folder)
+		if err != nil {
+			return "", err
+		}
+		art.SetDir(dir)
+		if err := bindSystem(art, source, system, DefaultModes(source)); err != nil {
+			return "", err
+		}
+	}
+	data, err := art.Bytes()
+	if err != nil {
+		return "", err
+	}
+	return createIn(p, folder, docpath.Title(name)+docpath.ArtExt, data)
+}
+
 // DefaultModes picks the first value of every theme axis in system.
 func DefaultModes(system *ble.Document) ble.Theme {
 	modes := ble.Theme{}
@@ -468,10 +511,23 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 	}
 	doc := ble.NewDocument()
 	doc.SetDir(DesignDir(root))
+	if err := bindSystem(doc, system, path, modes); err != nil {
+		return "", err
+	}
+	data, err := doc.Bytes()
+	if err != nil {
+		return "", err
+	}
+	return WriteProjectDesign(p, name, data)
+}
+
+// bindSystem attaches the design system at path, read as system, to the new
+// document doc, starting in the given theme modes.
+func bindSystem(doc, system *ble.Document, path string, modes ble.Theme) error {
 	for axis, values := range system.Themes {
 		selected := modes[axis]
 		if !slices.Contains(values, selected) {
-			return "", fmt.Errorf("choose a valid initial %s mode", axis)
+			return fmt.Errorf("choose a valid initial %s mode", axis)
 		}
 		if doc.Themes == nil {
 			doc.Themes = map[string][]string{}
@@ -483,14 +539,7 @@ func CreateNamedDesignUsingSystem(p Project, name, path string, modes ble.Theme)
 			}
 		}
 	}
-	if err := ble.NewWorkspace(doc).AttachDesignSystem(path); err != nil {
-		return "", err
-	}
-	data, err := doc.Bytes()
-	if err != nil {
-		return "", err
-	}
-	return WriteProjectDesign(p, name, data)
+	return ble.NewWorkspace(doc).AttachDesignSystem(path)
 }
 
 // WriteProjectDesign writes data as a new .ble file in the project's design
@@ -529,8 +578,8 @@ func writeNewDesign(dir, name string, data []byte) (string, error) {
 func designFileParts(name string) (title, ext string) {
 	ext = docpath.DocumentExt
 	name = filepath.Base(name)
-	if docpath.IsLibrary(name) {
-		ext = docpath.LibraryExt
+	if docpath.IsLibrary(name) || docpath.IsArt(name) {
+		ext = docpath.Ext(name)
 		name = docpath.Title(name)
 	} else {
 		name = strings.TrimSuffix(name, filepath.Ext(name))
@@ -838,12 +887,16 @@ func DesignToOpen(p Project) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var system string
+	var system, art string
 	for _, d := range designs {
 		switch {
 		case d.Err != nil:
 		case p.LastDesign != "" && d.RelPath() == p.LastDesign:
 			return d.Path, nil
+		case d.Art:
+			if art == "" {
+				art = d.Path
+			}
 		case d.System:
 			if system == "" {
 				system = d.Path
@@ -851,12 +904,15 @@ func DesignToOpen(p Project) (string, error) {
 		}
 	}
 	for _, d := range designs {
-		if d.Err == nil && !d.System {
+		if d.Err == nil && !d.System && !d.Art {
 			return d.Path, nil
 		}
 	}
 	if system != "" {
 		return system, nil
+	}
+	if art != "" {
+		return art, nil
 	}
 	return CreateDesignIn(p, "", "Untitled")
 }

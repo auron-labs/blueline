@@ -4,7 +4,11 @@ package ble
 // imported design system ("$alias:token"), the consumer-side counterpart of
 // RenameVariable.
 
-import "blueline/internal/docpath"
+import (
+	"blueline/internal/docpath"
+	"slices"
+	"strings"
+)
 
 // QualifiedUse counts where a design binds to one qualified token reference.
 type QualifiedUse struct{ Nodes, Variables int }
@@ -23,6 +27,22 @@ func (d *Document) ImportAliases(path string) []string {
 		}
 	}
 	return aliases
+}
+
+// RefsInto lists the ids d's layers instance through the import alias, each
+// once, descendant overrides included.
+func (d *Document) RefsInto(alias string) []string {
+	var ids []string
+	d.EachNode(func(n *Node) bool {
+		anyComponentRef(n.props, func(ref string) bool {
+			if id, ok := strings.CutPrefix(ref, alias+":"); ok && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+			return false
+		})
+		return true
+	})
+	return ids
 }
 
 // QualifiedUses counts where d binds to "$alias:token", including component

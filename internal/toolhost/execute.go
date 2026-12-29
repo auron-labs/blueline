@@ -41,6 +41,7 @@ func (c *toolCall) executeTool() (any, error) {
 		label = executeLabel(c.payload)
 	}
 	var written []string
+	artboards := s.Doc.Artboards()
 	result, err := c.edit(c.filePath, s, func() (out any, err error) {
 		out, written, err = c.execute(s, label)
 		return out, err
@@ -50,7 +51,7 @@ func (c *toolCall) executeTool() (any, error) {
 	}
 	c.recordTouched(s, written)
 	c.startIconifyLoad(s)
-	return withScriptErrors(result, s), nil
+	return c.withArtboardWarnings(withScriptErrors(result, s), s, artboards), nil
 }
 
 // recordTouched notes, for the turn's list of changes, the top-level layers

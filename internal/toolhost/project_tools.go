@@ -69,7 +69,7 @@ func (c *toolCall) listDesigns() (any, error) {
 			systems[docpath.Canonical(d.Path)] = d.Name
 		}
 	}
-	designs, designSystems := []map[string]any{}, []map[string]any{}
+	designs, designSystems, art := []map[string]any{}, []map[string]any{}, []map[string]any{}
 	for _, d := range found {
 		entry := map[string]any{"name": d.Name, "filePath": d.Path, "open": c.sessionKey(d.Path) != ""}
 		if d.Folder != "" {
@@ -80,6 +80,11 @@ func (c *toolCall) listDesigns() (any, error) {
 		}
 		if d.System {
 			designSystems = append(designSystems, entry)
+			continue
+		}
+		if d.Art {
+			entry["artboards"] = append([]projects.Artboard{}, d.Artboards...)
+			art = append(art, entry)
 			continue
 		}
 		entry["screens"] = d.Screens
@@ -95,6 +100,7 @@ func (c *toolCall) listDesigns() (any, error) {
 		"project":       map[string]any{"name": project.Name, "path": project.Path},
 		"designs":       designs,
 		"designSystems": designSystems,
+		"art":           art,
 	}, nil
 }
 

@@ -24,7 +24,10 @@ type nodeStyle struct {
 	// effects says some effect is enabled; blur is the layer blur's sigma.
 	effects bool
 	blur    float64
-	clip    bool
+	// shaped says the shadows follow what the layer paints
+	// (ble.ShadowFollowsShape).
+	shaped bool
+	clip   bool
 	// radius is the largest corner radius.
 	radius float64
 	// rot, flipX and flipY are the layer's transform (ble.NodeTransform).
@@ -89,7 +92,8 @@ func (st *drawState) computeStyle(e *ble.Expanded) *nodeStyle {
 		s.opacity = float32(op)
 	}
 	if s.effects = len(st.effectMaps(n, t)) > 0; s.effects {
-		s.blur = st.layerBlurSigma(e, t)
+		s.blur = st.layerBlurSigma(n, t)
+		s.shaped = st.d.ShadowFollowsShape(n, t)
 	}
 	if cl, ok := st.d.EvalBool(n, "clip", t); ok && cl {
 		s.clip = true

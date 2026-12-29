@@ -132,7 +132,7 @@ func implementationStatusText(check implementation.Check, detail implementation.
 // reports whether they changed.
 func (a *editorApp) refreshImplementation() bool {
 	project := a.activeProject()
-	if project == nil || a.doc.Path() == "" {
+	if project == nil || a.doc.Path() == "" || a.isArt() {
 		return false
 	}
 	st := &a.implementation
@@ -183,7 +183,7 @@ type implementationStanding struct {
 func (a *editorApp) implementationStanding(e *ble.Expanded) implementationStanding {
 	a.refreshImplementation()
 	project := a.activeProject()
-	if project == nil || a.doc.Path() == "" {
+	if project == nil || a.doc.Path() == "" || a.isArt() {
 		return implementationStanding{}
 	}
 	st := &a.implementation

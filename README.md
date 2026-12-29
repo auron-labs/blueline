@@ -14,6 +14,7 @@ Blueline is built with [MyGo](https://github.com/auron-labs/mygo) and Onevra.
 - A canvas with drawing tools, layers, auto-layout, boolean operations and a per-layer inspector.
 - Components with linked instances, overrides and slots, plus bundled shadcn-style and UIArc-style starter libraries.
 - Design systems: tokens, light and dark modes, text styles and components that designs bind to instead of copying values.
+- Art files for logos and illustrations drawn as vectors, placed in designs as linked artwork and exported as SVG.
 - An Agent panel that works with the agent tools you have installed, and a `blueline-cli` command for scripts and other tools.
 - Comments for review notes, and import of pen.dev `.pen` files.
 
@@ -47,6 +48,7 @@ To build Blueline from source instead, see [Development](docs/development.md#bui
 
 - [Getting started](docs/getting-started.md): a first project, from install to an exported screen.
 - [Editing designs](docs/editing.md): projects, the canvas, components, slots, comments and version history.
+- [Logos and illustrations](docs/art.md): art files, placing artwork and exporting it.
 - [Design systems](docs/design-systems.md): tokens, modes, token import and export, and the Romlin example.
 - [The Agent panel](docs/agent.md): setup, requests, permissions, safety and the tool reference.
 - [Export and present](docs/export.md): images, PDF, SVG, HTML and React, and presenting.

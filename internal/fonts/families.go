@@ -109,6 +109,7 @@ func register(data []byte, family string) error {
 	if err := ui.RegisterFont(data, family); err != nil {
 		return fmt.Errorf("register font %s: %w", family, err)
 	}
+	keepSource(data, family)
 	installed.Lock()
 	installed.set = nil
 	installed.Unlock()

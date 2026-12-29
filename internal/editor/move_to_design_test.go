@@ -3,6 +3,8 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/projects"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,6 +27,7 @@ func moveTestProject(t *testing.T, home string) (from, to *editorApp) {
 	open := func(path, text string) *editorApp {
 		a := &editorApp{doc: &stubDocument{state: mygo.DocumentState{Name: path, Path: path}}, cv: newCanvas(moveTestDesign(t, text)), space: s}
 		a.cv.InvalidateLayout()
+		a.cv.path = a.doc.Path
 		s.editors = append(s.editors, a)
 		return a
 	}
@@ -111,5 +114,58 @@ func TestMoveDialogMovesToTheChosenDesign(t *testing.T) {
 	}
 	if from.moveTo.open || from.cv.Doc.Find("card") != nil || len(to.cv.Doc.Children) != 2 {
 		t.Fatalf("move did not happen: open=%v err=%q", from.moveTo.open, from.moveTo.err)
+	}
+}
+
+// Moving a layer into the file it takes something from, or one that file
+// takes something from, would leave two files that never load again.
+func TestMoveRefusesImportCycles(t *testing.T) {
+	dir := t.TempDir()
+	base, system := filepath.Join(dir, "Base.lib.ble"), filepath.Join(dir, "Kit.lib.ble")
+	home, other := filepath.Join(dir, "Home.ble"), filepath.Join(dir, "Other.ble")
+	for path, text := range map[string]string{
+		other:  `{"version":"1","children":[]}`,
+		base:   `{"version":"1","children":[]}`,
+		system: `{"version":"1","imports":{"base":"Base.lib.ble"},"children":[{"id":"btn","type":"frame","reusable":true,"width":10,"height":10}]}`,
+		home:   `{"version":"1","imports":{"kit":"Kit.lib.ble"},"children":[{"id":"i","type":"ref","ref":"kit:btn"}]}`,
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(path string) *canvas {
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		doc, err := ble.Parse(f, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cv := newCanvas(doc)
+		cv.path = func() string { return path }
+		cv.InvalidateLayout()
+		return cv
+	}
+	from := open(home)
+	from.Sel = []string{"i"}
+	payload, err := from.clipboardPayload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{system, base, other} {
+		to := open(path)
+		before, imports := len(to.Doc.Children), len(to.Doc.Imports)
+		err := to.receiveMoved(payload, []ble.Rect{{W: 10, H: 10}}, "Move")
+		if path == other {
+			if err != nil {
+				t.Errorf("move into %s: %v", filepath.Base(path), err)
+			}
+			continue
+		}
+		if err == nil || len(to.Doc.Children) != before || len(to.Doc.Imports) != imports {
+			t.Errorf("move into %s: err %v, children %d, imports %v", filepath.Base(path), err, len(to.Doc.Children), to.Doc.Imports)
+		}
 	}
 }

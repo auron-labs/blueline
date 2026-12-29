@@ -12,7 +12,7 @@ const scaleDoc = `{"version":"1","variables":{"radius":{"type":"number","value":
  {"id":"screen","type":"frame","x":100,"y":50,"width":400,"height":300,"layout":"vertical","gap":8,"padding":[10,20],"children":[
    {"id":"card","type":"rectangle","width":"fill_container(120)","height":60,"cornerRadius":[4,4,0,0],
     "stroke":"#111111","strokeWidth":{"top":2,"bottom":1},
-    "effect":[{"type":"shadow","offset":{"x":0,"y":4},"blur":10,"spread":2,"color":"#00000040"},{"type":"background_blur","radius":8}]},
+    "effect":[{"type":"shadow","offset":{"x":0,"y":4},"blur":10,"spread":2,"color":"#00000040"},{"type":"background_blur","radius":8},{"type":"noise","size":2,"density":0.3}]},
    {"id":"bound","type":"rectangle","width":50,"height":20,"cornerRadius":"$radius","strokeWidth":"$radius","stroke":"#222222"},
    {"id":"copy","type":"text","content":"Hello","fontSize":14,"letterSpacing":0.5,"lineHeight":1.4},
    {"id":"plain","type":"text","content":"Plain"},
@@ -69,7 +69,7 @@ func TestScaleNodesScalesLengthsAndContents(t *testing.T) {
 		t.Errorf("strokeWidth = %s", got)
 	}
 	if got := marshal(t, card.Value("effect")); got !=
-		`[{"blur":20,"color":"#00000040","offset":{"x":0,"y":8},"spread":4,"type":"shadow"},{"radius":16,"type":"background_blur"}]` {
+		`[{"blur":20,"color":"#00000040","offset":{"x":0,"y":8},"spread":4,"type":"shadow"},{"radius":16,"type":"background_blur"},{"density":0.3,"size":4,"type":"noise"}]` {
 		t.Errorf("effect = %s", got)
 	}
 

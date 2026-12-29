@@ -409,7 +409,7 @@ func (a *editorApp) versionDetail(b *versionBrowser) {
 				case b.loading:
 					detail += " · loading preview"
 				case b.preview != nil:
-					detail += " · " + textfmt.Count(b.screens, "screen", "screens")
+					detail += " · " + screenCount(a.cv.Doc, b.screens)
 				}
 				return detail
 			})).Style(style.FontSize(12), style.TextColor(p.muted))

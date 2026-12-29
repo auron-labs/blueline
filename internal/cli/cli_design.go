@@ -73,9 +73,11 @@ func newRenderCmd() *cobra.Command {
 			if out == "" {
 				out = filepath.Join(os.TempDir(), "render.png")
 			}
-			if err := s.ExportFile(out, defaultExportScale); err != nil {
+			unsupported, err := s.ExportFile(out, defaultExportScale)
+			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
 			}
+			warnUnsupported(unsupported)
 			fmt.Println(out)
 			return nil
 		},
@@ -214,6 +216,7 @@ func runExport(s *session.Session, path string, opts exportOptions) (string, err
 		}
 	}
 	var err error
+	var unsupported []string
 	switch {
 	case slides && bundle:
 		err = s.ExportSlides(out, scale)
@@ -224,11 +227,11 @@ func runExport(s *session.Session, path string, opts exportOptions) (string, err
 	case bundle && format == "pdf":
 		err = errors.New("a .zip holds png, jpg, webp or svg files; use a .pdf output for pages")
 	case bundle:
-		err = s.ExportSelectionZip(out, format, scale)
+		unsupported, err = s.ExportSelectionZip(out, format, scale)
 	case format == "pdf" && len(s.Sel) > 0:
 		err = s.ExportSelectionPDF(out, scale)
 	case format == "png", format == "jpg", format == "jpeg", format == "webp", format == "pdf", format == "svg":
-		err = s.Export(out, format, scale)
+		unsupported, err = s.Export(out, format, scale)
 	case format == "html":
 		var warnings []string
 		warnings, err = s.ExportHTMLAs(out, html)
@@ -241,5 +244,14 @@ func runExport(s *session.Session, path string, opts exportOptions) (string, err
 	if err != nil {
 		return "", err
 	}
+	warnUnsupported(unsupported)
 	return out, nil
+}
+
+// warnUnsupported says on standard error what an SVG export does not hold as
+// the canvas shows it.
+func warnUnsupported(unsupported []string) {
+	if len(unsupported) > 0 {
+		fmt.Fprintln(os.Stderr, "warning: the SVG differs from the design:", strings.Join(unsupported, "; "))
+	}
 }

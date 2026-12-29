@@ -151,7 +151,9 @@ func (s *canvas) nodeColorUses(e *ble.Expanded, add func(colorUse)) {
 	}
 	for i, effect := range ble.EffectList(e.Node.Value("effect")) {
 		m, _ := effect.(map[string]any)
-		if !ble.EffectEnabled(effect) || !ble.IsShadowKind(ble.EffectKind(effect)) || m["color"] == nil {
+		kind := ble.EffectKind(effect)
+		hasColor := ble.IsShadowKind(kind) || kind == ble.EffectNoise
+		if !ble.EffectEnabled(effect) || !hasColor || m["color"] == nil {
 			continue
 		}
 		add(colorUse{

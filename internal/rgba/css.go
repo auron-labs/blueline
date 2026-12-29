@@ -26,6 +26,20 @@ func ParseCSS(text string) (Color, bool) {
 	} else if !strings.ContainsAny(text, "#(") && !cssNamed[text] {
 		return Color{}, false
 	}
+	return parse(text)
+}
+
+// ParseStylesheet is ParseCSS with every colour keyword, such as "teal", as
+// markup from other tools writes them.
+func ParseStylesheet(text string) (Color, bool) {
+	name := strings.ToLower(strings.TrimSpace(text))
+	if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz") == "" {
+		return parse(name)
+	}
+	return ParseCSS(text)
+}
+
+func parse(text string) (Color, bool) {
 	c, err := csscolorparser.Parse(text)
 	if err != nil {
 		return Color{}, false

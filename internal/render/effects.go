@@ -1,12 +1,13 @@
 package render
 
-// effects.go paints a node's `effect` list: drop and inner shadows,
-// background blur and layer blur. Blur radii are read as Skia and Figma do,
+// effects.go paints a node's `effect` list: drop and inner shadows, noise
+// (noise.go), background blur and layer blur. Blur radii are read as Skia and Figma do,
 // the radius being twice the Gaussian's standard deviation.
 
 import (
 	"blueline/internal/ble"
 	"cmp"
+	"hash/maphash"
 	"math"
 	"unicode/utf8"
 
@@ -25,15 +26,17 @@ func EffectEnabled(d *ble.Document, m map[string]any, t ble.Theme) bool {
 }
 
 func (st *drawState) effectNum(v any, t ble.Theme) float64 {
+	f, _ := st.effectNumber(v, t)
+	return f
+}
+
+// effectNumber is effectNum, reporting whether v resolves to a number.
+func (st *drawState) effectNumber(v any, t ble.Theme) (float64, bool) {
 	v, err := st.d.Eval(v, t)
 	if err != nil {
-		return 0
+		return 0, false
 	}
-	f, ok := ble.Number(v)
-	if !ok {
-		return 0
-	}
-	return f
+	return ble.Number(v)
 }
 
 func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
@@ -46,41 +49,98 @@ func (st *drawState) effectMaps(n *ble.Node, t ble.Theme) []map[string]any {
 	return out
 }
 
-// effects paints the node's shadows and background blur: those that sit under
-// the fill (inner false) or over it (inner true). Layer blur is applied to the
+// Shadow is a drop or inner shadow as it is painted, in document units.
+type Shadow struct {
+	Inner              bool
+	X, Y, Blur, Spread float64
+	Color              s.Color
+}
+
+func (st *drawState) shadow(m map[string]any, t ble.Theme) Shadow {
+	sh := Shadow{
+		Inner:  ble.EffectKind(m) == ble.EffectInnerShadow,
+		Blur:   st.effectNum(m["blur"], t),
+		Spread: st.effectNum(m["spread"], t),
+	}
+	if o, ok := m["offset"].(map[string]any); ok {
+		sh.X, sh.Y = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
+	}
+	sh.Color = st.effectColor(m, t)
+	return sh
+}
+
+// effectColor is the colour of a shadow or noise effect.
+func (st *drawState) effectColor(m map[string]any, t ble.Theme) s.Color {
+	c, ok := EvalColor(st.d, cmp.Or(m["color"], ble.DefaultShadowColor), t)
+	if !ok {
+		return s.RGBA(0, 0, 0, 0.2510)
+	}
+	return c
+}
+
+func (st *drawState) shadows(n *ble.Node, t ble.Theme) []Shadow {
+	var out []Shadow
+	for _, m := range st.effectMaps(n, t) {
+		if ble.IsShadowKind(ble.EffectKind(m)) {
+			out = append(out, st.shadow(m, t))
+		}
+	}
+	return out
+}
+
+// Shadows are n's enabled drop and inner shadows in theme t, in list order.
+func Shadows(d *ble.Document, n *ble.Node, t ble.Theme) []Shadow {
+	return (&drawState{d: d}).shadows(n, t)
+}
+
+// LayerBlurSigma is the standard deviation of n's layer blur, 0 without one.
+func LayerBlurSigma(d *ble.Document, n *ble.Node, t ble.Theme) float64 {
+	return (&drawState{d: d}).layerBlurSigma(n, t)
+}
+
+// effects paints the node's drop shadows and background blur, which sit under
+// its fill (inner false), or its inner shadows and noise, which sit over it
+// (inner true). box is the node's box in document units. Layer blur is applied to the
 // whole node by blurredLayer.
-func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, r ui.Rect, t ble.Theme, opacity float32, inner bool) {
-	n := e.Node
+func (st *drawState) effects(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *nodeStyle, opacity float32, inner bool) {
+	n, t := e.Node, style.theme
+	r := boxRect(st.scaleBox(box))
 	radius, corners, _ := st.d.CornerRadii(n, t)
 	radius = float64(st.px(radius))
 	for i := range corners {
 		corners[i] = float64(st.px(corners[i]))
 	}
-	for _, m := range st.effectMaps(n, t) {
+	// grains counts the noise effects painted, which sets their patterns apart.
+	grains := 0
+	for i, m := range st.effectMaps(n, t) {
 		switch kind := ble.EffectKind(m); kind {
 		case ble.EffectDropShadow, ble.EffectInnerShadow:
 			if (kind == ble.EffectInnerShadow) != inner {
 				continue
 			}
-			var ox, oy float64
-			if o, ok := m["offset"].(map[string]any); ok {
-				ox, oy = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
-			}
-			ox, oy = float64(st.px(ox)), float64(st.px(oy))
-			blur := float64(st.px(st.effectNum(m["blur"], t)))
-			c, ok := EvalColor(st.d, cmp.Or(m["color"], ble.DefaultShadowColor), t)
-			if !ok {
-				c = s.RGBA(0, 0, 0, 0.2510)
-			}
-			if inner {
-				st.innerShadow(p, r, float32(radius), float32(ox), float32(oy), float32(blur), WithAlpha(c, opacity))
-			} else {
-				spread := st.px(st.effectNum(m["spread"], t))
-				p.Shadow(r, float32(radius), float32(ox), float32(oy), float32(blur), spread, WithAlpha(c, opacity))
+			sh := st.shadow(m, t)
+			c := WithAlpha(sh.Color, opacity)
+			switch {
+			case style.shaped:
+				st.shapedShadow(p, e, box, style, i, sh, c)
+			case inner:
+				p.InsetShadow(r, float32(radius), st.px(sh.X), st.px(sh.Y), st.px(sh.Blur), st.px(sh.Spread), c)
+			default:
+				p.Shadow(r, float32(radius), st.px(sh.X), st.px(sh.Y), st.px(sh.Blur), st.px(sh.Spread), c)
 			}
 		case ble.EffectBackgroundBlur:
 			if !inner {
 				st.backgroundBlur(p, n, r, corners, st.effectNum(m["radius"], t))
+			}
+		case ble.EffectNoise:
+			if !inner {
+				continue
+			}
+			g := st.grain(m, t, grains)
+			g.colour = WithAlpha(g.colour, opacity)
+			if g.colour.A > 0 && g.density > 0 {
+				st.noise(p, e, box, style, g, r, float32(radius))
+				grains++
 			}
 		case ble.EffectShader:
 			if inner {
@@ -107,9 +167,9 @@ func (st *drawState) backgroundBlur(p *ui.Painter, n *ble.Node, r ui.Rect, corne
 	glass.Blur{Radius: float32(ble.BlurSigma(radius) * st.zoom)}.PaintMaterial(p, r, radii)
 }
 
-func (st *drawState) layerBlurSigma(e *ble.Expanded, t ble.Theme) float64 {
+func (st *drawState) layerBlurSigma(n *ble.Node, t ble.Theme) float64 {
 	sigma := 0.0
-	for _, m := range st.effectMaps(e.Node, t) {
+	for _, m := range st.effectMaps(n, t) {
 		if ble.EffectKind(m) == ble.EffectLayerBlur {
 			sigma += ble.BlurSigma(max(0, st.effectNum(m["radius"], t)))
 		}
@@ -163,10 +223,8 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 	sigmaPx := float32(sigma * k)
 
 	source, across, result := st.layerCanvas(e, 0, w, h), st.layerCanvas(e, 1, w, h), st.layerCanvas(e, 2, w, h)
-	nested := *st
-	nested.zoom, nested.baked = k, true
 	// Content just outside the visible region still blurs into it.
-	nested.visible = nil
+	nested := st.offscreen(e, 0, k)
 	box := st.boxes.At(e)
 	style := st.style(e)
 	source.Draw(p, func(cp *ui.Painter) {
@@ -174,18 +232,27 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 			nested.content(cp, e, box, style, 1)
 		})
 	})
-	full := ui.Rect{W: float32(w), H: float32(h)}
-	across.Draw(p, func(cp *ui.Painter) {
-		blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{source.Bitmap()}, Uniforms: map[string]any{"Dir": []float32{1, 0}, "Sigma": sigmaPx}})
-	})
-	result.Draw(p, func(cp *ui.Painter) {
-		blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{across.Bitmap()}, Uniforms: map[string]any{"Dir": []float32{0, 1}, "Sigma": sigmaPx}})
-	})
+	blurInto(p, source, across, result, sigmaPx)
 	var tint s.Color
 	if opacity < 1 {
 		tint = s.RGBA(255, 255, 255, opacity)
 	}
 	p.ImageRegion(result.Bitmap(), ui.Rect{}, ui.Rect{X: st.px(area.X), Y: st.px(area.Y), W: st.px(float64(w) / k), H: st.px(float64(h) / k)}, ui.ImageOptions{Tint: tint})
+}
+
+// blurInto draws source into result blurred by sigma pixels, one direction at
+// a time through across. All three are one size.
+func blurInto(p *ui.Painter, source, across, result *ui.Canvas, sigma float32) {
+	w, h := source.Size()
+	full := ui.Rect{W: float32(w), H: float32(h)}
+	for _, pass := range []struct {
+		from, to *ui.Canvas
+		dir      []float32
+	}{{source, across, []float32{1, 0}}, {across, result, []float32{0, 1}}} {
+		pass.to.Draw(p, func(cp *ui.Painter) {
+			blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{pass.from.Bitmap()}, Uniforms: map[string]any{"Dir": pass.dir, "Sigma": sigma}})
+		})
+	}
 }
 
 // visibleUnits is the part of p that is shown, in the units the node boxes
@@ -203,14 +270,30 @@ func layerSize(area ble.Rect, k float64) (w, h int, density float64) {
 	return max(1, int(math.Ceil(area.W*k))), max(1, int(math.Ceil(area.H*k))), k
 }
 
-// layerCanvas returns the offscreen canvas for one stage of e's blur, kept
+// layerCanvas returns the offscreen canvas for one stage of e's layers, kept
 // between frames so a repaint does not allocate textures.
 func (st *drawState) layerCanvas(e *ble.Expanded, stage, w, h int) *ui.Canvas {
 	st.whole = true
-	if st.images == nil {
+	if st.images == nil || st.once {
 		return ui.NewCanvas(w, h)
 	}
-	return st.images.layer(layerKey{e.Node, stage}, w, h)
+	return st.images.layer(layerKey{e.Node, stage, st.within}, w, h)
+}
+
+var layerSeed = maphash.MakeSeed()
+
+// offscreen is the state that paints into the layer of e's stage, at k pixels
+// a document unit. A canvas shows only what was last drawn into it, so what is
+// painted offscreen keys its own layers apart from those of the same nodes
+// painted elsewhere in the frame.
+func (st *drawState) offscreen(e *ble.Expanded, stage int, k float64) *drawState {
+	nested := *st
+	nested.zoom, nested.baked = k, true
+	nested.visible = nil
+	// A canvas is painted upright, whatever it is drawn under.
+	nested.turned = false
+	nested.within = maphash.Comparable(layerSeed, layerKey{e.Node, stage, st.within})
+	return &nested
 }
 
 // visualBounds is where e paints, in its parent's frame: its box, its
@@ -259,10 +342,14 @@ func (st *drawState) computeBounds(e *ble.Expanded) (ble.Rect, bool) {
 			b = b.Union(cb)
 		}
 	}
+	// A shaped layer's shadow follows all it paints, not only its box.
+	if shadows := st.shadows(e.Node, t); len(shadows) > 0 && st.d.ShadowFollowsShape(e.Node, t) {
+		b = withShadows(b, shadows)
+	}
 	if x := st.d.NodeTransform(e, box, st.themeAt(e)); !x.Identity() {
 		b = x.Matrix().MapRect(b)
 	}
-	return b.Inflate(3 * st.layerBlurSigma(e, t)), true
+	return b.Inflate(3 * st.layerBlurSigma(e.Node, t)), true
 }
 
 // textReach bounds how far text can run past its box, which does not clip it.
@@ -283,15 +370,14 @@ func (st *drawState) overflow(e *ble.Expanded, t ble.Theme) float64 {
 	if e.Node.Type == "text" {
 		reach = max(reach, st.textReach(e.Node, t))
 	}
-	for _, m := range st.effectMaps(e.Node, t) {
-		if ble.EffectKind(m) != ble.EffectDropShadow {
-			continue
+	shadows := st.shadows(e.Node, t)
+	if len(shadows) == 0 || st.d.ShadowFollowsShape(e.Node, t) {
+		return reach
+	}
+	for _, sh := range shadows {
+		if !sh.Inner {
+			reach = max(reach, math.Abs(sh.X)+math.Abs(sh.Y)+sh.Blur+max(sh.Spread, 0))
 		}
-		var ox, oy float64
-		if o, ok := m["offset"].(map[string]any); ok {
-			ox, oy = st.effectNum(o["x"], t), st.effectNum(o["y"], t)
-		}
-		reach = max(reach, math.Abs(ox)+math.Abs(oy)+st.effectNum(m["blur"], t)+max(st.effectNum(m["spread"], t), 0))
 	}
 	return reach
 }

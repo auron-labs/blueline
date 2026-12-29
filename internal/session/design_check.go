@@ -83,9 +83,22 @@ func (s *Session) checkFindings() []ble.Finding {
 		findings = append(findings, c.quality...)
 	}
 	markGenerated(findings[len(scripts):], runs)
+	if s.Doc.Art() != nil {
+		findings = slices.DeleteFunc(findings, interfaceOnly)
+	}
 	s.findings = findings
 	s.derived.findings, s.derived.findingsSet = findings, true
 	return findings
+}
+
+// interfaceOnly reports whether a finding judges an interface, so it says
+// nothing about artwork: only what fails to resolve or draw does.
+func interfaceOnly(f ble.Finding) bool {
+	switch f.Kind {
+	case ble.FindingMissingToken, ble.FindingUnresolvedToken, ble.FindingBrokenLink, ble.FindingFontFallback, ble.FindingUnknownIcon, ble.FindingScriptError:
+		return false
+	}
+	return true
 }
 
 // linkFindings reports each layer whose link leads to no frame that Present

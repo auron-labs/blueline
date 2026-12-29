@@ -91,18 +91,19 @@ func (a *editorApp) crumbDesign(at designLocation) {
 	p := palette
 	name := docpath.Title(path.Base(at.rel))
 	label := func() {
-		if a.isSystem() {
+		switch {
+		case a.isSystem():
 			navIcon(lucide.LibraryBig(), 14)
+		case a.isArt():
+			navIcon(lucide.PenTool(), 14)
 		}
 		components.Text(name).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.text), style.SingleLine(true), style.MinWidth(0))
 	}
 	if s := a.space; s == nil {
 		crumbContent(label)
 	} else {
-		row := navRow{kind: navDesign, space: s, name: name, path: at.file, app: a, inHeader: true}
-		if a.isSystem() {
-			row.kind = navSystem
-		}
+		row := navRow{space: s, name: name, path: at.file, app: a, inHeader: true}
+		row.kind = fileKind(a.isSystem(), a.isArt())
 		button := crumbButton(name+" actions", 1, nil, func() {
 			label()
 			// The chevron sits closer to the name than an icon before it.

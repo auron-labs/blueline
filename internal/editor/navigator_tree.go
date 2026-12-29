@@ -24,6 +24,7 @@ const (
 	navSystem          // a design system
 	navFolder
 	navDesign
+	navArt  // an art file
 	navNote // why a project's designs cannot be listed
 	navGap  // below an open project
 )
@@ -47,12 +48,24 @@ type navRow struct {
 	inHeader bool
 }
 
+// fileKind is the kind of row of a file that is a design system, art or a
+// design.
+func fileKind(system, art bool) navKind {
+	switch {
+	case system:
+		return navSystem
+	case art:
+		return navArt
+	}
+	return navDesign
+}
+
 // navEntry is one design of a project, listed on disk or open in an editor.
 type navEntry struct {
-	rel    string // slash-separated, inside .blueline
-	name   string
-	path   string
-	system bool
+	rel  string // slash-separated, inside .blueline
+	name string
+	path string
+	kind navKind // navSystem, navArt or navDesign
 	// modified is when the file was written, zero for one not listed yet.
 	modified time.Time
 	app      *editorApp // nil while the design is not open
@@ -119,7 +132,7 @@ func (s *workspace) entries() []navEntry {
 		base := path.Base(rel)
 		entries = append(entries, navEntry{
 			rel: rel, name: docpath.Title(base), path: app.doc.Path(),
-			system: docpath.IsLibrary(base), app: app,
+			kind: fileKind(docpath.IsLibrary(base), docpath.IsArt(base)), app: app,
 		})
 	}
 	return entries
@@ -129,7 +142,7 @@ func (s *workspace) entries() []navEntry {
 func scanEntries(designs []projects.Design) []navEntry {
 	entries := make([]navEntry, 0, len(designs))
 	for _, d := range designs {
-		entries = append(entries, navEntry{rel: d.RelPath(), name: d.Name, path: d.Path, system: d.System, modified: d.Modified})
+		entries = append(entries, navEntry{rel: d.RelPath(), name: d.Name, path: d.Path, kind: fileKind(d.System, d.Art), modified: d.Modified})
 	}
 	return entries
 }
@@ -153,7 +166,7 @@ func folderTree(folders []string, entries []navEntry) map[string]*navTreeFolder 
 	for _, e := range entries {
 		folder := projects.ParentFolder(e.rel)
 		ensure(folder).entries = append(ensure(folder).entries, e)
-		if e.system {
+		if e.kind == navSystem {
 			continue
 		}
 		for ; folder != ""; folder = projects.ParentFolder(folder) {
@@ -189,14 +202,10 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool, 
 			if !matchesQuery(e.name, query) {
 				return
 			}
-			kind := navDesign
-			if e.system {
-				kind = navSystem
-			}
-			rows = append(rows, navRow{kind: kind, key: designRowKey(s.key, e.rel), space: s, depth: depth, folder: folder, name: e.name, path: e.path, app: e.app})
+			rows = append(rows, navRow{kind: e.kind, key: designRowKey(s.key, e.rel), space: s, depth: depth, folder: folder, name: e.name, path: e.path, app: e.app})
 		}
 		for _, e := range f.entries {
-			if e.system {
+			if e.kind == navSystem {
 				design(e)
 			}
 		}
@@ -213,7 +222,7 @@ func (s *workspace) projectRows(expanded func(key string, byDefault bool) bool, 
 			}
 		}
 		for _, e := range f.entries {
-			if !e.system {
+			if e.kind != navSystem {
 				design(e)
 			}
 		}
@@ -256,8 +265,10 @@ func navigatorRows(spaces []*workspace, expanded func(key string, byDefault bool
 	return rows
 }
 
-// isDesign reports whether the row is a design or design system.
-func (r navRow) isDesign() bool { return r.kind == navDesign || r.kind == navSystem }
+// isDesign reports whether the row is a design, design system or art file.
+func (r navRow) isDesign() bool {
+	return r.kind == navDesign || r.kind == navSystem || r.kind == navArt
+}
 
 // searchCursor is the key of the result Enter opens: the one the arrows chose,
 // else the design shown, else the first. It is "" when nothing matches.

@@ -3,6 +3,7 @@ package editor
 // navigator_menu.go: what the sidebar's rows do, by click and by menu.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"errors"
 	"path/filepath"
@@ -113,6 +114,7 @@ func (w *editorWindow) projectMenu(m *ui.Menu, s *workspace) {
 		})
 	}
 	m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).Disabled(missing).OnClick(act(func() { w.newProjectDesign(s, "") }))
+	m.Item("New art").Disabled(missing).OnClick(act(func() { w.newProjectArt(s, "") }))
 	m.Item("New folder").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).Disabled(missing).OnClick(act(func() { w.startNewFolder(s, "") }))
 	m.Item("Open design…").Disabled(missing).OnClick(with(func(p projects.Project) {
 		if err := w.sh.openDesignDialog(w.win, &p); err != nil {
@@ -185,10 +187,22 @@ func (w *editorWindow) newDesign() {
 // newProjectDesign adds an empty design to a folder of the project of s and
 // shows it.
 func (w *editorWindow) newProjectDesign(s *workspace, folder string) {
+	w.newProjectFile(s, folder, projects.CreateDesignIn)
+}
+
+// newProjectArt adds an art file with one empty artboard, as newProjectDesign
+// adds a design.
+func (w *editorWindow) newProjectArt(s *workspace, folder string) {
+	w.newProjectFile(s, folder, func(p projects.Project, folder, name string) (string, error) {
+		return projects.CreateArt(p, folder, name, "")
+	})
+}
+
+func (w *editorWindow) newProjectFile(s *workspace, folder string, create func(p projects.Project, folder, name string) (string, error)) {
 	w.nav.query = "" // the search would hide it
 	project := projects.Project{Name: s.name, Path: s.key}
-	inBackground(onWindow(w.win), "editorWindow.newProjectDesign", func() func() {
-		path, err := projects.CreateDesignIn(project, folder, "Untitled")
+	inBackground(onWindow(w.win), "editorWindow.newProjectFile", func() func() {
+		path, err := create(project, folder, "Untitled")
 		return func() {
 			if err != nil {
 				reportError(err)
@@ -291,8 +305,9 @@ func (w *editorWindow) deleteDesignDialog() {
 		if path == "" {
 			return
 		}
+		consequence := "This deletes the file from the project. A final version stays in its version history."
 		deleteConfirmation(panel, open, "Delete "+filepath.Base(path)+"?", "Delete file", func() {
-			components.Text("This deletes the file from the project. A final version stays in its version history.").Style(style.TextColor(p.muted), style.FontSize(13))
+			components.Text(consequence).Style(style.TextColor(p.muted), style.FontSize(13))
 		}, func() {
 			if err := w.sh.deleteDesignFile(path); err != nil {
 				reportError(err)
@@ -333,5 +348,10 @@ func (sh *shell) deleteDesignFile(path string) error {
 		return err
 	}
 	defer sh.letGoOfProject(key)
+	if docpath.IsArt(path) {
+		if err := sh.tools.CheckArtUnused(path); err != nil {
+			return err
+		}
+	}
 	return sh.openDesigns().Delete(path)
 }

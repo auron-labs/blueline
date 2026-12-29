@@ -72,7 +72,8 @@ func (st *implementationReport) poll(root string) bool {
 
 func (a *editorApp) implementationTracked() bool {
 	project := a.activeProject()
-	return project != nil && a.implementationReport.poll(project.Path)
+	// Artwork is not built as a screen, so art files have nothing to track.
+	return project != nil && !a.isArt() && a.implementationReport.poll(project.Path)
 }
 
 // openDesigns are the documents of the project's open designs. Snapshots are

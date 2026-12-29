@@ -294,20 +294,29 @@ func FormatOf(path string) string {
 }
 
 // ExportFile is Export in the format path's extension names.
-func (s *Session) ExportFile(path string, scale float64) error {
+func (s *Session) ExportFile(path string, scale float64) ([]string, error) {
 	return s.Export(path, FormatOf(path), scale)
 }
 
 // Export writes the selection, or the whole document, to path as format:
 // svg, or a picture at scale as png, jpg, jpeg, webp or pdf (anything else
-// is PNG).
-func (s *Session) Export(path, format string, scale float64) error {
+// is PNG). For svg it returns what the file does not hold as the canvas shows
+// it (markup.SVG).
+func (s *Session) Export(path, format string, scale float64) (unsupported []string, err error) {
 	if format == "svg" {
-		return writeExport(path, []byte(markup.SVG(s.markupSource(s.exportBox(), s.selectionRoots()))))
+		box, roots := s.exportBox(), s.selectionRoots()
+		// Selected layers are shown with their shadows; a whole design covers
+		// what its picture does.
+		if _, selected := s.SelBox(); selected {
+			for _, e := range roots {
+				box = s.shadowedBox(e, box)
+			}
+		}
+		svg, unsupported := markup.SVG(s.markupSource(box, roots))
+		return unsupported, writeExport(path, []byte(svg))
 	}
 	scale = exportScale(scale)
 	var buf bytes.Buffer
-	var err error
 	if format == "webp" {
 		var img *image.RGBA
 		if img, err = s.renderSelection(scale); err == nil {
@@ -326,9 +335,9 @@ func (s *Session) Export(path, format string, scale float64) error {
 		})
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return writeExport(path, buf.Bytes())
+	return nil, writeExport(path, buf.Bytes())
 }
 
 func exportScale(scale float64) float64 {

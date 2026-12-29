@@ -77,10 +77,21 @@ declare module "blueline" {
         shadowType?: "outer" | "inner";
         offset?: { x: number; y: number };
         blur?: number;
+        /** Box shadows only: rectangles, frames with a fill or a border, notes, scripts and browsers. */
         spread?: number;
         color?: Color;
       }
     | { type: "blur" | "background_blur"; radius: number }
+    | {
+        /** Grain for film, felt or paper texture, painted over the layer. Not written to SVG or HTML. */
+        type: "noise";
+        /** The grain's size in document units. Default 1. */
+        size?: number;
+        /** The share of grains painted, 0 to 1. Default 0.5. */
+        density?: number;
+        /** The grain's colour and alpha. Default "#00000040". */
+        color?: Color;
+      }
   );
 
   export interface TextFont {
@@ -156,6 +167,8 @@ declare module "blueline" {
     type: "path";
     /** An SVG path. */
     geometry: string;
+    /** Which overlapping parts of the path are filled; "nonzero" by default. */
+    fillRule?: "nonzero" | "evenodd";
   }
   export interface TextSpec extends Shape, TextStyleProps {
     type: "text";

@@ -286,7 +286,7 @@ func (w *editorWindow) navigatorRow(r navRow, cursor *ui.Memo[string]) {
 		ui.Box().Style(style.Width(style.Fill), style.Height(8))
 	case navNote:
 		components.Text(r.name).Tooltip(r.name).Style(style.Width(style.Fill), style.Padding(4, 8, 4, 28), style.FontSize(12), style.TextColor(palette.tertiary), style.SingleLine(true))
-	case navDesign, navSystem:
+	case navDesign, navSystem, navArt:
 		w.navigatorDesignRow(r, cursor)
 	}
 }
@@ -362,7 +362,7 @@ func (w *editorWindow) navigatorFolderRow(r navRow) {
 	})
 }
 
-// navigatorDesignRow is a design or design system. Clicking it shows it,
+// navigatorDesignRow is a design, design system or art file. Clicking it shows it,
 // opening it when it is not; double-clicking it renames its file.
 func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
 	p := palette
@@ -380,8 +380,11 @@ func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
 		return p.muted
 	}
 	icon := lucide.LayoutTemplate()
-	if r.kind == navSystem {
+	switch r.kind { //nolint:exhaustive // only files that are not designs differ
+	case navSystem:
 		icon = lucide.SwatchBook()
+	case navArt:
+		icon = lucide.PenTool()
 	}
 	row := ui.Row().Style(style.Width(style.Fill)).Group()
 	row.ContextMenu(func(m *ui.Menu) { w.designMenu(m, r) })
@@ -406,8 +409,11 @@ func (w *editorWindow) navigatorDesignRow(r navRow, cursor *ui.Memo[string]) {
 				}
 				navIcon(icon, 16).Style(style.When(selected, style.TextColor(p.text)))
 				components.Text(r.name).Style(style.FontSize(13), style.TextColor(ink), style.When(selected, style.FontWeight(500)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-				if r.kind == navSystem {
+				switch r.kind { //nolint:exhaustive // only files that are not designs differ
+				case navSystem:
 					navCaption("system")
+				case navArt:
+					navCaption("art")
 				}
 				// A design outside every project has no project row to show
 				// its agent.

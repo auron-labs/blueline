@@ -1,0 +1,87 @@
+{
+  "schema": "blueline-compare-1",
+  "fixture": "shadows.ble",
+  "nodes": 9,
+  "expanded": [
+    {
+      "path": "board",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 460,
+      "h": 260,
+      "fill": "#FBF3E4"
+    },
+    {
+      "path": "board/ring",
+      "type": "path",
+      "x": 30,
+      "y": 30,
+      "w": 100,
+      "h": 90,
+      "fill": "#7FA7C9"
+    },
+    {
+      "path": "board/hollow",
+      "type": "polygon",
+      "x": 170,
+      "y": 30,
+      "w": 100,
+      "h": 90,
+      "fill": "#9DB57C"
+    },
+    {
+      "path": "board/word",
+      "type": "text",
+      "x": 310,
+      "y": 50,
+      "w": 105.6,
+      "h": 57.6,
+      "fill": "#5A3A2E",
+      "content": "Loaf"
+    },
+    {
+      "path": "board/pair",
+      "type": "frame",
+      "x": 30,
+      "y": 150,
+      "w": 110,
+      "h": 80
+    },
+    {
+      "path": "board/pair/left",
+      "type": "ellipse",
+      "x": 30,
+      "y": 150,
+      "w": 60,
+      "h": 60,
+      "fill": "#C9A7E0"
+    },
+    {
+      "path": "board/pair/right",
+      "type": "ellipse",
+      "x": 80,
+      "y": 170,
+      "w": 60,
+      "h": 60,
+      "fill": "#E0C9A7"
+    },
+    {
+      "path": "board/clipped",
+      "type": "frame",
+      "x": 180,
+      "y": 150,
+      "w": 100,
+      "h": 70,
+      "fill": "#FFFFFF"
+    },
+    {
+      "path": "board/stroke",
+      "type": "path",
+      "x": 330,
+      "y": 150,
+      "w": 90,
+      "h": 80
+    }
+  ]
+}

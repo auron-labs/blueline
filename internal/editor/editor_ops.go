@@ -173,6 +173,11 @@ func decodeClip(raw string) (p clipPayload, ok bool) {
 // variables, imports and stored images. Notes on what could not come along
 // become the status.
 func (s *canvas) adopt(d *ble.Document, p clipPayload, defs, nodes []*ble.Node) error {
+	if s.path != nil {
+		if err := ble.CheckImportsInto(s.path(), p.Imports); err != nil {
+			return err
+		}
+	}
 	notes, err := d.MergeClipDefs(defs, p.Vars, nodes, p.Imports, p.Themes, p.Directory)
 	if err != nil {
 		return err

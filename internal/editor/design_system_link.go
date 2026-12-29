@@ -101,24 +101,29 @@ func (a *editorApp) projectPanel() {
 	ui.ScrollView().Key("project-panel").Style(s.Grow(1), s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 		a.designSystemLink()
 		a.missingFontsNotice()
-		a.projectDesigns(false)
-		a.projectDesigns(true)
+		a.projectDesigns(navDesign)
+		a.projectDesigns(navArt)
+		a.projectDesigns(navSystem)
 	})
 }
 
-// projectDesigns is the card listing the project's designs, or its design
-// systems, with the current one highlighted and a button for a new one.
-func (a *editorApp) projectDesigns(systems bool) {
+// projectDesigns is the card listing the project's designs, art files or design
+// systems, with the current one highlighted and, for the first two, a button
+// for a new one.
+func (a *editorApp) projectDesigns(kind navKind) {
 	rebuilt(func() {
 		p := palette
 		title, create := "Project designs", "New design"
-		if systems {
-			title = "Design systems"
+		switch kind { //nolint:exhaustive // only files that are not designs differ
+		case navArt:
+			title, create = "Art", "New art"
+		case navSystem:
+			title, create = "Design systems", ""
 		}
 		var designs []projects.Design
 		if a.activeProject() != nil {
 			for _, d := range a.nav.designs {
-				if d.System == systems {
+				if fileKind(d.System, d.Art) == kind {
 					designs = append(designs, d)
 				}
 			}
@@ -142,8 +147,11 @@ func (a *editorApp) projectDesigns(systems bool) {
 					row.Children(func() {
 						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 							icon := lucide.File
-							if design.System {
+							switch kind { //nolint:exhaustive // only files that are not designs differ
+							case navSystem:
 								icon = lucide.Library
+							case navArt:
+								icon = lucide.PenTool
 							}
 							components.Icon(icon()).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
 							components.Text(design.RelPath()).Style(s.FontSize(13), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
@@ -155,8 +163,12 @@ func (a *editorApp) projectDesigns(systems bool) {
 					}).OnClick(func() { a.openNavigationDocument(design.Path) })
 				}
 			})
-			if !systems {
-				components.Button("", components.ButtonGhost).Label(create).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8)).Disabled(a.nav.creating).OnClick(a.newNavigationDocument).Children(func() {
+			if create != "" {
+				add := a.newNavigationDocument
+				if kind == navArt {
+					add = a.newNavigationArt
+				}
+				components.Button("", components.ButtonGhost).Label(create).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8)).Disabled(a.nav.creating || kind == navArt && a.activeProject() == nil).OnClick(add).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						components.Icon(lucide.Plus()).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
 						components.Text(create).Style(s.FontSize(13), s.TextColor(p.muted))

@@ -19,7 +19,8 @@ var (
 // Notes set their text at a fixed size in a card with this padding and
 // corner radius.
 const (
-	NotePadding  = 8
-	NoteFontSize = 13
-	NoteRadius   = 4
+	NotePadding   = 8
+	NoteFontSize  = 13
+	NoteRadius    = 4
+	BrowserRadius = 8
 )

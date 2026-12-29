@@ -38,8 +38,8 @@ func (a *editorApp) designSettings() {
 func (a *editorApp) designHeader() {
 	p := palette
 	type header struct {
-		name, kind string
-		screens    int
+		name, kind, screens string
+		art                 bool
 	}
 	ui.DynamicOn(live(func() header {
 		kind := "Design"
@@ -48,17 +48,23 @@ func (a *editorApp) designHeader() {
 			kind = "Component library"
 		case doc.DesignSystem() != nil:
 			kind = "Design system"
+		case doc.Art() != nil:
+			kind = "Art file"
 		}
-		return header{a.designName(), kind, a.cv.Doc.ScreenCount()}
+		return header{a.designName(), kind, screenCount(a.cv.Doc, a.cv.Doc.ScreenCount()), a.isArt()}
 	}), func(h header) {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(2), style.Padding(0, 0, 12), style.BorderWidth(1), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.border)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-				components.Icon(lucide.File()).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
+				icon := lucide.File
+				if h.art {
+					icon = lucide.PenTool
+				}
+				components.Icon(icon()).Style(style.Width(16), style.Height(16), style.TextColor(p.muted))
 				components.Text(h.name).Style(style.FontSize(14), style.FontWeight(500), style.MinWidth(0), style.SingleLine(true))
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 0, 0, 24)).Children(func() {
 				components.Text(h.kind).Style(style.FontSize(12), style.TextColor(p.muted), style.Grow(1), style.SingleLine(true))
-				components.Text(textfmt.Count(h.screens, "screen", "screens")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+				components.Text(h.screens).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 			})
 		})
 	})

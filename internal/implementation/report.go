@@ -158,7 +158,8 @@ func linkReport(root, codeRoot string, l Link, doc *ble.Document) LinkReport {
 // Top-level text and notes are annotations, not screens.
 func unlinked(doc *ble.Document, file File, design string) []NodeRef {
 	refs := []NodeRef{}
-	if doc == nil {
+	// Artwork is not a screen or component to build.
+	if doc == nil || doc.Art() != nil {
 		return refs
 	}
 	for _, n := range linkableNodes(doc) {

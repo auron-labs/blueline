@@ -22,6 +22,7 @@ import (
 func (w *editorWindow) folderMenu(m *ui.Menu, r navRow) {
 	s := r.space
 	m.Item("New design").Shortcut(ui.Cmd, ui.KeyN).OnClick(act(func() { w.newProjectDesign(s, r.folder) }))
+	m.Item("New art").OnClick(act(func() { w.newProjectArt(s, r.folder) }))
 	m.Item("New folder").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).OnClick(act(func() { w.startNewFolder(s, r.folder) }))
 	m.Item("Rename").OnClick(act(func() { w.startRenameFolder(r) }))
 	m.Item(revealLabel()).OnClick(func() {

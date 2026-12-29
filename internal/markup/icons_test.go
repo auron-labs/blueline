@@ -78,7 +78,7 @@ func TestSVGExportRewritesRepeatedIconifyIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := SVG(sourceOf(doc))
+	out, _ := SVG(sourceOf(doc))
 	if strings.Count(out, `id="grad-`) != 2 || strings.Count(out, `url(#grad-`) != 2 {
 		t.Fatalf("rewritten ids missing from SVG export:\n%s", out)
 	}
@@ -95,7 +95,7 @@ func TestSVGExportWiresIconifyCurrentColorToInk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := SVG(sourceOf(doc))
+	out, _ := SVG(sourceOf(doc))
 	if !strings.Contains(out, `color="#123456"`) || !strings.Contains(out, `fill="currentColor"`) {
 		t.Fatalf("currentColor was not wired to the node ink:\n%s", out)
 	}

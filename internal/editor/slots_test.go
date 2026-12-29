@@ -142,7 +142,7 @@ func TestDesignSystemContextListsSlotSuggestions(t *testing.T) {
 func TestSlotMarkingIsNotExported(t *testing.T) {
 	export := func(s *canvas) []byte {
 		path := filepath.Join(t.TempDir(), "out.png")
-		if err := s.ExportFile(path, 1); err != nil {
+		if _, err := s.ExportFile(path, 1); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(path)

@@ -192,7 +192,7 @@ func (a *editorApp) zoomControl() {
 }
 
 // statusNotice floats the canvas's last message, such as why an action did
-// nothing, in the bottom-left corner. A design whose file changed on disk,
+// nothing, in the bottom-left corner, wrapping a long one. A design whose file changed on disk,
 // was deleted or cannot be written says so there too.
 func (a *editorApp) statusNotice() {
 	status := func() string {
@@ -209,9 +209,13 @@ func (a *editorApp) statusNotice() {
 	}
 	p := palette
 	ui.Show(live(func() bool { return status() != "" }), func() {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Bottom(16), style.MaxWidth(480), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Children(func() {
-			ui.Text(live(status)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0))
-			components.IconButton(lucide.X(), "Dismiss message", components.IconButtonCompact).Style(style.Width(24), style.Height(24), style.TextColor(p.tertiary)).OnClick(func() { a.cv.Status = "" })
+		// Held between the canvas's edges, so a narrow canvas keeps the button.
+		ui.Row().Style(style.Position(style.Absolute), style.Left(16), style.Right(16), style.Bottom(16)).PassThrough(true).Children(func() {
+			ui.Row().Style(style.MaxWidth(480), style.MinWidth(0), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(6)).Children(func() {
+				// The padding leaves one line as tall as the button.
+				ui.Text(live(status)).Style(style.FontSize(13), style.TextColor(p.muted), style.Wrap(true), style.MinWidth(0), style.Padding(4, 0))
+				components.IconButton(lucide.X(), "Dismiss message", components.IconButtonCompact).Style(style.Width(24), style.Height(24), style.NoShrink(true), style.AlignSelf(style.Start), style.TextColor(p.tertiary)).OnClick(func() { a.cv.Status = "" })
+			})
 		})
 	})
 }

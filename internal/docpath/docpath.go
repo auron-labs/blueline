@@ -13,34 +13,43 @@ import (
 )
 
 // The extensions of Blueline's documents. A design system is a document
-// whose name ends in LibraryExt.
+// whose name ends in LibraryExt, an art file one whose name ends in ArtExt.
 const (
 	DocumentExt = ".ble"
 	LibraryExt  = ".lib.ble"
+	ArtExt      = ".art.ble"
 )
 
 // DesignDirName is the folder inside a project that holds its designs.
 const DesignDirName = ".blueline"
 
-// IsDocument reports whether name is a Blueline document, a design or a
-// design system. Extensions match in any case, as they do on the
+// IsDocument reports whether name is a Blueline document: a design, a design
+// system or an art file. Extensions match in any case, as they do on the
 // case-insensitive volumes of macOS and Windows.
 func IsDocument(name string) bool { return strings.EqualFold(filepath.Ext(name), DocumentExt) }
 
 // IsLibrary reports whether name is a design system document.
 func IsLibrary(name string) bool { return hasSuffixFold(name, LibraryExt) }
 
-// Title is name without its document extension: "Home" for "Home.ble" and
-// "Brand" for "Brand.lib.ble". Other names are returned unchanged.
-func Title(name string) string {
-	switch {
-	case hasSuffixFold(name, LibraryExt):
-		return name[:len(name)-len(LibraryExt)]
-	case hasSuffixFold(name, DocumentExt):
-		return name[:len(name)-len(DocumentExt)]
+// IsArt reports whether name is an art file, a document of logos and
+// illustrations.
+func IsArt(name string) bool { return hasSuffixFold(name, ArtExt) }
+
+// Ext is the document extension name ends in, the whole of ".lib.ble" or
+// ".art.ble" for those kinds, or "" for other names.
+func Ext(name string) string {
+	for _, ext := range []string{LibraryExt, ArtExt, DocumentExt} {
+		if hasSuffixFold(name, ext) {
+			return ext
+		}
 	}
-	return name
+	return ""
 }
+
+// Title is name without its document extension: "Home" for "Home.ble",
+// "Brand" for "Brand.lib.ble" and "Logo" for "Logo.art.ble". Other names are
+// returned unchanged.
+func Title(name string) string { return name[:len(name)-len(Ext(name))] }
 
 // IsName reports whether name can be one file or folder name in a project on
 // any platform: not empty, "." or "..", and free of both path separators.

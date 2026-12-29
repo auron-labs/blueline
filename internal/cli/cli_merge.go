@@ -130,6 +130,9 @@ func mergeDesigns(root, output string, names []string, deleteMerged bool) (strin
 		if doc.DesignSystem() != nil || doc.ComponentLibrary() != nil {
 			return "", nil, fmt.Errorf("%s is a design system, not a design", name)
 		}
+		if doc.Art() != nil {
+			return "", nil, fmt.Errorf("%s is an art file, not a design", name)
+		}
 		for alias, err := range doc.LibErrors() {
 			return "", nil, fmt.Errorf("%s: library %s: %w", name, alias, err)
 		}

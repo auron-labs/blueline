@@ -25,6 +25,8 @@ Agents can also fill a picture with a freely licensed photo they find on [Openve
 
 Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, text, images and common inline styles. Stylesheets and classes are not applied, and inline SVG becomes an empty box.
 
+Pasting or importing an SVG file adds a frame the size of the artwork, with its shapes, paths, text, gradients, groups and layer names. What Blueline cannot show, such as masks, filters, patterns, embedded images and animation, is left out and named in the status message.
+
 ### Open, create and import designs
 
 - Choose a project on Home to open it in the sidebar. A project with no design open opens the design you showed last, else its first design, or a new design when it has none.
@@ -206,7 +208,8 @@ Select a layer to edit it in **Properties**. The top of the panel has its name, 
 - **Appearance**: opacity, corner radius, the frame's mode and **Clip content**.
 - **Fill** and **Stroke**: **+** adds one. Each row shows or hides, and removes, its paint. Choose the row to open its choices beside the panel: a fill's type (solid, gradient, image or mesh), its blend mode and opacity, or a searchable list of colour tokens.
 - **Link**: the frame that clicking the layer goes to while presenting. **+** adds it. See [Link screens together](export.md#link-screens-together).
-- **Effects**, **Metadata** and **Export**: **+** adds the first entry.
+- **Effects**: **+** adds a drop or inner shadow, a layer or background blur, or **Noise**. Noise is a grain for film, felt or paper texture, with a **Size**, a **Density** and a colour. It covers the box of a rectangle, a frame with a fill or a border, a note, script, browser or image, and otherwise what the layer paints, so on a group it covers everything in the group. Add it to an unfilled rectangle laid over an artboard to grain the whole artboard.
+- **Metadata** and **Export**: **+** adds the first entry.
 
 A field with a hexagon is set by a token: click it to choose another token, **Detach** it to keep its current value, or **Go to token** to open the design system that defines it. A bound fill or stroke offers them in the choices beside the panel. With nothing selected, Properties shows the design itself: its [design system](design-systems.md#attach-switch-or-detach-a-system), [component libraries](libraries.md#add-a-library-to-a-project), [metadata](#metadata) and [export](export.md).
 

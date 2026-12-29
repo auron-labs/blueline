@@ -19,7 +19,7 @@ func TestEffectKindsAndConversion(t *testing.T) {
 			t.Errorf("EffectKind(%s) = %s, want %s", c.effect, got, c.kind)
 		}
 	}
-	for _, kind := range []string{EffectDropShadow, EffectInnerShadow, EffectLayerBlur, EffectBackgroundBlur} {
+	for _, kind := range []string{EffectDropShadow, EffectInnerShadow, EffectLayerBlur, EffectBackgroundBlur, EffectNoise} {
 		if got := EffectKind(NewEffect(kind)); got != kind {
 			t.Errorf("NewEffect(%s) is a %s", kind, got)
 		}
@@ -31,6 +31,13 @@ func TestEffectKindsAndConversion(t *testing.T) {
 	}
 	if got := fillJSON(t, ConvertEffect(shadow, EffectLayerBlur)); got != `{"enabled":false,"radius":12,"type":"blur"}` {
 		t.Errorf("shadow to layer blur = %s", got)
+	}
+	noise := ConvertEffect(shadow, EffectNoise)
+	if got := fillJSON(t, noise); got != `{"color":"$ink","density":0.5,"enabled":false,"size":1,"type":"noise"}` {
+		t.Errorf("shadow to noise = %s", got)
+	}
+	if got := ConvertEffect(noise, EffectDropShadow)["color"]; got != "$ink" {
+		t.Errorf("noise to shadow colour = %v", got)
 	}
 	blur := parseJSON(t, `{"type":"blur","radius":20}`)
 	if got := fillJSON(t, ConvertEffect(blur, EffectBackgroundBlur)); got != `{"radius":20,"type":"background_blur"}` {

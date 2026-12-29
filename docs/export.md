@@ -10,12 +10,24 @@ Choose **Export…** at the bottom of the inspector, then a format. Blueline ask
 | --- | --- |
 | **Export PNG**, **Export JPEG**, **Export WEBP** | One image of the design at 2x. |
 | **Export PDF** | A PDF of the design. |
-| **Export SVG** | A vector image. |
+| **Export SVG** | A vector image. See [SVG](#svg). |
 | **Export HTML** | A web page or React code. See [Export HTML and React](#export-html-and-react). |
 | **Export token JSON…** | The design system's tokens. See [Export tokens](design-systems.md#export-tokens). |
 | **Save copy as .lib.ble** | A copy of the design as a library file. |
 
 Comment pins, slot hatching and agent highlights are editor chrome. They never appear in exports.
+
+### SVG
+
+Text is saved as shapes, so a wordmark looks the same on a machine without its font. It stays editable text, drawn with the viewer's own fonts, when Blueline has no font file for it: text with no font family, which uses the system font, and characters the font lacks, such as emoji.
+
+Drop shadows, inner shadows and layer blur are saved in SVG as filters.
+
+SVG cannot hold everything the canvas shows. After such an export Blueline lists what is different and on which layers, `blueline-cli export` prints the same list, and the `export_svg` tool returns it. The list covers:
+
+- left out: noise, background blur, and shader effects and fills;
+- changed: an angular gradient is painted as its first colour, linear burn blending is not applied, a layered or blended stroke is painted as one plain colour, stroke widths that differ by side are all drawn at the widest, and an icon whose fill is not one colour is painted in another;
+- outside the file: an image given by a web address stays a link, and text without a font file is drawn with the viewer's fonts.
 
 ## Export selected layers
 
@@ -51,6 +63,8 @@ Each top-level frame is a slide. In the **Export…** menu:
 | **Tailwind React file…** | React components with Tailwind classes in one `.tsx` file. |
 
 The last item in the menu sets how images are written. **Images: embedded in the page** puts them inside the file. Choose it to switch to **Images: copied to assets/**, which writes them beside the page.
+
+HTML and React leave noise effects out.
 
 ## Copy to the clipboard
 

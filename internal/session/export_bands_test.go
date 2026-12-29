@@ -26,6 +26,7 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 		"shadow":          `{"type":"drop_shadow","offset":{"x":0,"y":8},"blur":20,"color":"#00000080"}`,
 		"layer blur":      `{"type":"layer_blur","radius":12}`,
 		"background blur": `{"type":"background_blur","radius":12}`,
+		"noise":           `{"type":"noise","size":1.5,"color":"#000000"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			var rows strings.Builder
@@ -55,6 +56,14 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 			if banded := s.renderRegion(s.documentBox(), 2); !bytes.Equal(banded.Pix, whole.Pix) {
 				t.Error("the picture painted in bands differs from the one painted whole")
 			}
+			// A scale that is not whole puts the bands' edges between units.
+			minBandPixels = 1 << 30
+			fractional := New(d).renderRegion(s.documentBox(), 1.5)
+			minBandPixels = 1
+			if banded := New(d).renderRegion(s.documentBox(), 1.5); !bytes.Equal(banded.Pix, fractional.Pix) {
+				t.Error("at scale 1.5 the picture painted in bands differs from the one painted whole")
+			}
+			minBandPixels = 1
 			var direct bytes.Buffer
 			if err := png.Encode(&direct, whole); err != nil {
 				t.Fatal(err)
@@ -71,7 +80,7 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 			}
 
 			file := filepath.Join(t.TempDir(), "page.jpg")
-			if err := s.ExportFile(file, 2); err != nil {
+			if _, err := s.ExportFile(file, 2); err != nil {
 				t.Fatal(err)
 			}
 			data, err = os.ReadFile(file)
@@ -134,7 +143,7 @@ func TestSlidesExportEachFrame(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, err := s.LayerBytes(s.FindPath(fmt.Sprintf("f%d", i)), "png", 2)
+		data, _, err := s.LayerBytes(s.FindPath(fmt.Sprintf("f%d", i)), "png", 2)
 		if err != nil {
 			t.Fatal(err)
 		}

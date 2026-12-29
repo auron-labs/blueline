@@ -11,6 +11,7 @@ import (
 	"blueline/internal/history"
 	"blueline/internal/libraries"
 	"blueline/internal/projects"
+	"blueline/internal/textfmt"
 	"errors"
 	"fmt"
 	"path"
@@ -115,6 +116,11 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		if ask == nil {
 			return deletion{}, errNoWindowToAsk
 		}
+		if d.Art {
+			if err := c.CheckArtUnused(p.FilePath); err != nil {
+				return deletion{}, err
+			}
+		}
 		plan := deletion{kind: kind, path: p.FilePath, project: project, ask: ask}
 		if kind.system {
 			plan.attached = attachedDesigns(found, p.FilePath)
@@ -127,6 +133,23 @@ func (c *toolCall) planDeletion(kind deleteKind) (deletion, error) {
 		return plan, nil
 	}
 	return deletion{}, fmt.Errorf("%s is not a design in project %s", p.FilePath, project.Name)
+}
+
+// CheckArtUnused fails when designs place artwork from the art file at path,
+// naming them: without the file they stop opening.
+func (h *Host) CheckArtUnused(path string) error {
+	placements, err := h.ArtPlacements(path)
+	if err != nil {
+		return err
+	}
+	if placements == nil {
+		return nil
+	}
+	users := make([]string, len(placements))
+	for i, p := range placements {
+		users[i] = projects.ShortPath(p.FilePath)
+	}
+	return fmt.Errorf("artwork from %s is placed in %s; remove those instances first, or they will no longer open", filepath.Base(path), textfmt.List(users))
 }
 
 func attachedDesigns(found []projects.Design, system string) []string {

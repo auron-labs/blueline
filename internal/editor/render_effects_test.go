@@ -3,7 +3,9 @@ package editor
 import (
 	"blueline/internal/ble"
 	"blueline/internal/session"
+	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -132,5 +134,106 @@ func TestDropShadowDarkensPixelsOutsideTheShape(t *testing.T) {
 	}
 	if v := shadowed.RGBAAt(50, 15).R; v != 255 {
 		t.Errorf("shadow reached above the shape: %d", v)
+	}
+}
+
+func TestNoiseStaysInsideWhatTheLayerPaints(t *testing.T) {
+	const full = `,"effect":{"type":"noise","density":1,"color":"#000000"}}`
+	// The group turned about its corner still has its circle centred on (50, 50).
+	for name, layer := range map[string]string{
+		"ellipse":       `{"id":"l","type":"ellipse","x":20,"y":20,"width":60,"height":60,"fill":"#FFFFFF"` + full,
+		"group":         `{"id":"l","type":"group","x":20,"y":20,"width":60,"height":60,"children":[{"id":"c","type":"ellipse","x":0,"y":0,"width":60,"height":60,"fill":"#FFFFFF"}]` + full,
+		"turned group":  `{"id":"l","type":"group","x":50,"y":7.57,"rotation":45,"width":60,"height":60,"children":[{"id":"c","type":"ellipse","x":0,"y":0,"width":60,"height":60,"fill":"#FFFFFF"}]` + full,
+		"unfilled rect": `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"cornerRadius":30` + full,
+		"own corners":   `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"cornerRadius":[30,30,30,30.5]` + full,
+	} {
+		t.Run(name, func(t *testing.T) {
+			img := effectsRender(t, layer, 1)
+			if v := img.RGBAAt(50, 50).R; v != 0 {
+				t.Errorf("centre = %d, want the grain's black", v)
+			}
+			for _, at := range [][2]int{{23, 23}, {76, 76}, {10, 50}} {
+				if v := img.RGBAAt(at[0], at[1]).R; v != 255 {
+					t.Errorf("pixel %v outside the shape = %d", at, v)
+				}
+			}
+		})
+	}
+}
+
+func TestNoiseDensitySetsTheShareOfGrains(t *testing.T) {
+	layer := `{"id":"l","type":"rectangle","x":0,"y":0,"width":100,"height":100,"effect":{"type":"noise","size":%s,"density":%s,"color":"#000000"}}`
+	painted := func(size, density string) (black int, levels map[uint8]bool) {
+		img := effectsRender(t, fmt.Sprintf(layer, size, density), 1)
+		levels = map[uint8]bool{}
+		for y := range 100 {
+			for x := range 100 {
+				v := img.RGBAAt(x, y).R
+				levels[v] = true
+				if v == 0 {
+					black++
+				}
+			}
+		}
+		return black, levels
+	}
+	if n, levels := painted("1", "0"); n != 0 || len(levels) != 1 {
+		t.Errorf("density 0: %d black pixels, levels %v", n, levels)
+	}
+	if n, _ := painted("1", "1"); n != 100*100 {
+		t.Errorf("density 1: %d black pixels, want all", n)
+	}
+	if n, _ := painted("1", "0.2"); n < 1800 || n > 2200 {
+		t.Errorf("density 0.2: %d black pixels of 10000", n)
+	}
+	// Grains under a pixel are an even tint.
+	if _, levels := painted("0.25", "0.5"); len(levels) != 1 || levels[0] || levels[255] {
+		t.Errorf("fine grain is not an even grey: %v", levels)
+	}
+}
+
+// A layer too long for one canvas is masked where it shows, at full density.
+func TestNoiseOfALongShapedLayerStaysInsideItsPaint(t *testing.T) {
+	const layer = `{"id":"l","type":"group","x":0,"y":0,"width":9000,"height":100%s,"children":[
+	 {"id":"e","type":"ellipse","x":20,"y":20,"width":60,"height":60,"fill":"#FF8800"},
+	 {"id":"far","type":"rectangle","x":8999,"y":0,"width":1,"height":1,"fill":"#FF8800"}]}`
+	plain := effectsRender(t, fmt.Sprintf(layer, ""), 1)
+	grainy := effectsRender(t, fmt.Sprintf(layer, `,"effect":{"type":"noise","density":1,"color":"#000000"}`), 1)
+	for y := range 100 {
+		for x := range 100 {
+			was, is := plain.RGBAAt(x, y), grainy.RGBAAt(x, y)
+			if was.G == 255 && is != was || was.G == 0x88 && is.R != 0 {
+				t.Fatalf("pixel (%d, %d) is %v over %v", x, y, is, was)
+			}
+		}
+	}
+}
+
+func TestNoiseIgnoresWhatDoesNotPaintIt(t *testing.T) {
+	const layer = `{"id":"l","type":"rectangle","x":20,"y":20,"width":60,"height":60,"fill":"#FF8800","effect":[%s]}`
+	want := effectsRender(t, fmt.Sprintf(layer, `{"type":"noise","color":"#000000"}`), 1)
+	for name, effects := range map[string]string{
+		// The fill covers this shadow.
+		"another effect before it":  `{"type":"shadow","color":"#000000"},{"type":"noise","color":"#000000"}`,
+		"an unresolvable density":   `{"type":"noise","density":"$missing","color":"#000000"}`,
+		"a noise of no grain first": `{"type":"noise","density":0},{"type":"noise","color":"#000000"}`,
+	} {
+		if got := effectsRender(t, fmt.Sprintf(layer, effects), 1); !slices.Equal(got.Pix, want.Pix) {
+			t.Errorf("%s changes the grain", name)
+		}
+	}
+}
+
+func TestNoiseFollowsWhatTheLayerPaintsAtThisSize(t *testing.T) {
+	const noise = `,"effect":{"type":"noise","density":1,"color":"#000000"}}`
+	// A note's corners are its own, not cornerRadius.
+	note := effectsRender(t, `{"id":"n","type":"note","x":20,"y":20,"width":60,"height":60`+noise, 1)
+	if corner, centre := note.RGBAAt(20, 20).R, note.RGBAAt(50, 50).R; corner != 255 || centre != 0 {
+		t.Errorf("note: corner %d, centre %d; want grain inside its rounded corners only", corner, centre)
+	}
+	// Text shown as bars has none.
+	text := `{"id":"t","type":"text","x":4,"y":20,"content":"Too small to read","fontSize":12,"fill":"#FF0000"`
+	if got := effectsRender(t, text+noise, 0.25); !slices.Equal(got.Pix, effectsRender(t, text+`}`, 0.25).Pix) {
+		t.Error("greeked text has grain")
 	}
 }

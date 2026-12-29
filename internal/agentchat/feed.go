@@ -165,9 +165,11 @@ const (
 	bucketCount
 )
 
-// designEditTools are Blueline tools that change a design or design system.
+// designEditTools are Blueline tools that change a design, design system or art
+// file.
 var designEditTools = map[string]bool{
 	"execute": true, "create_design": true, "create_design_system": true, "update_design_system": true,
+	"create_art": true, "import_svg": true, "place_art": true,
 }
 
 func callBucket(c *agent.Call) int {

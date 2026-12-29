@@ -2,7 +2,8 @@ package editor
 
 // effects_view.go: the inspector's Effects section. It lists a layer's
 // effects in painting order and edits the chosen one: its kind, a shadow's
-// offset, blur and colour, or a blur's radius. Each change is one undo step.
+// offset, blur and colour, a blur's radius, or noise's size, density and
+// colour. Each change is one undo step.
 
 import (
 	"blueline/internal/ble"
@@ -21,6 +22,7 @@ var effectChoices = []struct{ kind, label string }{
 	{ble.EffectInnerShadow, "Inner shadow"},
 	{ble.EffectLayerBlur, "Layer blur"},
 	{ble.EffectBackgroundBlur, "Background blur"},
+	{ble.EffectNoise, "Noise"},
 }
 
 func effectLabel(effect any) string {
@@ -68,7 +70,7 @@ func (a *editorApp) effectStructure(e *ble.Expanded) effectStructure {
 	if len(effects) > 0 {
 		m, _ := effects[s.effectFocus.index].(map[string]any)
 		offset, _ := m["offset"].(map[string]any)
-		for _, raw := range []any{m["radius"], offset["x"], offset["y"], m["blur"], m["spread"]} {
+		for _, raw := range []any{m["radius"], offset["x"], offset["y"], m["blur"], m["spread"], m["size"], m["density"]} {
 			_, bound := ble.VarName(raw)
 			fmt.Fprintf(&details, "%t,", bound)
 		}
@@ -190,9 +192,42 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 		})
 		ui.Select(current, labels).Key("effect-type-"+key).Label("Effect type").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(palette.bg))
 
+		colorField := func(label, undo string) {
+			color := func() any {
+				if c := fields()["color"]; c != nil {
+					return c
+				}
+				return ble.DefaultShadowColor
+			}
+			a.paintColorField(e, "effect-color-"+key, label, color, func(v any) {
+				edit(undo, ble.UpdateEffect(value(), i, func(p map[string]any) { p["color"] = v }))
+			})
+		}
+
+		if kind == ble.EffectNoise {
+			// An unset field shows what painting takes it to be.
+			field := func(name string, unset float64) func() any {
+				return func() any {
+					if v := fields()[name]; v != nil {
+						return v
+					}
+					return unset
+				}
+			}
+			fieldRow(func() {
+				a.effectNumber(e, key+"-size", "Size", field("size", 1), numberOptions{Lo: 0.1, Hi: 500, Step: 0.5}, func(v float64) {
+					typed("Set noise size", ble.UpdateEffect(value(), i, func(p map[string]any) { p["size"] = v }))
+				})
+				a.effectNumber(e, key+"-density", "Density", field("density", 0.5), numberOptions{Suffix: "%", Hi: 100, Step: 5}, func(v float64) {
+					typed("Set noise density", ble.UpdateEffect(value(), i, func(p map[string]any) { p["density"] = v / 100 }))
+				})
+			})
+			colorField("Noise color", "Set noise color")
+			return
+		}
 		if !ble.IsShadowKind(kind) {
 			fieldRow(func() {
-				a.effectNumber(e, key+"-radius", "Radius", func() any { return fields()["radius"] }, 0, 500, func(v float64) {
+				a.effectNumber(e, key+"-radius", "Radius", func() any { return fields()["radius"] }, numberOptions{Hi: 500, Step: 1}, func(v float64) {
 					typed("Set blur radius", ble.UpdateEffect(value(), i, func(p map[string]any) { p["radius"] = v }))
 				})
 			})
@@ -210,32 +245,25 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 			})
 		}
 		fieldRow(func() {
-			a.effectNumber(e, key+"-x", "X", func() any { return offset()["x"] }, -1e4, 1e4, func(v float64) { typed("Set shadow X", setOffset("x", v)) })
-			a.effectNumber(e, key+"-y", "Y", func() any { return offset()["y"] }, -1e4, 1e4, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
+			a.effectNumber(e, key+"-x", "X", func() any { return offset()["x"] }, numberOptions{Lo: -1e4, Hi: 1e4, Step: 1}, func(v float64) { typed("Set shadow X", setOffset("x", v)) })
+			a.effectNumber(e, key+"-y", "Y", func() any { return offset()["y"] }, numberOptions{Lo: -1e4, Hi: 1e4, Step: 1}, func(v float64) { typed("Set shadow Y", setOffset("y", v)) })
 		})
 		fieldRow(func() {
-			a.effectNumber(e, key+"-blur", "Blur", func() any { return fields()["blur"] }, 0, 500, func(v float64) {
+			a.effectNumber(e, key+"-blur", "Blur", func() any { return fields()["blur"] }, numberOptions{Hi: 500, Step: 1}, func(v float64) {
 				typed("Set shadow blur", ble.UpdateEffect(value(), i, func(p map[string]any) { p["blur"] = v }))
 			})
-			a.effectNumber(e, key+"-spread", "Spread", func() any { return fields()["spread"] }, -1e4, 1e4, func(v float64) {
+			a.effectNumber(e, key+"-spread", "Spread", func() any { return fields()["spread"] }, numberOptions{Lo: -1e4, Hi: 1e4, Step: 1}, func(v float64) {
 				typed("Set shadow spread", ble.UpdateEffect(value(), i, func(p map[string]any) { p["spread"] = v }))
 			})
 		})
-		color := func() any {
-			if c := fields()["color"]; c != nil {
-				return c
-			}
-			return ble.DefaultShadowColor
-		}
-		a.paintColorField(e, "effect-color-"+key, "Shadow color", color, func(v any) {
-			edit("Set shadow color", ble.UpdateEffect(value(), i, func(p map[string]any) { p["color"] = v }))
-		})
+		colorField("Shadow color", "Set shadow color")
 	})
 }
 
 // effectNumber edits a number of an effect, showing the token a bound value
-// comes from; typing writes a literal.
-func (a *editorApp) effectNumber(e *ble.Expanded, key, label string, raw func() any, lo, hi float64, set func(float64)) {
+// comes from; typing writes a literal. With a "%" suffix the field shows the
+// stored fraction as a percentage, and set is given the percentage.
+func (a *editorApp) effectNumber(e *ble.Expanded, key, label string, raw func() any, o numberOptions, set func(float64)) {
 	s := a.cv
 	var tooltip func(cell ui.Element)
 	if name, bound := ble.VarName(raw()); bound {
@@ -244,7 +272,11 @@ func (a *editorApp) effectNumber(e *ble.Expanded, key, label string, raw func() 
 	value := func() float64 {
 		resolved, _ := s.Doc.Eval(raw(), s.Doc.ThemeAt(a.fresh(e)))
 		v, _ := ble.Number(resolved)
+		if o.Suffix == "%" {
+			v = ble.RoundTo(v*100, 2)
+		}
 		return v
 	}
-	numberCell(key, label, value, set, numberOptions{Name: "Effect " + strings.ToLower(label), Lo: lo, Hi: hi, Step: 1}, tooltip)
+	o.Name = "Effect " + strings.ToLower(label)
+	numberCell(key, label, value, set, o, tooltip)
 }

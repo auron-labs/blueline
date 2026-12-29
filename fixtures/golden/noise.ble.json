@@ -1,0 +1,132 @@
+{
+  "schema": "blueline-compare-1",
+  "fixture": "noise.ble",
+  "nodes": 14,
+  "expanded": [
+    {
+      "path": "board",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 460,
+      "h": 300,
+      "fill": "#FBF3E4"
+    },
+    {
+      "path": "board/card",
+      "type": "rectangle",
+      "x": 20,
+      "y": 20,
+      "w": 120,
+      "h": 90,
+      "fill": "#7FA7C9"
+    },
+    {
+      "path": "board/ball",
+      "type": "ellipse",
+      "x": 160,
+      "y": 20,
+      "w": 90,
+      "h": 90,
+      "fill": "#9DB57C"
+    },
+    {
+      "path": "board/leaf",
+      "type": "path",
+      "x": 270,
+      "y": 20,
+      "w": 90,
+      "h": 90,
+      "fill": "#E0A75E"
+    },
+    {
+      "path": "board/glass",
+      "type": "ellipse",
+      "x": 370,
+      "y": 30,
+      "w": 70,
+      "h": 70,
+      "fill": "#C9405040"
+    },
+    {
+      "path": "board/word",
+      "type": "text",
+      "x": 20,
+      "y": 130,
+      "w": 154,
+      "h": 67.2,
+      "fill": "#5A3A2E",
+      "content": "Grain"
+    },
+    {
+      "path": "board/pair",
+      "type": "group",
+      "x": 200,
+      "y": 135,
+      "w": 105,
+      "h": 70
+    },
+    {
+      "path": "board/pair/left",
+      "type": "ellipse",
+      "x": 200,
+      "y": 135,
+      "w": 60,
+      "h": 60,
+      "fill": "#C9A7E0"
+    },
+    {
+      "path": "board/pair/right",
+      "type": "rectangle",
+      "x": 245,
+      "y": 155,
+      "w": 60,
+      "h": 50,
+      "fill": "#E0C9A7"
+    },
+    {
+      "path": "board/turned",
+      "type": "rectangle",
+      "x": 350,
+      "y": 135,
+      "w": 80,
+      "h": 50,
+      "fill": "#3E6B8A"
+    },
+    {
+      "path": "board/under-a",
+      "type": "rectangle",
+      "x": 30,
+      "y": 225,
+      "w": 50,
+      "h": 50,
+      "fill": "#2F2A6B"
+    },
+    {
+      "path": "board/under-b",
+      "type": "ellipse",
+      "x": 90,
+      "y": 225,
+      "w": 50,
+      "h": 50,
+      "fill": "#E5446D"
+    },
+    {
+      "path": "board/sheet",
+      "type": "rectangle",
+      "x": 20,
+      "y": 215,
+      "w": 180,
+      "h": 70
+    },
+    {
+      "path": "board/fine",
+      "type": "rectangle",
+      "x": 230,
+      "y": 225,
+      "w": 90,
+      "h": 50,
+      "fill": "#FFFFFF"
+    }
+  ]
+}

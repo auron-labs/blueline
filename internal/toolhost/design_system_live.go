@@ -1,7 +1,7 @@
 package toolhost
 
-// design_system_live.go makes an open design system's unsaved edits visible to
-// the designs that import it: the host publishes the open library's current
+// design_system_live.go makes an open design system's or art file's unsaved edits
+// visible to the designs that import it: the host publishes the open library's current
 // contents to ble's library resolution, and reloads open consumers after every
 // edit, undo or redo of that library.
 
@@ -51,14 +51,18 @@ func (o *openLibraries) forget(path string) {
 	delete(o.data, docpath.Canonical(path))
 }
 
-// trackLibrary follows an open .lib.ble session registered at newPath: it
+// isImportable reports whether designs import the document at path: a design
+// system or an art file.
+func isImportable(path string) bool { return docpath.IsLibrary(path) || docpath.IsArt(path) }
+
+// trackLibrary follows an open .lib.ble or .art.ble session registered at newPath: it
 // publishes the contents now and after each change, and refreshes the open
 // designs that import it. It moves the entry on Save As.
 func (h *Host) trackLibrary(oldPath, newPath string, s *session.Session) {
 	if oldPath != "" && oldPath != newPath {
 		h.openLibs.forget(oldPath)
 	}
-	if !docpath.IsLibrary(newPath) {
+	if !isImportable(newPath) {
 		return
 	}
 	ble.SetOpenLibrarySource(h.openLibs.contents)
@@ -102,7 +106,7 @@ func (h *Host) pathOf(s *session.Session) string {
 // different contents without an edit, as when the file changed on disk and was
 // reloaded. It does nothing for other designs.
 func (h *Host) LibraryReplaced(path string, s *session.Session) {
-	if !docpath.IsLibrary(path) || !h.hooked[s] {
+	if !isImportable(path) || !h.hooked[s] {
 		return
 	}
 	h.publishLibrary(path, s)

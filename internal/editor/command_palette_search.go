@@ -39,13 +39,13 @@ type paletteProject struct {
 	current  bool // the window shows, or returns to, one of its designs
 }
 
-// paletteFile is a design or design system of a project.
+// paletteFile is a design, design system or art file of a project.
 type paletteFile struct {
 	project  string // the project's name
 	folder   string // slash-separated, inside .blueline
 	name     string
 	path     string
-	system   bool
+	kind     navKind
 	modified time.Time
 	unsaved  bool
 	app      *editorApp // nil while the file is not open
