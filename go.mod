@@ -6,12 +6,12 @@ require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/MoeForge/moejs v0.1.1
 	github.com/agnivade/levenshtein v1.2.2
-	github.com/auron-labs/harness-detect/packages/golang v0.6.0
+	github.com/auron-labs/harness-detect/packages/golang v0.7.0
 	github.com/auron-labs/mygo v0.19.0
-	github.com/caelis-labs/acp-go-sdk v1.10.0
+	github.com/caelis-labs/acp-go-sdk v1.13.1
 	github.com/dustin/go-humanize v1.1.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/getsentry/sentry-go v0.50.0
+	github.com/getsentry/sentry-go v0.50.1
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/go-text/typesetting v0.3.5
 	github.com/gofrs/flock v0.13.2
@@ -19,18 +19,18 @@ require (
 	github.com/gosimple/slug v1.15.0
 	github.com/jellydator/ttlcache/v3 v3.4.1
 	github.com/mazznoer/csscolorparser v0.2.0
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
 	github.com/tdewolff/canvas v0.0.0-20260923214215-09804640d00c
 	github.com/tdewolff/font v0.0.0-20260822205238-d0d2f004b117
-	github.com/tdewolff/parse/v2 v2.8.16
-	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	github.com/tdewolff/parse/v2 v2.25.0
+	golang.org/x/image v0.49.0
+	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -71,9 +71,9 @@ require (
 	github.com/yuin/goldmark v1.8.5 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gorm.io/gorm v1.31.2 // indirect
