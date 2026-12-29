@@ -41,6 +41,17 @@ func TestSVGExportNoticeIsReadableAndGoesAfterACompleteExport(t *testing.T) {
 	if a.cv.Status != "" {
 		t.Errorf("after a complete export the notice is still %q", a.cv.Status)
 	}
+
+	// A name with nowhere to break, in the narrowest window.
+	tt.Resize(960, 700)
+	a.cv.Status = "Missing files: " + strings.Repeat("0123456789abcdef", 4) + ".png"
+	settle(tt)
+	if err := tt.Click("Dismiss message"); err != nil {
+		t.Fatal(err)
+	}
+	if a.cv.Status != "" {
+		t.Errorf("the notice %q cannot be dismissed in a narrow window", a.cv.Status)
+	}
 	a.cv.Status = "Select one layer to compare"
 	export("PNG")
 	if a.cv.Status != "Select one layer to compare" {
