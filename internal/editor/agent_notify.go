@@ -5,10 +5,14 @@ package editor
 // that has ended. Clicking a notification shows the agent it is about.
 
 import (
+	"blueline/internal/docpath"
 	"blueline/internal/projects"
 	"blueline/internal/textfmt"
+	"blueline/internal/toolhost"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -54,9 +58,10 @@ func systemDesktop() desktop {
 	}
 }
 
-// watchActivation clears the badge and the shown project's flag when the
-// person comes back to the app. Only macOS reports the app becoming active;
-// Windows and Linux report just the window that gains focus.
+// watchActivation clears the badge, the shown project's flag and the shown
+// design's mark when the person comes back to the app. Only macOS reports the
+// app becoming active; Windows and Linux report just the window that gains
+// focus.
 func (sh *shell) watchActivation() (off func()) {
 	seen := func() {
 		sh.clearAgentBadge()
@@ -91,14 +96,65 @@ func (s *workspace) markUnseenReply() {
 	}
 }
 
-// clearSeenReply clears the flag of the project the window shows once the
-// app is active again.
+// clearSeenReply clears the flag of the project the window shows, and the
+// mark of its design, once the app is active again.
 func (sh *shell) clearSeenReply() {
 	if sh.window == nil || sh.window.home {
 		return
 	}
 	if s := sh.window.active(); s != nil {
 		s.unseenReply = false
+	}
+	sh.window.clearSeenChange()
+	sh.refreshViews()
+}
+
+// markUnseenChanges marks the changed designs for the sidebar, leaving out the
+// one the person is looking at.
+func (s *workspace) markUnseenChanges(changes []toolhost.Change) {
+	if s == nil {
+		return
+	}
+	shown := ""
+	if app := s.window.editor(); app != nil && !s.window.sh.desktop.inBackground() {
+		shown = app.canonicalPath()
+	}
+	for _, change := range changes {
+		path := docpath.Canonical(change.Path)
+		if path == shown {
+			continue
+		}
+		if s.unseenChanges == nil {
+			s.unseenChanges = map[string]bool{}
+		}
+		s.unseenChanges[path] = true
+	}
+}
+
+// unseenChange reports whether the design at path has a change the person has
+// not viewed.
+func (s *workspace) unseenChange(path string) bool {
+	return len(s.unseenChanges) > 0 && s.unseenChanges[docpath.Canonical(path)]
+}
+
+// clearSeenChange clears the mark of the design the window shows.
+func (w *editorWindow) clearSeenChange() {
+	if app := w.editor(); app != nil {
+		delete(app.space.unseenChanges, app.canonicalPath())
+	}
+}
+
+// moveUnseenChanges keeps the marks of a design file, or of the designs in a
+// folder, as it moves from one path to another.
+func (s *workspace) moveUnseenChanges(from, to string) {
+	from, to = docpath.Canonical(from), docpath.Canonical(to)
+	for path := range maps.Clone(s.unseenChanges) {
+		rest, ok := strings.CutPrefix(path, from)
+		if !ok || rest != "" && !strings.HasPrefix(rest, string(filepath.Separator)) {
+			continue
+		}
+		delete(s.unseenChanges, path)
+		s.unseenChanges[to+rest] = true
 	}
 }
 
