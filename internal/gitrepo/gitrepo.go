@@ -139,11 +139,19 @@ const runTimeout = 30 * time.Second
 // Run runs git with args in dir, feeding it stdin, and returns what it
 // printed. The error carries what git printed to stderr.
 func Run(ctx context.Context, dir string, stdin io.Reader, args ...string) ([]byte, error) {
+	return RunEnv(ctx, dir, nil, stdin, args...)
+}
+
+// RunEnv is Run with env, as "name=value", added to git's environment.
+func RunEnv(ctx context.Context, dir string, env []string, stdin io.Reader, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	cmd := hideconsole.CommandContext(ctx, "git", args...)
 	var stderr bytes.Buffer
 	cmd.Dir, cmd.Stdin, cmd.Stderr = dir, stdin, &stderr
+	if len(env) > 0 {
+		cmd.Env = append(cmd.Environ(), env...)
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {

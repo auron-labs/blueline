@@ -32,6 +32,7 @@ agent:
 | `import <file.pen> [--project dir]` | Imports a pen.dev design. See [Import pen.dev designs](#import-pendev-designs). |
 | `merge --output-name name <design>... [--delete-merged] [--project dir]` | Combines designs into a new one. See [Merge designs](#merge-designs). |
 | `status [--project dir] [--json] [--check]` | Reports which designs are implemented in code and what drifted. See [Check implementation status](#check-implementation-status). |
+| `diff <rev> [<rev>] [--out dir] [--project dir]` | Shows how designs differ between git revisions, as before and after pictures. See [Compare designs between revisions](#compare-designs-between-revisions). |
 | `agent ...` | Runs a local agent on a design. See [Run an agent without the app](#run-an-agent-without-the-app). |
 | `eval --briefs file --out dir ...` | Runs a set of briefs through a local agent and measures how alike the results look. See [Measure agent output](#measure-agent-output). |
 | `eval compare <dirA> <dirB>` | Prints two eval summaries side by side. |
@@ -114,6 +115,31 @@ For a project that [tracks implementation](implementation.md), prints every desi
 - In a linked git worktree it compares that worktree's code with the main worktree's designs, unless you pass `--project`.
 - `--json` prints the report as the `get_implementation_status` tool returns it.
 - `--check` exits with status 1 when any link is not in sync. Screens and components without a link, and code with no design, do not fail it.
+
+## Compare designs between revisions
+
+```sh
+blueline-cli diff <rev> [<rev>] [--out dir] [--project dir]
+```
+
+This compares the designs, design systems and art files in the project's `.blueline` folder at two git revisions. With one revision it compares that revision with the working tree, uncommitted and untracked designs included.
+
+```sh
+blueline-cli diff HEAD
+blueline-cli diff main my-branch --out design-diff
+```
+
+It writes `index.html` into the `--out` folder, or into a new folder in the temporary folder, prints a line for each file that differs and then the page's path. The page lists each file that was added, removed or changed, and under it each screen (top-level frame) that was added, removed or changed, with its picture before and after. The pictures are part of the page, so you can move or share it on its own.
+
+| What | Counts as changed when |
+| --- | --- |
+| Screen | Its layers or their properties differ, as [implementation tracking](implementation.md) compares them (layer names and the screen's place on the canvas do not count), or its picture differs, as after a change to a token, component, image or font it uses. A screen whose layers differ but whose pictures are identical is marked "looks the same". Screens are matched by layer id. |
+| File | Its content differs, or one of its screens does. A design system change therefore shows on the system's file and on each design whose screens it alters. A file can be listed with no screens, for example after an edit to comments or to a token that no screen shows. |
+
+- Screens are drawn at 1x.
+- A revision is read as git would check it out: its `.blueline` folders and the designs, images and fonts elsewhere in the repository. A file a design names outside the repository is read as it is now.
+- The project is chosen as for `import`, except that in a linked git worktree it is that worktree's revisions and files that are compared.
+- It exits with status 0 whether or not anything differs, and with status 1 when a revision or a design cannot be read. The page is still written for the designs that can be.
 
 ## Use with other MCP clients
 
