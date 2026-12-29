@@ -61,7 +61,7 @@ func attachedConsequence(attached []string) string {
 func (c *toolCall) deleteTool(kind deleteKind) (any, error) {
 	var plan deletion
 	var err error
-	c.env.OnMain(func() { plan, err = c.planDeletion(kind) })
+	c.onMain(func() { plan, err = c.planDeletion(kind) })
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", kind.tool, err)
 	}
@@ -73,7 +73,7 @@ func (c *toolCall) deleteTool(kind deleteKind) (any, error) {
 		return nil, fmt.Errorf("%s: the user declined to delete %s; it was not deleted", kind.tool, filepath.Base(plan.path))
 	}
 	var result any
-	c.env.OnMain(func() { result, err = c.performDeletion(plan) })
+	c.onMain(func() { result, err = c.performDeletion(plan) })
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", kind.tool, err)
 	}

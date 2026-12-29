@@ -27,6 +27,9 @@ func (s *canvas) OutlineSelection() {
 }
 
 func (s *canvas) runPathEdit(label string, edit func(d *ble.Document) (*ble.Node, error)) {
+	if s.desktopOnly("combine or outline shapes", s.SelectionNodes()...) {
+		return
+	}
 	var created *ble.Node
 	err := s.WS.Edit(label, func(d *ble.Document) (err error) {
 		created, err = edit(d)

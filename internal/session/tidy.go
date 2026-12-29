@@ -49,6 +49,7 @@ func (s *Session) Tidy(aspect float64) error {
 	if !s.CanTidy() {
 		return nil
 	}
+	defer s.SetAsidePreviews()()
 	units := s.tidyUnits(aspect)
 	slices.SortStableFunc(units, func(a, b tidyUnit) int { return ReadingOrder(a.at, b.at) })
 	sizes := make([]ble.Rect, len(units))

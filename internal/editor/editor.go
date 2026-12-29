@@ -78,6 +78,8 @@ type canvas struct {
 	hover      string
 	hoverGen   uint64 // layoutGen hover was last checked against
 	spacingSig int    // which spacing handles are revealed and hot; see spacingSignature
+	// pointed is the screen under the pointer, whose breakpoint switcher shows.
+	pointed    string
 	layerHover string
 	cursor     style.CursorShape
 	pointerOff bool // the pointer is not over the canvas
@@ -474,8 +476,13 @@ func (cv *canvas) hitIn(root *ble.Expanded, p ble.Point, enter string) *ble.Expa
 }
 
 // setProp writes a property on the document node backing e, going
-// through the ref's descendants map when e is inside an instance.
+// through the ref's descendants map when e is inside an instance. While e's
+// screen is previewed at a breakpoint, a property breakpoints can override is
+// written as an override instead.
 func (cv *canvas) setProp(e *ble.Expanded, key string, v any) {
+	if ble.Overridable(key) && cv.previewed(e) && cv.setPreviewed(e, key, v) {
+		return
+	}
 	if ref, path := e.InstanceOwner(); ref != nil {
 		if path == "" {
 			ref.Set(key, v)
@@ -484,7 +491,7 @@ func (cv *canvas) setProp(e *ble.Expanded, key string, v any) {
 		}
 		return
 	}
-	e.Node.Set(key, v)
+	e.Writable().Set(key, v)
 }
 
 // editProps runs fn, which writes only what setProp writes for e, as one undo
@@ -524,6 +531,10 @@ func (cv *canvas) press(pt ble.Point, ev ui.InputEvent) {
 		}
 	}
 	cv.commitSectionTitle()
+	if screen, breakpoint, ok := cv.switcherAt(pt); ok {
+		cv.showBreakpoint(screen, breakpoint)
+		return
+	}
 	if cv.pressComments(pt) {
 		return
 	}
@@ -861,7 +872,7 @@ func (cv *canvas) updateReorder(g *gesture, dp ble.Point) {
 	if g.flowVert {
 		ptr = dp.Y
 	}
-	own := cv.DocNode(e).Index()
+	own := cv.siblingIndex(e)
 	gap, _ := axis(cv.layout().Boxes.At(e))
 	// Land after the previous in-flow sibling, so hidden and absolute layers
 	// between neighbours do not make an unchanged position look like a move.
@@ -875,7 +886,7 @@ func (cv *canvas) updateReorder(g *gesture, dp ble.Point) {
 			continue
 		}
 		lo, hi := axis(b)
-		idx := cv.DocNode(sib).Index()
+		idx := cv.siblingIndex(sib)
 		if !placed && ptr < (lo+hi)/2 {
 			placed, gap = true, lo
 			if found {
@@ -905,10 +916,16 @@ func (cv *canvas) finishReorder(g *gesture) {
 	if e == nil {
 		return
 	}
-	n := cv.DocNode(e)
-	if g.flowTo == n.Index() {
+	if g.flowTo == cv.siblingIndex(e) {
 		return
 	}
+	if bp, ok := cv.breakpointOf(e); ok {
+		cv.showError(cv.editProps("Reorder", func() {
+			cv.orderAtBreakpoint(e.Parent, bp, moveChild(shownChildIDs(e.Parent), cv.siblingIndex(e), g.flowTo))
+		}))
+		return
+	}
+	n := cv.DocNode(e)
 	if err := cv.WS.MoveNode(n, n.Parent(), g.flowTo, "Reorder"); err != nil {
 		cv.Status = err.Error()
 	}
@@ -998,6 +1015,10 @@ func (cv *canvas) applyResize(g *gesture, dp ble.Point, constrain bool) {
 			}
 			nx, ny := cv.sh.prefs.pixelRound(nb.X+(bb.X-b.X)*sx), cv.sh.prefs.pixelRound(nb.Y+(bb.Y-b.Y)*sy)
 			nw, nh := cv.sh.prefs.pixelRound(bb.W*sx), cv.sh.prefs.pixelRound(bb.H*sy)
+			if cv.previewed(e) {
+				cv.resizePreviewed(e, g.handle, ble.Rect{X: nx, Y: ny, W: nw, H: nh})
+				continue
+			}
 			if !cv.inFlow(e) {
 				cv.setPosition(e, nx, ny)
 			}
@@ -1191,7 +1212,8 @@ func (cv *canvas) drop(pt ble.Point, ev ui.InputEvent) {
 	if g == nil {
 		return
 	}
-	if !g.pinned {
+	// Why a drag changed nothing stays up after it ends.
+	if !g.pinned && cv.Status != instanceSizesStatus {
 		cv.Status = ""
 	}
 	if g.mode != nil {
@@ -1262,6 +1284,8 @@ func (cv *canvas) finishDraw(g *gesture) {
 	})
 	if err != nil {
 		cv.Status = err.Error()
+	} else {
+		cv.sharedAcrossSizes("Added at every size", created)
 	}
 	cv.Tool = session.ToolSelect
 	if created != nil {
@@ -1474,6 +1498,8 @@ func (cv *canvas) deleteSelection() {
 	if len(nodes) == 0 {
 		return
 	}
+	// A deleted layer no longer says which screen it was in.
+	cv.sharedAcrossSizes("Deleted at every size", slices.DeleteFunc(slices.Clone(nodes), func(n *ble.Node) bool { return n.Parent() == nil })...)
 	if err := cv.WS.Delete(nodes...); err != nil {
 		cv.Status = err.Error()
 	}
@@ -1504,6 +1530,7 @@ func (cv *canvas) duplicate() {
 			parent := n.Parent()
 			idx := n.Index() + 1
 			var cp *ble.Node
+			var screen *ble.ResponsiveScreen
 			if n.Reusable() {
 				// duplicating an origin creates an instance, not a copy
 				// of the component.
@@ -1512,15 +1539,22 @@ func (cv *canvas) duplicate() {
 				cp.ID = d.NewID("ref")
 			} else {
 				cp = n.Clone()
-				cp.ReID(d.IDAllocator())
+				if parent == nil {
+					screen = d.Responsive(n.ID)
+				}
+				screen = ble.ReIDScreen(cp, d.IDAllocator(), screen)
 				shiftFrom(cp, cp, duplicateOffset)
 			}
 			d.Insert(parent, idx, cp)
+			if screen != nil {
+				d.SetResponsive(cp.ID, screen)
+			}
 			created = append(created, cp)
 		}
 	}))
 	if len(created) > 0 {
 		cv.showError(cv.SelectByID(nodeIDs(created)))
+		cv.sharedAcrossSizes("Added at every size", slices.DeleteFunc(slices.Clone(docNodes), func(n *ble.Node) bool { return n.Parent() == nil })...)
 	}
 }
 
@@ -1540,29 +1574,56 @@ func (cv *canvas) groupSelection() {
 		return
 	}
 	cv.showError(cv.SelectByID([]string{g.ID}))
+	cv.sharedAcrossSizes(everySizeStatus, g)
 }
 
 func (cv *canvas) ungroup() {
 	nodes := cv.SelectedDocNodes()
+	parents := make([]*ble.Node, 0, len(nodes))
+	for _, n := range nodes {
+		parents = append(parents, n.Parent())
+	}
 	if err := cv.WS.Ungroup(nodes...); err != nil {
 		cv.Status = err.Error()
+		return
 	}
+	cv.sharedAcrossSizes(everySizeStatus, parents...)
 }
 
 // reorder moves each selected layer one step forward (dir 1) or back (dir -1)
 // among its siblings. Layers nearest the destination move first and a layer
 // stops behind a selected neighbour, so adjacent selected layers move together.
 func (cv *canvas) reorder(dir int) {
-	nodes := cv.SelectedDocNodes()
+	var nodes []*ble.Node
+	// The layers of each parent whose order is its breakpoint's own.
+	previewed := map[*ble.Expanded]map[string]bool{}
+	for _, e := range cv.SelectionNodes() {
+		n := cv.DocNode(e)
+		if n == nil {
+			continue
+		}
+		if _, ok := cv.breakpointOf(e); ok && e.Parent != nil {
+			if previewed[e.Parent] == nil {
+				previewed[e.Parent] = map[string]bool{}
+			}
+			previewed[e.Parent][e.Node.ID] = true
+			continue
+		}
+		nodes = append(nodes, n)
+	}
 	selected := map[*ble.Node]bool{}
 	for _, n := range nodes {
 		selected[n] = true
 	}
-	if len(nodes) == 0 {
+	if len(nodes) == 0 && len(previewed) == 0 {
 		return
 	}
 	slices.SortFunc(nodes, func(a, b *ble.Node) int { return dir * (b.Index() - a.Index()) })
 	cv.showError(cv.WS.EditSimple("Reorder", func(d *ble.Document) {
+		for parent, moving := range previewed {
+			bp, _ := cv.breakpointOf(parent)
+			cv.orderAtBreakpoint(parent, bp, stepChildren(shownChildIDs(parent), moving, dir))
+		}
 		for _, n := range nodes {
 			p := n.Parent()
 			sibs := d.Children
@@ -1603,6 +1664,7 @@ func (cv *canvas) createComponent() {
 		g.Set("reusable", true)
 	}))
 	cv.showError(cv.SelectByID([]string{g.ID}))
+	cv.sharedAcrossSizes(everySizeStatus, g)
 }
 
 // insertInstanceID places a ref by id, including library aliases
@@ -1615,6 +1677,7 @@ func (cv *canvas) insertInstanceID(id string, at ble.Point) {
 		return
 	}
 	cv.showError(cv.SelectByID([]string{n.ID}))
+	cv.sharedAcrossSizes("Added at every size", parent)
 }
 
 func (cv *canvas) detachInstance() {
@@ -1630,6 +1693,7 @@ func (cv *canvas) detachInstance() {
 			continue
 		}
 		done = append(done, n.ID)
+		cv.sharedAcrossSizes(everySizeStatus, n.Parent())
 	}
 	cv.showError(cv.SelectByID(done))
 }

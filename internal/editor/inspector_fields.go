@@ -71,6 +71,7 @@ type numberOptions struct {
 	Icon         func() *ui.SVG // shown in place of the label
 	Bindable     bool           // the label gives way to a button while hovered
 	Lo, Hi, Step float64
+	Mark         func() // leads the cell, saying something of its value
 }
 
 // numberCell is a numeric field with its label inside, ahead of its value.
@@ -105,6 +106,9 @@ func numberCell(key, label string, value func() float64, set func(float64), o nu
 	}
 	cell := inspectorCell(key, cellHeight).Style(s.Width(0), s.Grow(1))
 	cell.Children(func() {
+		if o.Mark != nil {
+			o.Mark()
+		}
 		if o.Icon != nil {
 			components.Icon(o.Icon()).Style(s.Width(14), s.Height(14), s.TextColor(palette.muted))
 		} else if name := cellLabel(label); o.Bindable {

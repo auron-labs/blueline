@@ -84,10 +84,10 @@ func (d *Document) SetFrameTheme(id string, theme Theme) {
 	d.FrameThemes[id] = maps.Clone(theme)
 }
 
-// KeepViewThemes carries the theme selection over from the document d takes
-// the place of.
-func (d *Document) KeepViewThemes(from *Document) {
-	d.ThemeOverride, d.FrameThemes = from.ThemeOverride, from.FrameThemes
+// KeepView carries over how the document d takes the place of was being
+// looked at: its theme selection and the sizes its screens were shown at.
+func (d *Document) KeepView(from *Document) {
+	d.ThemeOverride, d.FrameThemes, d.FrameViewports = from.ThemeOverride, from.FrameThemes, from.FrameViewports
 }
 
 // NodeTheme returns the theme in effect at a node (document default
@@ -374,6 +374,15 @@ type Expanded struct {
 	root  *Expanded
 	box   Rect
 	index int
+}
+
+// Writable is the node an edit of e writes to: Source where a breakpoint laid
+// e out as a copy of it, else Node.
+func (e *Expanded) Writable() *Node {
+	if e.Ref == nil && e.Source != nil {
+		return e.Source
+	}
+	return e.Node
 }
 
 // InstanceOwner returns the component instance that e is, or is inside, and e's

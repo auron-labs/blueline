@@ -319,14 +319,14 @@ func (c *toolCall) exportSVG() (any, error) {
 		return nil, fmt.Errorf("export_svg: %s is outside this agent's scope: write inside %s", p.OutPath, c.turn.scopeName())
 	}
 	var s *session.Session
-	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
+	c.onMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
 	c.loadRemoteAssets(s)
 	var data []byte
 	var unsupported []string
-	c.env.OnMain(func() { data, unsupported, err = s.NodeSVG(p.NodeID) })
+	c.onMain(func() { data, unsupported, err = s.NodeSVG(p.NodeID) })
 	if err != nil {
 		return nil, fmt.Errorf("export_svg: %w", err)
 	}

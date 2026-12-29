@@ -407,7 +407,6 @@ func (d *Document) ReplaceWith(other *Document) {
 	d.source, d.hasSource = other.source, other.hasSource
 	d.dir, d.libs, d.libErrs = other.dir, other.libs, other.libErrs
 	d.ThemeOverride, d.FrameThemes = other.ThemeOverride, other.FrameThemes
-	d.FrameViewports = other.FrameViewports
 	d.touch()
 	d.attach()
 	d.changes = changes{all: true, rec: rec}

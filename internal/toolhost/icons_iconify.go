@@ -15,13 +15,13 @@ import (
 func (c *toolCall) loadRemoteAssets(s *session.Session) {
 	for _, load := range []func() (func(), func()){s.MissingFontLoad, s.IconifyLoad} {
 		var fetch, arrived func()
-		c.env.OnMain(func() { fetch, arrived = load() })
+		c.onMain(func() { fetch, arrived = load() })
 		if fetch == nil {
 			continue
 		}
 		fetch()
 		if arrived != nil {
-			c.env.OnMain(arrived)
+			c.onMain(arrived)
 		}
 	}
 }
@@ -41,7 +41,7 @@ func (c *toolCall) startIconifyLoad(s *session.Session) {
 		defer errorreport.RecoverAndRepanicWithTags("toolCall.startIconifyLoad", "toolhost")
 		fetch()
 		if arrived != nil {
-			c.env.OnMain(arrived)
+			c.onMain(arrived)
 		}
 	}()
 }

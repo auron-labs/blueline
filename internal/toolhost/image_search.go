@@ -99,7 +99,7 @@ func (c *toolCall) findImage() (any, error) {
 
 	var s *session.Session
 	orientation := p.Orientation
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		if s, err = c.pickOrOpen(c.turn, p.FilePath); err != nil {
 			return
 		}
@@ -151,7 +151,7 @@ func (c *toolCall) findImage() (any, error) {
 		credit.Source = chosen.URL
 	}
 	var res any
-	c.env.OnMain(func() {
+	c.onMain(func() {
 		res, err = c.edit(p.FilePath, s, func() (any, error) {
 			src, _, err := imagestore.Store(s.Doc.Dir(), data)
 			if err != nil {

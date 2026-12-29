@@ -487,7 +487,7 @@ func (sh *shell) openCanvas(doc *mygo.Document[*ble.Document]) *canvas {
 		previous := s.Doc
 		sh.designs.forget(s.Doc)
 		s.Doc = doc.Content()
-		s.Doc.KeepViewThemes(previous)
+		s.Doc.KeepView(previous)
 		s.WS.Doc = s.Doc
 		s.WS.ClearHistory()
 		sh.designs.trackCommittedText(s.WS)

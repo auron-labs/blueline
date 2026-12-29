@@ -255,7 +255,7 @@ func (a *editorApp) scriptInputs(cur func() *ble.Expanded) {
 				m, _ := raw.(map[string]any)
 				maps.Copy(mm, m)
 				mm[in.Name] = x
-				e.Node.Set("inputs", mm)
+				e.Writable().Set("inputs", mm)
 			}))
 		}
 		switch in.Type {

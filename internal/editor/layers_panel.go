@@ -389,10 +389,27 @@ func (cv *canvas) dropOnLayer(target *ble.Expanded, fromPath string, after bool)
 	} else {
 		parent, idx = tn.Parent(), tn.Index()+1
 	}
-	if parent == fn.Parent() && idx > fn.Index() {
+	was := fn.Parent()
+	if bp, ok := cv.breakpointOf(from); ok && was != nil && parent == was {
+		ids := shownChildIDs(from.Parent)
+		at, to := slices.Index(ids, from.Node.ID), len(ids)
+		if tn != parent {
+			to = slices.Index(ids, target.Node.ID) + 1
+		}
+		if to > at {
+			to--
+		}
+		cv.showError(cv.editProps("Move layer", func() {
+			cv.orderAtBreakpoint(from.Parent, bp, moveChild(ids, at, to))
+		}))
+		return
+	}
+	if parent == was && idx > fn.Index() {
 		idx--
 	}
 	if err := cv.WS.MoveNode(fn, parent, idx, "Move layer"); err != nil {
 		cv.Status = err.Error()
+		return
 	}
+	cv.sharedAcrossSizes("Moved at every size", was, parent)
 }

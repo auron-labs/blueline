@@ -172,7 +172,7 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 		return nil, errors.New("nothing is left after combining these shapes")
 	}
 
-	style := bottom.e.Node
+	style := bottom.e.Writable()
 	result, err := c.pathLayer(label, acc, parent)
 	if err != nil {
 		return nil, err
@@ -184,7 +184,7 @@ func BooleanShapes(d *ble.Document, meas ble.Measurer, op string, ids []string) 
 	}
 	container, index := style.Parent(), style.Index()
 	for _, l := range layers {
-		l.e.Node.Remove()
+		l.e.Writable().Remove()
 	}
 	d.Insert(container, index, result)
 	return result, nil

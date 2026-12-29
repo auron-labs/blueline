@@ -27,8 +27,9 @@ func (cv *canvas) trackHover(pt ble.Point, alt bool) bool {
 func (cv *canvas) updateHover() bool {
 	hover, cursor := cv.hoverTarget()
 	sig := cv.spacingSignature()
-	changed := hover != cv.hover || cursor != cv.cursor || sig != cv.spacingSig
-	cv.hover, cv.cursor, cv.spacingSig = hover, cursor, sig
+	pointed := cv.pointedScreen()
+	changed := hover != cv.hover || cursor != cv.cursor || sig != cv.spacingSig || pointed != cv.pointed
+	cv.hover, cv.cursor, cv.spacingSig, cv.pointed = hover, cursor, sig, pointed
 	return changed
 }
 
@@ -58,6 +59,9 @@ func (cv *canvas) hoverTarget() (string, style.CursorShape) {
 	}
 	if cv.Tool != session.ToolSelect && cv.Tool != session.ToolScale {
 		return "", style.CursorCrosshair
+	}
+	if _, _, ok := cv.switcherAt(cv.hoverPt); ok {
+		return "", style.CursorPointer
 	}
 	switch h := cv.handleAt(cv.hoverPt); {
 	case h >= 8:

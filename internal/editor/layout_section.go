@@ -115,7 +115,9 @@ func layoutCell(key, label string, value func() string) {
 func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool) {
 	s := a.cv
 	var mode func()
-	if options := s.sizingOptions(e, property, flow); len(options) > 1 {
+	// A previewed screen's width is the width it is previewed at.
+	previewWidth := property == "width" && e.Parent == nil && s.previewed(e)
+	if options := s.sizingOptions(e, property, flow); len(options) > 1 && !previewWidth {
 		mode = func() { a.sizingSelect(e, property, label, options) }
 	}
 	if s.sizingMode(e, property) != sizeFill {
@@ -124,6 +126,7 @@ func (a *editorApp) sizeField(e *ble.Expanded, property, label string, flow bool
 	}
 	cell := inspectorCell("fill-"+property, cellHeight).Style(style.Width(0), style.Grow(1), style.Padding(0, 6, 0, 8))
 	cell.Children(func() {
+		a.overrideMark(e, property)
 		cellLabel(label)
 		ui.Text(live(func() string { return formatNumber(s.layoutNumber(a.fresh(e), property)) })).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true)).Label(label + " set by layout")
 		mode()
@@ -159,7 +162,10 @@ func (a *editorApp) autoLayoutFields(e *ble.Expanded) {
 	}
 	ui.DynamicOn(live(structure), func(st autoLayoutStructure) {
 		e := a.fresh(e)
-		components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(palette.muted))
+		ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+			a.overrideMark(e, "layout", "justifyContent", "alignItems")
+			components.Text("Auto layout").Style(style.FontSize(12), style.TextColor(palette.muted))
+		})
 		segmented("direction", st.layout, []segment{
 			{value: "none", label: "No auto layout", text: "None"},
 			{value: "vertical", label: "Vertical layout", icon: lucide.ArrowDown},
@@ -327,6 +333,7 @@ func (a *editorApp) paddingField(e *ble.Expanded, sides bool) {
 	}
 	cell := inspectorCell("padding-sides", cellHeight).Style(style.Width(0), style.Grow(1), style.Padding(0, 6, 0, 8))
 	cell.Children(func() {
+		a.overrideMark(e, "padding")
 		cellLabel("Padding")
 		ui.Spacer().Style(style.Grow(1))
 		mode()

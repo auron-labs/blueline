@@ -46,7 +46,7 @@ func (cv *canvas) setLink(e *ble.Expanded, link ble.Link) error {
 	return cv.editProps("Set link", func() {
 		data := e.Node.WithLink(link)
 		if ref, _ := e.InstanceOwner(); ref == nil && len(data) == 0 {
-			e.Node.Set("blueline", nil)
+			e.Writable().Set("blueline", nil)
 			return
 		}
 		cv.setProp(e, "blueline", data)

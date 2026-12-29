@@ -62,7 +62,7 @@ func (c *toolCall) screenshot() (any, error) {
 		region = &ble.Rect{X: r.X, Y: r.Y, W: r.Width, H: r.Height}
 	}
 	var s *session.Session
-	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
+	c.onMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (c *toolCall) screenshot() (any, error) {
 				return nil, errors.New("get_screenshot: width must be greater than 0")
 			}
 		}
-		c.env.OnMain(func() { view, err = s.ViewAt(nodeID, p.Breakpoint, width) })
+		c.onMain(func() { view, err = s.ViewAt(nodeID, p.Breakpoint, width) })
 		if err != nil {
 			return nil, fmt.Errorf("get_screenshot: %w", err)
 		}
@@ -89,12 +89,12 @@ func (c *toolCall) screenshot() (any, error) {
 	c.loadRemoteAssets(view)
 	var data []byte
 	var info map[string]any
-	c.env.OnMain(func() { data, info, err = view.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
+	c.onMain(func() { data, info, err = view.ScreenshotPNG(nodeID, p.Scale, region, p.Theme) })
 	if err != nil {
 		return nil, fmt.Errorf("get_screenshot: %w", err)
 	}
 	res := &ImageResult{Type: "image", MimeType: "image/png", Data: data, Info: info}
-	c.env.OnMain(func() { s.MarkAgent(false, nodeID) })
+	c.onMain(func() { s.MarkAgent(false, nodeID) })
 	res.Info["filePath"] = p.FilePath
 	if p.Breakpoint != "" {
 		res.Info["breakpoint"] = p.Breakpoint

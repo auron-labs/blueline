@@ -98,7 +98,7 @@ func (cv *canvas) compareStep(back int) bool {
 	default:
 		label = "Before: " + label
 	}
-	d.KeepViewThemes(cv.Doc)
+	d.KeepView(cv.Doc)
 	m := &cv.compare
 	m.back, m.label, m.before = back, label, d
 	m.laid = d.Layout(cv.Measurer())

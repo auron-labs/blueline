@@ -238,13 +238,13 @@ func (c *toolCall) exportForAgents() (any, error) {
 		return nil, fmt.Errorf("export_for_agents: %s is outside this agent's scope: write inside %s", dir, c.turn.scopeName())
 	}
 	var s *session.Session
-	c.env.OnMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
+	c.onMain(func() { s, err = c.pickOrOpen(c.turn, p.FilePath) })
 	if err != nil {
 		return nil, err
 	}
 	c.loadRemoteAssets(s)
 	var m *agentManifest
-	c.env.OnMain(func() { m, err = exportForAgents(s, p.FilePath, dir, defaultScreenshotScale) })
+	c.onMain(func() { m, err = exportForAgents(s, p.FilePath, dir, defaultScreenshotScale) })
 	if err != nil {
 		return nil, fmt.Errorf("export_for_agents: %w", err)
 	}

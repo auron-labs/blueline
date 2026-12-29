@@ -146,7 +146,7 @@ func (s *canvas) restoreVersion(data []byte) error {
 	if err != nil {
 		return err
 	}
-	version.KeepViewThemes(s.Doc)
+	version.KeepView(s.Doc)
 	s.WS.Coalesce("")
 	if err := s.WS.Edit("Restore version", func(d *ble.Document) error { d.ReplaceWith(version); return nil }); err != nil {
 		return err

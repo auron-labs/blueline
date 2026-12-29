@@ -146,7 +146,33 @@ func (h *Host) callIn(clientID, root, codeRoot, name string, payload json.RawMes
 			return nil, err
 		}
 	}
+	if !t.offUI {
+		defer h.setAsidePreviews()()
+	}
 	return t.run(c)
+}
+
+// setAsidePreviews lays every open design out as it is saved, whatever
+// breakpoint the editor is previewing, until restore is called. Tools read and
+// edit the saved design.
+func (h *Host) setAsidePreviews() (restore func()) {
+	restores := make([]func(), 0, len(h.sessions))
+	for _, s := range h.sessions {
+		restores = append(restores, s.SetAsidePreviews())
+	}
+	return func() {
+		for _, restore := range restores {
+			restore()
+		}
+	}
+}
+
+// onMain is Env.OnMain for a step of an offUI tool, with previews set aside.
+func (c *toolCall) onMain(fn func()) {
+	c.env.OnMain(func() {
+		defer c.setAsidePreviews()()
+		fn()
+	})
 }
 
 func (c *toolCall) appState() (any, error) {

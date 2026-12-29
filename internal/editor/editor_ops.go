@@ -35,6 +35,8 @@ type clipPayload struct {
 	Imports   map[string]string        `json:"imports,omitempty"`
 	Themes    map[string][]string      `json:"themes,omitempty"`
 	Directory string                   `json:"directory,omitempty"`
+	// Screens are the breakpoints of the copied screens, by screen id.
+	Screens map[string]*ble.ResponsiveScreen `json:"screens,omitempty"`
 }
 
 const clipType = "blueline-clipboard"
@@ -142,7 +144,16 @@ func (s *canvas) clipboardPayload() (clipPayload, error) {
 		}
 		p.Nodes = append(p.Nodes, raw)
 	}
-	defs, vars, imports, themes := s.Doc.ClipboardDeps(nodes)
+	for _, n := range nodes {
+		if screen := s.Doc.Responsive(n.ID); screen != nil && n.Parent() == nil {
+			if p.Screens == nil {
+				p.Screens = map[string]*ble.ResponsiveScreen{}
+			}
+			p.Screens[n.ID] = screen
+		}
+	}
+	overrides, _ := screenOverrides(p.Screens, nodes)
+	defs, vars, imports, themes := s.Doc.ClipboardDeps(slices.Concat(nodes, overrides))
 	for _, o := range defs {
 		raw, err := json.Marshal(o)
 		if err != nil {
@@ -178,10 +189,12 @@ func (s *canvas) adopt(d *ble.Document, p clipPayload, defs, nodes []*ble.Node) 
 			return err
 		}
 	}
-	notes, err := d.MergeClipDefs(defs, p.Vars, nodes, p.Imports, p.Themes, p.Directory)
+	overrides, store := screenOverrides(p.Screens, nodes)
+	notes, err := d.MergeClipDefs(defs, p.Vars, slices.Concat(nodes, overrides), p.Imports, p.Themes, p.Directory)
 	if err != nil {
 		return err
 	}
+	store()
 	for _, n := range slices.Concat(defs, nodes) {
 		s.AdoptStoredImages(d, n)
 	}
@@ -304,7 +317,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				newNodes = append(newNodes, ref)
 				continue
 			}
-			n.ReID(newID)
+			screen := ble.ReIDScreen(n, newID, p.Screens[n.ID])
 			if !replace {
 				shiftFrom(n, n, pasteOffset)
 			}
@@ -313,6 +326,11 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 				idx++
 			} else {
 				d.AddChild(parent, n)
+			}
+			// Only a screen has breakpoints, so a frame pasted into another
+			// leaves them behind.
+			if screen != nil && parent == nil && n.Type == "frame" {
+				d.SetResponsive(n.ID, screen)
 			}
 			newNodes = append(newNodes, n)
 		}
@@ -323,6 +341,7 @@ func (s *canvas) pasteRaw(raw string, replace bool) {
 		return
 	}
 	s.showError(s.SelectByID(nodeIDs(newNodes)))
+	s.sharedAcrossSizes("Added at every size", parent)
 }
 
 // alignTarget returns the selected layers an align or distribute can move and
@@ -471,6 +490,7 @@ func (s *canvas) wrapFrame() {
 		return
 	}
 	s.showError(s.SelectByID([]string{f.ID}))
+	s.sharedAcrossSizes(everySizeStatus, f.Parent())
 }
 
 func (s *canvas) setFlex(on bool) {
@@ -494,7 +514,7 @@ func (s *canvas) setFlex(on bool) {
 
 func (s *canvas) beginRotate(pt ble.Point) {
 	b, ok := s.SelBox()
-	if !ok {
+	if !ok || s.desktopOnly("rotate by dragging", s.SelectionNodes()...) {
 		return
 	}
 	g := &gesture{
