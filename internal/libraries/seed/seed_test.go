@@ -206,7 +206,7 @@ func everyComponentRendersInBothModes(t *testing.T, s Starter) {
 			}
 		}
 		out := filepath.Join(dir, mode+".png")
-		if err := s.ExportFile(out, 1); err != nil {
+		if _, err := s.ExportFile(out, 1); err != nil {
 			t.Fatal(err)
 		}
 		sheets = append(sheets, out)

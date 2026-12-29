@@ -325,7 +325,8 @@ func (c *toolCall) exportSVG() (any, error) {
 	}
 	c.loadRemoteAssets(s)
 	var data []byte
-	c.env.OnMain(func() { data, err = s.NodeSVG(p.NodeID) })
+	var unsupported []string
+	c.env.OnMain(func() { data, unsupported, err = s.NodeSVG(p.NodeID) })
 	if err != nil {
 		return nil, fmt.Errorf("export_svg: %w", err)
 	}
@@ -335,7 +336,10 @@ func (c *toolCall) exportSVG() (any, error) {
 	if err := atomicfile.WriteFile(p.OutPath, data, 0o644); err != nil {
 		return nil, fmt.Errorf("export_svg: %w", err)
 	}
-	return map[string]any{"ok": true, "filePath": p.FilePath, "nodeId": p.NodeID, "outPath": p.OutPath}, nil
+	return map[string]any{
+		"ok": true, "filePath": p.FilePath, "nodeId": p.NodeID, "outPath": p.OutPath,
+		"unsupported": append([]string{}, unsupported...),
+	}, nil
 }
 
 // withArtboardWarnings adds to an execute call's result the designs left

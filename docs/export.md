@@ -21,7 +21,13 @@ Comment pins, slot hatching and agent highlights are editor chrome. They never a
 
 Text is saved as shapes, so a wordmark looks the same on a machine without its font. It stays editable text, drawn with the viewer's own fonts, when Blueline has no font file for it: text with no font family, which uses the system font, and characters the font lacks, such as emoji.
 
-Drop shadows, inner shadows and layer blur are saved in SVG as filters. Background blur and noise are left out.
+Drop shadows, inner shadows and layer blur are saved in SVG as filters.
+
+SVG cannot hold everything the canvas shows. After such an export Blueline lists what is different and on which layers, `blueline-cli export` prints the same list, and the `export_svg` tool returns it. The list covers:
+
+- left out: noise, background blur, and shader effects and fills;
+- changed: an angular gradient is painted as its first colour, linear burn blending is not applied, a layered or blended stroke is painted as one plain colour, stroke widths that differ by side are all drawn at the widest, and an icon whose fill is not one colour is painted in another;
+- outside the file: an image given by a web address stays a link, and text without a font file is drawn with the viewer's fonts.
 
 ## Export selected layers
 

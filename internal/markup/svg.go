@@ -3,15 +3,14 @@ package markup
 // svg.go: the SVG export. Each layer becomes one shape per fill paint,
 // bottom first, then its stroke. Solid colours and linear and radial gradients
 // paint the shape itself; images and mesh gradients are embedded and clipped
-// to it. Angular gradients, which SVG has no form for, paint their first
-// stop's colour, and shader paints draw nothing, as in the HTML export.
-// Shadows and layer blur are filters (svg_effects.go). Background blur has no
-// SVG form and is left out.
+// to it. Shadows and layer blur are filters (svg_effects.go).
 //
 // It follows the painter (internal/render): a layer's opacity multiplies into
 // everything inside it, clipping holds a layer and its children to its box,
 // and rotation and flips turn both. Text is written as glyph outlines when its
-// font file is at hand.
+// font file is at hand. What it cannot hold as the canvas shows it, such as
+// noise, background blur and angular gradients, is listed with the markup
+// (svg_unsupported.go).
 
 import (
 	"blueline/internal/ble"
@@ -35,6 +34,10 @@ type svgWriter struct {
 	body   strings.Builder
 	defs   strings.Builder
 	nextID int
+	// drawing is the layer whose own paints are being written, and lost what
+	// the markup does not hold as the canvas shows it.
+	drawing *ble.Expanded
+	lost    *svgLosses
 }
 
 // svgLayer is one thing a node draws. A shape layer paints the node's own
@@ -48,9 +51,26 @@ type svgLayer struct {
 type svgShape func(attrs string) string
 
 // SVG renders src as a standalone SVG document: every selected layer (all
-// top-level layers when the selection is empty) with its children.
-func SVG(src Source) string {
-	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true)}
+// top-level layers when the selection is empty) with its children. It also
+// returns what the document does not hold as the canvas shows it, a line for
+// each kind, empty when there is nothing to say.
+func SVG(src Source) (markup string, unsupported []string) {
+	docs, unsupported := SVGs([]Source{src})
+	return docs[0], unsupported
+}
+
+// SVGs is SVG for several documents, listing what any of them does not hold
+// together.
+func SVGs(srcs []Source) (docs, unsupported []string) {
+	lost := &svgLosses{}
+	for _, src := range srcs {
+		docs = append(docs, svgDocument(src, lost))
+	}
+	return docs, lost.list()
+}
+
+func svgDocument(src Source, lost *svgLosses) string {
+	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true), lost: lost}
 	w.layers(src.Roots, 1)
 
 	origin, body := ble.Point{X: src.Box.X, Y: src.Box.Y}, w.body.String()
@@ -92,6 +112,9 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		if own == 0 {
 			shadows = nil
 		}
+		if own > 0 {
+			w.effectLosses(e, t)
+		}
 		shaped := len(shadows) > 0 && d.ShadowFollowsShape(e.Node, t)
 		// Layer blur takes in the transform, as the painter's does.
 		if sigma := render.LayerBlurSigma(d, e.Node, t); sigma > 0 {
@@ -122,6 +145,11 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 			fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><rect x=\"%g\" y=\"%g\" width=\"%g\" height=\"%g\" rx=\"%g\"/></clipPath>\n", id, r.X, r.Y, r.W, r.H, radius)
 			fmt.Fprintf(&w.body, `<g clip-path="url(#%s)">`, id)
 			groups++
+		}
+		if own > 0 {
+			w.drawing = e
+		} else {
+			w.drawing = nil
 		}
 		w.node(e, r, own)
 		if !shaped {
@@ -188,6 +216,13 @@ func (w *svgWriter) fillLayers(fills []ble.Paint, shape svgShape, r ble.Rect, t 
 	return layers
 }
 
+// lose notes a loss on the layer being written, unless it cannot be seen.
+func (w *svgWriter) lose(kind svgLoss) {
+	if w.drawing != nil {
+		w.lost.add(kind, w.drawing)
+	}
+}
+
 // draw writes layers, the last carrying the stroke.
 func (w *svgWriter) draw(layers []svgLayer, stroke string) {
 	for i, l := range layers {
@@ -201,9 +236,16 @@ func (w *svgWriter) draw(layers []svgLayer, stroke string) {
 
 // strokeAttrs are the paint and width of the node's stroke, or "" without one.
 func (w *svgWriter) strokeAttrs(n *ble.Node, t ble.Theme, opacity float64) string {
-	c, ok := topColor(ble.ResolvePaints(nil, w.src.Doc, n.Value("stroke"), t))
+	paints := ble.ResolvePaints(nil, w.src.Doc, n.Value("stroke"), t)
+	c, ok := topColor(paints)
 	if !ok {
 		return ""
+	}
+	// The painter strokes with every coloured paint; an opaque top one hides
+	// the rest.
+	coloured := slices.DeleteFunc(paints, func(p ble.Paint) bool { return !p.HasColor })
+	if top := coloured[len(coloured)-1]; top.Blend != ble.BlendModes[0] || len(coloured) > 1 && top.Color.A < 255 {
+		w.lose(lostStrokePaint)
 	}
 	attrs := fmt.Sprintf(` stroke="%s" stroke-width="%g"`, icons.CSSColor(c), w.src.Doc.StrokeWidth(n, t))
 	if opacity < 1 {
@@ -230,7 +272,15 @@ func (w *svgWriter) boxStroke(n *ble.Node, r ble.Rect, t ble.Theme, opacity floa
 	if stroke == "" {
 		return
 	}
-	inset := w.src.Doc.StrokeWidth(n, t) / 2
+	width := w.src.Doc.StrokeWidth(n, t)
+	if sides, ok := n.Value("strokeWidth").(map[string]any); ok {
+		for _, side := range []string{"top", "right", "bottom", "left"} {
+			if v, _ := ble.Number(sides[side]); v != width {
+				w.lose(lostSideWidths)
+			}
+		}
+	}
+	inset := width / 2
 	if align, _ := w.src.Doc.EvalStr(n, "strokeAlignment", t); align == "outer" {
 		inset = -inset
 	}
@@ -313,6 +363,9 @@ func fillAttrs(fill string, opacity float64) string {
 // form for.
 func (w *svgWriter) layer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, opacity float64) (svgLayer, bool) {
 	blend := cssBlendModes[p.Blend]
+	if blend == "" && p.Blend != ble.BlendModes[0] {
+		w.lose(lostBlendMode)
+	}
 	switch p.Kind {
 	case ble.SolidPaint:
 		if !p.HasColor {
@@ -324,6 +377,7 @@ func (w *svgWriter) layer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, 
 			return svgLayer{}, false
 		}
 		if p.Gradient.Type == "angular" {
+			w.lose(lostAngularGradient)
 			return shapeLayer(shape, fillAttrs(icons.CSSColor(render.UIColor(p.Stops[0].Color)), opacity), blend), true
 		}
 		return shapeLayer(shape, fillAttrs("url(#"+w.gradient(p, r)+")", opacity), blend), true
@@ -336,7 +390,7 @@ func (w *svgWriter) layer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Theme, 
 		}
 		return w.embeddedImage(shape, src, r.X, r.Y, r.W, r.H, "none", p.Opacity*opacity, blend), true
 	case ble.ShaderPaint:
-		// shader paints have no SVG form
+		w.lose(lostShaderFill)
 	}
 	return svgLayer{}, false
 }
@@ -378,6 +432,9 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Th
 	src, iw, ih, err := w.assets.imageSource(paint["url"], t)
 	if err != nil {
 		return shapeLayer(shape, fillAttrs(icons.CSSColor(render.MissingImage), opacity), blend)
+	}
+	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
+		w.lose(lostRemoteImage)
 	}
 	mode, _ := paint["mode"].(string)
 	crop := ble.ReadCrop(paint["transform"])
@@ -421,6 +478,7 @@ func (w *svgWriter) text(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	run := render.LayoutText(d, e, r)
 	shape, ok := outlinedText(run)
 	if !ok {
+		w.lose(lostFont)
 		shape = liveText(run)
 	}
 	layers := w.fillLayers(fills, shape, r, t, opacity)
@@ -531,6 +589,15 @@ func (w *svgWriter) icon(e *ble.Expanded, r ble.Rect, fills []ble.Paint, t ble.T
 	found := false
 	if ref, problem := icons.Resolve(library, name); problem == "" {
 		drawing, found = ref.Drawing()
+	}
+	// The painter draws an icon in its one plain fill colour, or the default
+	// ink.
+	painted, plain := render.EvalColor(d, n.Value("fill"), t)
+	if !plain {
+		painted = render.Ink
+	}
+	if painted != ink {
+		w.lose(lostIconFill)
 	}
 	if !found {
 		fmt.Fprintf(&w.body, `<rect x="%g" y="%g" width="%g" height="%g" fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="4 3"%s/>`,

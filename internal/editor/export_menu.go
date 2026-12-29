@@ -58,14 +58,14 @@ func (a *editorApp) exportMenu(m *ui.Menu) {
 	for _, f := range []struct{ label, def string }{
 		{"Export PNG", "export.png"}, {"Export JPEG", "export.jpg"}, {"Export WEBP", "export.webp"}, {"Export PDF", "export.pdf"},
 	} {
-		export(m, f.label, f.def, func(p string) error { return s.ExportFile(p, 2) })
+		export(m, f.label, f.def, func(p string) error { return s.reportUnsupported(s.ExportFile(p, 2)) })
 	}
-	export(m, "Export SVG", "export.svg", func(p string) error { return s.Export(p, "svg", 0) })
+	export(m, "Export SVG", "export.svg", func(p string) error { return s.reportUnsupported(s.Export(p, "svg", 0)) })
 	m.Submenu("Export HTML", func(m *ui.Menu) { a.htmlExportMenu(m) })
 	m.Separator()
 	m.Submenu("Export selection as ZIP", func(m *ui.Menu) {
 		for _, f := range []string{"png", "jpg", "webp", "svg"} {
-			export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.ExportSelectionZip(p, f, 2) })
+			export(m, "Each layer as "+strings.ToUpper(f), "export.zip", func(p string) error { return s.reportUnsupported(s.ExportSelectionZip(p, f, 2)) })
 		}
 	})
 	export(m, "Export selection as PDF", "export.pdf", func(p string) error { return s.ExportSelectionPDF(p, 2) })

@@ -50,7 +50,7 @@ Deliver each on its own named artboard:
 
 ## Hand over
 
-- `export_svg {filePath, nodeId, outPath}` writes one artboard into the project.
+- `export_svg {filePath, nodeId, outPath}` writes one artboard into the project. Read `unsupported` in its result: SVG holds no `noise`, background blur, shader paints or angular gradients. Redraw what matters with shapes and linear or radial gradients, or tell the person what the file lacks.
 - `place_art {filePath, art, artboard, width}` puts it in a design as live artwork. Recolour one instance with `doc.override` on its layers, and leave the artboard as it is.
 - `save` the art file and every design you changed.
 - A design that places an artboard will not open without it. Before removing an artboard, look through the designs `list_designs` lists for instances of it and remove them first, or leave the artboard.

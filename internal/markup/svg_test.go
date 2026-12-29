@@ -7,13 +7,14 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func exportedSVG(t *testing.T, src Source) string {
 	t.Helper()
-	data := SVG(src)
+	data, _ := SVG(src)
 	dec := xml.NewDecoder(strings.NewReader(data))
 	for {
 		if _, err := dec.Token(); errors.Is(err, io.EOF) {
@@ -147,5 +148,34 @@ func TestSVGExportWritesShadows(t *testing.T) {
 	}
 	if !regexp.MustCompile(`<g clip-path="url\(#clip\d+\)"><path fill-rule="evenodd" d="[^"]+" fill="#000000" filter="url\(#filter\d+\)"/></g>`).MatchString(svg) {
 		t.Errorf("the rectangle has no box shadow:\n%s", svg)
+	}
+}
+
+func TestSVGExportReportsWhatItDoesNotHold(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+ {"type":"rectangle","id":"a","name":"Cat body","x":0,"y":0,"width":40,"height":40,"fill":"#112233","effect":{"type":"noise"}},
+ {"type":"ellipse","id":"b","name":"Left ear","x":50,"y":0,"width":40,"height":40,"fill":"#112233","effect":[{"type":"noise"},{"type":"background_blur","radius":8}]},
+ {"type":"ellipse","id":"c","name":"Right ear","x":100,"y":0,"width":40,"height":40,"effect":{"type":"noise"}},
+ {"type":"ellipse","id":"d","name":"Paw","x":150,"y":0,"width":40,"height":40,"effect":{"type":"noise"}},
+ {"type":"rectangle","id":"e","name":"Sun","x":0,"y":50,"width":40,"height":40,"fill":{"type":"gradient","gradientType":"angular","colors":[{"color":"#FF0000","position":0},{"color":"#0000FF","position":1}]}},
+ {"type":"rectangle","id":"f","name":"Rule","x":50,"y":50,"width":40,"height":40,"stroke":"#000000","strokeWidth":{"top":2}},
+ {"type":"rectangle","id":"g","name":"Unseen","x":100,"y":50,"width":40,"height":40,"enabled":false,"effect":{"type":"noise"}}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unsupported := SVG(sourceOf(doc))
+	want := []string{
+		"noise left out on Cat body, Left ear and 2 more",
+		"background blur left out on Left ear",
+		"angular gradient painted as its first colour on Sun",
+		"stroke drawn at its widest on every side of Rule",
+	}
+	if !slices.Equal(unsupported, want) {
+		t.Errorf("unsupported = %q, want %q", unsupported, want)
+	}
+
+	src, _ := htmlSource(t)
+	if _, unsupported := SVG(src); len(unsupported) != 0 {
+		t.Errorf("a design SVG holds whole reports %q", unsupported)
 	}
 }

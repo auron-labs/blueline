@@ -79,7 +79,7 @@ func exportForAgents(s *session.Session, design, dir string, scale float64) (*ag
 	taken := map[string]bool{}
 	for i, e := range frames {
 		image := session.UniqueFileName(fmt.Sprintf("%02d-%s", i+1, e.Name()), ".png", taken)
-		data, err := s.LayerBytes(e, "png", scale)
+		data, _, err := s.LayerBytes(e, "png", scale)
 		if err != nil {
 			return nil, err
 		}

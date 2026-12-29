@@ -117,7 +117,16 @@ func exportFileName(sel []*ble.Expanded, format string) string {
 
 // exportDesign writes the whole design to path, with nothing selected.
 func (s *canvas) exportDesign(path, format string, scale float64) error {
-	return s.Export(path, exportExtensions[format], scale)
+	return s.reportUnsupported(s.Export(path, exportExtensions[format], scale))
+}
+
+// reportUnsupported shows what an SVG export does not hold as the canvas shows
+// it, as a lossy import is shown, and passes err on.
+func (s *canvas) reportUnsupported(unsupported []string, err error) error {
+	if err == nil && len(unsupported) > 0 {
+		s.Status = "Exported, but the SVG differs: " + strings.Join(unsupported, "; ")
+	}
+	return err
 }
 
 // exportSelected writes the selection to path: one file for a single layer,
@@ -132,16 +141,16 @@ func (s *canvas) exportSelected(path, format string, scale float64) error {
 	case ext == "pdf":
 		return s.ExportSelectionPDF(path, scale)
 	case len(layers) > 1:
-		return s.ExportSelectionZip(path, ext, scale)
+		return s.reportUnsupported(s.ExportSelectionZip(path, ext, scale))
 	}
 	// The layer alone, as in a ZIP: not what its box covers on the canvas,
 	// which for a nested layer includes the screen behind it.
-	data, err := s.LayerBytes(layers[0], ext, scale)
+	data, unsupported, err := s.LayerBytes(layers[0], ext, scale)
 	if err != nil {
 		return err
 	}
 	if err := atomicfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write export file: %w", err)
 	}
-	return nil
+	return s.reportUnsupported(unsupported, nil)
 }

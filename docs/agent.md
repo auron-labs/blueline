@@ -234,7 +234,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `create_art {name, designSystem?}` | Creates an [art file](art.md) with one empty artboard. |
 | `import_svg {filePath, svg \| svgFile, name?, parentId?, x?, y?}` | Adds SVG markup as editable layers and reports what it could not show. In an Agent panel turn, `svgFile` must be inside the project. |
 | `place_art {filePath, art, artboard, parentId?, x?, y?, width?, height?}` | Places an artboard in a design as linked artwork. |
-| `export_svg {filePath, nodeId, outPath}` | Writes one layer or artboard as SVG. In an Agent panel turn, `outPath` must be inside the project. |
+| `export_svg {filePath, nodeId, outPath}` | Writes one layer or artboard as SVG and reports what SVG could not hold. In an Agent panel turn, `outPath` must be inside the project. |
 | `import_tokens` | Imports token JSON. |
 | `export_tokens` | Exports token JSON. |
 | `import_css_variables` | Imports CSS custom properties the agent read from the project, with dark and light selectors as modes. |

@@ -72,7 +72,7 @@ func TestLargeExportMatchesWholePicture(t *testing.T) {
 			}
 
 			file := filepath.Join(t.TempDir(), "page.jpg")
-			if err := s.ExportFile(file, 2); err != nil {
+			if _, err := s.ExportFile(file, 2); err != nil {
 				t.Fatal(err)
 			}
 			data, err = os.ReadFile(file)
@@ -135,7 +135,7 @@ func TestSlidesExportEachFrame(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, err := s.LayerBytes(s.FindPath(fmt.Sprintf("f%d", i)), "png", 2)
+		data, _, err := s.LayerBytes(s.FindPath(fmt.Sprintf("f%d", i)), "png", 2)
 		if err != nil {
 			t.Fatal(err)
 		}

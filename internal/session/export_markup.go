@@ -21,26 +21,28 @@ func (s *Session) markupSource(box ble.Rect, roots []*ble.Expanded) markup.Sourc
 // NodeSVG is one layer and what it holds as an SVG document whose viewBox is
 // the layer's box at 0 0, or for a turned or flipped layer the box of what it
 // draws, widened to hold any drop shadow or layer blur. nodeID may be
-// "instanceId/path".
-func (s *Session) NodeSVG(nodeID string) ([]byte, error) {
+// "instanceId/path". It also returns what the document does not hold as the
+// canvas shows it (markup.SVG).
+func (s *Session) NodeSVG(nodeID string) (data []byte, unsupported []string, err error) {
 	e := s.Layout().Find(nodeID)
 	if e == nil {
-		return nil, fmt.Errorf("no node %q; for a node inside an instance use \"instanceId/path\"", nodeID)
+		return nil, nil, fmt.Errorf("no node %q; for a node inside an instance use \"instanceId/path\"", nodeID)
 	}
 	box := s.Layout().Boxes.At(e)
 	if box.W <= 0 || box.H <= 0 {
-		return nil, fmt.Errorf("node %q has no size to export", nodeID)
+		return nil, nil, fmt.Errorf("node %q has no size to export", nodeID)
 	}
 	if !s.Doc.NodeTransform(e, box, s.Doc.ThemeAt(e)).Identity() {
 		box = s.drawnBounds(e)
 		if box.W <= 0 || box.H <= 0 {
-			return nil, fmt.Errorf("node %q draws nothing to export", nodeID)
+			return nil, nil, fmt.Errorf("node %q draws nothing to export", nodeID)
 		}
 	}
 	box = s.shadowedBox(e, box)
 	src := s.markupSource(box, []*ble.Expanded{e})
 	src.AtOrigin = true
-	return []byte(markup.SVG(src)), nil
+	svg, unsupported := markup.SVG(src)
+	return []byte(svg), unsupported, nil
 }
 
 // shadowedBox is box, what an SVG of e would show without effects, widened to

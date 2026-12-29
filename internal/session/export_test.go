@@ -26,7 +26,7 @@ func TestExportSVGLeavesOutUnselectedLayersInTheBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "out.svg")
-	if err := s.Export(path, "svg", 0); err != nil {
+	if _, err := s.Export(path, "svg", 0); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -70,7 +70,7 @@ func TestNodeSVGOfATurnedLayerShowsAllOfIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := New(doc).NodeSVG("bar")
+	data, _, err := New(doc).NodeSVG("bar")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestTurnedFramesClipToTheirTurnedBox(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "out.png")
-	if err := New(doc).Export(path, "png", 1); err != nil {
+	if _, err := New(doc).Export(path, "png", 1); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)
@@ -104,7 +104,7 @@ func TestTurnedFramesClipToTheirTurnedBox(t *testing.T) {
 	if r, g, _, _ := img.At(100, 120).RGBA(); r != 0 || g != 0xffff {
 		t.Errorf("pixel = %v", img.At(100, 120))
 	}
-	data, err := New(doc).NodeSVG("turned")
+	data, _, err := New(doc).NodeSVG("turned")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestExportSelectionOfOverlappingShadowedLayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "out.zip")
-	if err := s.ExportSelectionZip(path, "png", 1); err != nil {
+	if _, err := s.ExportSelectionZip(path, "png", 1); err != nil {
 		t.Fatal(err)
 	}
 	archive, err := zip.OpenReader(path)
@@ -207,7 +207,7 @@ func TestExportSelectionOfOverlappingShadowedLayers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		alone, err := s.LayerBytes(layers[i], "png", 1)
+		alone, _, err := s.LayerBytes(layers[i], "png", 1)
 		if err != nil {
 			t.Fatal(err)
 		}

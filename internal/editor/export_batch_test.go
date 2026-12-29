@@ -90,7 +90,7 @@ func TestExportWEBPDecodesToTheRenderedSelection(t *testing.T) {
 	s, dir := batchSession(t)
 	s.Sel = []string{"a"}
 	out := filepath.Join(dir, "card.webp")
-	if err := s.ExportFile(out, 2); err != nil {
+	if _, err := s.ExportFile(out, 2); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(out)
@@ -114,7 +114,7 @@ func TestExportSelectionZipNamesLayersUniquely(t *testing.T) {
 	s, dir := batchSession(t)
 	s.Sel = []string{"b", "a", "c"}
 	out := filepath.Join(dir, "layers.zip")
-	if err := s.ExportSelectionZip(out, "webp", 1); err != nil {
+	if _, err := s.ExportSelectionZip(out, "webp", 1); err != nil {
 		t.Fatal(err)
 	}
 	zr, err := zip.OpenReader(out)
@@ -149,7 +149,7 @@ func TestExportSelectionZipSVGAndPNG(t *testing.T) {
 		"png": func(b []byte) bool { _, err := png.Decode(bytes.NewReader(b)); return err == nil },
 	} {
 		out := filepath.Join(dir, format+".zip")
-		if err := s.ExportSelectionZip(out, format, 1); err != nil {
+		if _, err := s.ExportSelectionZip(out, format, 1); err != nil {
 			t.Fatal(err)
 		}
 		zr, err := zip.OpenReader(out)
@@ -199,7 +199,7 @@ func TestExportSlidesPDFUsesFrameSizes(t *testing.T) {
 func TestExportPDFOfTheWholeDocumentIsOnePage(t *testing.T) {
 	s, dir := batchSession(t)
 	out := filepath.Join(dir, "doc.pdf")
-	if err := s.ExportFile(out, 1); err != nil {
+	if _, err := s.ExportFile(out, 1); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(out)
@@ -210,7 +210,7 @@ func TestExportPDFOfTheWholeDocumentIsOnePage(t *testing.T) {
 
 func TestBatchExportsRejectEmptyInput(t *testing.T) {
 	s, dir := batchSession(t)
-	if err := s.ExportSelectionZip(filepath.Join(dir, "x.zip"), "png", 1); err == nil {
+	if _, err := s.ExportSelectionZip(filepath.Join(dir, "x.zip"), "png", 1); err == nil {
 		t.Error("zip with no selection should fail")
 	}
 	if err := s.ExportSelectionPDF(filepath.Join(dir, "x.pdf"), 1); err == nil {

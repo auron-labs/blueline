@@ -5,8 +5,10 @@ import (
 	"blueline/internal/designfile"
 	"blueline/internal/session"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,6 +72,26 @@ func TestSVGFilesStayInsideAnAgentTurnsProject(t *testing.T) {
 	}
 	if data, err := os.ReadFile(inside); err != nil || !strings.Contains(string(data), `viewBox="0 0 24 24"`) {
 		t.Errorf("artboard export: %v %s", err, data)
+	}
+	// The result says what the file does not hold, and nothing when it holds all.
+	unsupported := func() []string {
+		t.Helper()
+		result, err := call("export_svg", map[string]any{"filePath": art, "nodeId": imported["nodeId"], "outPath": inside})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, _ := result["unsupported"].([]string)
+		return list
+	}
+	if got := unsupported(); len(got) != 0 {
+		t.Errorf("unsupported = %q", got)
+	}
+	grain := fmt.Sprintf(`doc.set(%[1]q, "name", "Mark"); doc.set(%[1]q, "effect", {type: "noise"})`, imported["nodeId"])
+	if _, err := call("execute", map[string]any{"filePath": art, "input": grain}); err != nil {
+		t.Fatal(err)
+	}
+	if got := unsupported(); !slices.Equal(got, []string{"noise left out on Mark"}) {
+		t.Errorf("unsupported = %q", got)
 	}
 }
 

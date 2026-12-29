@@ -913,7 +913,7 @@
    "readOnlyHint": false,
    "title": "Export layer as SVG"
   },
-  "description": "Write one layer of a design or art file, with everything in it, as an SVG file whose viewBox is the layer's own box at 0 0. An artboard id exports that artwork. Writes to outPath, which an agent turn must keep inside its project, or its design's folder outside a project. An existing file is overwritten. A file that is not open is opened first; it is not changed.",
+  "description": "Write one layer of a design or art file, with everything in it, as an SVG file whose viewBox is the layer's own box at 0 0. An artboard id exports that artwork. Returns unsupported: what the file does not hold as the canvas shows it, such as noise, background blur and angular gradients, with the layers concerned; empty when it holds everything. Writes to outPath, which an agent turn must keep inside its project, or its design's folder outside a project. An existing file is overwritten. A file that is not open is opened first; it is not changed.",
   "inputSchema": {
    "type": "object",
    "properties": {
