@@ -69,6 +69,7 @@ const secondaryClickTolerance = 3
 // over empty canvas.
 func (a *editorApp) openCanvasMenu(pt ble.Point) {
 	s := a.cv
+	s.actAt(s.toDoc(pt))
 	e := s.hit(s.toDoc(pt))
 	if e == nil {
 		return

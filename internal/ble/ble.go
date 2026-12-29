@@ -392,6 +392,9 @@ type Document struct {
 	// its id, with the breakpoints that apply there. Like ThemeOverride it is
 	// how the design is being looked at; see ShowScreen.
 	FrameViewports map[string]Viewport `json:"-"`
+	// heldRows is where the copies of screens shown at all their sizes stay
+	// for now, by screen id; see HoldRows.
+	heldRows map[string][]Point
 }
 
 // ReplaceWith swaps the document's content for other's, keeping this

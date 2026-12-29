@@ -30,6 +30,7 @@ func (s *Session) Slides() []*ble.Expanded {
 // ExportSlides renders every top-level frame at scale into one ZIP of
 // frame-named PNGs.
 func (s *Session) ExportSlides(path string, scale float64) error {
+	s = s.forExport()
 	sl := s.Slides()
 	if len(sl) == 0 {
 		return errors.New("no slides to export")

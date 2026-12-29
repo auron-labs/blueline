@@ -87,6 +87,7 @@ func (s *Session) drawnBounds(e *ble.Expanded) ble.Rect {
 // buildMarkup renders the selection (the whole design when nothing is
 // selected) into the files for opts.
 func (s *Session) buildMarkup(opts markup.Options) (*markup.Result, error) {
+	s = s.forExport()
 	box := s.exportBox()
 	return markup.Build(s.markupSource(box, s.selectionRoots()), opts)
 }

@@ -68,9 +68,9 @@ Resolution never rewrites layers. Overrides hold token references like any prope
 
 ## In the editor
 
-A screen with breakpoints has a switcher above it while it is pointed at or selected. Each screen is previewed on its own; the preview is not saved in the design and is not an undo step. With a screen selected, the Responsive section adds, edits and removes its breakpoints.
+A screen with breakpoints has a switcher above it while it is pointed at or selected: Desktop, each breakpoint, or All. Each screen is previewed on its own; the preview is not saved in the design and is not an undo step. With a screen selected, the Responsive section adds, edits and removes its breakpoints.
 
-While a screen shows a breakpoint:
+While a screen shows a breakpoint, or you are editing its copy under All:
 
 - Changes to the properties above, in the inspector or on the canvas, are written as that breakpoint's overrides. The inspector marks what the breakpoint overrides and resets it.
 - Other properties, such as text and fills, are shared by every width.
@@ -78,7 +78,16 @@ While a screen shows a breakpoint:
 - Rotating by dragging, scaling, editing path points and combining shapes are done on the desktop design.
 - Dragging the screen's side or corner handle changes the width it is previewed at, going through the breakpoints as it does. The design's width does not change. Its top or bottom handle overrides the height.
 
-Agent tools and exports of the saved file see the design as saved, whatever the editor previews. Exports made from the editor show what is on the canvas.
+### All sizes
+
+All shows Desktop and every breakpoint side by side, widest first, each named. The desktop design stays where the screen sits and the others stand to its right, or in the nearest free space below or further right. No other screen moves.
+
+- Each copy is the same screen. Select, move, resize, reorder, hide or edit text in any of them.
+- The copy you act in is the size being edited: in Mobile a change writes Mobile's overrides, in Desktop it changes the desktop design. Text, fills and layer changes show in every copy.
+- Only that copy has handles, and the inspector shows its values. The selected layer is outlined lightly in the others; clicking it there switches sizes and keeps it selected.
+- A breakpoint's copy keeps its preview width, so the screen has only top and bottom handles there. The desktop copy's handles resize the design. Choose a breakpoint on its own to try other widths.
+
+Agent tools and exports of the saved file see the design as saved, whatever the editor previews. Exports made from the editor show what is on the canvas; under All they show each screen once, where it sits, at the size being edited.
 
 ## Render a width
 

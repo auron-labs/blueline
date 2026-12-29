@@ -87,7 +87,7 @@ func missingFiles(d *ble.Document, deps []dependency, c *render.ImageCache) []st
 func (s *canvas) missingDependencies() []string {
 	laid := s.layout()
 	if !s.depsSet || s.depsGen != s.LayoutGen() {
-		s.deps, s.depsGen, s.depsSet = dependenciesOf(s.Doc, laid.Roots), s.LayoutGen(), true
+		s.deps, s.depsGen, s.depsSet = dependenciesOf(s.Doc, laid.Shown()), s.LayoutGen(), true
 	}
 	return missingFiles(s.Doc, s.deps, s.Images())
 }

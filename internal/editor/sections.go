@@ -152,7 +152,9 @@ func (cv *canvas) rejoinSections(g *gesture) {
 		if _, moved := g.basePos[id]; !moved || e.Parent != nil {
 			continue
 		}
-		b := laid.Boxes.At(e)
+		// Where the screen itself is, whichever of its copies was dragged.
+		b, shift := laid.Boxes.At(e), e.Shift()
+		b.X, b.Y = b.X-shift.X, b.Y-shift.Y
 		var target *ble.Node
 		for _, s := range sections {
 			if !s.SectionBox().Contains(b.Centre()) {

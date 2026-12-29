@@ -368,6 +368,11 @@ type Expanded struct {
 	// it takes no space.
 	collapsed bool
 
+	// Set on the root of a copy of a screen shown at all its sizes: the
+	// breakpoint it is at, and how far it stands from the screen.
+	copyOf string
+	shift  Point
+
 	// Set by a layout: the slash-joined ids from the top, the top-level node
 	// it is in and its box. index is its place in the layout's states.
 	path  string

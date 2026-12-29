@@ -1,7 +1,8 @@
 package editor
 
 // The switcher above a screen with breakpoints, showing which size it is
-// previewed at. It shows while the screen is pointed at or holds the selection.
+// previewed at, or that all of them are side by side. It shows while the screen
+// is pointed at or holds the selection.
 
 import (
 	"blueline/internal/ble"
@@ -33,6 +34,7 @@ type breakpointSwitcher struct {
 
 type switcherSegment struct {
 	breakpoint string // "" for the desktop design
+	all        bool   // every size side by side
 	label      string
 	width      float32 // of the label
 	at         ui.Rect
@@ -48,6 +50,11 @@ func breakpointLabel(b ble.Breakpoint) string {
 func (cv *canvas) switcher(e *ble.Expanded) (breakpointSwitcher, bool) {
 	id := e.Node.ID
 	breakpoints := cv.Doc.Breakpoints(id)
+	// It stands above the screen itself, whichever copy is edited.
+	copies := cv.layout().Copies(id)
+	if copies != nil {
+		e = copies[0]
+	}
 	b, ok := cv.layout().Boxes.Get(e)
 	if len(breakpoints) == 0 || !ok {
 		return breakpointSwitcher{}, false
@@ -59,10 +66,12 @@ func (cv *canvas) switcher(e *ble.Expanded) (breakpointSwitcher, bool) {
 	}
 	s := breakpointSwitcher{screen: id}
 	active, _ := cv.Doc.ActiveBreakpoint(id)
-	s.segments = append(s.segments, switcherSegment{label: "Desktop", active: active.ID == ""})
+	all := copies != nil
+	s.segments = append(s.segments, switcherSegment{label: "Desktop", active: !all && active.ID == ""})
 	for _, bp := range breakpoints {
-		s.segments = append(s.segments, switcherSegment{breakpoint: bp.ID, label: breakpointLabel(bp), active: active.ID == bp.ID})
+		s.segments = append(s.segments, switcherSegment{breakpoint: bp.ID, label: breakpointLabel(bp), active: !all && active.ID == bp.ID})
 	}
+	s.segments = append(s.segments, switcherSegment{all: true, label: "All", active: all})
 	x, y := float32(bounds.X)+1, top-switcherRise
 	for i := range s.segments {
 		seg := &s.segments[i]
@@ -72,6 +81,11 @@ func (cv *canvas) switcher(e *ble.Expanded) (breakpointSwitcher, bool) {
 	}
 	s.box = ui.Rect{X: float32(bounds.X), Y: y, W: x + 1 - float32(bounds.X), H: switcherHeight}
 	s.reach = ble.Rect{X: bounds.X, Y: float64(y), W: float64(s.box.W), H: float64(top - y)}
+	// Over the names of the copies on the way to it, too.
+	for _, c := range copies {
+		at := cv.screenRect(cv.layout().Boxes.At(c))
+		s.reach.W = max(s.reach.W, at.X+at.W-s.reach.X)
+	}
 	return s, true
 }
 
@@ -99,16 +113,16 @@ func (cv *canvas) switchers() []breakpointSwitcher {
 	return out
 }
 
-// switcherAt is the screen and breakpoint of the segment at the screen point pt.
-func (cv *canvas) switcherAt(pt ble.Point) (screen, breakpoint string, ok bool) {
+// switcherAt is the screen and segment of a switcher at the screen point pt.
+func (cv *canvas) switcherAt(pt ble.Point) (screen string, segment switcherSegment, ok bool) {
 	for _, s := range slices.Backward(cv.switchers()) {
 		for _, seg := range s.segments {
 			if bleRect(seg.at).Contains(pt) {
-				return s.screen, seg.breakpoint, true
+				return s.screen, seg, true
 			}
 		}
 	}
-	return "", "", false
+	return "", switcherSegment{}, false
 }
 
 // pointedScreen is the top-level layer under the pointer, or whose switcher or

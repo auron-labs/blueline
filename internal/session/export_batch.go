@@ -22,6 +22,7 @@ import (
 // into a ZIP. format is png, jpg, jpeg, webp or svg. For svg it returns what
 // the files do not hold as the canvas shows it (markup.SVG).
 func (s *Session) ExportSelectionZip(path, format string, scale float64) (unsupported []string, err error) {
+	s = s.forExport()
 	layers, err := s.SelectedLayers()
 	if err != nil {
 		return nil, err
@@ -78,6 +79,7 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) (unsupp
 // ExportSelectionPDF writes one PDF page per selected layer, in selection
 // order, to path. It fails when nothing exportable is selected.
 func (s *Session) ExportSelectionPDF(path string, scale float64) error {
+	s = s.forExport()
 	layers, err := s.SelectedLayers()
 	if err != nil {
 		return err
@@ -88,6 +90,7 @@ func (s *Session) ExportSelectionPDF(path string, scale float64) error {
 // ExportSlidesPDF writes one PDF page per slide frame, in slide order, to
 // path.
 func (s *Session) ExportSlidesPDF(path string, scale float64) error {
+	s = s.forExport()
 	slides := s.Slides()
 	if len(slides) == 0 {
 		return errors.New("no slides to export")
