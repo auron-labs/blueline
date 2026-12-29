@@ -351,8 +351,11 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 		return int(f), nil
 	}
 
+	installResponsiveHelpers(doc, d, note)
+
 	// applyTextStyle(id, name) binds a text node to a text style's tokens.
-	// opts.fill === false leaves the node's own fill alone.
+	// opts.fill === false leaves the node's own fill alone. opts.breakpoint
+	// overrides the node's typography at that breakpoint instead.
 	doc["applyTextStyle"] = func(id, name string, opts ...map[string]any) ([]string, error) {
 		n, err := mustFind(id)
 		if err != nil {
@@ -365,13 +368,22 @@ func installDocHelpers(doc map[string]any, complete *specCompleter, meas ble.Mea
 		if err != nil {
 			return nil, err
 		}
-		if len(opts) > 0 && opts[0]["fill"] == false {
+		breakpoint, err := breakpointOption(opts, "fill")
+		if err != nil {
+			return nil, fmt.Errorf("doc.applyTextStyle: %w", err)
+		}
+		// Colour is not a property a breakpoint overrides.
+		if breakpoint != "" || len(opts) > 0 && opts[0]["fill"] == false {
 			style = maps.Clone(style)
 			delete(style, "fill")
 		}
 		applied := slices.Sorted(maps.Keys(style))
 		for _, property := range applied {
-			n.Set(property, style[property])
+			if breakpoint == "" {
+				n.Set(property, style[property])
+			} else if err := d.SetBreakpointOverride(id, breakpoint, property, style[property]); err != nil {
+				return nil, err
+			}
 		}
 		note(true, id)
 		return applied, nil

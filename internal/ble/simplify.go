@@ -18,8 +18,10 @@ import (
 //
 // Only layers with generated ids such as frame-3 are removed, since a chosen
 // id says someone meant the layer to be there. Components and what is inside
-// them, instances, script layers, and layers with comments or metadata are
-// kept. Implementation links are on top-level layers and components, and
+// them, instances, script layers, and layers with comments, metadata or
+// breakpoint overrides are kept, and in a screen with breakpoints the boxes are
+// checked at each breakpoint's preview size too.
+// Implementation links are on top-level layers and components, and
 // override keys on components' contents, so neither can name a removed layer.
 func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 	for p := root; p != nil; p = p.parent {
@@ -39,11 +41,16 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 		}
 	}
 	layer := root.layer()
-	saved, frames := d.ThemeOverride, d.FrameThemes
+	for _, b := range d.Breakpoints(layer.ID) {
+		for id := range b.Overrides {
+			keep[id] = true
+		}
+	}
+	saved, frames, viewports := d.ThemeOverride, d.FrameThemes, d.FrameViewports
 	// A frame pinned to one mode would go unchecked in the others.
 	d.FrameThemes = nil
-	defer func() { d.ThemeOverride, d.FrameThemes = saved, frames }()
-	themes := d.modeThemes()
+	defer func() { d.ThemeOverride, d.FrameThemes, d.FrameViewports = saved, frames, viewports }()
+	looks := d.screenLooks(layer.ID)
 	var want []map[*Node]Rect
 
 	removed := []string{}
@@ -69,17 +76,17 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			return
 		}
 		if want == nil {
-			want = make([]map[*Node]Rect, len(themes))
-			for i, t := range themes {
-				d.ThemeOverride = t
+			want = make([]map[*Node]Rect, len(looks))
+			for i, l := range looks {
+				d.ThemeOverride, d.FrameViewports = l.theme, l.viewports
 				ctx, e := d.layoutAlone(layer, meas)
 				ctx.placeTop(e)
 				want[i] = localBoxes(e)
 			}
 		}
-		natural := make([]Rect, len(themes))
-		for i, t := range themes {
-			d.ThemeOverride = t
+		natural := make([]Rect, len(looks))
+		for i, l := range looks {
+			d.ThemeOverride, d.FrameViewports = l.theme, l.viewports
 			ctx, e := d.layoutAlone(p, meas)
 			natural[i] = ctx.natural(e)
 		}
@@ -89,7 +96,7 @@ func (d *Document) Simplify(root *Node, meas Measurer) ([]string, error) {
 			for i, c := range batch {
 				restores[i] = d.dissolve(c)
 			}
-			if d.layoutKept(p, meas, themes, natural, want) {
+			if d.layoutKept(p, meas, looks, natural, want) {
 				for _, c := range batch {
 					removed = append(removed, c.ID)
 				}
@@ -156,6 +163,26 @@ func paintsNothing(n *Node) bool {
 	return true
 }
 
+// look is a mode selection and screen size that layers are drawn in.
+type look struct {
+	theme     Theme
+	viewports map[string]Viewport
+}
+
+// screenLooks are the modes of modeThemes at the screen's own size, then the
+// current modes at each of its breakpoints.
+func (d *Document) screenLooks(screenID string) []look {
+	themes := d.modeThemes()
+	looks := make([]look, 0, len(themes))
+	for _, t := range themes {
+		looks = append(looks, look{theme: t})
+	}
+	for _, b := range d.Breakpoints(screenID) {
+		looks = append(looks, look{themes[0], map[string]Viewport{screenID: {Width: b.PreviewWidth, Height: b.PreviewHeight}}})
+	}
+	return looks
+}
+
 // modeThemes is the current theme selection, then that selection with each
 // other mode of each axis.
 func (d *Document) modeThemes() []Theme {
@@ -209,17 +236,17 @@ func localBoxes(e *Expanded) map[*Node]Rect {
 }
 
 // layoutKept reports whether, after a removal from parent, every layer keeps
-// the box want holds for it in each of themes. Layout outside parent reads it
+// the box want holds for it in each of looks. Layout outside parent reads it
 // only through its own properties and its natural size, so when that size is
 // still natural, laying out parent's subtree alone in its old box is enough.
 // Sizes are summed in whatever order the tree gives, so they are compared to
 // within a thousandth of a pixel.
-func (d *Document) layoutKept(parent *Node, meas Measurer, themes []Theme, natural []Rect, want []map[*Node]Rect) bool {
+func (d *Document) layoutKept(parent *Node, meas Measurer, looks []look, natural []Rect, want []map[*Node]Rect) bool {
 	same := func(a, b Rect) bool {
 		return math.Abs(a.X-b.X) < 1e-3 && math.Abs(a.Y-b.Y) < 1e-3 && math.Abs(a.W-b.W) < 1e-3 && math.Abs(a.H-b.H) < 1e-3
 	}
-	for i, t := range themes {
-		d.ThemeOverride = t
+	for i, l := range looks {
+		d.ThemeOverride, d.FrameViewports = l.theme, l.viewports
 		ctx, e := d.layoutAlone(parent, meas)
 		if !same(ctx.natural(e), natural[i]) {
 			return false

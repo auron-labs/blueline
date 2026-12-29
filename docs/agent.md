@@ -241,7 +241,7 @@ How they are delivered: ACP agents receive the tools as a stdio MCP server, `blu
 | `execute` | Edits a design with the JavaScript API. |
 | `define_helpers {name, source}` | Defines JavaScript that runs before each later `execute` call in the same agent session. |
 | `check_design` | Finds values that should be bound to the system, repeated subtrees that may deserve components, fonts that fell back, placeholder copy, picture slots still to fill, and visual patterns to review in context (marked `advisory`). Keep style choices that serve the design. Values the person chose to keep as is are left out. `nodeIds` limits it to those nodes and their descendants (a section covers its screens). `counts` gives the totals by kind; `findings` lists at most 50, defects first. `bind: true` connects literals to their suggested tokens first. Component conversion remains manual. |
-| `get_screenshot` | Returns an image of the design or a layer. |
+| `get_screenshot` | Returns an image of the design or a layer, or of a [screen at a breakpoint or width](responsive.md). |
 | `browser` | Loads a page in the browser pane and works with it. Actions are listed below. |
 | `write_project_file {path, content}` | Writes a script (`scripts/**/*.ts`) or data file (`data/**/*.json`) in the project's `.blueline` folder, checks it first and reports the script nodes that use it. |
 | `delete_project_file {path}` | Deletes one of those files. |

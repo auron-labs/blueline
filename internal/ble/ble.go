@@ -388,6 +388,10 @@ type Document struct {
 	// Like ThemeOverride it is how the design is being looked at, not part of
 	// it, and it wins over the layer's own `theme` property.
 	FrameThemes map[string]Theme `json:"-"`
+	// FrameViewports is the size a screen is shown at instead of its own, by
+	// its id, with the breakpoints that apply there. Like ThemeOverride it is
+	// how the design is being looked at; see ShowScreen.
+	FrameViewports map[string]Viewport `json:"-"`
 }
 
 // ReplaceWith swaps the document's content for other's, keeping this
@@ -403,6 +407,7 @@ func (d *Document) ReplaceWith(other *Document) {
 	d.source, d.hasSource = other.source, other.hasSource
 	d.dir, d.libs, d.libErrs = other.dir, other.libs, other.libErrs
 	d.ThemeOverride, d.FrameThemes = other.ThemeOverride, other.FrameThemes
+	d.FrameViewports = other.FrameViewports
 	d.touch()
 	d.attach()
 	d.changes = changes{all: true, rec: rec}
@@ -1393,6 +1398,8 @@ func (d *Document) Clone() *Document {
 		Variables:     map[string]*Variable{},
 		Blueline:      d.Blueline.Clone(),
 		ThemeOverride: maps.Clone(d.ThemeOverride),
+
+		FrameViewports: maps.Clone(d.FrameViewports),
 	}
 	for id, theme := range d.FrameThemes {
 		c.SetFrameTheme(id, theme)

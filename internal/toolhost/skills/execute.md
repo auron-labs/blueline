@@ -24,7 +24,7 @@ Methods for reading, building and rearranging. The others are in `restructure.md
 
 - `doc.create(type, props, [parentId])` returns the new node id. It throws when `type` or `props` is missing or invalid, or when the parent id does not exist.
 - `doc.createTree(parentId | null, spec)` builds a whole subtree in one call. `spec` is `{type, ...props, children: [spec]}`; child `x`/`y` are relative to their parent. It goes through `doc.create` for each node, returns the root id, and highlights every new layer.
-- `doc.set(id, key, value)` returns a bool. It cannot change a node's `id`, `type` or `children`.
+- `doc.set(id, key, value)` returns a bool. It cannot change a node's `id`, `type` or `children`. `doc.set(id, key, value, {breakpoint})` overrides the property at a screen's breakpoint instead (`responsive.md`).
 - `doc.remove(id)` returns a bool.
 - `doc.find(id)` is the node as it is written in the `.ble` file (`id`, `type`, properties, nested `children`), or null. It reads serialized nodes; it does not expand component descendants.
 - `doc.children([id])` lists a node's direct child ids, or the top-level layers without an id; `doc.nodes()` is every node id in the design, flattened. `x`/`y` in `doc.create`, `doc.createTree` and `doc.move` are relative to the parent.

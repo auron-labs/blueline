@@ -364,6 +364,10 @@ type Expanded struct {
 	written map[string]int
 	by      int
 
+	// collapsed marks a layer a breakpoint shows or hides while it is hidden:
+	// it takes no space.
+	collapsed bool
+
 	// Set by a layout: the slash-joined ids from the top, the top-level node
 	// it is in and its box. index is its place in the layout's states.
 	path  string
@@ -412,6 +416,8 @@ type origins struct {
 	// them placed artwork.
 	depth   int
 	fitting bool
+	// responsive is what the layout being expanded applies of the breakpoints.
+	responsive responsiveLayout
 }
 
 type originKey struct {
@@ -515,16 +521,7 @@ func (o *origins) instantiate(d *Document, origin *Node, ref *Node, prefix strin
 		if root == nil {
 			return nil
 		}
-		var rebind func(*Expanded)
-		rebind = func(e *Expanded) {
-			if e.Ref == variant {
-				e.Ref = ref
-			}
-			for _, child := range e.Children {
-				rebind(child)
-			}
-		}
-		rebind(root)
+		root.rebind(variant, ref)
 		root.Source = origin
 		return root
 	}
@@ -552,6 +549,16 @@ func (o *origins) instantiate(d *Document, origin *Node, ref *Node, prefix strin
 		e.Node.children = append(e.Node.children, ce.Node)
 	}
 	return e
+}
+
+// rebind makes to the instance of everything from was, in e and below.
+func (e *Expanded) rebind(from, to *Node) {
+	if e.Ref == from {
+		e.Ref = to
+	}
+	for _, child := range e.Children {
+		child.rebind(from, to)
+	}
 }
 
 // originProps is a copy of origin's own properties, with a library's

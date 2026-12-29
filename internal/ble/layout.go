@@ -192,7 +192,7 @@ func (d *Document) newLayoutCtx(meas Measurer) *layoutCtx {
 	if meas == nil {
 		meas = EstimateMeasurer{}
 	}
-	return &layoutCtx{d: d, meas: meas}
+	return &layoutCtx{d: d, meas: meas, origins: origins{responsive: d.responsiveLayout()}}
 }
 
 // layoutState keeps what a layout reads and works out for one layer, which its
@@ -291,7 +291,7 @@ func (ctx *layoutCtx) sized(e *Expanded) *layoutState {
 		n, t := e.Node, ctx.theme(e)
 		s.width = ctx.d.parseSizing(rawOf(n, "width"), t)
 		s.height = ctx.d.parseSizing(rawOf(n, "height"), t)
-		s.absolute = isAbsolute(n, ctx.d, t)
+		s.absolute = e.collapsed || isAbsolute(n, ctx.d, t)
 		s.sized = true
 	}
 	return s
@@ -512,7 +512,8 @@ func (l *LaidOut) expandedNode(n *Node) *Expanded {
 		if hit != nil {
 			return
 		}
-		if e.Node == n || (n.Type == "ref" && e.Ref == n && (e.Parent == nil || e.Parent.Ref != n)) {
+		// Source stands for n where a breakpoint laid out a copy of it.
+		if e.Node == n || (e.Ref == nil && e.Source == n) || (n.Type == "ref" && e.Ref == n && (e.Parent == nil || e.Parent.Ref != n)) {
 			hit = e
 			return
 		}
@@ -572,21 +573,39 @@ func (d *Document) expand(o *origins, n *Node, scriptKids func(*Node) ([]*Node, 
 	if n.Type == SectionType {
 		return nil
 	}
+	// The layers a script generates are not the document's, and breakpoints
+	// do not reach them.
+	local := n.doc == d
+	shown := n
+	if props := o.responsive.overrides[n.ID]; props != nil && local {
+		shown = n.overridden(props)
+	}
+	var e *Expanded
 	if n.Type == "ref" {
-		return o.expandRef(d, n)
-	}
-	e := &Expanded{Node: n, Source: n}
-	kids := n.children
-	if n.Type == "script" {
-		kids, e.ScriptError = scriptKids(n)
-	}
-	for _, c := range kids {
-		ce := d.expand(o, c, scriptKids)
-		if ce == nil {
-			continue
+		if e = o.expandRef(d, shown); e == nil {
+			return nil
 		}
-		ce.Parent = e
-		e.Children = append(e.Children, ce)
+		if shown != n {
+			e.rebind(shown, n)
+		}
+	} else {
+		e = &Expanded{Node: shown, Source: n}
+		kids := shown.children
+		if n.Type == "script" {
+			kids, e.ScriptError = scriptKids(shown)
+		}
+		for _, c := range kids {
+			ce := d.expand(o, c, scriptKids)
+			if ce == nil {
+				continue
+			}
+			ce.Parent = e
+			e.Children = append(e.Children, ce)
+		}
+	}
+	if local && o.responsive.hideable[n.ID] {
+		enabled, ok := d.EvalBool(e.Node, "enabled", d.NodeTheme(n))
+		e.collapsed = ok && !enabled
 	}
 	return e
 }
@@ -821,6 +840,11 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded) {
 
 	flow := 0
 	for _, k := range e.Children {
+		if k.collapsed {
+			ctx.collapse(k, content.X, content.Y)
+			ctx.sized(k)
+			continue
+		}
 		if noLayout || ctx.sized(k).absolute {
 			ctx.layoutAbsolute(k, box, content)
 			continue
@@ -945,6 +969,15 @@ func (ctx *layoutCtx) layoutChildren(e *Expanded) {
 		}
 		ctx.layoutChildren(it.e)
 		cursor += it.mw + gap + gapBonus
+	}
+}
+
+// collapse gives a hidden layer and everything in it an empty box, so that
+// none of them takes space or is measured against another.
+func (ctx *layoutCtx) collapse(e *Expanded, x, y float64) {
+	e.box = Rect{X: x, Y: y}
+	for _, k := range e.Children {
+		ctx.collapse(k, x, y)
 	}
 }
 

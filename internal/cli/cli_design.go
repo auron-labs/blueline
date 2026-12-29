@@ -86,6 +86,21 @@ func newRenderCmd() *cobra.Command {
 	return cmd
 }
 
+// screenView is the session to export: s, or with --breakpoint or --width a
+// view of the screen holding the one --node layer at that size.
+func screenView(s *session.Session, nodes []string, breakpoint string, width float64) (*session.Session, error) {
+	if len(nodes) != 1 {
+		return nil, errors.New("--breakpoint and --width need --node naming one screen, or one layer in it")
+	}
+	view, err := s.ViewAt(nodes[0], breakpoint, width)
+	if err != nil {
+		return nil, err
+	}
+	view.LoadMissingFonts()
+	view.LoadMissingIconifyIcons()
+	return view, nil
+}
+
 // exportOptions are the settings of one design export.
 type exportOptions struct {
 	format string // png, jpg, jpeg, webp, pdf, svg or html; empty picks one from out
@@ -102,6 +117,8 @@ func newExportCmd() *cobra.Command {
 		forAgents bool
 		all       bool
 		outDir    string
+		bp        string
+		width     float64
 	)
 	cmd := &cobra.Command{
 		Use:   "export <file.ble> [flags]",
@@ -109,13 +126,17 @@ func newExportCmd() *cobra.Command {
 		Long: `Exports the design. The format comes from -f, else from the output file's
 extension, else it is png. A .zip output with --node writes one file per layer;
 with -f pdf, --node writes one page per layer. --slides writes one PDF page per
-frame. --for-agents writes each top-level frame as a PNG plus a manifest.json
+frame. --breakpoint shows the screen named by --node at that breakpoint's preview
+size, and --width shows it that wide, with the breakpoints that apply there.
+--for-agents writes each top-level frame as a PNG plus a manifest.json
 listing its layers, notes and open comments; with --all it does so for every
 design in the file's project, each into <out-dir>/<design-name>/.`,
 		Example: `  blueline-cli export design.ble -f png -o out.png --scale 2
   blueline-cli export design.ble -f html -o out.html --html-mode tailwind
   blueline-cli export design.ble --node a,b -o layers.zip -f webp
   blueline-cli export design.ble --slides -o slides.pdf
+  blueline-cli export design.ble --node dashboard --breakpoint mobile -o mobile.png
+  blueline-cli export design.ble --node dashboard --width 900 -o narrow.png
   blueline-cli export design.ble --for-agents --out-dir frames
   blueline-cli export design.ble --for-agents --all --out-dir frames`,
 		Args: cobra.ExactArgs(1),
@@ -134,6 +155,14 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 			s, err := session.Load(args[0])
 			if err != nil {
 				return cliexit.Fail(cmd.Name(), err)
+			}
+			if sized := cmd.Flags().Changed("width"); sized || bp != "" {
+				if sized && width <= 0 {
+					return cliexit.Fail(cmd.Name(), fmt.Errorf("invalid width %v", width))
+				}
+				if s, err = screenView(s, opts.nodes, bp, width); err != nil {
+					return cliexit.Fail(cmd.Name(), err)
+				}
 			}
 			var out string
 			switch {
@@ -157,6 +186,8 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 	f.Float64Var(&opts.scale, "scale", defaultExportScale, "raster scale")
 	f.StringSliceVar(&opts.nodes, "node", nil, "export these layer ids instead of the whole design")
 	f.BoolVar(&opts.slides, "slides", false, "export the top-level frames as slides")
+	f.StringVar(&bp, "breakpoint", "", "show the --node screen at this breakpoint's preview size")
+	f.Float64Var(&width, "width", 0, "show the --node screen this wide")
 	f.StringVar(&opts.html.Mode, "html-mode", "", "html: plain (default), tailwind, react or react-tailwind")
 	f.StringVar(&opts.html.Assets, "assets", "", "html: embed images (default) or copy them to files")
 	f.StringVar(&opts.html.Scaffold, "scaffold", "", "html: single file (default) or a project folder")
@@ -170,7 +201,8 @@ design in the file's project, each into <out-dir>/<design-name>/.`,
 		return pflag.NormalizedName(name)
 	})
 	cmd.MarkFlagsMutuallyExclusive("node", "slides")
-	for _, other := range []string{"export-type", "out", "node", "slides", "html-mode", "assets", "scaffold"} {
+	cmd.MarkFlagsMutuallyExclusive("breakpoint", "width")
+	for _, other := range []string{"export-type", "out", "node", "slides", "html-mode", "assets", "scaffold", "breakpoint", "width"} {
 		cmd.MarkFlagsMutuallyExclusive("for-agents", other)
 	}
 	return cmd

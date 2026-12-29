@@ -222,4 +222,42 @@ declare module "blueline" {
     | RefSpec
     | ScriptSpec
     | BrowserSpec;
+
+  /** What a breakpoint changes on one layer. Anything left out is inherited. */
+  export interface BreakpointOverride extends TextFont {
+    enabled?: boolean;
+    layout?: FrameSpec["layout"];
+    width?: Size;
+    height?: Size;
+    gap?: FrameSpec["gap"];
+    padding?: Spacing;
+    justifyContent?: FrameSpec["justifyContent"];
+    alignItems?: FrameSpec["alignItems"];
+    x?: number;
+    y?: number;
+    layoutPosition?: "auto" | "absolute";
+    fontStyle?: string;
+    textAlign?: TextSpec["textAlign"];
+    textAlignVertical?: TextSpec["textAlignVertical"];
+    textGrowth?: TextSpec["textGrowth"];
+    underline?: boolean;
+    strikethrough?: boolean;
+    /** Child ids, first to last. Children left out follow in their own order. */
+    childOrder?: string[];
+  }
+
+  /** A width a screen adapts to: it applies at maxWidth and below. */
+  export interface Breakpoint {
+    id: string;
+    name?: string;
+    maxWidth: number;
+    /** The size the breakpoint is designed and previewed at. */
+    previewWidth: number;
+    previewHeight: number;
+    /** By layer id. */
+    overrides?: Record<string, BreakpointOverride>;
+  }
+
+  /** A design's blueline.responsive: breakpoints by top-level frame id. */
+  export type Responsive = Record<string, { breakpoints: Breakpoint[] }>;
 }

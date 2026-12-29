@@ -96,6 +96,28 @@ func (s *Session) ScreenshotPNG(nodeID string, scaleArg *float64, region *ble.Re
 	return buf.Bytes(), info, nil
 }
 
+// ViewAt is a session over a copy of the design in which the screen holding
+// nodeID is shown at a breakpoint's preview size, or width wide, for rendering.
+// This session and its design are left as they are.
+func (s *Session) ViewAt(nodeID, breakpoint string, width float64) (*Session, error) {
+	head, _, _ := strings.Cut(nodeID, "/")
+	n := s.Doc.FindLocal(head)
+	if n == nil {
+		return nil, fmt.Errorf("no node %q", nodeID)
+	}
+	for n.Parent() != nil {
+		n = n.Parent()
+	}
+	doc := s.Doc.Clone()
+	if err := doc.ShowScreen(n.ID, breakpoint, width); err != nil {
+		return nil, err
+	}
+	view := New(doc)
+	view.meas, view.images = s.meas, s.images
+	view.InvalidateLayout()
+	return view, nil
+}
+
 // checkTheme rejects an axis or mode the design does not have.
 func (s *Session) checkTheme(theme ble.Theme) error {
 	themes := s.Doc.AvailableThemes()
