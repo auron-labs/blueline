@@ -54,6 +54,22 @@ func systemDesktop() desktop {
 	}
 }
 
+// watchActivation clears the badge and the shown project's flag when the
+// person comes back to the app. Only macOS reports the app becoming active;
+// Windows and Linux report just the window that gains focus.
+func (sh *shell) watchActivation() (off func()) {
+	seen := func() {
+		sh.clearAgentBadge()
+		sh.clearSeenReply()
+	}
+	offActive := mygo.App.OnDidBecomeActive(seen)
+	offCreated := mygo.App.OnWindowCreated(func(w *mygo.Window) { w.OnFocus(seen) })
+	return func() {
+		offActive()
+		offCreated()
+	}
+}
+
 // clearAgentBadge removes the badge once the user is back in the app.
 func (sh *shell) clearAgentBadge() {
 	if sh.unseenAlerts == 0 {
