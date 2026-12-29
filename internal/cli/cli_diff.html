@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design changes: {{.Before}} to {{.After}}</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; }
+  body { margin: 0; padding: 32px; font: 14px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 20px; }
+  h2 { margin: 40px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 16px; }
+  h3 { margin: 24px 0 8px; font-size: 14px; }
+  p { margin: 4px 0; }
+  .muted, small { color: var(--muted); font-weight: normal; font-size: 12px; }
+  .added { color: #1a7f37; }
+  .removed, .error { color: #cf222e; }
+  .changed { color: #9a6700; }
+  @media (prefers-color-scheme: dark) {
+    .added { color: #3fb950; }
+    .removed, .error { color: #f85149; }
+    .changed { color: #d29922; }
+  }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 4px; }
+  img { display: block; max-width: 100%; height: auto; background: #fff; outline: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<h1>Design changes</h1>
+<p class="muted">{{.Before}} → {{.After}}</p>
+{{- if not .Designs}}
+<p>No design changes.</p>
+{{- end}}
+{{- range .Designs}}
+<section>
+  <h2>{{.Path}} <small class="{{.Status}}">{{.Status}}</small></h2>
+  {{- with .Error}}
+  <p class="error">{{.}}</p>
+  {{- end}}
+  {{- if and (not .Screens) (not .Error)}}
+  <p class="muted">No screens changed.</p>
+  {{- end}}
+  {{- range .Screens}}
+  <h3>{{.Name}} <small class="{{.Status}}">{{.Status}}</small>{{if .LooksSame}} <small>looks the same</small>{{end}}</h3>
+  <div class="pair">
+    <figure>
+      <figcaption class="muted">Before</figcaption>
+      {{- if .Before}}
+      <img src="{{.Before}}" alt="{{.Name}} before">
+      {{- else}}
+      <p class="muted">{{if eq .Status "added"}}Not in this revision{{else}}Nothing to draw{{end}}</p>
+      {{- end}}
+    </figure>
+    <figure>
+      <figcaption class="muted">After</figcaption>
+      {{- if .After}}
+      <img src="{{.After}}" alt="{{.Name}} after">
+      {{- else}}
+      <p class="muted">{{if eq .Status "removed"}}Not in this revision{{else}}Nothing to draw{{end}}</p>
+      {{- end}}
+    </figure>
+  </div>
+  {{- end}}
+</section>
+{{- end}}
+</body>
+</html>

@@ -22,8 +22,15 @@ func mergeSystem(t *testing.T, color string) string {
 func writeMergeFiles(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
+	writeFiles(t, filepath.Join(root, ".blueline"), files)
+	return root
+}
+
+// writeFiles writes each file, named by its path under dir.
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
 	for name, content := range files {
-		path := filepath.Join(root, ".blueline", filepath.FromSlash(name))
+		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +38,6 @@ func writeMergeFiles(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	return root
 }
 
 const mergeDesign = `{"version":"1","imports":{"SYSTEM":"PATH"},"children":[

@@ -194,14 +194,14 @@ func linkableNodes(d *ble.Document) []*ble.Node {
 	return nodes
 }
 
-// designHash hashes the node's subtree as stored: token bindings stay token
+// DesignHash hashes the node's subtree as stored: token bindings stay token
 // names and instances stay a ref with their overrides, so a token's value or a
 // referenced component changing does not change the hash of what uses it. It
 // leaves out what does not change how the node itself renders: layer names,
 // and the root's own x and y, its position on the canvas. Comments, agent
 // marks and the rest of the Blueline metadata live on the document, not on
 // nodes, so they are not part of it.
-func designHash(n *ble.Node) (string, error) {
+func DesignHash(n *ble.Node) (string, error) {
 	data, err := json.Marshal(projection(n, true)) // maps marshal with sorted keys
 	if err != nil {
 		return "", fmt.Errorf("hash node %s: %w", n.ID, err)
@@ -285,7 +285,7 @@ func hashFile(path string) (string, error) {
 // in the project at root and the code is read in codeRoot: root itself, or a
 // linked worktree of its repository.
 func Mark(root, codeRoot, design string, n *ble.Node, codePaths []string) (Link, error) {
-	hash, err := designHash(n)
+	hash, err := DesignHash(n)
 	if err != nil {
 		return Link{}, err
 	}
@@ -344,7 +344,7 @@ func MarkAll(root, codeRoot, design string, d *ble.Document, entries []Entry) er
 		} else {
 			var n *ble.Node
 			if n, err = Linkable(d, e.Node); err == nil {
-				hash, err = designHash(n)
+				hash, err = DesignHash(n)
 			}
 		}
 		if err == nil {
@@ -449,12 +449,12 @@ func Merged(root, from, to string, before, after *ble.Document, renamed map[stri
 		changed = true
 		node := name(l.Node)
 		if was, is := before.FindLocal(l.Node), after.FindLocal(node); was != nil && is != nil {
-			old, err := designHash(was)
+			old, err := DesignHash(was)
 			if err != nil {
 				return err
 			}
 			if old == l.DesignHash {
-				if l.DesignHash, err = designHash(is); err != nil {
+				if l.DesignHash, err = DesignHash(is); err != nil {
 					return err
 				}
 			}

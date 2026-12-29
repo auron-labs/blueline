@@ -160,6 +160,26 @@ func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) (dat
 	return buf.Bytes(), nil, nil
 }
 
+// LayerPNGs is LayerBytes as PNG for each of layers, several rendered at once.
+// A layer with no size to draw is nil.
+func (s *Session) LayerPNGs(layers []*ble.Expanded, scale float64) ([][]byte, error) {
+	out := make([][]byte, len(layers))
+	err := renderEach(len(layers), func(o *offscreen, i int) (bool, error) {
+		b := s.Layout().Boxes.At(layers[i])
+		if int(b.W*scale) < 1 || int(b.H*scale) < 1 {
+			return false, nil
+		}
+		s.paintNode(o, layers[i], b, scale)
+		return true, nil
+	}, func(i int, img *image.RGBA) error {
+		var buf bytes.Buffer
+		err := imageenc.PNG(&buf, img)
+		out[i] = buf.Bytes()
+		return err
+	})
+	return out, err
+}
+
 // SafeFileName makes name usable as a file name on every system: characters
 // Windows or a ZIP reader would take as a path or refuse become "-", trailing
 // dots and spaces go, a name Windows reserves for a device gets a "_" in

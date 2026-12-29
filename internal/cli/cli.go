@@ -40,6 +40,7 @@ func newRootCmd() *cobra.Command {
 		newImportCmd(),
 		newMergeCmd(),
 		newStatusCmd(),
+		newDiffCmd(),
 		newAgentCmd(),
 		newEvalCmd(),
 		newExecCmd(),
