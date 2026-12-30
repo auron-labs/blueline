@@ -7,7 +7,7 @@ package markup
 //
 // It follows the painter (internal/render): a layer's opacity multiplies into
 // everything inside it, clipping holds a layer and its children to its box,
-// and rotation and flips turn both. Text is written as glyph outlines when its
+// a mask holds the layers after it to its outline, and rotation and flips turn both. Text is written as glyph outlines when its
 // font file is at hand. What it cannot hold as the canvas shows it, such as
 // noise, background blur and angular gradients, is listed with the markup
 // (svg_unsupported.go).
@@ -156,9 +156,59 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		if !shaped {
 			w.boxShadows(e.Node, r, t, shadows, true, own)
 		}
-		w.layers(e.Children, own)
+		w.children(e, own)
 		w.body.WriteString(strings.Repeat("</g>", groups))
 	}
+}
+
+// children writes what e holds, layers with a mask in a group clipped to its
+// outline.
+func (w *svgWriter) children(e *ble.Expanded, opacity float64) {
+	d := w.src.Doc
+	var open *ble.Expanded
+	clipped := false
+	end := func() {
+		if clipped {
+			w.body.WriteString("</g>")
+		}
+		clipped = false
+	}
+	for child, mask := range d.MaskedChildren(e) {
+		if mask != open {
+			end()
+			open = mask
+			if mask != nil {
+				clipped = w.openMask(mask)
+			}
+		}
+		w.layers([]*ble.Expanded{child}, opacity)
+	}
+	end()
+}
+
+// openMask opens a group clipped to the outline of mask, and reports whether
+// the mask has one.
+func (w *svgWriter) openMask(mask *ble.Expanded) bool {
+	d := w.src.Doc
+	box, ok := w.src.Layout.Boxes.Get(mask)
+	if !ok {
+		return false
+	}
+	var failed error
+	path := render.SVGPathData(func(b render.PathBuilder) {
+		failed = render.MaskOutline(b, d, mask, box, ble.IdentityAffine)
+	})
+	if failed != nil {
+		return false
+	}
+	rule := ""
+	if render.EvenOdd(d, mask.Node, w.themes.At(mask)) {
+		rule = ` clip-rule="evenodd"`
+	}
+	id := w.newID("mask")
+	fmt.Fprintf(&w.defs, "<clipPath id=\"%s\"><path d=\"%s\"%s/></clipPath>\n", id, path, rule)
+	fmt.Fprintf(&w.body, `<g clip-path="url(#%s)">`, id)
+	return true
 }
 
 func (w *svgWriter) newID(prefix string) string {

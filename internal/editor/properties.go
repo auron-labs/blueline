@@ -296,7 +296,8 @@ func (a *editorApp) scriptFields(e *ble.Expanded) {
 }
 
 // appearanceSection is how the layer itself looks: how opaque and rounded it
-// is, the modes its frame shows and whether it clips what it holds.
+// is, the modes its frame shows, whether it clips what it holds and whether it
+// masks the layers after it.
 func (a *editorApp) appearanceSection(e *ble.Expanded) {
 	s := a.cv
 	a.sectionWith("Appearance", sectionOptions{quiet: true, summary: percentSummary(e.Node)}, func() {
@@ -310,6 +311,15 @@ func (a *editorApp) appearanceSection(e *ble.Expanded) {
 			a.cv.showError(s.editProps("Set clip", func() { s.setProp(e, "clip", v) }))
 		})
 		components.Checkbox(clip, "Clip content")
+		// A mask holds its siblings, which a top-level layer has none of.
+		if e.Parent == nil || !e.Node.CanMask() {
+			return
+		}
+		mask := bound(func() bool { return a.fresh(e).Node.BoolOr("mask", false) }, func(v bool) {
+			e := a.fresh(e)
+			a.cv.showError(s.editProps("Set mask", func() { s.setProp(e, "mask", v) }))
+		})
+		components.Checkbox(mask, "Mask layers above")
 	})
 }
 

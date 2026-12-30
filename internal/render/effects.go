@@ -183,22 +183,30 @@ const maxPassSigma = 4
 
 const maxLayerSide = 4096
 
+// maxPassReach is how many pixels to each side a pass of maxPassSigma reads:
+// three deviations.
+const maxPassReach = 3 * maxPassSigma
+
 // blurPass is one direction of a separable Gaussian blur, run on the CPU
-// interpreter or the GPU alike. Both passes read premultiplied pixels.
+// interpreter or the GPU alike. Both passes read premultiplied pixels. The
+// weights are worked out beforehand and a narrow blur reads only Reach pixels
+// to each side: the interpreter runs this for every pixel of an export.
 var blurPass = shader.MustCompile(`package main
 
 var Dir vec2
-var Sigma float
+var Reach int
+var Weights [13]float
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	sum := vec4(0)
-	total := 0.0
-	for i := -12; i <= 12; i++ {
-		w := exp(-float(i*i) / (2 * Sigma * Sigma))
-		sum += image0At(dst.xy+Dir*float(i)) * w
-		total += w
+	sum := image0At(dst.xy) * Weights[0]
+	for i := 1; i <= 12; i++ {
+		if i > Reach {
+			break
+		}
+		d := Dir * float(i)
+		sum += (image0At(dst.xy+d) + image0At(dst.xy-d)) * Weights[i]
 	}
-	return sum / total
+	return sum
 }
 `)
 
@@ -245,12 +253,15 @@ func (st *drawState) blurredLayer(p *ui.Painter, e *ble.Expanded, sigma float64,
 func blurInto(p *ui.Painter, source, across, result *ui.Canvas, sigma float32) {
 	w, h := source.Size()
 	full := ui.Rect{W: float32(w), H: float32(h)}
+	reach := min(max(int(math.Ceil(3*float64(sigma))), 1), maxPassReach)
+	weights := make([]float32, maxPassReach+1)
+	copy(weights, blurWeights(float64(sigma), reach))
 	for _, pass := range []struct {
 		from, to *ui.Canvas
 		dir      []float32
 	}{{source, across, []float32{1, 0}}, {across, result, []float32{0, 1}}} {
 		pass.to.Draw(p, func(cp *ui.Painter) {
-			blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{pass.from.Bitmap()}, Uniforms: map[string]any{"Dir": pass.dir, "Sigma": sigma}})
+			blurPass.Draw(cp, full, shader.Options{Images: [4]*ui.Bitmap{pass.from.Bitmap()}, Uniforms: map[string]any{"Dir": pass.dir, "Reach": reach, "Weights": weights}})
 		})
 	}
 }
@@ -338,8 +349,12 @@ func (st *drawState) computeBounds(e *ble.Expanded) (ble.Rect, bool) {
 		return ble.Rect{}, false
 	}
 	b := box.Inflate(st.overflow(e, t))
-	for _, child := range e.Children {
-		if cb, ok := st.laidBounds(child); ok {
+	for child, mask := range st.d.MaskedChildren(e) {
+		cb, ok := st.laidBounds(child)
+		if !ok {
+			continue
+		}
+		if cb, ok = HeldBounds(st.d, boxes, cb, mask); ok {
 			b = b.Union(cb)
 		}
 	}

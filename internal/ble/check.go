@@ -606,8 +606,14 @@ func (l *LaidOut) RootOverflowFindings(root *Expanded) []Finding {
 		frame := l.Boxes.At(e)
 		var by [4]float64 // left, top, right, bottom
 		var spilling []string
-		for _, child := range e.Children {
+		for child, mask := range l.doc.MaskedChildren(e) {
 			box := l.Boxes.At(child)
+			if mask != nil {
+				// What the mask hides past the edge does not spill.
+				if box = box.Intersect(l.Boxes.At(mask)); box.Empty() {
+					continue
+				}
+			}
 			sides := [4]float64{frame.X - box.X, frame.Y - box.Y, box.X + box.W - (frame.X + frame.W), box.Y + box.H - (frame.Y + frame.H)}
 			past := false
 			for i, v := range sides {

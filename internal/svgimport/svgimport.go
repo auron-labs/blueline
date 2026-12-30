@@ -221,9 +221,15 @@ func (c *converter) element(e *element, ctx context) ([]layer, error) {
 	// A group, or an element drawn as several layers or with a clip, is one
 	// thing: it takes the element's name and opacity.
 	clip, clipped := c.clip(props["clip-path"], inner.toRoot, layers)
+	if clip.mask != nil {
+		// A clip of another shape is a mask before what it holds.
+		layers = append([]layer{*clip.mask}, layers...)
+	}
 	o := opacity(props["opacity"])
 	var whole layer
 	switch {
+	case clip.mask != nil:
+		whole = c.wrap("group", clip.mask.box, layers)
 	case clipped:
 		whole = c.wrap("frame", clip.box, layers)
 		whole.node.Set("layout", "none")
@@ -241,6 +247,9 @@ func (c *converter) element(e *element, ctx context) ([]layer, error) {
 	}
 	if o < 1 {
 		whole.node.Set("opacity", ble.RoundTo(o, 4))
+		if clip.mask != nil {
+			layers = layers[1:]
+		}
 		c.groupOpacity(layers)
 	}
 	if v := props["mix-blend-mode"]; v != "" && v != "normal" {
@@ -376,13 +385,16 @@ func boundsOf(layers []layer) ble.Rect {
 
 func round(v float64) float64 { return ble.RoundTo(v, 3) }
 
+// clipRect is what a clip-path cuts to: an upright rectangle, or the outline of
+// mask when that is set.
 type clipRect struct {
 	box    ble.Rect
 	radius float64
+	mask   *layer
 }
 
-// clip reads a clip-path that is one upright rectangle, in the root frame. ok
-// is false when there is none, or it is one Blueline cannot cut.
+// clip reads a clip-path that is one shape, in the root frame. ok is false when
+// there is none, or it is one Blueline cannot cut.
 func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipRect, bool) {
 	if value == "" || value == "none" {
 		return clipRect{}, false
@@ -390,7 +402,7 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 	id, _, isRef := urlRef(value)
 	target := c.ids[id]
 	if !isRef || target == nil || target.name != "clipPath" {
-		c.unsupported("clip path that is not a rectangle")
+		c.unsupported("clip path that is not one shape")
 		return clipRect{}, false
 	}
 	// Every element clipped by it reads it again.
@@ -403,8 +415,8 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 			shapes = append(shapes, child)
 		}
 	}
-	if len(shapes) != 1 || shapes[0].name != "rect" {
-		c.unsupported("clip path that is not a rectangle")
+	if len(shapes) != 1 {
+		c.unsupported("clip path that is not one shape")
 		return clipRect{}, false
 	}
 	rect := shapes[0]
@@ -421,9 +433,13 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 	} else {
 		m = m.Then(toRoot)
 	}
-	if !axisAligned(m) {
-		c.unsupported("clip path that is not a rectangle")
-		return clipRect{}, false
+	if rect.name != "rect" || !axisAligned(m) {
+		mask := c.mask(rect, m)
+		if mask == nil {
+			c.unsupported("clip path that is not one shape")
+			return clipRect{}, false
+		}
+		return clipRect{mask: mask}, true
 	}
 	x, _ := length(rect.attrs["x"], wholeW)
 	y, _ := length(rect.attrs["y"], wholeH)
@@ -435,6 +451,30 @@ func (c *converter) clip(value string, toRoot ble.Affine, layers []layer) (clipR
 	}
 	box := m.MapRect(ble.Rect{X: x, Y: y, W: max(0, w), H: max(0, h)})
 	return clipRect{box: box, radius: rx * math.Abs(m[0])}, true
+}
+
+// mask is the shape e, carried through toRoot, as a layer that masks those after
+// it and paints nothing, nil when it has no outline.
+func (c *converter) mask(e *element, toRoot ble.Affine) *layer {
+	data := c.pathData(e)
+	if data == "" {
+		return nil
+	}
+	geometry, err := render.ParseSVGPath(data)
+	if err != nil {
+		return nil
+	}
+	path := outline{geometry.Cmds}
+	box, ok := path.bounds(toRoot)
+	if !ok || len(path.cmds) == 0 {
+		return nil
+	}
+	props := c.pathProps(path, toRoot, box)
+	props["name"], props["mask"] = "Mask", true
+	if c.cascade(nil, e)["clip-rule"] == "evenodd" {
+		props["fillRule"] = "evenodd"
+	}
+	return &layer{node: ble.NewNode(c.newID("path"), "path", props), box: box}
 }
 
 // outline is path data as commands.

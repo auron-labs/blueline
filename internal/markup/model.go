@@ -222,12 +222,36 @@ func (b *htmlBuilder) node(e *ble.Expanded, p parentCtx) *htmlElem {
 	b.common(el, e, r, t)
 
 	childCtx := parentCtx{box: r, border: border, absolute: layout == "none", horizontal: layout == "horizontal"}
-	for _, k := range e.Children {
+	for k, mask := range d.MaskedChildren(e) {
 		if child := b.node(k, childCtx); child != nil {
+			if mask != nil {
+				b.masked(child, k, mask)
+			}
 			el.Children = append(el.Children, child)
 		}
 	}
 	return el
+}
+
+// masked clips el, the element of e, to the outline of mask, written in e's own
+// box because CSS clips an element before it transforms it.
+func (b *htmlBuilder) masked(el *htmlElem, e, mask *ble.Expanded) {
+	box, ok := b.layout.Boxes.Get(mask)
+	if !ok {
+		return
+	}
+	d, r := b.doc, b.layout.Boxes.At(e)
+	toLayer := d.NodeTransform(e, r, d.ThemeAt(e)).Matrix().Invert().Then(ble.Affine{1, 0, 0, 1, -r.X, -r.Y})
+	var failed error
+	path := render.SVGPathData(func(p render.PathBuilder) { failed = render.MaskOutline(p, d, mask, box, toLayer) })
+	if failed != nil {
+		return
+	}
+	rule := ""
+	if render.EvenOdd(d, mask.Node, d.ThemeAt(mask)) {
+		rule = "evenodd, "
+	}
+	el.set("clip-path", fmt.Sprintf(`path(%s"%s")`, rule, path))
 }
 
 // layoutOf is how a layer arranges its children: "horizontal", "vertical" or

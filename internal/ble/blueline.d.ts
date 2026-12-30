@@ -85,7 +85,9 @@ declare module "blueline" {
     | {
         /** Grain for film, felt or paper texture, painted over the layer. Not written to SVG or HTML. */
         type: "noise";
-        /** The grain's size in document units. Default 1. */
+        /** Square grains, or the short curled fibres of felt and fur. Default "grain". */
+        pattern?: "grain" | "fibers";
+        /** The grain's size, or a fibre's thickness, in document units. Default 1. */
         size?: number;
         /** The share of grains painted, 0 to 1. Default 0.5. */
         density?: number;
@@ -132,6 +134,15 @@ declare module "blueline" {
     strokeLinejoin?: "miter" | "round" | "bevel";
   }
 
+  /** A shape that can hold the layers after it to its outline. */
+  interface MaskShape extends Shape {
+    /**
+     * Clips the layers after this one in the same frame or group, up to the
+     * next mask, to its outline. The mask still paints its own fill and stroke.
+     */
+    mask?: boolean;
+  }
+
   export interface FrameSpec extends Shape {
     type: "frame";
     layout?: "none" | "horizontal" | "vertical";
@@ -149,21 +160,21 @@ declare module "blueline" {
     type: "group";
     children?: NodeSpec[];
   }
-  export interface RectangleSpec extends Shape {
+  export interface RectangleSpec extends MaskShape {
     type: "rectangle";
     cornerRadius?: number | string;
   }
-  export interface EllipseSpec extends Shape {
+  export interface EllipseSpec extends MaskShape {
     type: "ellipse";
     innerRadius?: number;
     startAngle?: number;
     sweepAngle?: number;
   }
-  export interface PolygonSpec extends Shape {
+  export interface PolygonSpec extends MaskShape {
     type: "polygon";
     polygonCount?: number;
   }
-  export interface PathSpec extends Shape {
+  export interface PathSpec extends MaskShape {
     type: "path";
     /** An SVG path. */
     geometry: string;

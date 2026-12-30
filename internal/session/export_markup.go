@@ -75,8 +75,10 @@ func (s *Session) drawnBounds(e *ble.Expanded) ble.Rect {
 	box, theme := s.Layout().Boxes.At(e), s.Doc.ThemeAt(e)
 	all := box
 	if clip, _ := s.Doc.EvalBool(e.Node, "clip", theme); !clip {
-		for _, child := range e.Children {
-			all, _ = ble.UnionAll(all, s.drawnBounds(child))
+		for child, mask := range s.Doc.MaskedChildren(e) {
+			if drawn, ok := render.HeldBounds(s.Doc, s.Layout().Boxes, s.drawnBounds(child), mask); ok {
+				all = all.Union(drawn)
+			}
 		}
 	}
 	all = s.Doc.NodeTransform(e, box, theme).Matrix().MapRect(all)

@@ -170,3 +170,26 @@ func TestImportResolvesPercentagesWithoutASize(t *testing.T) {
 	d, _ := imported(t, `<svg><rect id="all" width="100%" height="50%"/></svg>`)
 	wantBox(t, named(t, d, "all"), 0, 0, 300, 75)
 }
+
+func TestImportKeepsAShapedClipAsAMask(t *testing.T) {
+	d, res := imported(t, `<svg viewBox="0 0 40 40">
+ <defs><clipPath id="head"><ellipse cx="20" cy="20" rx="15" ry="10"/></clipPath>
+  <clipPath id="two"><circle r="4"/><circle r="8"/></clipPath></defs>
+ <g id="face" clip-path="url(#head)" opacity="0.5"><rect id="patch" width="40" height="20" fill="#f80"/></g>
+ <rect id="whole" width="4" height="4" clip-path="url(#two)"/>
+</svg>`)
+	face := named(t, d, "face")
+	if face.Type != "group" || len(face.Children()) != 2 || face.NumOr("opacity", 1) != 0.5 {
+		t.Fatalf("face = %s with %d layers", face.Type, len(face.Children()))
+	}
+	wantBox(t, face, 5, 10, 30, 20)
+	mask := face.Children()[0]
+	if !mask.BoolOr("mask", false) || mask.Has("fill") || mask.Type != "path" {
+		t.Errorf("mask = %s fill %v", mask.Type, mask.Value("fill"))
+	}
+	wantBox(t, mask, 0, 0, 30, 20)
+	wantBox(t, named(t, d, "patch"), -5, -10, 40, 20)
+	if !slices.Equal(res.Unsupported, []string{"clip path that is not one shape"}) {
+		t.Errorf("unsupported = %q", res.Unsupported)
+	}
+}

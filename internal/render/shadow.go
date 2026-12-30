@@ -11,6 +11,7 @@ import (
 	"blueline/internal/ble"
 	"image"
 	"math"
+	"slices"
 
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -46,10 +47,14 @@ const maxShadowSigma = 2
 // would need more for their blur are blurred smaller, and so a little softer.
 const maxShadowBlurPixels = 4 << 20
 
-// blurWeights are shadowBlurPass's weights for a blur of sigma pixels: that of
-// the pixel itself and of the pixels each further step to both sides.
-func blurWeights(sigma float64) []float32 {
-	weights := make([]float32, 7)
+// shadowReach is how many pixels to each side shadowBlurPass reads.
+const shadowReach = 6
+
+// blurWeights are the weights of a pass that blurs by sigma pixels and reads
+// reach pixels to each side: that of the pixel itself and of the pixels each
+// further step to both sides.
+func blurWeights(sigma float64, reach int) []float32 {
+	weights := make([]float32, reach+1)
 	var total float64
 	for i := range weights {
 		w := math.Exp(-float64(i*i) / (2 * sigma * sigma))
@@ -370,7 +375,7 @@ func (st *drawState) paintSource(p *ui.Painter, source *ui.Canvas, e *ble.Expand
 func blurShadow(p *ui.Painter, source, across, result *ui.Canvas, sigma float64, colour []float32, invert float32) {
 	w, h := source.Size()
 	full := ui.Rect{W: float32(w), H: float32(h)}
-	weights := blurWeights(sigma)
+	weights := blurWeights(sigma, shadowReach)
 	for _, pass := range []struct {
 		from, to    *ui.Canvas
 		dir, colour []float32
@@ -385,8 +390,14 @@ func blurShadow(p *ui.Painter, source, across, result *ui.Canvas, sigma float64,
 	}
 }
 
+// opaqueGradient reports whether the gradient f hides all beneath it.
+func opaqueGradient(f *ble.Paint) bool {
+	return f.Opacity >= 1 && f.Blend == ble.BlendModes[0] && len(f.Stops) > 0 &&
+		!slices.ContainsFunc(f.Stops, func(s ble.GradientStop) bool { return s.Color.A < 255 })
+}
+
 // outlineAlpha reports whether n paints one outline filled with plain colours
-// and nothing else, and how opaque that fill is.
+// or opaque gradients and nothing else, and how opaque that fill is.
 func outlineAlpha(n *ble.Node, style *nodeStyle) (float32, bool) {
 	switch n.Type {
 	case "ellipse", "polygon", "path":
@@ -398,6 +409,10 @@ func outlineAlpha(n *ble.Node, style *nodeStyle) (float32, bool) {
 	}
 	uncovered := float32(1)
 	for _, f := range style.fills {
+		if f.Kind == ble.GradientPaint && opaqueGradient(&f) {
+			uncovered = 0
+			continue
+		}
 		if f.Kind != ble.SolidPaint || !f.HasColor || f.Blend != ble.BlendModes[0] {
 			return 0, false
 		}
@@ -460,7 +475,7 @@ func (st *drawState) inkBounds(e *ble.Expanded, box ble.Rect, style *nodeStyle) 
 	if style.clip {
 		return all
 	}
-	for _, child := range e.Children {
+	for child, mask := range st.d.MaskedChildren(e) {
 		childBox, ok := st.boxes.Get(child)
 		if !ok {
 			continue
@@ -477,7 +492,9 @@ func (st *drawState) inkBounds(e *ble.Expanded, box ble.Rect, style *nodeStyle) 
 		if !xf.Identity() {
 			b = xf.Matrix().MapRect(b)
 		}
-		all = all.Union(b)
+		if b, ok = HeldBounds(st.d, st.boxes, b, mask); ok {
+			all = all.Union(b)
+		}
 	}
 	return all
 }
