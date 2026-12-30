@@ -46,3 +46,16 @@ func BenchmarkExportSlidesPDF(b *testing.B) {
 		}
 	})
 }
+
+// BenchmarkExportSVG writes the whole of a large document as SVG markup.
+func BenchmarkExportSVG(b *testing.B) {
+	forEachBenchKind(b, func(b *testing.B, open func() *Session) {
+		s := open()
+		out := filepath.Join(b.TempDir(), "export.svg")
+		for b.Loop() {
+			if _, err := s.Export(out, "svg", 0); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}

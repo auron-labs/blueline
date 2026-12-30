@@ -14,7 +14,8 @@ import (
 
 func exportedSVG(t *testing.T, src Source) string {
 	t.Helper()
-	data, _ := SVG(src)
+	out, _ := SVG(src)
+	data := string(out)
 	dec := xml.NewDecoder(strings.NewReader(data))
 	for {
 		if _, err := dec.Token(); errors.Is(err, io.EOF) {

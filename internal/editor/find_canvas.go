@@ -161,8 +161,18 @@ func (cv *canvas) drawFindMatches(p *ui.Painter, view ui.Rect) {
 	}
 }
 
-// clipRect is view less what the frames holding e clip away.
+// clipRect is view less what the frames holding e clip away and what masks
+// around it hide.
 func (cv *canvas) clipRect(e *ble.Expanded, view ui.Rect) ui.Rect {
+	for layer := e; layer != nil; layer = layer.Parent {
+		mask := cv.Doc.MaskOf(layer)
+		if mask == nil {
+			continue
+		}
+		if box, ok := render.MaskBounds(cv.Doc, cv.layout().Boxes, mask); ok {
+			view = view.Intersect(cv.scrRect(box))
+		}
+	}
 	for parent := e.Parent; parent != nil; parent = parent.Parent {
 		clips, _ := cv.Doc.EvalBool(parent.Node, "clip", cv.Doc.ThemeAt(parent))
 		if box, ok := cv.layout().Boxes.Get(parent); clips && ok {

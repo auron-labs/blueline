@@ -8,7 +8,6 @@ import (
 	"blueline/internal/render"
 	"blueline/internal/textfmt"
 	"fmt"
-	"slices"
 )
 
 // svgLoss is a kind of thing an SVG export leaves out or changes.
@@ -45,18 +44,27 @@ var svgLossText = [svgLossKinds]string{
 }
 
 // svgLosses are the names of the layers each kind of loss is on.
-type svgLosses [svgLossKinds][]string
+type svgLosses [svgLossKinds]struct {
+	names []string
+	seen  map[string]bool
+}
 
 func (l *svgLosses) add(kind svgLoss, e *ble.Expanded) {
-	if name := e.Name(); !slices.Contains(l[kind], name) {
-		l[kind] = append(l[kind], name)
+	on, name := &l[kind], e.Name()
+	if on.seen[name] {
+		return
 	}
+	if on.seen == nil {
+		on.seen = map[string]bool{}
+	}
+	on.seen[name] = true
+	on.names = append(on.names, name)
 }
 
 func (l *svgLosses) list() []string {
 	var out []string
-	for kind, names := range l {
-		if len(names) > 0 {
+	for kind := range l {
+		if names := l[kind].names; len(names) > 0 {
 			out = append(out, fmt.Sprintf(svgLossText[kind], textfmt.List(textfmt.Elide(names, 2, "%d more"))))
 		}
 	}

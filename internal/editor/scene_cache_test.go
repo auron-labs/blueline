@@ -4,6 +4,7 @@ import (
 	"blueline/internal/ble"
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -130,4 +131,56 @@ func TestZoomedNoiseDoesNotDependOnWhatIsVisible(t *testing.T) {
 		tt.Wheel(pt(700, 450), 91, 37, false, 0)
 		matchesFullPaint(t, a, tt, fmt.Sprintf("a pan at zoom %g", v[0]))
 	}
+}
+
+// A layer's outline is kept and drawn into again as the zoom changes, also
+// while a shadow of it paints the layer offscreen, and an edit of its path
+// data replaces it: the canvas must look as if it were read afresh.
+func TestKeptOutlinesPaintAsFreshOnes(t *testing.T) {
+	const wave = "M0 50C0 0 100 0 100 50C100 100 60 60 50 100C40 60 0 100 0 50Z"
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+	 {"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":800,"height":700,"fill":"#FFFFFF","children":[
+	  {"id":"dent","type":"path","x":60,"y":60,"width":220,"height":200,"geometry":"`+wave+`","fill":"#F4A53C",
+	   "effect":{"type":"shadow","shadowType":"inner","offset":{"x":12,"y":18},"blur":10,"color":"#000000AA"}},
+	  {"id":"g","type":"group","x":330,"y":80,"width":300,"height":250,
+	   "effect":{"type":"shadow","offset":{"x":14,"y":14},"blur":8,"color":"#CC0000"},"children":[
+	    {"id":"inner","type":"polygon","polygonCount":5,"x":0,"y":0,"width":200,"height":180,"fill":"#3B82F6",
+	     "effect":{"type":"shadow","shadowType":"inner","offset":{"x":0,"y":14},"blur":9,"color":"#000000AA"}},
+	    {"id":"line","type":"path","x":120,"y":90,"width":160,"height":140,"geometry":"`+wave+`","stroke":"#111111","strokeWidth":6}]}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &editorApp{doc: &stubDocument{}, cv: newCanvas(doc)}
+	tt := newTester(a.view, 1440, 900)
+	settle(tt)
+	check := func(step string) {
+		t.Helper()
+		got := slices.Clone(tt.Image().Pix)
+		a.cv.scene = sceneCache{}
+		settle(tt)
+		if !slices.Equal(got, tt.Image().Pix) {
+			t.Errorf("after %s, kept outlines paint differently from fresh ones", step)
+		}
+	}
+	zoom := func(by float32) {
+		tt.Advance(16 * time.Millisecond)
+		tt.Pinch(pt(700, 420), by)
+	}
+	zoom(1.3)
+	zoom(1.21)
+	check("zooming in")
+	zoom(1.1)
+	zoom(0.7)
+	check("zooming out")
+	before := slices.Clone(tt.Image().Pix)
+	if err := a.cv.WS.EditSimple("Edit path", func(d *ble.Document) { d.Find("dent").Set("geometry", "M0 0L100 0L50 100Z") }); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(16 * time.Millisecond)
+	update(nil, func() {})
+	settle(tt)
+	if slices.Equal(before, tt.Image().Pix) {
+		t.Error("an edit of the path data did not show")
+	}
+	check("editing the path data")
 }

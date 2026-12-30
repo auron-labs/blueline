@@ -15,7 +15,7 @@ import (
 
 // inherited are the properties children take from their parent.
 var inherited = []string{
-	"color", "fill", "fill-opacity", "fill-rule", "font-family", "font-size", "font-style", "font-weight",
+	"clip-rule", "color", "fill", "fill-opacity", "fill-rule", "font-family", "font-size", "font-style", "font-weight",
 	"letter-spacing", "marker", "marker-end", "marker-mid", "marker-start", "stroke", "stroke-dasharray",
 	"stroke-linecap", "stroke-linejoin", "stroke-opacity", "stroke-width", "text-anchor", "visibility",
 }

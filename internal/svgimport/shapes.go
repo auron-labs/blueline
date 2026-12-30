@@ -6,6 +6,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/render"
 	"fmt"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -184,17 +185,26 @@ func (c *converter) shape(e *element, ctx context) (layer, bool) {
 	typ := c.plainShape(e, ctx.toRoot, len(stroke) > 0, props)
 	if typ == "" {
 		typ = "path"
-		props["geometry"] = render.SVGPathData(func(b render.PathBuilder) {
-			path.draw(b, ctx.toRoot, ble.Point{X: box.X, Y: box.Y})
-		})
-		// The view box keeps the geometry at its own size; without one the
-		// painter would fit the curves' control points to the box.
-		props["viewBox"] = []any{0.0, 0.0, round(box.W), round(box.H)}
+		maps.Copy(props, c.pathProps(path, ctx.toRoot, box))
 		if ctx.props["fill-rule"] == "evenodd" {
 			props["fillRule"] = "evenodd"
 		}
 	}
 	return layer{node: ble.NewNode(c.newID(typ), typ, props), box: box}, true
+}
+
+// pathProps are the box and geometry of a path node drawing path, carried
+// through toRoot to box.
+func (c *converter) pathProps(path outline, toRoot ble.Affine, box ble.Rect) map[string]any {
+	return map[string]any{
+		"x": round(box.X), "y": round(box.Y), "width": round(box.W), "height": round(box.H),
+		"geometry": render.SVGPathData(func(b render.PathBuilder) {
+			path.draw(b, toRoot, ble.Point{X: box.X, Y: box.Y})
+		}),
+		// The view box keeps the geometry at its own size; without one the
+		// painter would fit the curves' control points to the box.
+		"viewBox": []any{0.0, 0.0, round(box.W), round(box.H)},
+	}
 }
 
 // plainShape is the node type that draws e as it is, adding its corner radius,
