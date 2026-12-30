@@ -59,7 +59,7 @@ When a turn finishes, its work folds to one line, "Worked for 1m 12s", above the
 
 Copy a message with the button under it. A request also shows when you sent it, and a reply when it finished, with its tokens and cost when the agent reports them. These stay visible under the latest reply; for other messages, point at the message or move to it with Tab.
 
-A meter beside the composer shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
+A meter beside **Send** shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
 
 ### Write while the agent works
 
@@ -208,7 +208,7 @@ Edits appear in the editor as the agent works.
 
 ## Changed designs
 
-The latest reply lists the designs its turn changed under **Changed**, with the number of screens in each, and marks the one you are looking at with an eye. A screen is a top-level frame or instance of one; the count covers those the agent's `execute` calls wrote to, so other changes, such as to tokens, list the design without a count.
+The latest reply ends with the designs its turn changed, such as "Changed 2 designs", with the number of screens in each, and marks the one you are looking at with an eye. A screen is a top-level frame or instance of one; the count covers those the agent's `execute` calls wrote to, so other changes, such as to tokens, list the design without a count.
 
 Choose a design to open it, zoomed to fit those screens. Each gets an accent outline just outside its frame and a **Changed** label beside its name, and the canvas says how many are outlined. The outlines are not a selection, and are not part of the document, exports or screenshots. **Clear**, Esc or the next edit to the design removes them.
 

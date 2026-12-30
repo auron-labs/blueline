@@ -65,14 +65,14 @@ Blueline also keeps earlier versions of each design. The clock button in the hea
 This step needs an agent. Skip to step 6 if you have none.
 
 1. Open the **Agent** tab in the left panel.
-2. Choose your agent from the **Local agent** menu. If the menu is empty, see [Set up an agent](agent.md#set-up-an-agent).
+2. Choose the model button under the message, then pick your agent at the top of the menu. If none is listed, see [Set up an agent](agent.md#set-up-an-agent).
 3. Type a request and press Enter:
 
    ```text
    Finish this sign-in screen. Add a title, email and password fields above the button, and a "Forgot password?" link.
    ```
 
-The panel shows what the agent says and each tool it calls. The layers it reads and changes are outlined on the canvas while it works.
+The panel shows what the agent says and names its latest action. The layers it reads and changes are outlined on the canvas while it works.
 
 When it finishes, look at the screen. Everything the agent did to a design in one request is a single undo step, so one ⌘Z takes it all back. **Stop** ends a request early and keeps the changes made so far.
 

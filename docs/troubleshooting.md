@@ -63,7 +63,9 @@ The error comes from the agent tool and appears in the conversation. Sign in aga
 
 ### Send is disabled
 
-A project runs one agent at a time. Wait for the running request to finish, or choose **Stop**.
+**Send** needs a message and an agent, and waits until attached files have finished loading.
+
+A project runs one agent at a time. If it is working in another window of the project, wait for it to finish or choose **Stop** there. In the window where it works you can keep sending: [messages wait their turn](agent.md#write-while-the-agent-works).
 
 ### The agent's request to write a file or run a command was refused
 
