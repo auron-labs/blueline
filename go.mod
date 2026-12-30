@@ -7,7 +7,7 @@ require (
 	github.com/MoeForge/moejs v0.1.1
 	github.com/agnivade/levenshtein v1.2.2
 	github.com/auron-labs/harness-detect/packages/golang v0.7.0
-	github.com/auron-labs/mygo v0.19.0
+	github.com/auron-labs/mygo v0.21.1-0.20261230175903-82faf56910ab
 	github.com/caelis-labs/acp-go-sdk v1.13.1
 	github.com/dustin/go-humanize v1.1.0
 	github.com/fsnotify/fsnotify v1.10.1
