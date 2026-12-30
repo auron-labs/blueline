@@ -77,50 +77,38 @@ func firstLine(detail string) string {
 	return line
 }
 
-func (a *editorApp) agentPermissionCard(colors agentPalette) {
-	p := a.panel()
-	next := func() *agentchat.Question {
-		if len(p.turn.Pending) == 0 {
-			return nil
-		}
-		return p.turn.Pending[0]
-	}
-	ui.DynamicOn(live(next), func(perm *agentchat.Question) {
-		if perm != nil {
-			a.panel().permissionCard(colors, perm)
-		}
-	})
-}
-
-func (p *agentPanel) permissionCard(colors agentPalette, perm *agentchat.Question) {
+// permissionCard asks the person the question. from names the sub-agent that
+// asks, if one does.
+func (p *agentPanel) permissionCard(colors agentPalette, perm *agentchat.Question, from string) {
 	request := perm.Request
-	ui.Column().Key("agent-permission").Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+	answer := func(decision agent.Decision) func() {
+		return func() { p.turn.Answer(perm, decision, time.Now()) }
+	}
+	ui.Column().Key("agent-permission").Style(s.Width(s.Fill), s.Padding(10, 12, 12), s.Gap(10), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.outline)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			components.Icon(lucide.Hand()).Style(s.Width(14), s.Height(14), s.TextColor(colors.warning))
+			components.Icon(lucide.Hand()).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(colors.warning))
 			components.Text(request.Title).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1))
-			if request.Parent != "" {
+			if from != "" {
 				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.MinWidth(0), s.Shrink(1)).Children(func() {
-					components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-					components.Text(subagentLabel(p.turn.Steps, request.Parent)).Style(s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+					components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(colors.muted))
+					components.Text(from).Style(s.FontSize(12), s.TextColor(colors.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 				})
 			}
 			ui.Row().Style(s.Grow(1))
-			components.Text("Needs you").Style(s.FontSize(13), s.TextColor(colors.warning), s.NoShrink(true), s.SingleLine(true))
+			components.Text("Needs you").Style(style12(colors.warning))
 		})
-		timelineGuide(colors, 8, func() {
-			if request.Detail != "" {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(6, 8), s.Radius(6), s.Background(colors.raised)).Children(func() {
-					components.Text(request.Detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.text), s.MinWidth(0))
-				})
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				if request.ForTurn {
-					components.Button("Allow for this turn", components.ButtonGhost).Label("Allow for this turn: "+request.Title).Style(s.Height(28), s.Padding(0, 8), s.TextColor(colors.secondary)).OnClick(func() { p.turn.Answer(perm, agent.AllowTurn, time.Now()) })
-				}
-				ui.Row().Style(s.Grow(1))
-				components.Button("Deny", components.ButtonGhost).Label("Deny: "+request.Title).Style(s.Height(28), s.Padding(0, 12), s.BorderWidth(1), s.BorderColor(colors.outline), s.TextColor(colors.text)).OnClick(func() { p.turn.Answer(perm, agent.Deny, time.Now()) })
-				components.Button("Allow", components.ButtonPrimary).Label("Allow: "+request.Title).Style(s.Height(28), s.Padding(0, 12)).OnClick(func() { p.turn.Answer(perm, agent.AllowOnce, time.Now()) })
+		if request.Detail != "" {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(6, 8), s.Radius(6), s.Background(colors.raised)).Children(func() {
+				components.Text(request.Detail).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.text), s.MinWidth(0))
 			})
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			if request.ForTurn {
+				components.Button("Allow for this turn", components.ButtonGhost).Label("Allow for this turn: "+request.Title).Style(s.Height(28), s.Padding(0, 8), s.TextColor(colors.secondary)).OnClick(answer(agent.AllowTurn))
+			}
+			ui.Row().Style(s.Grow(1))
+			components.Button("Deny", components.ButtonGhost).Label("Deny: "+request.Title).Style(s.Height(28), s.Padding(0, 12), s.BorderWidth(1), s.BorderColor(colors.outline), s.TextColor(colors.text)).OnClick(answer(agent.Deny))
+			components.Button("Allow", components.ButtonPrimary).Label("Allow: "+request.Title).Style(s.Height(28), s.Padding(0, 12)).OnClick(answer(agent.AllowOnce))
 		})
 	})
 }

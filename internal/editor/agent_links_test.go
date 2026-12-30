@@ -1,11 +1,13 @@
 package editor
 
 import (
+	"blueline/internal/agent"
 	"blueline/internal/agentchat"
 	"blueline/internal/ble"
 	"blueline/internal/projects"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -117,5 +119,26 @@ func TestAgentChatLinksDesignNames(t *testing.T) {
 				t.Errorf("pointer over the name = %v, want %v", got, tc.linked)
 			}
 		})
+	}
+}
+
+func TestAMessageBeingWrittenLinksItsDesignsOnceItIsDone(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	a.nav.designs = testDesigns("Home.ble")
+	p := a.panel()
+	p.running, p.turn = true, agentchat.NewTurn(time.Now())
+	p.turn.Apply(agent.Event{Text: "Updating Home.ble", NewMessage: true}, time.Now())
+	tt := newTester(func() { a.agentView() }, 320, 720)
+	p.turn.Apply(agent.Event{Text: " now."}, time.Now())
+	settle(tt)
+	tt.Advance(time.Second)
+	if !tt.HasText("Updating Home.ble now.") {
+		t.Fatalf("the message does not follow its text: %v", tt.Texts())
+	}
+	p.turn.Apply(agent.Event{Call: &agent.Call{ID: "1", Name: "execute", Kind: agent.KindDesign, Status: agent.ToolRunning}}, time.Now())
+	settle(tt)
+	tt.Advance(time.Second)
+	if _, linked := tt.AccessByRole(ui.RoleLink, ""); !linked || !tt.HasText("Updating Home.ble now.") {
+		t.Fatalf("the finished message has no link: %v", tt.Texts())
 	}
 }

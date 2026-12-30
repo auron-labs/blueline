@@ -119,7 +119,9 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 		apps = append(apps, app)
 	}
 	a := apps[0]
-	a.syncAgentScope()
+	loaded := make(chan func(), 1)
+	a.syncAgentScope(func(show func()) { loaded <- show })
+	(<-loaded)()
 	conversation := space.agent.conversation()
 
 	turn := func(designs ...string) {
@@ -147,7 +149,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 	if !view.HasText("Changed") || !view.HasText("home") || !view.HasText("profile") || !view.HasText("1 screen") || view.HasText("untouched") {
 		t.Fatalf("changed list: %v", view.Texts())
 	}
-	if err := view.Click("Open profile.ble"); err != nil {
+	if err := view.Click("profile"); err != nil {
 		t.Fatal(err)
 	}
 	if selected != path("profile") {
@@ -170,7 +172,7 @@ func TestFinishedTurnListsChangedDesigns(t *testing.T) {
 
 	reopen := func() {
 		t.Helper()
-		if err := view.Click("Open profile.ble"); err != nil {
+		if err := view.Click("profile"); err != nil {
 			t.Fatal(err)
 		}
 	}

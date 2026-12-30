@@ -230,7 +230,7 @@ func TestLiveBarShowsTheWaitingRequestWhenScrolledBack(t *testing.T) {
 	settle(p.tt)
 	p.ask(context.Background(), agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test", ForTurn: true})
 	p.pump(t)
-	conversation.scrollState().ScrollTo(0, 0)
+	conversation.chat.Scroll.ScrollTo(0, 0)
 	settle(p.tt) // scrolls
 	settle(p.tt) // shows the bar for where it scrolled to
 	if !p.tt.HasText("Run go test") {
@@ -241,7 +241,7 @@ func TestLiveBarShowsTheWaitingRequestWhenScrolledBack(t *testing.T) {
 	}
 	settle(p.tt)
 	settle(p.tt)
-	if scroll := conversation.scrollState(); scroll.Y() < scroll.MaxY() || p.tt.HasText("Run go test") {
+	if scroll := conversation.chat.Scroll; scroll.Y() < scroll.MaxY() || p.tt.HasText("Run go test") {
 		t.Fatalf("y=%v of %v, texts=%v", scroll.Y(), scroll.MaxY(), p.tt.Texts())
 	}
 }

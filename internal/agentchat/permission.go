@@ -49,12 +49,19 @@ func (q *Question) Reply() <-chan agent.Decision { return q.reply }
 // question stands in its place.
 func (t *Turn) Ask(q *Question) {
 	t.Pending = append(t.Pending, q)
-	t.setAsking(q.Request.CallID, true)
+	t.setAsking(q.Request, true)
 }
 
-func (t *Turn) setAsking(callID string, asking bool) {
-	if i := t.CallStep(callID); i >= 0 {
+// setAsking marks the call the request is about, and the sub-agent that makes
+// it as changed.
+func (t *Turn) setAsking(request agent.Permission, asking bool) {
+	t.Revision++
+	if i := t.CallStep(request.CallID); i >= 0 {
 		t.Steps[i].Asking = asking
+		t.touch(i)
+	}
+	if i := t.CallStep(request.Parent); i >= 0 {
+		t.touch(i)
 	}
 }
 
@@ -65,7 +72,7 @@ func (t *Turn) Drop(q *Question) bool {
 		return false
 	}
 	t.Pending = slices.Delete(t.Pending, i, i+1)
-	t.setAsking(q.Request.CallID, false)
+	t.setAsking(q.Request, false)
 	return true
 }
 
@@ -97,7 +104,8 @@ func (t *Turn) recordAnswer(q *Question, decision agent.Decision, at time.Time) 
 	step := Step{Permission: &PermissionTrace{Title: request.Title, Detail: request.Detail, Parent: request.Parent, Decision: decision, Took: at.Sub(q.asked)}}
 	if i := t.CallStep(request.CallID); i >= 0 && t.Steps[i].Call.Parent == "" && !t.Steps[i].Call.Subagent {
 		t.Steps = slices.Insert(t.Steps, i, step)
+		t.touch(i)
 		return
 	}
-	t.Steps = append(t.Steps, step)
+	t.add(step)
 }

@@ -61,7 +61,7 @@ func (a *editorApp) modelChip(colors agentPalette, card ui.Element) {
 			if k.loading {
 				ui.Row().Key("agent-model-loading").Style(s.Gap(6), s.Padding(0, 6), s.Align(s.Center)).Children(func() {
 					components.Text("Loading models…").Style(s.Font(monoFont), s.FontSize(12), s.FontWeight(500), s.TextColor(colors.faint), s.SingleLine(true))
-					components.Icon(lucide.LoaderCircle()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
+					agentSpinner("Loading models", 12)
 				})
 			}
 			return

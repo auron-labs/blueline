@@ -105,6 +105,7 @@ func Run(notice string) error {
 	})
 	err = mygo.App.Run()
 	agent.CloseAllSessions()
+	conversationFiles.wait()
 	if err != nil {
 		return fmt.Errorf("run app: %w", err)
 	}

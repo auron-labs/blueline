@@ -3,8 +3,14 @@ package editor
 import (
 	"blueline/internal/agentchat"
 	"blueline/internal/ble"
+	"blueline/internal/poll"
+	"context"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/auron-labs/mygo"
 )
 
 func savedConversation(t *testing.T, dir, request string) *agentchat.Conversation {
@@ -55,6 +61,7 @@ func TestConversationMenuSwitchesAndRemoves(t *testing.T) {
 	if tt.HasText("Partway there") || !tt.HasText("Design with your agent") {
 		t.Fatal("removing the current conversation did not leave an empty panel")
 	}
+	conversationFiles.wait()
 	if left := loadConversations(dir); len(left) != 0 {
 		t.Fatalf("removed conversation still saved: %d", len(left))
 	}
@@ -108,5 +115,106 @@ func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
 	}
 	if first, second := loaded[0].turnToken(), loaded[0].turnToken(); first == "" || first != second {
 		t.Fatalf("turn token must be stable for a kept session: %q %q", first, second)
+	}
+}
+
+func TestSavedConversationsLoadBehindThePanel(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{state: mygo.DocumentState{Name: "Home.ble", Path: filepath.Join(t.TempDir(), "Home.ble")}}}
+	saved := savedConversation(t, a.agentHistoryDir(), "Design a sign-in screen")
+	// Hold the reading back, as a slow disk would.
+	release := make(chan struct{})
+	conversationFiles.queue(nil, "test", func() func() { <-release; return nil })
+	tt := newTester(func() { a.agentView() }, 300, 720)
+	if !tt.HasText("Design with your agent") {
+		t.Fatalf("the panel waits for the saved conversations: %v", tt.Texts())
+	}
+	if err := tt.Click("Agent conversations"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Loading conversations") || tt.HasText("sign-in") {
+		t.Fatalf("while loading: %v", tt.Texts())
+	}
+	close(release)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := poll.Until(ctx, time.Millisecond, func() bool {
+		tt.Frame()
+		return !a.agent.loadingHistory
+	}); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if tt.HasText("Loading conversations") {
+		t.Fatal("still loading")
+	}
+	if err := tt.Click("Open conversation " + saved.Title()); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Partway there") {
+		t.Fatalf("the loaded conversation does not open: %v", tt.Texts())
+	}
+}
+
+func TestConversationsAreSavedAsTheyWereInOrder(t *testing.T) {
+	dir := t.TempDir()
+	c := &agentConversation{ID: agentchat.NewID(), Dir: dir, Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: "one"}}}
+	p := &agentPanel{scope: dir, conversations: []*agentConversation{c}, selected: c.ID}
+	release := make(chan struct{})
+	conversationFiles.queue(nil, "test", func() func() { <-release; return nil })
+	saveConversation(t.Context(), c)
+	c.Messages = append(c.Messages, agentchat.Message{Role: agentchat.RoleAgent, Text: "two"})
+	saveConversation(t.Context(), c)
+	c.Messages[1].Text = "changed after the save"
+	close(release)
+	conversationFiles.wait()
+	loaded := loadConversations(dir)
+	if len(loaded) != 1 || len(loaded[0].Messages) != 2 || loaded[0].Messages[1].Text != "two" {
+		t.Fatalf("saved %+v", loaded)
+	}
+	saveConversation(t.Context(), c)
+	p.removeConversation(nil, c.ID)
+	conversationFiles.wait()
+	if left := loadConversations(dir); len(left) != 0 {
+		t.Fatal("a save queued before the removal brought the conversation back")
+	}
+}
+
+func TestAConversationKeepsItsPlaceAndOffersAWayToTheEnd(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	reply := strings.Repeat("Earlier work.\n\n", 60)
+	long := &agentConversation{ID: "long", Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: "Long one"}, {Role: agentchat.RoleAgent, Text: reply}}}
+	other := &agentConversation{ID: "other", Messages: []agentchat.Message{{Role: agentchat.RolePerson, Text: "Other one"}, {Role: agentchat.RoleAgent, Text: reply}}}
+	a.agent.conversations, a.agent.selected = []*agentConversation{long, other}, "long"
+	tt := newTester(func() { a.agentView() }, 300, 720)
+	settle(tt)
+	const jump = "Jump to the latest message"
+	if _, ok := tt.Find(jump); ok || !long.chat.AtLatest() {
+		t.Fatal("the conversation does not open at its end")
+	}
+	long.chat.Scroll.ScrollTo(0, 200)
+	settle(tt)
+	settle(tt)
+	open := func(title string) {
+		t.Helper()
+		for _, label := range []string{"Agent conversations", "Open conversation " + title} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		settle(tt)
+		settle(tt)
+	}
+	open("Other one")
+	open("Long one")
+	if y := long.chat.Scroll.Y(); y != 200 {
+		t.Fatalf("reopened at %v", y)
+	}
+	if err := tt.Click(jump); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	settle(tt)
+	if _, ok := tt.Find(jump); ok || !long.chat.AtLatest() {
+		t.Fatal("the button did not lead to the end")
 	}
 }

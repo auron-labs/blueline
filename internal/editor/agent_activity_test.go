@@ -6,6 +6,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/toolhost"
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -37,29 +38,30 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 	}
 
 	tt := newTester(func() { a.agentView() }, 320, 900)
-	// The group the turn is working in starts open, under what it is doing.
-	for _, want := range []string{"Thought for 6s", "Looking at the project.", "Get app state", "Add a sign-in card", "Settings.ble", "node frame-1 not found", "Thinking…", "Retry with"} {
+	// The work under way is one line until it is opened, failed call and all.
+	for _, want := range []string{"Thought for 6s", "Looking at the project."} {
 		if !tt.HasText(want) {
 			t.Fatalf("live view missing %q: %v", want, tt.Texts())
 		}
 	}
-	if tt.HasText("Plan the card.") {
-		t.Fatal("a finished thought is open")
+	for _, hidden := range []string{"Plan the card.", "Get app state", "Add a sign-in card", "node frame-1 not found", "Retry with"} {
+		if tt.HasText(hidden) {
+			t.Fatalf("closed work shows %q: %v", hidden, tt.Texts())
+		}
 	}
-	if err := tt.Click("Hide details of Add a sign-in card"); err != nil {
+	if err := tt.Click("Thinking"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Get app state", "Add a sign-in card", "Settings.ble", "node frame-1 not found"} {
+		if !tt.HasText(want) {
+			t.Fatalf("opened work missing %q: %v", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("Add a sign-in card Settings.ble"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.HasText("node frame-1 not found") {
 		t.Fatal("collapsed error still shown")
-	}
-	if err := tt.Click("Hide steps: Editing Settings.ble"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.HasText("Get app state") {
-		t.Fatalf("closed group still open: %v", tt.Texts())
-	}
-	if err := tt.Click("Show steps: Editing Settings.ble"); err != nil {
-		t.Fatal(err)
 	}
 
 	// The finished turn keeps its steps behind how long it worked.
@@ -75,14 +77,14 @@ func TestAgentActivityStreamsTimesThoughtsAndKeepsFailureDetails(t *testing.T) {
 		t.Fatalf("message=%+v live=%v", message, a.agent.turn.Steps)
 	}
 	settle(tt)
-	// A finished turn keeps only its failed call beside the reply.
-	if tt.HasText("Get app state") || !tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
+	if tt.HasText("Get app state") || tt.HasText("Add a sign-in card") || !tt.HasText("That edit failed.") {
 		t.Fatalf("finished transcript: %v", tt.Texts())
 	}
-	if err := tt.Click("Show steps: Worked for " + formatTook(message.Took)); err != nil {
+	if err := tt.Click("Worked for " + formatTook(message.Took)); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Get app state") {
+	// What was opened while the turn ran is still open.
+	if !tt.HasText("Looking at the project.") || !tt.HasText("Get app state") {
 		t.Fatalf("opened steps missing: %v", tt.Texts())
 	}
 }
@@ -266,23 +268,23 @@ func TestSubagentLaneOpensToItsBriefAndCalls(t *testing.T) {
 	}
 }
 
-func TestTurnHeaderSaysWhatWaitsOnThePerson(t *testing.T) {
+func TestTurnStatusSaysWhatWaitsOnThePerson(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
 	p.running, p.turn.Started = true, time.Now()
 	p.turn.Steps = []agentchat.Step{{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}}
 	tt := newTester(func() { a.agentView() }, 360, 900)
-	if !tt.HasText("Working") || !tt.HasText("Step 1") {
-		t.Fatalf("running header: %v", tt.Texts())
+	if !tt.HasText("Working for") {
+		t.Fatalf("running turn: %v", tt.Texts())
 	}
-	p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t", ForTurn: true}, agentchat.Allowance{}, time.Now())}
-	changed()
+	inside := agentchat.NewQuestion(agent.Permission{Title: "Edit a file", Kind: "edit", Detail: "/p/.blueline/App.lib.ble", Parent: "t", ForTurn: true}, agentchat.Allowance{}, time.Now())
+	p.turn.Ask(inside)
 	settle(tt)
 	if !tt.HasText("Working") || !tt.HasText("1 needs you") || !tt.HasText("Waiting for permission to edit App.lib.ble") {
 		t.Fatalf("sub-agent asking: %v", tt.Texts())
 	}
-	p.turn.Pending = []*agentchat.Question{agentchat.NewQuestion(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./...", ForTurn: true}, agentchat.Allowance{}, time.Now())}
-	changed()
+	p.turn.Drop(inside)
+	p.turn.Ask(agentchat.NewQuestion(agent.Permission{Title: "Run a command", Kind: "execute", Detail: "go test ./...", ForTurn: true}, agentchat.Allowance{}, time.Now()))
 	settle(tt)
 	if !tt.HasText("Waiting for you") || tt.HasText("Working") {
 		t.Fatalf("agent asking: %v", tt.Texts())
@@ -312,14 +314,6 @@ func TestStepTimingSurvivesSaving(t *testing.T) {
 	if steps[0].Took != 20*time.Second || steps[1].Took != 40*time.Second {
 		t.Fatalf("took=%v, %v", steps[0].Took, steps[1].Took)
 	}
-	if got := stepsSpan(steps, []int{0, 1}); got != 65*time.Second {
-		t.Fatalf("span=%v", got)
-	}
-	// Steps saved without their start have no span to show.
-	steps[0].Started = time.Time{}
-	if got := stepsSpan(steps, []int{0, 1}); got != 0 {
-		t.Fatalf("untimed span=%v", got)
-	}
 }
 
 func TestOpeningALiveGroupOrLaneDoesNotScroll(t *testing.T) {
@@ -339,11 +333,11 @@ func TestOpeningALiveGroupOrLaneDoesNotScroll(t *testing.T) {
 	}
 	tt := newTester(func() { a.agentView() }, 360, 600)
 	settle(tt)
-	scroll := conversation.scrollState()
+	scroll := conversation.chat.Scroll
 	if scroll.Y() == 0 || scroll.Y() < scroll.MaxY() {
 		t.Fatalf("not following the end: %v of %v", scroll.Y(), scroll.MaxY())
 	}
-	for _, label := range []string{"Show sub-agent: Welcome screen", "Show steps: Read x.css and y.css"} {
+	for _, label := range []string{"Show sub-agent: Welcome screen", "Read x.css and y.css"} {
 		at := scroll.Y()
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -362,14 +356,15 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 	p.running, p.turn.Started, p.turn.Activity = true, start, start
 	p.turn.Apply(agent.Event{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolRunning}}, start)
 	tt := newTester(func() { a.agentView() }, 360, 900)
-	if tt.Timers() != 1 {
-		t.Fatalf("running turn has %d timers", tt.Timers())
+	if tt.Timers() == 0 {
+		t.Fatal("a running turn has no clock")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	a.finishAgent(ctx, p.conversation(), "turn", "", nil)
 	changed()
 	settle(tt)
+	tt.Advance(time.Second)
 	steps := p.conversation().Messages[0].Steps
 	if steps[0].Took < time.Minute {
 		t.Fatalf("took=%v", steps[0].Took)
@@ -379,9 +374,7 @@ func TestStoppedTurnTimesUnfinishedCallsAndStopsItsClock(t *testing.T) {
 	}
 }
 
-// The live feed keeps the rows that did not change while activity streams in,
-// and their toggles must still reach the turn's steps after it grew.
-func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
+func TestLiveFeedFollowsActivityAndKeepsWhatWasOpened(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
 	p := a.panel()
 	p.running, p.turn.Started = true, time.Now()
@@ -391,38 +384,96 @@ func TestLiveFeedFollowsActivityAndKeepsTogglesWorking(t *testing.T) {
 	} {
 		p.turn.Apply(agent.Event{Call: &call}, time.Now())
 	}
-	tt := newTester(func() { a.agentView() }, 360, 600)
+	tt := newTester(func() { a.agentView() }, 360, 1400)
 	settle(tt)
 	for i := range 40 {
 		update(nil, func() { p.turn.Apply(agent.Event{Text: fmt.Sprintf("Part %d. ", i), NewMessage: i%8 == 0}, time.Now()) })
 		settle(tt)
 	}
+	tt.Advance(time.Second) // text fades in as it arrives
 	if !tt.HasText("Part 39.") {
 		t.Fatalf("streamed text not shown: %v", tt.Texts())
 	}
-	if err := tt.Click("Show steps: Read x.css and y.css"); err != nil {
+	if err := tt.Click("Read x.css and y.css"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt)
-	if !tt.HasText("y.css") || !p.turn.Steps[0].GroupOpen {
+	if !tt.HasExactText("y.css") {
 		t.Fatalf("the group did not open: %v", tt.Texts())
+	}
+	p.turn.Apply(agent.Event{Call: &agent.Call{ID: "c", Name: "Read", Kind: agent.KindRead, Detail: "z.css", Status: agent.ToolRunning}}, time.Now())
+	settle(tt)
+	if !tt.HasExactText("y.css") || !tt.HasText("Reading z.css") {
+		t.Fatalf("more activity closed the group: %v", tt.Texts())
+	}
+	if err := tt.Click("Reading z.css"); err != nil {
+		t.Fatal(err)
+	}
+	p.turn.Apply(agent.Event{Call: &agent.Call{ID: "d", Name: "Grep", Kind: agent.KindSearch, Detail: "color:", Status: agent.ToolRunning}}, time.Now())
+	settle(tt)
+	if !tt.HasExactText("z.css") || !tt.HasExactText("color:") || !tt.HasText("Searching code") {
+		t.Fatalf("an open live group does not follow its work: %v", tt.Texts())
 	}
 }
 
-func TestStepFingerprintSeesACallMovedOrReclassified(t *testing.T) {
-	sum := func(call agent.Call) uint64 {
-		f := newFingerprint()
-		f.steps([]agentchat.Step{{Call: &call}})
-		return f.Sum64()
-	}
-	base := agent.Call{ID: "1", Name: "x"}
-	for name, changed := range map[string]agent.Call{
-		"kind":     {ID: "1", Name: "x", Kind: agent.KindEdit},
-		"parent":   {ID: "1", Name: "x", Parent: "t"},
-		"subagent": {ID: "1", Name: "x", Subagent: true},
-	} {
-		if sum(changed) == sum(base) {
-			t.Errorf("a change of %s leaves the fingerprint as it was", name)
+func TestFinishedTurnShowsItsAnswerAndWhatStillMatters(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	p.conversations = []*agentConversation{{ID: "c", Messages: []agentchat.Message{
+		{Role: agentchat.RolePerson, Text: "go"},
+		{Role: agentchat.RoleAgent, Text: "The answer.", Took: 5 * time.Second, Steps: []agentchat.Step{
+			{Plan: []agent.PlanEntry{{Content: "Collect colours", Status: agent.PlanDone}}},
+			{Text: "On the way."},
+			{Call: &agent.Call{ID: "f", Name: "Bash", Kind: agent.KindCommand, Detail: "go vet", Status: agent.ToolFailed, Error: "unreachable code"}},
+			{Permission: &agentchat.PermissionTrace{Title: "Delete design", Detail: "Old.ble", Decision: agent.Deny}},
+			{Notice: &agent.Notice{Kind: agent.NoticeWarning, Text: "The context is nearly full."}},
+			{Call: &agent.Call{ID: "t", Name: "Task", Subagent: true, Description: "Welcome screen", Status: agent.ToolFailed, Error: "Couldn't save"}},
+		}},
+	}}}
+	p.selected = "c"
+	tt := newTester(func() { a.agentView() }, 360, 900)
+	always := []string{"The answer.", "The context is nearly full."}
+	folded := []string{"Collect colours", "On the way.", "go vet", "Old.ble"}
+	for _, want := range append(always, "Welcome screen did not finish") {
+		if !tt.HasText(want) {
+			t.Errorf("a folded turn hides %q: %v", want, tt.Texts())
 		}
+	}
+	for _, hidden := range folded {
+		if tt.HasText(hidden) {
+			t.Errorf("a folded turn shows %q", hidden)
+		}
+	}
+	if err := tt.Click("Welcome screen did not finish"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Couldn't save") {
+		t.Errorf("the sub-agent does not open to why it failed: %v", tt.Texts())
+	}
+	if err := tt.Click("Worked for 5s"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range append(always, folded...) {
+		if !tt.HasText(want) {
+			t.Errorf("an opened turn hides %q: %v", want, tt.Texts())
+		}
+	}
+}
+
+func TestFailedTurnOpensOnTheCallThatEndedIt(t *testing.T) {
+	a := &editorApp{cv: newCanvas(ble.NewDocument())}
+	p := a.panel()
+	p.running, p.turnID, p.turn = true, "turn", agentchat.NewTurn(time.Now())
+	apply := func(call agent.Call) { p.turn.Apply(agent.Event{Call: &call}, time.Now()) }
+	apply(agent.Call{ID: "a", Name: "Read", Kind: agent.KindRead, Detail: "x.css", Status: agent.ToolDone})
+	apply(agent.Call{ID: "b", Name: "Bash", Kind: agent.KindCommand, Detail: "go vet", Status: agent.ToolFailed, Error: "unreachable code"})
+	tt := newTester(func() { a.agentView() }, 360, 900)
+	if tt.HasText("unreachable code") {
+		t.Fatal("a failed call opened while the turn was going")
+	}
+	a.finishAgent(context.Background(), p.conversation(), "turn", "", errors.New("agent exited"))
+	settle(tt)
+	if !tt.HasText("unreachable code") || !tt.HasText("agent exited") {
+		t.Fatalf("the turn does not show what ended it: %v", tt.Texts())
 	}
 }

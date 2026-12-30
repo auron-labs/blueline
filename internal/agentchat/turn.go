@@ -17,11 +17,25 @@ type Turn struct {
 	Steps    []Step
 	Usage    agent.Usage
 	Pending  []*Question // questions the turn waits on, in the order asked
+	// Revision counts the changes of the turn's steps and questions. Text that
+	// only continues the last step is not one: it may arrive many times a second.
+	Revision int
 }
 
 // NewTurn is a turn started at the given time, which counts as its latest
 // activity until the provider reports any.
 func NewTurn(at time.Time) Turn { return Turn{Started: at, Activity: at} }
+
+// touch marks step i as changed.
+func (t *Turn) touch(i int) {
+	t.Revision++
+	t.Steps[i].Revision = t.Revision
+}
+
+func (t *Turn) add(step Step) {
+	t.Steps = append(t.Steps, step)
+	t.touch(len(t.Steps) - 1)
+}
 
 // Apply adds provider activity reported at the given time to the turn: text
 // continues the last message or thought, and a call updates the step with the
@@ -44,7 +58,7 @@ func (t *Turn) Apply(event agent.Event, at time.Time) {
 		t.setPlan(event.Plan)
 	}
 	if event.Notice != nil {
-		t.Steps = append(t.Steps, Step{Notice: event.Notice})
+		t.add(Step{Notice: event.Notice})
 	}
 	if call := event.Call; call != nil {
 		if i := slices.IndexFunc(t.Steps, func(s Step) bool { return s.Call != nil && s.Call.ID == call.ID }); i >= 0 {
@@ -54,19 +68,23 @@ func (t *Turn) Apply(event agent.Event, at time.Time) {
 			if running && step.Call.Status != agent.ToolRunning {
 				step.Took = at.Sub(step.Started)
 			}
+			t.touch(i)
 			return
 		}
-		t.Steps = append(t.Steps, Step{Call: call, Started: at})
+		t.add(Step{Call: call, Started: at})
 		return
 	}
 	if continues {
+		if t.Steps[last].Text == "" {
+			t.touch(last) // a message shows from its first text on
+		}
 		t.Steps[last].Text += event.Text
 		return
 	}
 	if event.Text == "" && !event.NewMessage {
 		return
 	}
-	t.Steps = append(t.Steps, Step{Text: event.Text, Thought: event.Thought, Thinking: event.Thought, Started: since})
+	t.add(Step{Text: event.Text, Thought: event.Thought, Thinking: event.Thought, Started: since})
 }
 
 // setPlan keeps the turn's single plan step: the first plan appends it, later
@@ -76,11 +94,13 @@ func (t *Turn) setPlan(plan []agent.PlanEntry) {
 	switch {
 	case len(plan) == 0 && i >= 0:
 		t.Steps = slices.Delete(t.Steps, i, i+1)
+		t.Revision++
 	case len(plan) == 0:
 	case i >= 0:
 		t.Steps[i].Plan = plan
+		t.touch(i)
 	default:
-		t.Steps = append(t.Steps, Step{Plan: plan})
+		t.add(Step{Plan: plan})
 	}
 }
 
@@ -107,8 +127,8 @@ func (t *Turn) Calls() []agent.Call {
 func (t *Turn) EndThought(at time.Time) {
 	if last := len(t.Steps) - 1; last >= 0 && t.Steps[last].Thinking {
 		step := &t.Steps[last]
-		// A finished thought starts collapsed, whatever was done to it while it arrived.
-		step.Thinking, step.Took, step.Toggled = false, at.Sub(step.Started), false
+		step.Thinking, step.Took = false, at.Sub(step.Started)
+		t.touch(last)
 	}
 }
 

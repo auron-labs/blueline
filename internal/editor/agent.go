@@ -11,9 +11,7 @@ import (
 	"blueline/internal/applog"
 	"blueline/internal/toolhost"
 	"context"
-	"fmt"
 	"log/slog"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,17 +19,18 @@ import (
 
 	"github.com/auron-labs/mygo/framework/logging"
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/components/chat"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	"github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
-	"github.com/auron-labs/mygo/ui/markdown"
 )
 
 // agentConversation is a conversation as the panel shows it.
 type agentConversation struct {
 	agentchat.Conversation
-	scroll *ui.ScrollState // made with the first view of the conversation
-	token  string          // this run's tool host token for the conversation's turns
+	chat  chat.ConversationState // where the transcript is scrolled
+	turns map[int]*turnView      // by the index of a turn's first message
+	token string                 // this run's tool host token for the conversation's turns
 }
 
 type agentPanel struct {
@@ -58,6 +57,7 @@ type agentPanel struct {
 	completion                         *promptEdit
 	conversations                      []*agentConversation
 	scope                              string // folder the conversations are saved in
+	loadingHistory                     bool   // the saved conversations are still being read
 	historyOpen                        bool
 	modelOpen                          bool   // the model and reasoning menu
 	usageOpen                          bool   // the usage popover behind the composer's meter
@@ -91,13 +91,16 @@ func (c *agentConversation) turnToken() string {
 	return c.token
 }
 
-// scrollState is where the conversation's transcript is scrolled, kept as the
-// person switches between conversations.
-func (c *agentConversation) scrollState() *ui.ScrollState {
-	if c.scroll == nil {
-		c.scroll = ui.NewScrollState()
+// turn is what the person opened in the turn whose first message is at index
+// first.
+func (c *agentConversation) turn(first int) *turnView {
+	if c.turns[first] == nil {
+		if c.turns == nil {
+			c.turns = map[int]*turnView{}
+		}
+		c.turns[first] = &turnView{}
 	}
-	return c.scroll
+	return c.turns[first]
 }
 
 // endSession shuts down the agent session kept for the conversation; the
@@ -159,8 +162,9 @@ func (a *editorApp) agentView() {
 		changed()
 	}).OnFileDragOver(dragging.Set)
 	panel.Children(func() {
+		post := onContext(ui.Current())
 		current := live(func() string {
-			a.syncAgentScope()
+			a.syncAgentScope(post)
 			return p.conversation().ID
 		})
 		ui.DynamicOn(current, func(string) {
@@ -218,89 +222,6 @@ var (
 	}}
 )
 
-// copiedFor is how long a message's copy button shows a check after a copy.
-const copiedFor = 1500 * time.Millisecond
-
-// agentMessageFooter is a message's copy button and when it was sent, with the
-// tokens and cost of a reply, and the button on the side the message is aligned to.
-func agentMessageFooter(colors agentPalette, message *agentchat.Message, copyText func(string)) {
-	when := func() {
-		if text := replyFooterText(message, dateAndClock(message.At, time.Now())); text != "" {
-			components.Text(text).Style(style.FontSize(12), style.TextColor(colors.muted), style.SingleLine(true))
-		}
-	}
-	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-		if message.Role == agentchat.RolePerson {
-			when()
-			agentCopyButton(colors, message, copyText)
-		} else {
-			agentCopyButton(colors, message, copyText)
-			when()
-		}
-	})
-}
-
-// agentCopyButton copies a message's Markdown, showing a check for a moment.
-func agentCopyButton(colors agentPalette, message *agentchat.Message, copyText func(string)) {
-	c := ui.Current()
-	icon, label := lucide.Copy(), "Copy message"
-	if time.Since(message.Copied) < copiedFor {
-		icon, label = lucide.Check(), "Copied"
-	}
-	components.IconButton(icon, label, components.IconButtonPlain).Key("copy").Style(style.Width(24), style.Height(24), style.Radius(6), style.TextColor(colors.muted)).Tooltip(label).OnClick(func() {
-		copyText(message.Text)
-		message.Copied = time.Now()
-		c.After(copiedFor, changed)
-	})
-}
-
-// agentTranscript is the conversation so far and, while a turn runs, its live
-// activity.
-func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConversation) {
-	p := a.panel()
-	scroll := conversation.scrollState()
-	content := ui.NewMemo(live(a.liveContentKey))
-	// One selection across the whole transcript, so text can be copied from any message.
-	markdownOptions := a.agentMarkdownOptions()
-	transcript := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
-	transcript.Children(func() {
-		a.transcriptScroll(colors, conversation, scroll, markdownOptions)
-		a.agentLiveBar(scroll, colors)
-	})
-	// The transcript follows new activity unless the user scrolled up from its end.
-	type shown struct {
-		messages, pending int
-		content           uint64
-	}
-	ui.Watch(live(func() shown { return shown{len(conversation.Messages), len(p.turn.Pending), content.Get()} }), func(shown, shown) {
-		if scroll.Y() >= scroll.MaxY() {
-			scroll.ScrollTo(0, math.MaxFloat32)
-		}
-	})
-}
-
-func (a *editorApp) transcriptScroll(colors agentPalette, conversation *agentConversation, scroll *ui.ScrollState, markdownOptions *markdown.Options) {
-	p := a.panel()
-	ui.ScrollView().Key("agent-transcript-"+conversation.ID).TrackScroll(scroll).Style(style.Grow(1), style.Width(style.Fill), style.Padding(8, 16)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Selectable().Children(func() {
-			ui.Show(live(func() bool { return len(conversation.Messages) == 0 }), func() { agentEmptyState(colors, p, a.agentStart()) })
-			ui.DynamicOn(live(func() int { return len(conversation.Messages) }), func(count int) {
-				for i := range count {
-					ui.DynamicOn(live(func() uint64 { return a.messageKey(&conversation.Messages[i]) }), func(uint64) {
-						a.agentMessageView(colors, &conversation.Messages[i], i, markdownOptions)
-					})
-				}
-			})
-			ui.Show(live(func() bool { return p.running }), func() {
-				clock := turnClock(p.turn.Started)
-				a.panel().liveTurnHeader(clock, colors)
-				a.liveFeedView(clock, colors, markdownOptions)
-				a.agentPermissionCard(colors)
-			})
-		})
-	})
-}
-
 func (a *editorApp) agentStart() agentStart {
 	if a.isSystem() {
 		return systemStart
@@ -326,42 +247,6 @@ func agentEmptyState(colors agentPalette, p *agentPanel, start agentStart) {
 				})
 			})
 			chip.OnClick(func() { p.prompt = suggestion.prompt })
-		}
-	})
-}
-
-// agentMessageView is one message of the transcript: a person's request, or an
-// agent's turn with what it did, said and changed.
-func (a *editorApp) agentMessageView(colors agentPalette, message *agentchat.Message, i int, markdownOptions *markdown.Options) {
-	ui.Column().Key(fmt.Sprintf("message-%d", i)).Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
-		if message.Role == agentchat.RolePerson {
-			ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.End)).Children(func() {
-				ui.Column().Style(style.MaxWidth(280), style.Padding(8, 12), style.Radius(10), style.Background(colors.raised)).Children(func() {
-					if text, linked := linkDesigns(message.Text, a.nav.designs, true); linked {
-						markdown.View(text, markdownOptions).Style(style.Width(style.Fill))
-					} else {
-						components.Text(message.Text).Style(style.FontSize(13), style.TextColor(colors.text))
-					}
-				})
-				agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
-			})
-			return
-		}
-		if message.Ended == "" && (len(message.Steps) > 0 || message.Took > 0) {
-			agentWorked(message, colors)
-		}
-		a.agentFeedView(message.Steps, fmt.Sprintf("message-%d", i), nil, message.Folded(), colors, markdownOptions)
-		// A turn that ended on a tool call has no closing message.
-		if message.Text != "" {
-			text, _ := linkDesigns(message.Text, a.nav.designs, false)
-			markdown.View(text, markdownOptions).Style(style.Width(style.Fill))
-		}
-		agentOutcome(message, colors)
-		if message.Text != "" {
-			agentMessageFooter(colors, message, a.cv.sh.desktop.writeText)
-		}
-		if len(message.Changed) > 0 {
-			a.agentChanged(message.Changed, colors)
 		}
 	})
 }
@@ -461,7 +346,7 @@ func (a *editorApp) startAgent() {
 	if p.running || p.pasting > 0 || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
 		return
 	}
-	a.syncAgentScope()
+	a.syncAgentScope(onWindow(a.win))
 	provider, ok := p.selectedProvider()
 	if !ok {
 		p.notice = "Choose a local agent, or refresh to detect installed agents."
@@ -541,6 +426,7 @@ func (a *editorApp) startAgent() {
 	// The turn shows in the transcript, where it may ask for permission.
 	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
 	p.mentions = nil
+	conversation.chat.JumpToLatest()
 	p.cancel, p.running, p.turnID, p.turn = cancel, true, token, agentchat.NewTurn(time.Now())
 	inBackground(post, "editorApp.startAgent", func() func() {
 		defer discardPasted(sent)

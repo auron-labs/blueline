@@ -24,14 +24,14 @@ const designLinkScheme = "design:"
 // agentMarkdownOptions renders chat text at 13pt. Its selection belongs to the
 // transcript, so text can be selected across messages. Links to designs open
 // them in the editor; other links open only when they are safe to hand to the
-// system.
-func (a *editorApp) agentMarkdownOptions() *markdown.Options {
+// system. designs is read as text is shown.
+func (a *editorApp) agentMarkdownOptions(designs func() []projects.Design) *markdown.Options {
 	c := ui.Current()
 	return &markdown.Options{
 		ShareSelection: true,
 		Theme:          &markdown.Theme{FontSize: 13},
 		CodeLink: func(code string) (string, bool) {
-			d, ok := designNamed(a.nav.designs, code)
+			d, ok := designNamed(designs(), code)
 			return designLinkScheme + url.PathEscape(d.RelPath()), ok
 		},
 		OnLink: func(dest string) bool {

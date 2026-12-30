@@ -198,9 +198,10 @@ func harnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	conversation := a.panel().conversation()
 	conversation.Messages = append(conversation.Messages,
 		agentchat.Message{Role: agentchat.RolePerson, Text: "Add a settings screen next to this one"},
-		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now(), Open: true},
+		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now()},
 	)
 	harnessTime(conversation.Messages[len(conversation.Messages)-1].Steps, time.Now().Add(-time.Minute))
+	conversation.turn(len(conversation.Messages) - 2).fold.SetExpanded(true)
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 
