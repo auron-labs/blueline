@@ -292,6 +292,7 @@ func (st *drawState) offscreen(e *ble.Expanded, stage int, k float64) *drawState
 	nested.visible = nil
 	// A canvas is painted upright, whatever it is drawn under.
 	nested.turned = false
+	nested.depth++
 	nested.within = maphash.Comparable(layerSeed, layerKey{e.Node, stage, st.within})
 	return &nested
 }

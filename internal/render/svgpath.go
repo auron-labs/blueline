@@ -24,8 +24,6 @@ type Cmd struct {
 type Geometry struct {
 	Cmds   []Cmd
 	Bounds ui.Rect
-	cap    ui.LineCap
-	join   ui.LineJoin
 }
 
 func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {
@@ -48,11 +46,10 @@ func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {
 }
 
 // Path emits the geometry as a ui.Path placed at (dx, dy) and scaled by
-// (sx, sy), with the stroke cap and join the parser recorded.
+// (sx, sy).
 func (g *Geometry) Path(dx, dy, sx, sy float32) *ui.Path {
 	p := &ui.Path{}
 	g.emit(uiBuilder{p}, float64(dx), float64(dy), float64(sx), float64(sy))
-	p.Cap(g.cap).Join(g.join)
 	return p
 }
 
@@ -95,11 +92,12 @@ func (p *pathData) Close() { _ = p.WriteByte('Z') }
 
 func (p *pathData) cmd(op byte, v ...float64) {
 	_ = p.WriteByte(op)
+	var digits [32]byte
 	for i, f := range v {
 		if i > 0 {
 			_ = p.WriteByte(' ')
 		}
-		_, _ = p.WriteString(strconv.FormatFloat(ble.RoundTo(f, 3), 'f', -1, 64))
+		_, _ = p.Write(strconv.AppendFloat(digits[:0], ble.RoundTo(f, 3), 'f', -1, 64))
 	}
 }
 

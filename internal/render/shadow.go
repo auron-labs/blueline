@@ -209,7 +209,7 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 	var outline *ui.Path
 	fillAlpha, isOutline := outlineAlpha(e.Node, style)
 	if isOutline {
-		outline = st.shapePath(e, boxRect(st.scaleBox(box)), style.theme)
+		outline = st.shapePath(e, boxRect(st.scaleBox(box)), style)
 	}
 	// A translucent fill also shows an inner shadow inside the shifted
 	// outline, which paths do not give.
@@ -412,11 +412,12 @@ func (st *drawState) crispShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, s
 	// An inner shadow is what an even-odd fill of a surrounding rectangle and
 	// the shifted outline covers, which holds for a path filled by that rule
 	// and for the single loops of ellipses and polygons.
-	if sh.Inner && e.Node.Type == "path" && !EvenOdd(st.d, e.Node, style.theme) {
+	if sh.Inner && e.Node.Type == "path" && !st.shape(e, style).evenOdd {
 		return false
 	}
 	moved := ble.Rect{X: box.X + sh.X, Y: box.Y + sh.Y, W: box.W, H: box.H}
-	shifted := st.shapePath(e, boxRect(st.scaleBox(moved)), style.theme)
+	// A path of its own, as an inner shadow adds to it.
+	shifted := st.shape(e, style).path(boxRect(st.scaleBox(moved)))
 	if !sh.Inner {
 		p.FillPath(shifted, c)
 		return true
@@ -447,8 +448,7 @@ func (st *drawState) inkBounds(e *ble.Expanded, box ble.Rect, style *nodeStyle) 
 	}
 	switch n.Type {
 	case "path":
-		if path := st.shapePath(e, boxRect(box), style.theme); path != nil {
-			b := path.Bounds()
+		if b, ok := st.shape(e, style).bounds(boxRect(box)); ok {
 			all = all.Union(ble.Rect{X: float64(b.X), Y: float64(b.Y), W: float64(b.W), H: float64(b.H)}.Inflate(reach))
 		}
 	case "text":
