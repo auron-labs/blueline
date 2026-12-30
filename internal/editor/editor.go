@@ -467,8 +467,18 @@ func (cv *canvas) hitIn(root *ble.Expanded, p ble.Point, enter string) *ble.Expa
 		if enter != "" && !within(e, enter) {
 			return
 		}
-		for _, v := range slices.Backward(e.Children) {
-			visit(v, q)
+		// Layers are hit by their boxes, and so are masks: what a mask holds
+		// is not hit outside the mask's.
+		type masked struct{ layer, mask *ble.Expanded }
+		children := make([]masked, 0, len(e.Children))
+		for child, mask := range cv.Doc.MaskedChildren(e) {
+			children = append(children, masked{child, mask})
+		}
+		for _, v := range slices.Backward(children) {
+			if v.mask != nil && !cv.boxHolds(v.mask, q) {
+				continue
+			}
+			visit(v.layer, q)
 		}
 		if best == nil {
 			best = e
@@ -476,6 +486,13 @@ func (cv *canvas) hitIn(root *ble.Expanded, p ble.Point, enter string) *ble.Expa
 	}
 	visit(root, p)
 	return best
+}
+
+// boxHolds reports whether e's box, turned and flipped as it is drawn, holds q,
+// a point in its parent's layout frame.
+func (cv *canvas) boxHolds(e *ble.Expanded, q ble.Point) bool {
+	box, ok := cv.layout().Boxes.Get(e)
+	return ok && box.Contains(cv.Doc.NodeTransform(e, box, cv.Doc.ThemeAt(e)).Invert(q))
 }
 
 // setProp writes a property on the document node backing e, going

@@ -475,7 +475,7 @@ func (st *drawState) inkBounds(e *ble.Expanded, box ble.Rect, style *nodeStyle) 
 	if style.clip {
 		return all
 	}
-	for _, child := range e.Children {
+	for child, mask := range st.d.MaskedChildren(e) {
 		childBox, ok := st.boxes.Get(child)
 		if !ok {
 			continue
@@ -492,7 +492,9 @@ func (st *drawState) inkBounds(e *ble.Expanded, box ble.Rect, style *nodeStyle) 
 		if !xf.Identity() {
 			b = xf.Matrix().MapRect(b)
 		}
-		all = all.Union(b)
+		if b, ok = HeldBounds(st.d, st.boxes, b, mask); ok {
+			all = all.Union(b)
+		}
 	}
 	return all
 }

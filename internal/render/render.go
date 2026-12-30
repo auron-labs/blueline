@@ -324,9 +324,7 @@ func (st *drawState) body(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeS
 			st.transformed++
 			defer func() { st.transformed-- }()
 		}
-		for _, k := range e.Children {
-			st.node(p, k, opacity)
-		}
+		st.children(p, e, opacity)
 	}
 	// A drop shadow lies outside the layer, so the layer's own clip does not
 	// hold it.

@@ -25,7 +25,7 @@ Agents can also fill a picture with a freely licensed photo they find on [Openve
 
 Pasting an HTML snippet adds it to the canvas as layers, keeping its structure, text, images and common inline styles. Stylesheets and classes are not applied, and inline SVG becomes an empty box.
 
-Pasting or importing an SVG file adds a frame the size of the artwork, with its shapes, paths, text, gradients, groups and layer names. What Blueline cannot show, such as masks, filters, patterns, embedded images and animation, is left out and named in the status message.
+Pasting or importing an SVG file adds a frame the size of the artwork, with its shapes, paths, text, gradients, groups and layer names. What Blueline cannot show, such as masks other than a clip path of one shape, filters, patterns, embedded images and animation, is left out and named in the status message.
 
 ### Open, create and import designs
 

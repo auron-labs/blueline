@@ -126,6 +126,9 @@ func paintsNothing(n *Node) bool {
 	default:
 		return false
 	}
+	if n.holdsMask() {
+		return false
+	}
 	for key, v := range n.props {
 		switch key {
 		case "name", "x", "y", "width", "height", "layout", "gap", "padding",

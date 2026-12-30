@@ -349,8 +349,12 @@ func (st *drawState) computeBounds(e *ble.Expanded) (ble.Rect, bool) {
 		return ble.Rect{}, false
 	}
 	b := box.Inflate(st.overflow(e, t))
-	for _, child := range e.Children {
-		if cb, ok := st.laidBounds(child); ok {
+	for child, mask := range st.d.MaskedChildren(e) {
+		cb, ok := st.laidBounds(child)
+		if !ok {
+			continue
+		}
+		if cb, ok = HeldBounds(st.d, boxes, cb, mask); ok {
 			b = b.Union(cb)
 		}
 	}
