@@ -2,8 +2,8 @@ package editor
 
 // effects_view.go: the inspector's Effects section. It lists a layer's
 // effects in painting order and edits the chosen one: its kind, a shadow's
-// offset, blur and colour, a blur's radius, or noise's size, density and
-// colour. Each change is one undo step.
+// offset, blur and colour, a blur's radius, or noise's pattern, size, density
+// and colour. Each change is one undo step.
 
 import (
 	"blueline/internal/ble"
@@ -24,6 +24,9 @@ var effectChoices = []struct{ kind, label string }{
 	{ble.EffectBackgroundBlur, "Background blur"},
 	{ble.EffectNoise, "Noise"},
 }
+
+// noisePatterns are the patterns of noise as the inspector names them.
+var noisePatterns = []string{"Grain", "Fibers"}
 
 func effectLabel(effect any) string {
 	kind := ble.EffectKind(effect)
@@ -214,6 +217,20 @@ func (a *editorApp) effectDetail(e *ble.Expanded, i int) {
 					return unset
 				}
 			}
+			pattern := bound(func() string {
+				if fields()["pattern"] == ble.NoiseFibers {
+					return noisePatterns[1]
+				}
+				return noisePatterns[0]
+			}, func(label string) {
+				edit("Set noise pattern", ble.UpdateEffect(value(), i, func(p map[string]any) {
+					delete(p, "pattern") // grain is the default
+					if label == noisePatterns[1] {
+						p["pattern"] = ble.NoiseFibers
+					}
+				}))
+			})
+			ui.Select(pattern, noisePatterns).Key("noise-pattern-"+key).Label("Noise pattern").Style(style.Width(style.Fill), style.Height(cellHeight), style.Background(palette.bg))
 			fieldRow(func() {
 				a.effectNumber(e, key+"-size", "Size", field("size", 1), numberOptions{Lo: 0.1, Hi: 500, Step: 0.5}, func(v float64) {
 					typed("Set noise size", ble.UpdateEffect(value(), i, func(p map[string]any) { p["size"] = v }))

@@ -12,6 +12,10 @@ Artwork is drawn with shapes, paths, text and gradients, by you or by an agent. 
 
 To start from existing artwork, paste or import an SVG file. Blueline lists anything it cannot show, such as masks and filters.
 
+## Texture
+
+The **Noise** effect has two patterns. **Grain** paints the square specks of film or paper. **Fibers** paints the short curled hairs of felt and fur, with **Size** as a hair's thickness. Stack both for a coat with depth.
+
 To use a design system's colours, attach it to the art file as you would to a design.
 
 ## Place artwork in a design

@@ -85,7 +85,9 @@ declare module "blueline" {
     | {
         /** Grain for film, felt or paper texture, painted over the layer. Not written to SVG or HTML. */
         type: "noise";
-        /** The grain's size in document units. Default 1. */
+        /** Square grains, or the short curled fibres of felt and fur. Default "grain". */
+        pattern?: "grain" | "fibers";
+        /** The grain's size, or a fibre's thickness, in document units. Default 1. */
         size?: number;
         /** The share of grains painted, 0 to 1. Default 0.5. */
         density?: number;

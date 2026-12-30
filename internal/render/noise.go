@@ -1,6 +1,7 @@
 package render
 
-// noise.go paints noise effects, the grain of film, felt or paper. Grains are
+// noise.go paints noise effects, the grain of film, felt or paper, and with the
+// fibers pattern the short curled fibres of felt or fur (fibers.go). Grains are
 // cells of the effect's size laid out from the layer's box origin in its own
 // coordinates, each painted or not by a value of a fixed tile of random bytes:
 // a shader fetches it, so that the GPU and the CPU interpreter, which round
@@ -42,7 +43,9 @@ var noiseTile = sync.OnceValue(func() *ui.Bitmap {
 // is under Threshold. Sharp fades from that grain to its average, Average.
 // With Masked 1 the alpha of image 1 multiplies it, taking the pixel at the
 // position, and with Masked 2 blending those around it, for a mask that does
-// not lie on the target's pixels. Nothing shows outside image 1.
+// not lie on the target's pixels. Nothing shows outside image 1. With Fibers 1,
+// image 0 holds how much fibre covers each cell, Tile cells a side inside a border
+// of one that repeats the far side, and is read between its cells.
 var noisePass = shader.MustCompile(`package main
 
 var Color vec4
@@ -55,10 +58,16 @@ var Average float
 var Masked int
 var MaskStart vec2
 var MaskDensity float
+var Fibers int
+var Tile float
 
 func Fragment(dst vec4, pos vec2) vec4 {
 	a := Average
-	if Sharp > 0.0 {
+	if Sharp > 0.0 && Fibers == 1 {
+		q := mod((pos+Start)/Cell+Shift, vec2(Tile))
+		a = mix(Average, image0Sample(q+vec2(1)).a, Sharp)
+	}
+	if Sharp > 0.0 && Fibers == 0 {
 		cell := floor((pos+Start)/Cell) + Shift
 		level := floor(image0At(mod(cell, vec2(256))+vec2(0.5)).a*255.0 + 0.5)
 		on := 0.0
@@ -92,6 +101,8 @@ const (
 type grain struct {
 	size, density float64
 	colour        s.Color
+	// fibers paints fibres size thick rather than square grains.
+	fibers bool
 	// index is the effect's number among the layer's, which offsets its
 	// pattern from the others'.
 	index int
@@ -109,6 +120,8 @@ func (st *drawState) grain(m map[string]any, t ble.Theme, index int) grain {
 			g.density = min(max(density, 0), 1)
 		}
 	}
+	pattern, _ := st.d.Eval(m["pattern"], t)
+	g.fibers = pattern == ble.NoiseFibers
 	return g
 }
 
@@ -211,5 +224,12 @@ func (st *drawState) drawGrain(p *ui.Painter, box ble.Rect, g grain, area ble.Re
 	o.Uniforms["Threshold"] = float32(g.density * 256)
 	o.Uniforms["Sharp"] = float32(sharp)
 	o.Uniforms["Average"] = float32(g.density)
+	if g.fibers {
+		tile := fiberTile(g.density)
+		o.Images[0] = tile.image
+		o.Uniforms["Fibers"], o.Uniforms["Tile"] = 1, float32(fiberTileSide)
+		o.Uniforms["Cell"] = st.px(g.size / fiberCells)
+		o.Uniforms["Average"] = float32(tile.average)
+	}
 	noisePass.Draw(p, ui.Rect{X: float32(x0), Y: float32(y0), W: float32(x1 - x0), H: float32(y1 - y0)}, o)
 }

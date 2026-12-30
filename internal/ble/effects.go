@@ -17,6 +17,12 @@ const (
 	EffectNoise          = "noise"
 )
 
+// Noise patterns: square grains, the default, or short curled fibres.
+const (
+	NoiseGrain  = "grain"
+	NoiseFibers = "fibers"
+)
+
 // EffectList is FillList for an effect value.
 func EffectList(value any) []any { return FillList(value) }
 
