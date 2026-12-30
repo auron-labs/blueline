@@ -43,10 +43,10 @@ func (s *Session) ExportSelectionZip(path, format string, scale float64) (unsupp
 		for i, e := range layers {
 			sources[i] = s.layerSource(e)
 		}
-		var docs []string
+		var docs [][]byte
 		docs, unsupported = markup.SVGs(sources)
 		for i, doc := range docs {
-			files[i].data = []byte(doc)
+			files[i].data = doc
 		}
 	} else {
 		err = renderEach(len(layers), func(o *offscreen, i int) (bool, error) {
@@ -150,7 +150,7 @@ func (s *Session) paintLayer(o *offscreen, e *ble.Expanded, scale float64) error
 func (s *Session) LayerBytes(e *ble.Expanded, format string, scale float64) (data []byte, unsupported []string, err error) {
 	if format == "svg" {
 		svg, unsupported := markup.SVG(s.layerSource(e))
-		return []byte(svg), unsupported, nil
+		return svg, unsupported, nil
 	}
 	var o offscreen
 	if err := s.paintLayer(&o, e, scale); err != nil {

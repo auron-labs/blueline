@@ -172,7 +172,7 @@ func (a *editorApp) artFileSection(path string) {
 	read := ui.NewAsync(live(func() time.Time { return file().Modified }), func(context.Context, time.Time) (*ble.Document, error) {
 		return ble.ReadArt(path)
 	})
-	preview := &artPreview{images: render.NewImageCache()}
+	preview := &artPreview{images: render.NewImageCache(), extents: render.NewExtents()}
 	searching := func() bool { return strings.TrimSpace(a.assetsTab.componentQuery) != "" }
 	a.assetSection("art:"+path, lucide.PenTool(), file().Name, func() int { return len(file().Artboards) }, true, searching, nil, func() {
 		ui.For(live(func() []projects.Artboard { return file().Artboards }), func(b projects.Artboard) string { return b.ID }, func(b projects.Artboard) {
@@ -202,9 +202,10 @@ func (a *editorApp) artboardRow(path string, b projects.Artboard, read *ui.Async
 // artPreview draws artboards of an art file read for the Assets tab, laying the
 // file out once for each reading of it.
 type artPreview struct {
-	doc    *ble.Document
-	laid   *ble.LaidOut
-	images *render.ImageCache
+	doc     *ble.Document
+	laid    *ble.LaidOut
+	images  *render.ImageCache
+	extents *render.Extents
 }
 
 func (v *artPreview) draw(p *ui.Painter, r ui.Rect, d *ble.Document, artboard string) {
@@ -214,11 +215,12 @@ func (v *artPreview) draw(p *ui.Painter, r ui.Rect, d *ble.Document, artboard st
 	if d != v.doc {
 		v.doc, v.laid = d, d.Layout(render.Measurer{Painter: p})
 	}
-	drawArtboard(p, r, d, v.laid, artboard, v.images)
+	drawArtboard(p, r, d, v.laid, artboard, v.images, v.extents)
 }
 
-// drawArtboard draws an artboard of d, laid out as laid, to fit r.
-func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, artboard string, images *render.ImageCache) {
+// drawArtboard draws an artboard of d, laid out as laid, to fit r. extents
+// keeps what it reads of the artboard for the next drawing of it.
+func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, artboard string, images *render.ImageCache, extents *render.Extents) {
 	root := laid.Find(artboard)
 	if root == nil {
 		return
@@ -232,7 +234,7 @@ func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, 
 	origin := frame.CentredOrigin(bounds, scale)
 	p.Clip(r, 0, func() {
 		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(origin.X), float32(origin.Y))).Around(0, 0), func() {
-			render.Draw(d, p, laid.Boxes, []*ble.Expanded{root}, render.Measurer{Painter: p}, images, scale)
+			render.DrawCached(d, p, laid.Boxes, []*ble.Expanded{root}, render.Measurer{Painter: p}, images, scale, nil, false, extents)
 		})
 	})
 }
@@ -240,9 +242,17 @@ func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, 
 // artboardPreviewSizes are the sides a mark is judged at, in units.
 var artboardPreviewSizes = []float32{16, 32, 64}
 
+// paintedDesign is a design as it was painted: the canvas holding it and the
+// layout generation.
+type paintedDesign struct {
+	cv  *canvas
+	gen uint64
+}
+
 // artboardPreview shows the selected artboard small, on a light and a dark
 // background.
 func (a *editorApp) artboardPreview(id string) {
+	extents := render.NewExtents()
 	a.propertySection("Preview", func() {
 		for _, surface := range []struct {
 			name  string
@@ -252,11 +262,12 @@ func (a *editorApp) artboardPreview(id string) {
 				for _, size := range artboardPreviewSizes {
 					box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).
 						Label(textfmt.Count(int(size), "pixel", "pixels") + " on " + surface.name)
-					box.Draw(func(p *ui.Painter, r ui.Rect) { drawArtboard(p, r, a.cv.Doc, a.cv.Layout(), id, a.cv.Images()) })
-					ui.Effect(func() {
-						revision.Get()
-						box.Repaint()
+					box.Draw(func(p *ui.Painter, r ui.Rect) {
+						drawArtboard(p, r, a.cv.Doc, a.cv.Layout(), id, a.cv.Images(), extents)
 					})
+					// The drawing changes with the layout alone, not with each
+					// pan, selection or keystroke.
+					ui.Watch(live(func() paintedDesign { return paintedDesign{a.cv, a.cv.LayoutGen()} }), func(_, _ paintedDesign) { box.Repaint() })
 				}
 			})
 		}

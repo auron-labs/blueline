@@ -71,6 +71,8 @@ func forEachBenchKind(b *testing.B, fn func(b *testing.B, open func() *Session))
 	}{
 		{"multi-screen", benchdoc.MultiScreen},
 		{"image-heavy", benchdoc.ImageHeavy},
+		{"artwork", benchdoc.Artwork},
+		{"shaded-artwork", benchdoc.ShadedArtwork},
 	}
 	for _, k := range kinds {
 		b.Run(k.name, func(b *testing.B) {

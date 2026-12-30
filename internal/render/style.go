@@ -53,6 +53,10 @@ type nodeStyle struct {
 	emptySlot     bool
 	slotDirection string
 
+	// outline is the shape of an ellipse, polygon or path, nil until it is
+	// drawn (drawState.shape).
+	outline *shapeStyle
+
 	// Text: its content, and once text is drawn rather than greeked
 	// (textStyle), the span it draws without the layer's opacity and whether
 	// its fills paint through the glyphs.

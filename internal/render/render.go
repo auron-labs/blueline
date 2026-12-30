@@ -70,6 +70,8 @@ type drawState struct {
 	// and bare is the layer painted there without its own effects.
 	within uint64
 	bare   *ble.Expanded
+	// depth is how many of them there are, one inside another.
+	depth int
 	// inSource says this paint is inside the source picture of a shadow.
 	inSource bool
 	// cast keeps the shadows this paint has worked out, so that nested ones
@@ -364,36 +366,13 @@ func boxRect(b ble.Rect) ui.Rect {
 	return ui.Rect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}
 }
 
-func (st *drawState) shapePath(e *ble.Expanded, r ui.Rect, t ble.Theme) *ui.Path {
-	n := e.Node
-	switch n.Type {
-	case "ellipse":
-		inner, _ := st.d.EvalNum(n, "innerRadius", t)
-		start, _ := st.d.EvalNum(n, "startAngle", t)
-		sweep, _ := st.d.EvalNum(n, "sweepAngle", t)
-		if sweep == 0 {
-			sweep = 360
-		}
-		if inner <= 0 && math.Abs(sweep) >= 360 {
-			return ellipseFull(r)
-		}
-		return ellipsePath(r.X, r.Y, r.W, r.H, float32(inner), float32(start), float32(sweep))
-	case "polygon":
-		count, _ := st.d.EvalNum(n, "polygonCount", t)
-		return polygonPath(r, count)
-	case "path":
-		return st.svgGeometry(n, r, t)
-	}
-	return nil
-}
-
 func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeStyle, opacity float32) {
 	n, t := e.Node, s.theme
 	world := box
 	box = st.scaleBox(box)
 	r := boxRect(box)
 	maxR := float64(st.px(s.radius))
-	path := st.shapePath(e, r, t)
+	path := st.shapePath(e, r, s)
 
 	// Fills in order (text/icon use fill as ink, handled by their
 	// type painters instead).

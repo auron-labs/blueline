@@ -377,18 +377,6 @@ func ellipseShapeTo(b PathBuilder, x, y, w, h, inner, start, sweep float64) {
 	ellipseSectorTo(b, x, y, w, h, inner, start, sweep)
 }
 
-func ellipseFull(r ui.Rect) *ui.Path {
-	path := &ui.Path{}
-	fullEllipseTo(uiBuilder{path}, float64(r.X), float64(r.Y), float64(r.W), float64(r.H))
-	return path
-}
-
-func ellipsePath(x, y, w, h, inner, start, sweep float32) *ui.Path {
-	path := &ui.Path{}
-	ellipseSectorTo(uiBuilder{path}, float64(x), float64(y), float64(w), float64(h), float64(inner), float64(start), float64(sweep))
-	return path
-}
-
 // ellipseSectorTo draws a ring-sector or pie (angles CCW from right,
 // matching the schema: positive sweep = CCW; screen y is down so CCW
 // maps to decreasing angle in our y-down space — handled by negating
@@ -435,12 +423,6 @@ func ellipseSectorTo(path PathBuilder, x, y, w, h, inner, start, sweep float64) 
 	path.Close()
 }
 
-func polygonPath(r ui.Rect, count float64) *ui.Path {
-	path := &ui.Path{}
-	polygonTo(uiBuilder{path}, count, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
-	return path
-}
-
 func polygonTo(path PathBuilder, count float64, box ble.Rect) {
 	for i, v := range ble.PolygonVertices(count, box) {
 		if i == 0 {
@@ -478,13 +460,14 @@ func RoundedRect(b PathBuilder, box ble.Rect, radii [4]float64) {
 	b.Close()
 }
 
-// nodeGeometry parses the node's SVG path data with its view box.
+// nodeGeometry parses the node's SVG path data with its view box. The geometry
+// is shared (cachedGeometry).
 func nodeGeometry(d *ble.Document, n *ble.Node, t ble.Theme) (*Geometry, ui.Rect, error) {
 	geom, _ := d.EvalStr(n, "geometry", t)
 	if geom == "" {
 		return nil, ui.Rect{}, errors.New("no geometry")
 	}
-	sp, err := ParseSVGPath(geom)
+	sp, err := cachedGeometry(geom)
 	if err != nil {
 		return nil, ui.Rect{}, err
 	}
@@ -543,20 +526,6 @@ func Outline(b PathBuilder, d *ble.Document, n *ble.Node, t ble.Theme, box ble.R
 		g.emit(b, dx, dy, sx, sy)
 	}
 	return nil
-}
-
-func (st *drawState) svgGeometry(n *ble.Node, r ui.Rect, t ble.Theme) *ui.Path {
-	sp, vb, err := nodeGeometry(st.d, n, t)
-	if err != nil {
-		return nil
-	}
-	dx, dy, sx, sy := FitViewBox(vb, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
-	sp.cap, sp.join = st.capJoin(n, t)
-	path := sp.Path(float32(dx), float32(dy), float32(sx), float32(sy))
-	if EvenOdd(st.d, n, t) {
-		path.FillRule(ui.EvenOdd)
-	}
-	return path
 }
 
 // EvenOdd reports whether a path node is filled by the even-odd rule rather
