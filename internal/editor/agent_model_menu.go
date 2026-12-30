@@ -1,7 +1,7 @@
 package editor
 
-// The model button in the composer and the menu it opens: a searchable list of
-// models, grouped by provider with the pinned ones on top, and, when the
+// The model button in the composer and the menu it opens: the local agent, then
+// a searchable list of its models, grouped by provider with the pinned ones on top, and, when the
 // highlighted model has reasoning levels, a Reasoning column.
 
 import (
@@ -12,13 +12,14 @@ import (
 	"strings"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/components/chat"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
 )
 
-// modelLabel is the text of the model button, "Model · Reasoning", or false
-// when the selected agent reports neither models nor reasoning levels.
+// modelLabel is the model and reasoning level chosen, "Model · Reasoning", or
+// false when the selected agent reports neither.
 func (p *agentPanel) modelLabel(prefs *prefs) (string, bool) {
 	model, _ := p.selection(prefs)
 	efforts := p.options.EffortsFor(model).Choices
@@ -39,52 +40,72 @@ func (p *agentPanel) modelLabel(prefs *prefs) (string, bool) {
 	return strings.Join(parts, " · "), true
 }
 
-// modelChipKey is what the model button shows besides its state.
-type modelChipKey struct {
-	label       string
-	ok, loading bool
+// modelStatus is how far the panel is in knowing what can be chosen.
+type modelStatus int
+
+const (
+	modelsKnown   modelStatus = iota
+	agentsSought              // looking for the installed agents
+	agentMissing              // there is none
+	modelsLoading             // the agent is still reporting its models
+	modelsNone                // the agent offers nothing to choose
+)
+
+func (p *agentPanel) modelStatus() modelStatus {
+	_, chosen := p.selectedProvider()
+	switch {
+	case p.discovering:
+		return agentsSought
+	case !chosen:
+		return agentMissing
+	case p.loadingOptions:
+		return modelsLoading
+	case len(p.options.Models) == 0 && len(p.options.EffortsFor("").Choices) == 0:
+		return modelsNone
+	}
+	return modelsKnown
 }
 
-// modelChip is the composer's model button and the menu it opens; there is
-// nothing to show when the agent offers nothing to choose.
-func (a *editorApp) modelChip(colors agentPalette, card ui.Element) {
+// modelChipText is what the model button says, and whether that is something in
+// progress.
+func (p *agentPanel) modelChipText(prefs *prefs) (text string, busy bool) {
+	switch p.modelStatus() {
+	case agentsSought:
+		return "Looking for agents…", true
+	case agentMissing:
+		return "No agent found", false
+	case modelsLoading:
+		return "Loading models…", true
+	case modelsKnown:
+		if label, ok := p.modelLabel(prefs); ok {
+			return label, false
+		}
+	case modelsNone:
+	}
+	return p.provider, false
+}
+
+// modelChip is the composer's button for the agent, model and reasoning level.
+func (a *editorApp) modelChip(open *ui.Signal[bool]) {
 	p, prefs := a.panel(), a.cv.sh.prefs
-	key := live(func() modelChipKey {
-		label, ok := p.modelLabel(prefs)
-		if !ok {
-			p.modelOpen = false
+	text := live(func() string { text, _ := p.modelChipText(prefs); return text })
+	ui.DynamicOn(live(func() bool { _, busy := p.modelChipText(prefs); return busy }), func(busy bool) {
+		options := chat.ChipOptions{Caret: true}
+		if busy {
+			options.Leading = func(float32) { agentSpinner("In progress", 12) }
 		}
-		return modelChipKey{label: label, ok: ok, loading: p.loadingOptions}
-	})
-	ui.DynamicOn(key, func(k modelChipKey) {
-		if !k.ok {
-			if k.loading {
-				ui.Row().Key("agent-model-loading").Style(s.Gap(6), s.Padding(0, 6), s.Align(s.Center)).Children(func() {
-					components.Text("Loading models…").Style(s.Font(monoFont), s.FontSize(12), s.FontWeight(500), s.TextColor(colors.faint), s.SingleLine(true))
-					agentSpinner("Loading models", 12)
-				})
-			}
-			return
-		}
-		open := bound(func() bool { return p.modelOpen }, func(v bool) { p.modelOpen = v })
-		running := live(func() bool { return p.running })
-		chip := components.Button("", components.ButtonGhost).Key("agent-model").Label("Model").Style(s.Height(24), s.Padding(0, 6), s.Radius(4), s.MinWidth(0), s.When(open.Get, s.Background(colors.raised))).Disabled(running)
-		chip.Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				components.Text(k.label).Style(s.Font(monoFont), s.FontSize(12), s.FontWeight(500), s.TextColor(colors.secondary), s.When(running, s.TextColor(colors.faint)), s.SingleLine(true))
-				ui.Show(open.Get, func() {
-					components.Icon(lucide.ChevronUp()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-				}, func() {
-					components.Icon(lucide.ChevronDown()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-				})
-			})
-		})
-		chip.OnClick(func() {
+		chip := chat.Chip(text, options).Key("agent-model").Label("Model").Value(text).Style(s.When(open.Get, s.Background(agentColors.raised))).
+			Disabled(live(func() bool { return p.running })).OnClick(func() {
 			p.modelOpen, p.modelFocus, p.modelColumn = !p.modelOpen, true, 0
-			p.modelQuery, p.modelShownQuery, p.modelCursor, p.modelHover, p.modelReveal = "", "", -1, "", false
+			p.resetModelSearch()
 		})
-		a.modelMenu(card, open)
+		components.Tooltip(chip, text) // a narrow panel cuts the label short
 	})
+}
+
+// resetModelSearch empties the menu's search and highlights the chosen model.
+func (p *agentPanel) resetModelSearch() {
+	p.modelQuery, p.modelShownQuery, p.modelCursor, p.modelHover, p.modelReveal = "", "", -1, "", false
 }
 
 // modelSection is one titled run of models in the menu: the pinned ones or a
@@ -175,12 +196,78 @@ type modelListKey struct {
 	models        int
 }
 
-// modelMenu opens upward from the composer, left-aligned with it. Typing
-// filters the models, Up and Down move the highlight, and Enter picks the
-// highlighted model. Choosing a model keeps the menu open for a reasoning
-// level of the highlighted model; choosing a level closes it. Right and Left
-// move between the two columns while the search is empty.
+// modelMenu opens upward from the composer, left-aligned with it: the agent,
+// then the models it offers.
 func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
+	p, colors := a.panel(), palette
+	// Anchored to the composer, a press inside it outside the model button leaves the menu open.
+	ui.PopoverBase(composer, open, func(panel ui.Element) {
+		observeChanges(panel)
+		panel.Style(s.Direction(s.Vertical), s.MinWidth(264), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.panel), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, .4)}), s.Overflow(s.Clip))
+		a.agentPicker(colors)
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(colors.border))
+		ui.DynamicOn(live(p.modelStatus), func(status modelStatus) {
+			note := func(text string, busy bool) {
+				ui.Row().Style(s.Padding(10, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+					if busy {
+						agentSpinner(text, 14)
+					}
+					components.Text(text).Style(s.MaxWidth(240), s.FontSize(13), s.TextColor(colors.muted))
+				})
+			}
+			switch status {
+			case agentsSought:
+				note("Looking for agents…", true)
+			case agentMissing:
+				note("Install a local agent, sign in with its CLI, then refresh.", false)
+			case modelsLoading:
+				note("Loading models…", true)
+			case modelsNone:
+				note("This agent has no models to choose from.", false)
+			case modelsKnown:
+				a.modelColumns()
+			}
+		})
+	}, ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: 4})
+}
+
+// agentPicker chooses the local agent and looks for installed ones again.
+func (a *editorApp) agentPicker(colors chromePalette) {
+	p := a.panel()
+	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.NoShrink(true), s.Padding(0, 6, 0, 12), s.Gap(4), s.Align(s.Center)).Children(func() {
+		components.Text("Agent").Style(s.Grow(1), s.FontSize(12), s.FontWeight(500), s.TextColor(colors.muted), s.SingleLine(true))
+		name := live(func() string {
+			if p.provider == "" {
+				return "None"
+			}
+			return p.provider
+		})
+		picker := chat.Chip(name, chat.ChipOptions{Icon: lucide.Bot, Caret: true}).Key("agent-provider").Label("Local agent").Value(name).
+			Disabled(live(func() bool { return p.running || p.discovering || len(p.providers) == 0 }))
+		picker.PopoverMenuButton(func(m *ui.Menu) {
+			for _, provider := range p.providers {
+				m.Item(provider.Name).Radio(provider.Name == p.provider).OnClick(act(func() {
+					if p.provider == provider.Name {
+						return
+					}
+					p.endSession()
+					p.provider = provider.Name
+					p.resetModelSearch()
+					a.loadAgentOptions()
+				}))
+			}
+		})
+		components.IconButton(lucide.RotateCw(), "Refresh local agents", components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(6), s.TextColor(colors.muted)).
+			Disabled(live(func() bool { return p.running || p.discovering || a.win == nil })).OnClick(a.refreshAgentProviders)
+	})
+}
+
+// modelColumns are the models and, for the highlighted one, its reasoning
+// levels. Typing filters the models, Up and Down move the highlight, and Enter
+// picks the highlighted model. Choosing a model keeps the menu open for a
+// reasoning level of the highlighted model; choosing a level closes it. Right
+// and Left move between the two columns while the search is empty.
+func (a *editorApp) modelColumns() {
 	p, prefs := a.panel(), a.cv.sh.prefs
 	colors := palette
 	// The menu opens upward, so its height must not follow the highlighted
@@ -200,47 +287,45 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 			p.modelColumn, p.modelFocus = 1, true
 		}
 	}
-	// Anchored to the composer, a press inside it outside the model button leaves the menu open.
-	ui.PopoverBase(composer, open, func(panel ui.Element) {
-		observeChanges(panel)
-		panel.Style(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.border), s.Background(colors.panel), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, .4)}), s.Overflow(s.Clip))
-		panel.OnShortcut(0, ui.KeyLeft, func() {
-			if p.modelColumn == 1 {
-				p.modelColumn, p.modelFocus = 0, true
-			}
-		})
-		panel.OnShortcut(0, ui.KeyRight, func() {
-			if _, _, efforts := p.modelMenuState(prefs); p.modelColumn == 0 && p.modelQuery == "" && len(efforts) > 0 {
-				p.modelColumn, p.modelFocus = 1, true
-			}
-		})
-		var search *components.TextBoxControl
-		var chosenLevel ui.Element
-		var rowEls []ui.Element
-		// The keyboard focus moves to a column once its keys ask for it; the
-		// column it moves to is built after the menu opens or the levels change.
-		ui.Watch(live(func() bool { return p.modelFocus }), func(focus, _ bool) {
-			if !focus {
-				return
-			}
-			switch {
-			case p.modelColumn == 0 && search != nil:
-				search.Focus()
-			case p.modelColumn == 1 && chosenLevel.Valid():
-				chosenLevel.Focus()
-			}
-			ui.Current().Post(func() { p.modelFocus = false })
-		})
-		ui.Watch(live(func() int { p.modelMenuState(prefs); return p.modelCursor }), func(cursor, _ int) {
-			if p.modelReveal && cursor >= 0 && cursor < len(rowEls) {
-				rowEls[cursor].ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-			p.modelReveal = false
-		})
-		ui.Column().Key("models").Style(s.Width(200), s.MinHeight(float32(40+30*(tallest()+1))), s.Padding(4), s.Gap(2)).Children(func() {
+	var search *components.TextBoxControl
+	var chosenLevel ui.Element
+	var rowEls []ui.Element
+	// The keyboard focus moves to a column once its keys ask for it; the
+	// column it moves to is built after the menu opens or the levels change.
+	ui.Watch(live(func() bool { return p.modelFocus }), func(focus, _ bool) {
+		if !focus {
+			return
+		}
+		switch {
+		case p.modelColumn == 0 && search != nil:
+			search.Focus()
+		case p.modelColumn == 1 && chosenLevel.Valid():
+			chosenLevel.Focus()
+		}
+		ui.Current().Post(func() { p.modelFocus = false })
+	})
+	ui.Watch(live(func() int { p.modelMenuState(prefs); return p.modelCursor }), func(cursor, _ int) {
+		if p.modelReveal && cursor >= 0 && cursor < len(rowEls) {
+			rowEls[cursor].ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+		p.modelReveal = false
+	})
+	columns := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch))
+	columns.OnShortcut(0, ui.KeyLeft, func() {
+		if p.modelColumn == 1 {
+			p.modelColumn, p.modelFocus = 0, true
+		}
+	})
+	columns.OnShortcut(0, ui.KeyRight, func() {
+		if _, _, efforts := p.modelMenuState(prefs); p.modelColumn == 0 && p.modelQuery == "" && len(efforts) > 0 {
+			p.modelColumn, p.modelFocus = 1, true
+		}
+	})
+	columns.Children(func() {
+		ui.Column().Key("models").Style(s.Grow(1), s.MinWidth(200), s.MinHeight(float32(40+30*(tallest()+1))), s.Padding(4), s.Gap(2)).Children(func() {
 			query := bound(func() string { return p.modelQuery }, func(v string) { p.modelQuery = v })
 			search = components.TextBox(query, components.TextBoxOptions{LeadingIcon: lucide.Search()}).Label("Search models").Placeholder("Search models")
-			if p.modelFocus && p.modelColumn == 0 {
+			if p.modelColumn == 0 {
 				search.AutoFocus()
 			}
 			search.Style(s.Background(colors.raised), s.BorderWidth(1), s.BorderColor(colors.strong), s.Height(28), s.FontSize(14)).
@@ -325,7 +410,7 @@ func (a *editorApp) modelMenu(composer ui.Element, open *ui.Signal[bool]) {
 				}
 			})
 		})
-	}, ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: 4})
+	})
 }
 
 // modelRow is one model in the list: the chosen model is filled, the

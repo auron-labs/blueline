@@ -79,7 +79,7 @@ Expected output for the shared documents is described in [fixtures/EXPECTED.md](
 - Home, Home on first run, the Editor, the project sidebar, the command palette, find on the canvas, the version history (listed, loading, unreadable and empty) and the browser panel with a stand-in page, also while picking an element,
 - a design system catalogue, plain, searched and with its agent panel, its Overview read and being edited, a new colour being named, Spacing and shape, and its inspector on a token, text style and component,
 - the Layers, Assets and Comments tabs, the inspector (also with nothing selected, with no design system and with a change of system to confirm), Project settings, the Settings window and Keyboard shortcuts,
-- the Agent panel finished, mid-turn and asking for permission, its conversation history, model menu and / menu, and a design opened from a turn's list of changes,
+- the Agent panel finished, mid-turn and asking for permission, with messages queued and held, its conversation history, a message with everything it can carry, its / and @ menus, the model menu with models, loading, and without models or an agent, a conversation whose stand-in agent answers in a few seconds, and a design opened from a turn's list of changes,
 - Design check,
 - Missing font, Fills, Image crop, Effects and Icons.
 
@@ -91,7 +91,7 @@ go run -tags harness ./cmd/harness -listen 127.0.0.1:8080 -only "Home,Editor"
 
 Connect an MCP client with Streamable HTTP to `http://127.0.0.1:8080/mcp`. See the [mygomcp guide](https://github.com/auron-labs/mygo/blob/main/mygomcp/README.md) for its tools.
 
-Each fixture opens a throwaway project built from `fixtures/` and leaves your Blueline configuration alone. Native windows, file dialogs, webviews and agent runs are not available in the harness.
+Each fixture opens a throwaway project built from `fixtures/` and leaves your Blueline configuration alone. Native windows, file dialogs, webviews and real agents are not available in the harness.
 
 ## Error reporting
 

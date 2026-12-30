@@ -6,6 +6,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
 	"blueline/internal/toolhost"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,13 @@ import (
 // reports reasoning levels) or "models" (model menu open, models only). The /
 // menu states are "skills" (every row, two layers selected), "skills-filtered",
 // "skills-none" (nothing matches) and "skills-added" (the pointer on an added
-// skill).
+// skill). The @ menu states are "mentions-loading" and "mentions". "queued" has
+// messages waiting for the running turn and "queue-held" the same after it was
+// stopped. "context" is a draft with layers, files and a skill, one file still
+// being prepared. "models-loading", "models-none", "agents-looking" and
+// "agents-none" open the model menu while there is nothing to choose yet or at
+// all. "conversation" is empty and its agent answers what is sent to it, taking a
+// few seconds.
 func harnessAgentSidebar(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
 		_, view, cleanup, err := seedAgentSidebar(fixtures, state)
@@ -63,8 +70,19 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 	current.Messages = []agentchat.Message{{Role: agentchat.RolePerson, Text: "Add a settings page to Project.ble"}}
 	p.conversations, p.selected = []*agentConversation{current}, "current"
 	switch state {
-	case "new":
+	case "new", "conversation":
 		current.Messages = nil
+	case "queued", "queue-held":
+		harnessQueue(a, current, state, now)
+	case "context":
+		current.Messages = nil
+		harnessContext(a, fixtures)
+	case "mentions-loading", "mentions":
+		current.Messages = nil
+		p.prompt, p.caret = "Match @", len("Match @")
+		if state == "mentions-loading" {
+			p.mentionRoot, p.mentionScanning = a.agentWorkDir(), true
+		}
 	case "running":
 		current.Messages[0].Text = "Add a settings window to the project"
 		p.running = true
@@ -130,6 +148,15 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 		p.options.Efforts = agent.Efforts{}
 		p.options.DefaultModel = "haiku"
 		p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
+	case "models-loading", "models-none", "agents-looking", "agents-none":
+		current.Messages = nil
+		p.modelOpen, p.options, p.loadingOptions = true, agent.Options{}, state == "models-loading"
+		switch state {
+		case "agents-looking":
+			p.providers, p.provider, p.discovering = nil, "", true
+		case "agents-none":
+			p.setProviders(a.cv.sh.prefs, nil, nil)
+		}
 	}
 	if p.running {
 		p.turn.Started = now.Add(-harnessElapsed)
@@ -139,9 +166,62 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 		harnessTime(message.Steps, now.Add(-harnessElapsed))
 	}
 	view := inWindow(a.cv.sh.prefs, func() {
+		a.cv.runOnMain = onContext(ui.Current())
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 	})
 	return a, view, cleanup, nil
+}
+
+// harnessRun answers a request as an agent would, over a few seconds.
+func harnessRun(ctx context.Context, _ agent.Provider, req agent.Request) (string, error) {
+	call := agent.Call{ID: "style", Name: "mcp__blueline__get_style", Kind: agent.KindDesign, Description: "Read the design", Status: agent.ToolRunning}
+	done := call
+	done.Status = agent.ToolDone
+	for _, event := range []agent.Event{{Text: "I'll look at the design first.", NewMessage: true}, {Call: &call}, {Call: &done}, {Text: "The design is ready.", NewMessage: true}} {
+		req.OnEvent(event)
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("harness agent: %w", ctx.Err())
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+	return "", nil
+}
+
+// harnessQueue leaves two messages waiting: for the running turn, or for the
+// person after it was stopped.
+func harnessQueue(a *editorApp, current *agentConversation, state string, now time.Time) {
+	p := a.panel()
+	current.Messages[0].Text = "Add a settings window to the project"
+	current.queue = []*agentRequest{
+		{from: a, text: "Give the profile section an avatar", layers: a.agentSelection()},
+		{from: a, text: "Then check the contrast of every label"},
+	}
+	said := agentchat.Step{Text: "I'll lay out the window with a sidebar of sections and a form."}
+	if state == "queued" {
+		p.running = true
+		p.turn.Steps = []agentchat.Step{said, {Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}}}
+		return
+	}
+	current.Messages = append(current.Messages, agentchat.Message{Role: agentchat.RoleAgent, Steps: []agentchat.Step{said}, Ended: agentchat.Stopped, Took: 40 * time.Second, At: now})
+}
+
+// harnessContext fills the composer with a message that carries everything one
+// can.
+func harnessContext(a *editorApp, fixtures string) {
+	p := a.panel()
+	harnessSelect(a)
+	p.prompt = "Match this layout\nand keep the brand voice"
+	p.skill = &agentSkill{name: "brand-voice", kind: addedSkill}
+	p.attachments, _ = toolhost.AcceptAttachments([]string{filepath.Join(fixtures, "EXPECTED.md"), filepath.Join(fixtures, "rendered", "shadows.ble.png")})
+	p.preparing = []*preparingFiles{{names: []string{"pasted-image-2"}}}
+}
+
+// harnessSelect selects two layers on the canvas.
+func harnessSelect(a *editorApp) {
+	if roots := a.cv.layout().Roots; len(roots) > 0 && len(roots[0].Children) > 1 {
+		a.cv.Sel = []string{roots[0].Children[0].Path(), roots[0].Children[1].Path()}
+	}
 }
 
 // harnessSkillMenu opens the / menu, with a skill the person added.
@@ -151,9 +231,7 @@ func harnessSkillMenu(a *editorApp, state string) {
 	p.prompt = "/"
 	switch state {
 	case "skills":
-		if roots := a.cv.layout().Roots; len(roots) > 0 && len(roots[0].Children) > 1 {
-			a.cv.Sel = []string{roots[0].Children[0].Path(), roots[0].Children[1].Path()}
-		}
+		harnessSelect(a)
 		p.skillIndex = len(a.availableSkills(""))
 	case "skills-filtered":
 		p.prompt = "/de"
@@ -186,7 +264,7 @@ func harnessTime(steps []agentchat.Step, start time.Time) {
 // harnessAgentOptions gives the panel the Claude Agent provider with its
 // models and reasoning levels.
 func harnessAgentOptions(p *agentPanel) {
-	p.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
+	p.providers = []agent.Provider{{Name: "Claude Agent ACP"}, {Name: "Codex · CLI"}}
 	p.provider, p.optionsFor = "Claude Agent ACP", "Claude Agent ACP"
 	models := []agent.Choice{
 		{ID: "opus", Name: "Opus 5.5", Group: "Anthropic"},

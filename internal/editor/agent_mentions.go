@@ -58,7 +58,7 @@ func mentionAt(prompt string, caret int) (start int, query string, ok bool) {
 }
 
 func (p *agentPanel) mentionQuery() (start int, query string, ok bool) {
-	if p.running || p.prompt == p.mentionDismissed {
+	if p.prompt == p.mentionDismissed {
 		return 0, "", false
 	}
 	return mentionAt(p.prompt, p.caret)
@@ -104,6 +104,35 @@ func mentionCandidates(root string, project *projects.Project) []mentionCandidat
 	return list
 }
 
+// scanMentions reads what the @ menu offers, in the background. What was last
+// read of the same folder shows until then.
+func (a *editorApp) scanMentions(post func(func())) {
+	p, root := a.panel(), a.agentWorkDir()
+	if p.mentionRoot != root {
+		p.mentionRoot, p.mentionFiles, p.mentionScanning = root, nil, false
+	}
+	if p.mentionScanning {
+		return
+	}
+	p.mentionScanning = true
+	var project *projects.Project
+	if active := a.activeProject(); active != nil {
+		read := *active
+		project = &read
+	}
+	inBackground(post, "editorApp.scanMentions", func() func() {
+		files := mentionCandidates(root, project)
+		return func() {
+			if p.mentionRoot == root {
+				p.mentionFiles, p.mentionScanning = files, false
+			}
+		}
+	})
+}
+
+// mentionsLoading reports whether the @ menu has nothing to offer yet.
+func (p *agentPanel) mentionsLoading() bool { return p.mentionScanning && len(p.mentionFiles) == 0 }
+
 func (p *agentPanel) mentionChoices(query string) []mentionCandidate {
 	var choices []mentionCandidate
 	for _, c := range p.mentionFiles {
@@ -146,6 +175,9 @@ func (a *editorApp) mentionMenuKey(k ui.TextKey) bool {
 	}
 	switch k.Key { //nolint:exhaustive // every other key types into the message
 	case ui.KeyEnter:
+		if k.Mods == 0 && p.mentionsLoading() {
+			return true // the choice Enter makes is still being looked for
+		}
 		if k.Mods != 0 || len(choices) == 0 {
 			return false
 		}
@@ -173,11 +205,12 @@ func stepHighlight(key ui.Key, index *int, rows int) bool {
 }
 
 // pickerKey is what a picker menu below the composer shows: the text it
-// filters by and the highlighted row. The menu is made anew when it changes.
+// filters by, its rows and the highlighted one. The menu is made anew when it changes.
 type pickerKey struct {
-	query string
-	index int
-	items string
+	query   string
+	index   int
+	items   string
+	loading bool
 }
 
 func (a *editorApp) mentionMenuView(colors agentPalette) {
@@ -187,13 +220,25 @@ func (a *editorApp) mentionMenuView(colors agentPalette) {
 	menu.Children(func() {
 		key := live(func() pickerKey {
 			_, query, _ := p.mentionQuery()
-			p.mentionIndex = max(0, min(p.mentionIndex, len(a.panel().mentionChoices(query))-1))
-			return pickerKey{query: query, index: p.mentionIndex}
+			choices := p.mentionChoices(query)
+			p.mentionIndex = max(0, min(p.mentionIndex, len(choices)-1))
+			rows := make([]string, len(choices))
+			for i, choice := range choices {
+				rows[i] = choice.rel
+			}
+			return pickerKey{query: query, index: p.mentionIndex, items: strings.Join(rows, "\n"), loading: p.mentionsLoading()}
 		})
 		ui.DynamicOn(key, func(k pickerKey) {
+			if k.loading {
+				ui.Row().Style(s.Height(28), s.Padding(0, 6), s.Gap(8), s.Align(s.Center)).Children(func() {
+					agentSpinner("Looking for files", 14)
+					components.Text("Looking for files…").Style(s.FontSize(12), s.TextColor(colors.muted))
+				})
+				return
+			}
 			choices := a.panel().mentionChoices(k.query)
 			for i, choice := range choices {
-				row := components.Button(choice.rel, components.ButtonGhost).Key("mention-"+choice.rel).Style(s.Width(s.Fill), s.TextAlign(s.Start)).Label("Reference " + choice.rel)
+				row := components.Button(choice.rel, components.ButtonGhost).Key("mention-"+choice.rel).Style(s.Width(s.Fill), s.Justify(s.Start)).Label("Reference " + choice.rel)
 				if i == k.index {
 					row.Style(s.Background(colors.line))
 				}

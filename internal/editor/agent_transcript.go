@@ -77,11 +77,12 @@ type transcript struct {
 // with text that only continues the last step.
 type turnActivity struct {
 	revision, steps, pending int
+	stopping                 bool
 	question                 *agentchat.Question
 }
 
 func (p *agentPanel) turnActivity() turnActivity {
-	activity := turnActivity{revision: p.turn.Revision, steps: len(p.turn.Steps), pending: len(p.turn.Pending)}
+	activity := turnActivity{revision: p.turn.Revision, steps: len(p.turn.Steps), pending: len(p.turn.Pending), stopping: p.stopping}
 	if activity.pending > 0 {
 		activity.question = p.turn.Pending[0]
 	}
@@ -114,10 +115,11 @@ func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConv
 		chat.ConversationWith(&conversation.chat, chat.ConversationOptions{JumpLabel: "Jump to the latest message", JumpHidden: running, Compact: true}, func() {
 			// One selection across the whole transcript, so text can be copied from any message.
 			ui.Column().Style(s.Width(s.Fill), s.Gap(28)).Selectable().Children(func() {
-				ui.Show(live(func() bool { return len(conversation.Messages) == 0 && !p.running }), func() { agentEmptyState(colors, p, a.agentStart()) })
+				ui.Show(live(func() bool { return len(conversation.Messages)+len(conversation.queue) == 0 && !p.running }), func() { agentEmptyState(colors, p, a.agentStart()) })
 				ui.For(live(t.rows), func(r turnRow) int { return r.first }, func(r turnRow) {
 					conversation.chat.Build(func() { t.turn(r) })
 				})
+				t.queue()
 			})
 		})
 		t.liveBar()

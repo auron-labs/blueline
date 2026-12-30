@@ -65,10 +65,14 @@ func (t *transcript) status(clock *ui.Signal[time.Time]) {
 	ui.DynamicOn(progress.Get, func(progress turnProgress) {
 		ui.Row().Key("status").Style(s.Width(s.Fill), s.Height(24), s.Gap(8), s.Align(s.Center)).Children(func() {
 			label := style12(t.colors.muted)
-			if progress.asked {
+			switch {
+			case progress.stopping:
+				chat.WorkingDots()
+				components.Text("Stopping…").Style(s.FontSize(13), s.TextColor(t.colors.secondary), s.SingleLine(true))
+			case progress.asked:
 				components.Icon(lucide.Hand()).Style(s.Width(14), s.Height(14), s.TextColor(t.colors.warning))
 				components.Text("Waiting for you").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(t.colors.text), s.SingleLine(true))
-			} else {
+			default:
 				chat.WorkingDots()
 				elapsed := runningTime(clock, started)
 				ui.Text(func() string { return "Working for " + elapsed() }).Style(s.FontSize(13), s.TextColor(t.colors.secondary), s.SingleLine(true))
@@ -83,16 +87,17 @@ func (t *transcript) status(clock *ui.Signal[time.Time]) {
 	})
 }
 
-// turnProgress is what the running turn's status line shows: whether the agent
-// asked the person something, how many sub-agents wait on them and how many
+// turnProgress is what the running turn's status line shows: whether it is
+// being stopped, whether the agent asked the person something, how many sub-agents wait on them and how many
 // calls run in the background.
 type turnProgress struct {
+	stopping            bool
 	asked               bool
 	waiting, background int
 }
 
 func (p *agentPanel) turnProgress() turnProgress {
-	var progress turnProgress
+	progress := turnProgress{stopping: p.stopping}
 	waiting := map[string]bool{}
 	for _, perm := range p.turn.Pending {
 		if perm.Request.Parent == "" {

@@ -49,6 +49,9 @@ func (a *editorApp) syncAgentScope(post func(func())) {
 	}
 	for _, conversation := range p.conversations {
 		conversation.endSession()
+		for _, request := range conversation.queue {
+			discardPasted(request.attachments)
+		}
 	}
 	p.scope, p.conversations, p.selected = dir, nil, ""
 	p.historyOpen, p.loadingHistory = false, dir != ""
@@ -148,6 +151,9 @@ func (p *agentPanel) removeConversation(post func(func()), id string) {
 	conversationFiles.queue(post, "agentPanel.removeConversation", func() func() {
 		err := saved.Remove()
 		if err == nil {
+			for _, request := range conversation.queue {
+				removePasted(request.attachments)
+			}
 			return nil
 		}
 		logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.removeConversation", "editor", fmt.Errorf("agent: %w", err))
@@ -160,21 +166,22 @@ func (p *agentPanel) removeConversation(post func(func()), id string) {
 	})
 }
 
-// conversationMenu is the row at the top of the panel: the current
-// conversation, opening the earlier ones, and New.
-func (p *agentPanel) conversationMenu(colors agentPalette) {
+// agentHeader is the row at the top of the panel: the current conversation,
+// opening the earlier ones, the design system the design is linked to, and New.
+// The title gives way to the rest.
+func (a *editorApp) agentHeader(colors agentPalette) {
+	p := a.panel()
 	running := live(func() bool { return p.running })
-	ui.Row().Key("agent-history").Style(s.Width(s.Fill), s.Height(44), s.Padding(0, 8, 0, 16), s.Gap(6), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.line)).Children(func() {
-		components.Button("", components.ButtonGhost).Key("toggle").Label("Agent conversations").Disabled(running).Style(s.MinWidth(0), s.Shrink(1), s.Height(28), s.Padding(0, 6, 0, 0), s.Radius(6), s.Justify(s.Start)).
+	ui.Row().Key("agent-history").Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true), s.Padding(0, 8, 0, 10), s.Gap(4), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.line)).Children(func() {
+		components.Button("", components.ButtonGhost).Key("toggle").Label("Agent conversations").Disabled(running).Style(s.MinWidth(0), s.Shrink(1), s.Height(28), s.Padding(0, 6), s.Radius(6), s.Justify(s.Start)).
 			OnClick(func() { p.historyOpen = !p.historyOpen }).Children(func() {
-			ui.Row().Style(s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-				components.Icon(lucide.Sparkles()).Style(s.Width(16), s.Height(16), s.TextColor(colors.muted))
+			ui.Row().Style(s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
 				ui.Text(live(func() string {
 					if p.historyOpen {
 						return "Conversations"
 					}
 					return p.conversation().Title()
-				})).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+				})).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 				ui.Show(live(func() bool { return p.historyOpen }), func() {
 					components.Icon(lucide.ChevronUp()).Style(s.Width(14), s.Height(14), s.TextColor(colors.muted))
 				}, func() {
@@ -183,7 +190,8 @@ func (p *agentPanel) conversationMenu(colors agentPalette) {
 			})
 		})
 		ui.Row().Style(s.Grow(1))
-		agentIconButton(colors, lucide.SquarePen(), "New conversation").Disabled(running).OnClick(p.newConversation)
+		a.designSystemChip(colors)
+		components.IconButton(lucide.SquarePen(), "New conversation", components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(6), s.TextColor(colors.secondary)).Disabled(running).OnClick(p.newConversation)
 	})
 }
 
@@ -295,11 +303,6 @@ func conversationAge(t, now time.Time) string {
 		return ago
 	}
 	return textfmt.Date(t, now)
-}
-
-// agentIconButton is a 28pt icon button of the agent panel's header.
-func agentIconButton(colors agentPalette, icon *ui.SVG, label string) ui.Element {
-	return components.IconButton(icon, label, components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.Radius(6), s.TextColor(colors.secondary))
 }
 
 // outlinedIconButton is a 28pt icon button with an outlined face.

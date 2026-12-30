@@ -15,6 +15,7 @@ import (
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"fmt"
 	"log/slog"
 	"os"
@@ -30,10 +31,16 @@ var harnessFiles = []string{"romlin.lib.ble", "romlin.ble"}
 
 const harnessDesign = "romlin.ble"
 
-// harnessShell is an app for a fixture. Fixtures are drawn dark.
+// harnessShell is an app for a fixture, drawn dark, whose agent only pretends
+// to work.
 func harnessShell() *shell {
 	sh := newShell()
 	sh.prefs.Appearance = "dark"
+	sh.runAgent = harnessRun
+	if os.Getenv(toolhost.CLIEnv) == "" {
+		_ = os.Setenv(toolhost.CLIEnv, "blueline-cli") // a turn needs one; harnessRun never starts it
+	}
+	sh.desktop.inBackground = func() bool { return false }
 	return sh
 }
 

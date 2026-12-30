@@ -190,7 +190,7 @@ func exportDesign(path string, f agentFlags) error {
 // agentRequestText is the request with the contents of the attached text
 // files, and the attached images' paths.
 func agentRequestText(f agentFlags) (text string, images []string, err error) {
-	files, refused := toolhost.AcceptAttachments(nil, f.promptFiles)
+	files, refused := toolhost.AcceptAttachments(f.promptFiles)
 	if len(refused) > 0 {
 		return "", nil, errors.New(strings.Join(refused, "\n"))
 	}

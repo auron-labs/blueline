@@ -150,18 +150,18 @@ func TestAgentComposerShowsAndRemovesCanvasSelection(t *testing.T) {
 	a.cv.InvalidateLayout()
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
-	if tt.HasText("Selected:") {
+	if tt.HasText("Card (frame)") {
 		t.Fatal("selection shown with nothing selected")
 	}
 	a.cv.Sel = []string{"card"}
 	settle(tt)
-	if !tt.HasText("Selected: Card (frame)") {
+	if !tt.HasText("Card (frame)") {
 		t.Fatal("selection missing from composer")
 	}
 	if err := tt.Click("Remove selection from request"); err != nil {
 		t.Fatal(err)
 	}
-	if tt.HasText("Selected:") || a.agentSelection() != nil {
+	if tt.HasText("Card (frame)") || a.agentSelection() != nil {
 		t.Fatal("removed selection still offered")
 	}
 	a.cv.Sel = nil

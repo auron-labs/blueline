@@ -11,9 +11,9 @@ A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, th
 
 1. Install a supported harness and sign in through its command-line tool.
 2. Open the **Agent** tab in an editor window.
-3. Choose a **Local agent**.
+3. Choose the model button under the message, then pick an **Agent** at the top of the menu.
 
-Blueline discovers agents when an editor window opens. Use the **↻** refresh button after you install a harness or adapter. Detection does not launch agents or install software.
+Blueline looks for agents when an editor window opens, and the button says so until it has finished. After you install a harness or adapter, choose the refresh button beside the agent in the same menu. Detection does not launch agents or install software.
 
 ### Supported harnesses
 
@@ -41,9 +41,11 @@ The **Codex · CLI** option is also available when `codex` is installed. It uses
 ## Send a request
 
 1. Save the design you want the agent to change.
-2. Type a request in the composer and send it with Enter (or **Send**). Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
+2. Type a request in the box at the foot of the panel and send it with Enter (or **Send**). The box grows as you write. Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
 
 For example: "design a sign-in screen and a dashboard as two files using the attached system".
+
+To send an earlier request again, press ↑ on the first line of the message to step back through what you sent, and ↓ to come forward.
 
 Your request and the agent's reply read as a chat: the request on the right, then what the agent says and does on the left as it happens. Everything the agent does between two messages is one line that names its latest action, such as "Editing Home.ble". Open the line to see each call, and open a call to see what it holds: a command's output, a file change as a diff, or a tool's input and result. A line starts closed even when one of its calls failed, and says so. A plan lists its steps and marks the current one; you can fold it to one line. Notices from the agent, such as a retry, a warning or "Context compacted", appear between its messages.
 
@@ -59,23 +61,37 @@ Copy a message with the button under it. A request also shows when you sent it, 
 
 A meter beside the composer shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
 
-Model and effort selectors appear when the provider reports them. Your choices are remembered for each provider. A provider that reports none shows no selectors. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
+### Write while the agent works
+
+You can write and send more messages while the agent works. Each one waits at the end of the conversation with a dashed outline, marked **Queued**, and is sent when the turns before it finish. It takes along the files, skill, references and selected layers it had when you sent it.
+
+- The pencil puts a waiting message back in the box so you can change it. The × removes it.
+- If you stop a turn, or it fails, nothing more is sent. The waiting messages stay, marked **Not sent**, and **Send now** on the first one carries on with them.
+- While the box is empty its button is **Stop**. Once you write something it becomes **Send**. Esc twice stops the turn either way.
+
+Waiting messages belong to their conversation and are not kept when you quit Blueline.
+
+### Choose an agent and model
+
+The button under the message names the model and reasoning level in use. Its menu holds the agent, its models and, for a model that has them, the reasoning levels. Type to search the models, and right-click one to pin it to the top.
+
+Your choices are remembered for each agent. You can change them between turns. An agent that offers no models shows its own name on the button. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
 
 ### Select layers for the request
 
-The composer shows the layers selected on the canvas, by name and type, and collapses a long selection. It updates as your selection changes. The × removes them from the request.
+The layers selected on the canvas appear above your message, by name and type; a long selection is shortened. They follow your selection as it changes. The × leaves them out of the request.
 
 When you send, the request lists each selected layer's id, name and type for that request only. A request with no selection is unchanged.
 
 ### Attach files
 
-Attach PNG or JPEG images and text or source files with the **+** button, or by dropping them on the composer. Each file shows above the message with × to remove it.
+Attach PNG or JPEG images and text or source files with the paperclip button, by dropping them anywhere on the panel, or by pasting them. Each file shows above the message with × to remove it. You can send once every file has finished loading.
 
 - Images are sent as image content only when the agent says it supports images.
 - Text files are sent with the request as labelled reference data. They must be valid UTF-8, whatever their extension.
 - The limit is 256 KiB per file and 512 KiB in total.
 - Binary files and files over the limit are refused with a message naming the file.
-- If a file has gone by the time you send, the request stops.
+- If a file has gone by the time you send, nothing is sent and your message and its files return to the box.
 
 ### Reference a file or design
 
@@ -127,6 +143,8 @@ Point at an added skill to see the folder it is in, and remove it from the menu 
 
 To change a design system itself, open it and choose the agent button in the header; the panel opens beside the catalogue.
 
+The top row of the panel names the design system the open design is linked to. Choose it to link one or change it.
+
 Ask the agent to design with the attached system. It reads the system's tokens, modes, text styles and components, and creates new designs bound to them. Attaching a different system to an existing design is done in the interface. See [Design systems](design-systems.md).
 
 ### Design for a platform
@@ -135,12 +153,12 @@ The agent has reference notes on iOS, Android, desktop apps, MyGo apps and the w
 
 ## Conversations
 
-Conversations are saved per project, or per design outside a project. They are listed newest first in the menu at the top of the Agent panel, titled by their first request.
+Conversations are saved per project, or per design outside a project. Each is titled by its first request. Choose the title at the top of the Agent panel to list them, newest first.
 
 - Choose one to reopen its transcript, including tool calls and errors, and continue it.
-- **+** starts a new conversation.
+- The pencil button at the end of the top row starts a new conversation.
 - **×** removes one.
-- The menu is unavailable while an agent is working.
+- You cannot switch conversations while an agent is working.
 
 Each request starts a fresh agent process that is sent the conversation as history. Attached files stay in the transcript as file names only.
 

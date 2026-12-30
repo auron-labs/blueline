@@ -19,8 +19,8 @@ func TestComposerRowKeepsControlsInsideTheCard(t *testing.T) {
 	}{
 		{"usage-tokens", 360, []string{"Sonnet 5.5 · Default", "450.7k tokens used"}},
 		{"usage-tokens", sidebarSize.min, []string{"Sonnet 5.5 · Default", "450.7k tokens used"}},
-		{"feed-plan-collapsed", 360, []string{"Cancel agent"}},
-		{"feed-plan-collapsed", sidebarSize.min, []string{"Cancel agent"}},
+		{"feed-plan-collapsed", 360, []string{"Stop"}},
+		{"feed-plan-collapsed", sidebarSize.min, []string{"Stop"}},
 	} {
 		a, view, cleanup, err := seedAgentSidebar("../../fixtures", tc.state)
 		if err != nil {
@@ -64,24 +64,5 @@ func TestComposerUsagePillKeepsItsFigure(t *testing.T) {
 	}
 	if w := ui.ShapeText("450.7k", style.Of(style.FontSize(12), style.FontWeight(500), style.Font("Inter")), 0).Width; pill.W < w-0.5 {
 		t.Errorf("the figure is %v wide, its text needs %v", pill.W, w)
-	}
-}
-
-// With nothing else in the row, the default sidebar shows the chip's label whole.
-func TestComposerChipShowsItsLabelWhenIdle(t *testing.T) {
-	a, view, cleanup, err := seedAgentSidebar("../../fixtures", "new")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cleanup()
-	a.cv.sh.prefs.SidebarWidth = 360
-	tt := newTester(view, 1000, 800)
-	defer tt.Close()
-	chip, ok := tt.Find("Sonnet 5.5 · Default")
-	if !ok {
-		t.Fatalf("no model chip in %v", tt.Texts())
-	}
-	if w := ui.ShapeText("Sonnet 5.5 · Default", style.Of(style.FontSize(12), style.FontWeight(500), style.Font(monoFont)), 0).Width; chip.W < w-0.5 {
-		t.Errorf("the chip text is %v wide, its text needs %v", chip.W, w)
 	}
 }

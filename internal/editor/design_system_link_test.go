@@ -4,6 +4,7 @@ package editor
 
 import (
 	"testing"
+	"time"
 )
 
 func TestLeftBarOpensOnAgentAndRightPanelOnProperties(t *testing.T) {
@@ -51,7 +52,11 @@ func TestProjectTabListsDesignsAndMarksLinkedSystem(t *testing.T) {
 
 func TestDesignSystemLinkNeedsASavedDesign(t *testing.T) {
 	_, tt := newChromeTester(t, 1440, 900)
-	if !tt.HasText("Not linked") || !tt.HasText("Save the design before linking a system.") {
+	if err := tt.Hover("Link… design system"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("Save the design before linking a system.") {
 		t.Fatalf("an unsaved design cannot be linked: %v", tt.Texts())
 	}
 }

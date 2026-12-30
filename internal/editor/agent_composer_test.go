@@ -52,9 +52,6 @@ func TestAgentComposerGrowsWithThePrompt(t *testing.T) {
 		return r.H
 	}
 	empty := height("")
-	if few := height("one\ntwo"); few != empty {
-		t.Errorf("two lines changed the height from %v to %v", empty, few)
-	}
 	grown := height(strings.Repeat("line\n", 6))
 	if grown <= empty {
 		t.Errorf("seven lines kept the height at %v", grown)

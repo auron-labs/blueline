@@ -8,12 +8,10 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
-	"blueline/internal/applog"
 	"blueline/internal/toolhost"
 	"context"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -30,26 +28,29 @@ type agentConversation struct {
 	agentchat.Conversation
 	chat  chat.ConversationState // where the transcript is scrolled
 	turns map[int]*turnView      // by the index of a turn's first message
+	queue []*agentRequest        // written while a turn ran, still to be sent
 	token string                 // this run's tool host token for the conversation's turns
 }
 
 type agentPanel struct {
 	prompt, selected, provider, notice string
 	attachments                        []toolhost.Attachment
-	pasting                            int         // pasted images still being prepared
-	draft                              int         // counts discarded drafts, so a late paste is dropped
-	droppedSelection                   string      // selectionKey the person removed from the composer
-	skill                              *agentSkill // chosen for the next request
-	skillMenu                          bool        // opened with the control rather than a typed "/"
-	skillDismissed                     string      // prompt for which Esc closed the typed menu
-	skillIndex                         int         // highlighted menu row
-	skillShownQuery                    string      // query the highlight belongs to
-	skillHover                         string      // key of the menu row under the pointer
-	skillReveal                        bool        // the keys or a new query moved the highlight
-	focusPrompt                        bool        // a menu action hands the keyboard back to the message
-	mentions                           []string    // paths chosen from the @ menu for the next request
+	preparing                          []*preparingFiles // files on their way to the draft
+	draft                              int               // counts discarded drafts, so late files are dropped
+	droppedSelection                   string            // selectionKey the person removed from the composer
+	skill                              *agentSkill       // chosen for the next request
+	skillMenu                          bool              // opened with the control rather than a typed "/"
+	skillDismissed                     string            // prompt for which Esc closed the typed menu
+	skillIndex                         int               // highlighted menu row
+	skillShownQuery                    string            // query the highlight belongs to
+	skillHover                         string            // key of the menu row under the pointer
+	skillReveal                        bool              // the keys or a new query moved the highlight
+	focusPrompt                        bool              // a menu action hands the keyboard back to the message
+	mentions                           []string          // paths chosen from the @ menu for the next request
 	mentionFiles                       []mentionCandidate
-	mentionOpen                        bool
+	mentionRoot                        string // folder mentionFiles are of
+	mentionScanning                    bool   // the folder is being read
+	guidedProject                      string // folder of the project last found to have guidance of its own
 	mentionDismissed                   string // prompt for which Esc closed the @ menu
 	mentionIndex                       int
 	caret                              int // caret of the message field when it was last built, in runes
@@ -72,6 +73,7 @@ type agentPanel struct {
 	discovering                        bool
 	discoveryNotice                    string
 	running                            bool
+	stopping                           bool // the running turn was asked to stop
 	cancel                             context.CancelFunc
 	turnID                             string         // tool host token of the running turn
 	turn                               agentchat.Turn // the running turn
@@ -136,10 +138,10 @@ func (p *agentPanel) newConversation() {
 	p.endSession()
 	discardPasted(p.attachments)
 	p.draft++
-	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
-	p.mentions = nil
+	p.clearDraft()
+	p.notice, p.historyOpen = "", false
 	for _, conversation := range p.conversations {
-		if len(conversation.Messages) == 0 {
+		if len(conversation.Messages) == 0 && len(conversation.queue) == 0 {
 			p.selected = conversation.ID
 			return
 		}
@@ -154,46 +156,47 @@ func (a *editorApp) agentView() {
 	p, colors := a.panel(), agentColors
 	dragging := ui.NewSignal(false)
 	panel := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Background(colors.bg))
+	post := onContext(ui.Current())
 	// Claiming the drop here keeps it from also reaching the window's import handler.
-	panel.OnFileDrop(func(files []string) {
-		if !p.running {
-			p.notice = p.addAttachments(files)
-		}
-		changed()
-	}).OnFileDragOver(dragging.Set)
+	panel.OnFileDrop(func(paths []string) { p.attachFiles(post, paths) }).OnFileDragOver(dragging.Set)
 	panel.Children(func() {
-		post := onContext(ui.Current())
 		current := live(func() string {
 			a.syncAgentScope(post)
 			return p.conversation().ID
 		})
 		ui.DynamicOn(current, func(string) {
-			a.agentDesignSystem(colors)
-			a.panel().conversationMenu(colors)
+			a.agentHeader(colors)
 			ui.Show(live(func() bool { return p.historyOpen }), func() {
 				a.conversationList(colors)
 			}, func() {
 				a.agentTranscript(colors, p.conversation())
 			})
 			ui.Column().Style(style.Width(style.Fill), style.MinHeight(0), style.Gap(8), style.Padding(0, 8, 8)).Children(func() {
-				ui.Show(live(func() bool { return !p.running && a.agentBusyElsewhere() }), func() {
-					components.Text("An agent is already working in this project. Send is available when it finishes.").Style(style.FontSize(12), style.TextColor(colors.muted))
-				})
-				ui.Show(live(func() bool { return p.notice != "" }), func() {
-					ui.Text(live(func() string { return p.notice })).Style(style.FontSize(12), style.TextColor(colors.muted))
+				a.systemErrorText()
+				ui.Show(live(func() bool { return a.agentNotice() != "" }), func() {
+					ui.Text(live(a.agentNotice)).Style(style.Padding(0, 6), style.FontSize(12), style.TextColor(colors.secondary))
 				})
 				a.agentComposer(colors, dragging)
-				a.agentProviderRow(colors)
-				ui.Show(live(func() bool { return p.discovering }), func() {
-					components.Text("Looking for local agents…").Style(style.FontSize(12), style.TextColor(colors.muted))
-				}, func() {
-					ui.Show(live(func() bool { return p.discoveryNotice != "" }), func() {
-						ui.Text(live(func() string { return p.discoveryNotice })).Style(style.FontSize(12), style.TextColor(colors.muted))
-					})
-				})
 			})
 		})
 	})
+}
+
+// agentNotice is what the person should know before they send: what went wrong
+// last, and what keeps a turn from starting.
+func (a *editorApp) agentNotice() string {
+	p := a.panel()
+	var lines []string
+	if p.notice != "" {
+		lines = append(lines, p.notice)
+	}
+	switch {
+	case !p.running && a.agentBusyElsewhere():
+		lines = append(lines, "An agent is already working in this project. You can send when it finishes.")
+	case !p.discovering && p.discoveryNotice != "":
+		lines = append(lines, p.discoveryNotice)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // agentSuggestion is a request offered to start an empty conversation;
@@ -256,7 +259,7 @@ func (p *agentPanel) stopTurn() {
 	if p.cancel != nil {
 		p.cancel()
 		p.turn.Pending = nil
-		p.notice = "Stopping…"
+		p.stopping = true
 	}
 }
 
@@ -285,8 +288,12 @@ func (p *agentPanel) stop(tools *toolhost.Host) {
 	if p.cancel != nil {
 		p.cancel()
 	}
+	removePasted(p.attachments)
 	for _, conversation := range p.conversations {
 		conversation.endSession()
+		for _, request := range conversation.queue {
+			removePasted(request.attachments)
+		}
 	}
 	if p.turnID != "" {
 		tools.EndTurn(p.turnID)
@@ -300,142 +307,42 @@ func (a *editorApp) agentBusyElsewhere() bool {
 	return a.doc != nil && a.cv.sh.tools.ProjectBusy(a.activeProject(), a.doc.Path())
 }
 
-// sendBlocked reports whether the panel cannot start a turn now: the prompt is
-// empty, a pasted image is not attached yet, no agent is chosen or still being
-// found, or this project already has a turn running.
-func (a *editorApp) sendBlocked() bool {
+// turnBlocked reports whether no turn can start now: none of the agents is
+// chosen, they are still being found, or this project already has a turn
+// running.
+func (a *editorApp) turnBlocked() bool {
 	p := a.panel()
 	_, hasProvider := p.selectedProvider()
-	return strings.TrimSpace(p.prompt) == "" || !hasProvider || p.pasting > 0 || p.discovering || p.running || a.agentBusyElsewhere()
+	return !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
 }
 
-// composerKey sends on Enter (or Cmd/Ctrl+Enter) with the same guards as the
-// send button, unless Enter picks from the skill or @ menu. Shift+Enter breaks
-// the line, continuing a list the line belongs to. Esc twice stops a running turn.
+// sendBlocked reports whether the draft cannot be sent now: it is empty, a file
+// is not attached yet, or no turn can start. While the panel's own turn runs, a
+// draft is sent to wait for it.
+func (a *editorApp) sendBlocked() bool {
+	p := a.panel()
+	return strings.TrimSpace(p.prompt) == "" || len(p.preparing) > 0 || !p.running && a.turnBlocked()
+}
+
+// composerKey handles the keys the menus, recall and lists take before the
+// composer sends on Enter. Cmd/Ctrl+Enter sends whatever is open. Shift+Enter
+// breaks the line, continuing a list the line belongs to. Esc twice stops a
+// running turn.
 func (a *editorApp) composerKey(k ui.TextKey) bool {
-	if k.Key == ui.KeyEscape && k.Mods == 0 && a.panel().escapeKey(time.Now()) {
-		return true
-	}
 	if k.Key == ui.KeyEnter && k.Mods&(ui.Cmd|ui.Ctrl) != 0 {
-		a.sendFromComposer()
+		a.sendDraft()
 		return true
 	}
 	if a.skillMenuKey(k) || a.mentionMenuKey(k) {
 		return true
 	}
-	if k.Key == ui.KeyEnter {
-		switch k.Mods { //nolint:exhaustive // other modifiers keep the field's own handling
-		case 0:
-			a.sendFromComposer()
-			return true
-		case ui.Shift:
-			return a.panel().continueList(k.Text())
-		}
+	switch {
+	case k.Key == ui.KeyEscape && k.Mods == 0:
+		return a.panel().escapeKey(time.Now())
+	case k.Key == ui.KeyEnter && k.Mods == ui.Shift:
+		return a.panel().continueList(k.Text())
 	}
 	return a.panel().recallKey(k)
-}
-
-func (a *editorApp) sendFromComposer() {
-	if a.win != nil && !a.sendBlocked() {
-		a.startAgent()
-	}
-}
-
-func (a *editorApp) startAgent() {
-	p := a.panel()
-	if p.running || p.pasting > 0 || p.discovering || p.closed || a.win == nil || strings.TrimSpace(p.prompt) == "" {
-		return
-	}
-	a.syncAgentScope(onWindow(a.win))
-	provider, ok := p.selectedProvider()
-	if !ok {
-		p.notice = "Choose a local agent, or refresh to detect installed agents."
-		return
-	}
-	path := a.doc.Path()
-	if path == "" {
-		p.notice = "Save this design before asking the agent to change it."
-		return
-	}
-	project := a.activeProject()
-	dir := a.agentWorkDir()
-	conversation := p.conversation()
-	request := strings.TrimSpace(p.prompt)
-	layers := a.agentSelection()
-	var skill *toolhost.Skill
-	if p.skill != nil {
-		chosen, err := a.chosenSkill(*p.skill)
-		if err != nil {
-			p.notice = err.Error()
-			return
-		}
-		skill = &chosen
-	}
-	mentionedFiles, mentionedDesigns := referencedMentions(dir, p.mentions, request, p.attachments)
-	images, attached, err := toolhost.ReadAttachments(append(slices.Clone(p.attachments), mentionedFiles...))
-	if err != nil {
-		p.notice = err.Error()
-		return
-	}
-	model, effort := p.selection(a.cv.sh.prefs)
-	ctx, cancel := context.WithCancel(context.Background())
-	post := onWindow(a.win)
-	var token string
-	token, req, err := a.cv.sh.tools.StartTurn(ctx, toolhost.TurnStart{
-		Project: project, Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: dir,
-		Messages: conversation.PromptMessages(), Request: request + attached, Selection: layers, Skill: skill, Designs: mentionedDesigns,
-		Images: images, Model: model, Effort: effort,
-		Conversation: conversation.ID, SessionID: conversation.SessionFor(provider.Name), Token: conversation.turnToken(),
-		OnSession: func(id string) {
-			post(func() {
-				conversation.Session, conversation.SessionProvider = id, provider.Name
-				saveConversation(ctx, conversation)
-			})
-		},
-		Permit: a.turnPermit(post, conversation.turnToken()),
-		OnEvent: func(event agent.Event) {
-			at := time.Now()
-			post(func() {
-				shown := !p.closed && p.turnID == token
-				slog.Debug("agent event", "turn", token, "shown", shown, "event", applog.JSON{V: event})
-				if shown {
-					p.turn.Apply(event, at)
-				}
-			})
-		},
-	})
-	if err != nil {
-		cancel()
-		p.notice = err.Error()
-		return
-	}
-	slog.Debug("agent turn started", "turn", token, "provider", provider.Name, "model", model, "effort", effort, "session", conversation.SessionFor(provider.Name), "request", request)
-	var carried agentchat.RequestContext
-	if len(layers) > 0 {
-		carried.Selection = summarizeLayers(layers)
-	}
-	if p.skill != nil {
-		carried.Skill = p.skill.name
-	}
-	if len(p.attachments) > 0 {
-		carried.Attached = attachmentNames(p.attachments)
-	}
-	conversation.Messages = append(conversation.Messages, agentchat.Message{Role: agentchat.RolePerson, Text: agentchat.RequestText(request, carried), At: time.Now()})
-	saveConversation(ctx, conversation)
-	sent := p.attachments
-	// The turn shows in the transcript, where it may ask for permission.
-	p.prompt, p.attachments, p.notice, p.skill, p.skillMenu, p.historyOpen = "", nil, "", nil, false, false
-	p.mentions = nil
-	conversation.chat.JumpToLatest()
-	p.cancel, p.running, p.turnID, p.turn = cancel, true, token, agentchat.NewTurn(time.Now())
-	inBackground(post, "editorApp.startAgent", func() func() {
-		defer discardPasted(sent)
-		summary, err := runAgent(ctx, provider, req)
-		return func() {
-			defer cancel()
-			a.finishAgent(ctx, conversation, token, summary, err)
-		}
-	})
 }
 
 func (a *editorApp) agentWorkDir() string {
@@ -457,7 +364,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	}
 	reply := p.turn.Finish(time.Now(), summary, err)
 	slog.Debug("agent turn finished", "turn", token, "took", reply.Took, "error", err, "summary", summary)
-	p.running, p.cancel, p.turnID, p.turn = false, nil, "", agentchat.Turn{}
+	p.endTurn()
 	reply.Changed = a.cv.sh.tools.EndTurn(token) //nolint:contextcheck // layout runs the design's scripts, which are time bounded rather than request scoped
 	// Other windows in the project were waiting on this turn; nothing else
 	// would redraw them to enable their Send.
@@ -466,18 +373,20 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 		logging.ReportUnexpected(ctx, slog.Default(), "editorApp.finishAgent", "editor", err)
 	}
 	a.space.markUnseenChanges(reply.Changed)
-	p.notice = ""
 	for i := range conversation.Messages {
 		conversation.Messages[i].Changed = nil
 	}
 	conversation.Messages = append(conversation.Messages, reply)
 	saveConversation(ctx, conversation)
+	if reply.Ended == agentchat.Stopped {
+		return
+	}
+	a.space.markUnseenReply()
 	text := reply.Text
 	if reply.Ended == agentchat.Failed {
 		text = "The agent stopped: " + reply.Error
+	} else if a.sendNext(conversation) { //nolint:contextcheck // the next turn has a context of its own
+		return
 	}
-	if reply.Ended != agentchat.Stopped {
-		a.notifyAgent("The agent has finished", text)
-		a.space.markUnseenReply()
-	}
+	a.notifyAgent("The agent has finished", text)
 }

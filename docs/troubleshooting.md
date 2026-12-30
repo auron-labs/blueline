@@ -53,7 +53,7 @@ The panel says "No supported local agents found." Blueline offers only agents it
 
 1. Install a supported agent tool and sign in through its own command line. See [Supported harnesses](agent.md#supported-harnesses).
 2. Check that its command runs in a terminal, for example `gemini --version`.
-3. In the Agent panel, choose the refresh button.
+3. In the Agent panel, open the menu under the message and choose the refresh button.
 
 Codex and Claude need their ACP adapters, `codex-acp` and `claude-agent-acp`. The **Codex · CLI** entry needs only `codex`. An agent that can only be started through a package runner such as `npx` is not offered.
 

@@ -87,12 +87,15 @@ func meterLabel(u agent.Usage) string {
 	return ""
 }
 
+func (p *agentPanel) conversationUsage() agent.Usage {
+	return p.conversation().TotalUsage(p.turn.Usage)
+}
+
 // usageMeter is the composer's context meter, a button that opens the usage
-// popover above the composer card. It shows only once usage has been reported.
-func (a *editorApp) usageMeter(colors agentPalette, card ui.Element) {
+// popover. It shows only once usage has been reported.
+func (a *editorApp) usageMeter(colors agentPalette) {
 	p := a.panel()
-	total := live(func() agent.Usage { return p.conversation().TotalUsage(p.turn.Usage) })
-	ui.DynamicOn(total, func(usage agent.Usage) {
+	ui.DynamicOn(live(p.conversationUsage), func(usage agent.Usage) {
 		label := meterLabel(usage)
 		if label == "" {
 			p.usageOpen = false
@@ -128,7 +131,6 @@ func (a *editorApp) usageMeter(colors agentPalette, card ui.Element) {
 			})
 		})
 		meter.OnClick(func() { p.usageOpen = !p.usageOpen })
-		a.panel().usageMenu(card, usage)
 	})
 }
 
@@ -155,45 +157,47 @@ func ringArc(path *ui.Path, cx, cy, radius float32, share float64) {
 
 // usageMenu opens upward from the composer's end. It lists only
 // what the provider reported.
-func (p *agentPanel) usageMenu(composer ui.Element, usage agent.Usage) {
+func (p *agentPanel) usageMenu(composer ui.Element) {
 	colors := palette
-	share, hasContext := contextShare(usage)
 	open := bound(func() bool { return p.usageOpen }, func(v bool) { p.usageOpen = v })
 	// Anchored to the composer, a press inside it outside the meter leaves the menu open.
 	ui.PopoverBase(composer, open, func(panel ui.Element) {
 		observeChanges(panel)
 		panel.Style(s.Width(248), s.Padding(12), s.Gap(12), s.Radius(10), s.BorderWidth(1), s.BorderColor(colors.strong), s.Background(colors.panel), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, .4)}))
-		if hasContext {
-			tint := agentColors.secondary
-			if share >= contextWarnAt {
-				tint = agentColors.warning
-			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-					components.Text("Context").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(agentColors.text))
-					usageValue(textfmt.Percent(share), agentColors).Style(s.Grow(1))
-				})
-				ui.Row().Style(s.Width(s.Fill), s.Height(4), s.Radius(2), s.Background(agentColors.raised), s.Overflow(s.Clip)).Children(func() {
-					ui.Column().Style(s.Height(s.Fill), s.Width(s.Percent(float32(share*100))), s.Radius(2), s.Background(tint))
-				})
-				components.Text(fmt.Sprintf("%s of %s tokens", formatTokens(usage.ContextUsed), formatTokens(usage.ContextSize))).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
-			})
-		}
-		rows := usageRows(usage)
-		if hasContext && len(rows) > 0 {
-			ui.Column().Style(s.Width(s.Fill), s.Height(1), s.Background(agentColors.line))
-		}
-		if len(rows) > 0 {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-				components.Text("This conversation").Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
-				for _, row := range rows {
-					ui.Row().Key(row[0]).Style(s.Width(s.Fill), s.Height(20), s.Align(s.Center)).Children(func() {
-						components.Text(row[0]).Style(s.FontSize(13), s.TextColor(agentColors.secondary))
-						usageValue(row[1], agentColors).Style(s.Grow(1))
-					})
+		ui.DynamicOn(live(p.conversationUsage), func(usage agent.Usage) {
+			share, hasContext := contextShare(usage)
+			if hasContext {
+				tint := agentColors.secondary
+				if share >= contextWarnAt {
+					tint = agentColors.warning
 				}
-			})
-		}
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+						components.Text("Context").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(agentColors.text))
+						usageValue(textfmt.Percent(share), agentColors).Style(s.Grow(1))
+					})
+					ui.Row().Style(s.Width(s.Fill), s.Height(4), s.Radius(2), s.Background(agentColors.raised), s.Overflow(s.Clip)).Children(func() {
+						ui.Column().Style(s.Height(s.Fill), s.Width(s.Percent(float32(share*100))), s.Radius(2), s.Background(tint))
+					})
+					components.Text(fmt.Sprintf("%s of %s tokens", formatTokens(usage.ContextUsed), formatTokens(usage.ContextSize))).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
+				})
+			}
+			rows := usageRows(usage)
+			if hasContext && len(rows) > 0 {
+				ui.Column().Style(s.Width(s.Fill), s.Height(1), s.Background(agentColors.line))
+			}
+			if len(rows) > 0 {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+					components.Text("This conversation").Style(s.FontSize(12), s.FontWeight(500), s.TextColor(agentColors.muted))
+					for _, row := range rows {
+						ui.Row().Key(row[0]).Style(s.Width(s.Fill), s.Height(20), s.Align(s.Center)).Children(func() {
+							components.Text(row[0]).Style(s.FontSize(13), s.TextColor(agentColors.secondary))
+							usageValue(row[1], agentColors).Style(s.Grow(1))
+						})
+					}
+				})
+			}
+		})
 	}, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 4})
 }
 

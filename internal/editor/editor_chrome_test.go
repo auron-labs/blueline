@@ -3,11 +3,14 @@ package editor
 import (
 	"blueline/internal/agent"
 	"blueline/internal/ble"
+	"blueline/internal/poll"
+	"context"
 	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/auron-labs/mygo/ui"
 )
@@ -354,4 +357,18 @@ func testerIn(prefs *prefs, view func(), width, height float32) *ui.Tester {
 func settle(tt *ui.Tester) {
 	changed()
 	tt.Frame()
+}
+
+// settleUntil runs frames until done, for work whose result arrives from
+// another goroutine.
+func settleUntil(t *testing.T, tt *ui.Tester, done func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if err := poll.Until(ctx, 5*time.Millisecond, func() bool {
+		settle(tt)
+		return done()
+	}); err != nil {
+		t.Fatalf("still waiting: %v", tt.Texts())
+	}
 }

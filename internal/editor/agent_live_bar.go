@@ -26,6 +26,9 @@ type liveStatus struct {
 // liveStatus is what the running turn does now, with how its sub-agents stand,
 // or the request it is blocked on.
 func (p *agentPanel) liveStatus() liveStatus {
+	if p.stopping {
+		return liveStatus{action: "Stopping…"}
+	}
 	for _, perm := range p.turn.Pending {
 		if perm.Request.Parent != "" {
 			continue
