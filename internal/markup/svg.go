@@ -31,8 +31,9 @@ import (
 type svgWriter struct {
 	src    Source
 	assets *exportAssets
-	body   strings.Builder
-	defs   strings.Builder
+	themes *ble.ThemeCache
+	body   svgText
+	defs   svgText
 	nextID int
 	// drawing is the layer whose own paints are being written, and lost what
 	// the markup does not hold as the canvas shows it.
@@ -44,7 +45,7 @@ type svgWriter struct {
 // outline and can carry the node's stroke; others are images.
 type svgLayer struct {
 	shape bool
-	draw  func(stroke string) string
+	draw  func(out *svgText, stroke string)
 }
 
 // svgShape writes a node's outline element with the given attributes.
@@ -54,14 +55,14 @@ type svgShape func(attrs string) string
 // top-level layers when the selection is empty) with its children. It also
 // returns what the document does not hold as the canvas shows it, a line for
 // each kind, empty when there is nothing to say.
-func SVG(src Source) (markup string, unsupported []string) {
+func SVG(src Source) (markup []byte, unsupported []string) {
 	docs, unsupported := SVGs([]Source{src})
 	return docs[0], unsupported
 }
 
 // SVGs is SVG for several documents, listing what any of them does not hold
 // together.
-func SVGs(srcs []Source) (docs, unsupported []string) {
+func SVGs(srcs []Source) (docs [][]byte, unsupported []string) {
 	lost := &svgLosses{}
 	for _, src := range srcs {
 		docs = append(docs, svgDocument(src, lost))
@@ -69,25 +70,25 @@ func SVGs(srcs []Source) (docs, unsupported []string) {
 	return docs, lost.list()
 }
 
-func svgDocument(src Source, lost *svgLosses) string {
-	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true), lost: lost}
+func svgDocument(src Source, lost *svgLosses) []byte {
+	w := &svgWriter{src: src, assets: newExportAssets(src.Doc, true), themes: src.Doc.NewThemeCache(), lost: lost}
 	w.layers(src.Roots, 1)
 
-	origin, body := ble.Point{X: src.Box.X, Y: src.Box.Y}, w.body.String()
+	origin, open, end := ble.Point{X: src.Box.X, Y: src.Box.Y}, "", ""
 	if src.AtOrigin && origin != (ble.Point{}) {
-		body = fmt.Sprintf("<g transform=\"translate(%s %s)\">%s</g>\n", fmtNum(-origin.X), fmtNum(-origin.Y), body)
+		open, end = fmt.Sprintf("<g transform=\"translate(%s %s)\">", fmtNum(-origin.X), fmtNum(-origin.Y)), "</g>\n"
 		origin = ble.Point{}
 	}
-	var out strings.Builder
-	fmt.Fprintf(&out, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" width="%g" height="%g">`,
+	head := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%g %g %g %g" width="%g" height="%g">`+"\n",
 		origin.X, origin.Y, src.Box.W, src.Box.H, src.Box.W, src.Box.H)
-	out.WriteByte('\n')
+	const defs, defsEnd, tail = "<defs>\n", "</defs>\n", "</svg>\n"
+	out := make([]byte, 0, len(head)+len(defs)+w.defs.Len()+len(defsEnd)+len(open)+w.body.Len()+len(end)+len(tail))
+	out = append(out, head...)
 	if w.defs.Len() > 0 {
-		out.WriteString("<defs>\n" + w.defs.String() + "</defs>\n")
+		out = append(w.defs.appendTo(append(out, defs...)), defsEnd...)
 	}
-	out.WriteString(body)
-	out.WriteString("</svg>\n")
-	return out.String()
+	out = append(w.body.appendTo(append(out, open...)), end...)
+	return append(out, tail...)
 }
 
 // layers writes each node and its children, opacity being their ancestors'.
@@ -98,7 +99,7 @@ func (w *svgWriter) layers(list []*ble.Expanded, opacity float64) {
 		if !ok {
 			continue
 		}
-		t := d.ThemeAt(e)
+		t := w.themes.At(e)
 		if en, ok := d.EvalBool(e.Node, "enabled", t); ok && !en {
 			continue
 		}
@@ -178,7 +179,7 @@ func topColor(paints []ble.Paint) (style.Color, bool) {
 
 func (w *svgWriter) node(e *ble.Expanded, r ble.Rect, opacity float64) {
 	n, d := e.Node, w.src.Doc
-	t := d.ThemeAt(e)
+	t := w.themes.At(e)
 	fills := ble.ResolvePaints(nil, d, n.Value("fill"), t)
 
 	switch n.Type {
@@ -227,10 +228,10 @@ func (w *svgWriter) lose(kind svgLoss) {
 func (w *svgWriter) draw(layers []svgLayer, stroke string) {
 	for i, l := range layers {
 		if i < len(layers)-1 {
-			w.body.WriteString(l.draw(""))
+			l.draw(&w.body, "")
 			continue
 		}
-		w.body.WriteString(l.draw(stroke))
+		l.draw(&w.body, stroke)
 	}
 }
 
@@ -348,12 +349,12 @@ func (w *svgWriter) outline(n *ble.Node, r ble.Rect, t ble.Theme) svgShape {
 }
 
 func shapeLayer(shape svgShape, fill, blend string) svgLayer {
-	return svgLayer{shape: true, draw: func(stroke string) string {
+	return svgLayer{shape: true, draw: func(out *svgText, stroke string) {
 		attrs := fill + stroke
 		if blend != "" {
 			attrs += fmt.Sprintf(` style="mix-blend-mode:%s"`, blend)
 		}
-		return shape(attrs)
+		out.WriteString(shape(attrs))
 	}}
 }
 
@@ -455,7 +456,7 @@ func (w *svgWriter) imageLayer(p ble.Paint, shape svgShape, r ble.Rect, t ble.Th
 func (w *svgWriter) embeddedImage(shape svgShape, src string, x, y, width, height float64, fit string, opacity float64, blend string) svgLayer {
 	clip := w.newID("clip")
 	fmt.Fprintf(&w.defs, "<clipPath id=\"%s\">%s</clipPath>\n", clip, shape(""))
-	return svgLayer{draw: func(string) string {
+	return svgLayer{draw: func(out *svgText, _ string) {
 		attrs := ""
 		if opacity < 1 {
 			attrs += fmt.Sprintf(` opacity="%g"`, opacity)
@@ -463,8 +464,10 @@ func (w *svgWriter) embeddedImage(shape svgShape, src string, x, y, width, heigh
 		if blend != "" {
 			attrs += fmt.Sprintf(` style="mix-blend-mode:%s"`, blend)
 		}
-		return fmt.Sprintf(`<image href="%s" x="%g" y="%g" width="%g" height="%g" preserveAspectRatio="%s" clip-path="url(#%s)"%s/>`,
-			icons.EscapeXML(src), x, y, width, height, fit, clip, attrs)
+		out.WriteString(`<image href="`)
+		out.WriteString(icons.EscapeXML(src))
+		fmt.Fprintf(out, `" x="%g" y="%g" width="%g" height="%g" preserveAspectRatio="%s" clip-path="url(#%s)"%s/>`,
+			x, y, width, height, fit, clip, attrs)
 	}}
 }
 

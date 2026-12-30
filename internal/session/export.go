@@ -332,7 +332,7 @@ func (s *Session) Export(path, format string, scale float64) (unsupported []stri
 			}
 		}
 		svg, unsupported := markup.SVG(s.markupSource(box, roots))
-		return unsupported, writeExport(path, []byte(svg))
+		return unsupported, writeExport(path, svg)
 	}
 	scale = exportScale(scale)
 	var buf bytes.Buffer

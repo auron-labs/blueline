@@ -42,7 +42,7 @@ func (s *Session) NodeSVG(nodeID string) (data []byte, unsupported []string, err
 	src := s.markupSource(box, []*ble.Expanded{e})
 	src.AtOrigin = true
 	svg, unsupported := markup.SVG(src)
-	return []byte(svg), unsupported, nil
+	return svg, unsupported, nil
 }
 
 // shadowedBox is box, what an SVG of e would show without effects, widened to
