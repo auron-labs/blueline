@@ -92,7 +92,7 @@ func (p *agentPanel) chooseCommand(c designCommand) {
 // could not start.
 func (a *editorApp) designCommandsBlocked() bool {
 	p := a.panel()
-	return p.running || p.discovering || a.agentBusyElsewhere()
+	return p.running || p.discovering || !a.projectKnown() || a.agentBusyElsewhere()
 }
 
 // runDesignCommand sends request for the canvas selection at once. The

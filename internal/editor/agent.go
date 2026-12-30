@@ -29,6 +29,7 @@ type agentConversation struct {
 	chat  chat.ConversationState // where the transcript is scrolled
 	turns map[int]*turnView      // by the index of a turn's first message
 	queue []*agentRequest        // written while a turn ran, still to be sent
+	held  bool                   // the queue waits for Send now, whatever turn finishes
 	token string                 // this run's tool host token for the conversation's turns
 }
 
@@ -308,12 +309,12 @@ func (a *editorApp) agentBusyElsewhere() bool {
 }
 
 // turnBlocked reports whether no turn can start now: none of the agents is
-// chosen, they are still being found, or this project already has a turn
-// running.
+// chosen, they are still being found, the design's project is not known yet, or
+// it already has a turn running.
 func (a *editorApp) turnBlocked() bool {
 	p := a.panel()
 	_, hasProvider := p.selectedProvider()
-	return !hasProvider || p.discovering || p.running || a.agentBusyElsewhere()
+	return !hasProvider || p.discovering || p.running || !a.projectKnown() || a.agentBusyElsewhere()
 }
 
 // sendBlocked reports whether the draft cannot be sent now: it is empty, a file
@@ -379,14 +380,14 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	conversation.Messages = append(conversation.Messages, reply)
 	saveConversation(ctx, conversation)
 	if reply.Ended == agentchat.Stopped {
+		conversation.hold()
 		return
 	}
 	a.space.markUnseenReply()
-	text := reply.Text
 	if reply.Ended == agentchat.Failed {
-		text = "The agent stopped: " + reply.Error
-	} else if a.sendNext(conversation) { //nolint:contextcheck // the next turn has a context of its own
+		conversation.hold()
+		a.notifyAgent("The agent has finished", "The agent stopped: "+reply.Error)
 		return
 	}
-	a.notifyAgent("The agent has finished", text)
+	a.sendNext(conversation, func() { a.notifyAgent("The agent has finished", reply.Text) }) //nolint:contextcheck // the next turn has a context of its own
 }

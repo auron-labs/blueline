@@ -93,17 +93,9 @@ func (p *agentPanel) turnActivity() turnActivity {
 // activity.
 func (a *editorApp) agentTranscript(colors agentPalette, conversation *agentConversation) {
 	p := a.panel()
-	names := ui.NewMemo(live(func() string {
-		paths := make([]string, len(a.nav.designs))
-		for i, d := range a.nav.designs {
-			paths[i] = d.Path
-		}
-		return strings.Join(paths, "\n")
-	}))
-	designs := func() []projects.Design {
-		names.Get()
-		return a.nav.designs
-	}
+	designs := ui.NewMemoFunc(live(func() []projects.Design { return a.nav.designs }), func(now, before []projects.Design) bool {
+		return slices.EqualFunc(now, before, func(x, y projects.Design) bool { return x.Path == y.Path })
+	}).Get
 	t := &transcript{
 		a: a, p: p, conversation: conversation, colors: colors, designs: designs, markdown: a.agentMarkdownOptions(designs),
 		quiet:    &markdown.Options{ShareSelection: true, Theme: &markdown.Theme{FontSize: 13, LineHeight: 1.45, Text: colors.muted}},
@@ -399,10 +391,16 @@ func (t turnSteps) build(folded bool) []chat.Step {
 	return steps
 }
 
+// growing reports whether text may still be added to the step at index i: the
+// turn runs and nothing follows the step but the plan, which can go again.
+func (t *turnSteps) growing(i int) bool {
+	return t.running() && !slices.ContainsFunc(t.steps[i+1:], func(step agentchat.Step) bool { return step.Plan == nil })
+}
+
 // said is the message at index i, which follows the text while it is still
 // being written.
 func (t *turnSteps) said(i int) chat.View {
-	if !t.running() || i < len(t.steps)-1 {
+	if !t.growing(i) {
 		return t.finished(t.steps[i].Text)
 	}
 	return func() {
@@ -420,9 +418,8 @@ func (t *turnSteps) said(i int) chat.View {
 
 // reasoning is the text of the thought at index i.
 func (t *turnSteps) reasoning(i int) chat.View {
-	step := t.steps[i]
-	if !step.Thinking || !t.running() {
-		return func() { markdown.View(strings.TrimSpace(step.Text), t.quiet).Style(s.Width(s.Fill)) }
+	if text := t.steps[i].Text; !t.growing(i) {
+		return func() { markdown.View(strings.TrimSpace(text), t.quiet).Style(s.Width(s.Fill)) }
 	}
 	return func() {
 		writing := t.p.writing(i)
@@ -437,7 +434,7 @@ type writtenText struct {
 }
 
 // writing follows the text of the running turn's step at index i, a message or
-// a thought, until another step follows it.
+// a thought. It is done while another step follows it.
 func (p *agentPanel) writing(i int) *ui.Memo[writtenText] {
 	isText := func(step agentchat.Step) bool { return step.Call == nil && !step.Meta() }
 	// Steps inserted before it move the step, but never another text past it.
@@ -449,9 +446,6 @@ func (p *agentPanel) writing(i int) *ui.Memo[writtenText] {
 	}
 	latest := writtenText{text: p.turn.Steps[i].Text}
 	return ui.NewMemo(func() writtenText {
-		if latest.done {
-			return latest
-		}
 		revision.Get()
 		texts := 0
 		at := slices.IndexFunc(p.turn.Steps, func(step agentchat.Step) bool {

@@ -23,6 +23,7 @@ type agentRequest struct {
 	skill       *agentSkill
 	mentions    []string // paths the text may still name
 	layers      []toolhost.Layer
+	about       string // path of the design it was written over, once that has closed
 }
 
 // shown is the request as the transcript shows it.
@@ -64,6 +65,35 @@ func (a *editorApp) sendDraft() {
 	a.startTurn(conversation, request, func() { p.takeBack(request) })
 }
 
+// sender is the editor to send the request from: the one it was written in or,
+// once that has closed, the one its project shows. It is nil while the project
+// has no design open.
+func (r *agentRequest) sender() *editorApp {
+	s := r.from.space
+	if s == nil || slices.Contains(s.editors, r.from) {
+		return r.from
+	}
+	return s.lastEditor()
+}
+
+// sendable reports whether a turn on the request can start now.
+func (r *agentRequest) sendable() bool {
+	sender := r.sender()
+	return sender != nil && !sender.turnBlocked()
+}
+
+// sendFrom moves the request to the editor a. The layers it is about are of the
+// design it was written over, which it names instead.
+func (r *agentRequest) sendFrom(a *editorApp) {
+	if a == r.from {
+		return
+	}
+	if r.about == "" {
+		r.about = r.from.doc.Path()
+	}
+	r.from, r.layers = a, nil
+}
+
 // takeBack puts a request into the composer again, ahead of what was written
 // there since.
 func (p *agentPanel) takeBack(request *agentRequest) {
@@ -87,10 +117,15 @@ func (p *agentPanel) takeBack(request *agentRequest) {
 
 // startTurn shows request in the conversation and starts a turn on it once the
 // files that go with it are read. A request that cannot be sent leaves the
-// conversation again: the notice says why and giveBack returns it to where the
-// person sent it from.
+// conversation again: the notice says why, giveBack returns it to where the
+// person sent it from, and what waits behind it is held. While a turn runs none
+// starts.
 func (a *editorApp) startTurn(conversation *agentConversation, request *agentRequest, giveBack func()) {
 	p := a.panel()
+	if p.closed || p.running || p.discovering || !a.projectKnown() {
+		giveBack()
+		return
+	}
 	provider, ok := p.selectedProvider()
 	path := ""
 	if ok {
@@ -104,12 +139,14 @@ func (a *editorApp) startTurn(conversation *agentConversation, request *agentReq
 	}
 	if path == "" {
 		giveBack()
+		conversation.hold()
 		return
 	}
 	post, tools := a.cv.runOnMain, a.cv.sh.tools
 	model, effort := p.selection(a.cv.sh.prefs)
 	ctx, cancel := context.WithCancel(context.Background())
 	token := conversation.turnToken()
+	over := false // read and set on the UI thread
 	start := toolhost.TurnStart{
 		Project: a.activeProject(), Design: path, System: a.cv.Doc.DesignSystemContext(), Libraries: a.cv.Doc.LibraryContexts(), WorkDir: a.agentWorkDir(),
 		Messages: conversation.PromptMessages(), Selection: request.layers, Model: model, Effort: effort,
@@ -124,7 +161,9 @@ func (a *editorApp) startTurn(conversation *agentConversation, request *agentReq
 		OnEvent: func(event agent.Event) {
 			at := time.Now()
 			post(func() {
-				shown := !p.closed && p.turnID == token
+				// The agent may still report on this turn once the next one
+				// runs, with the same token.
+				shown := !p.closed && !over
 				slog.Debug("agent event", "turn", token, "shown", shown, "event", applog.JSON{V: event})
 				if shown {
 					p.turn.Apply(event, at)
@@ -156,6 +195,7 @@ func (a *editorApp) startTurn(conversation *agentConversation, request *agentReq
 				conversation.Messages = slices.Delete(conversation.Messages, asked, asked+1)
 				p.notice = err.Error()
 				giveBack()
+				conversation.hold()
 				return
 			}
 			slog.Debug("agent turn started", "turn", token, "provider", provider.Name, "model", model, "effort", effort, "session", req.SessionID, "request", request.text)
@@ -165,6 +205,7 @@ func (a *editorApp) startTurn(conversation *agentConversation, request *agentReq
 				summary, err := a.cv.sh.runAgent(ctx, provider, req)
 				return func() {
 					defer cancel()
+					over = true
 					a.finishAgent(ctx, conversation, token, summary, err)
 				}
 			})
@@ -187,7 +228,11 @@ func (r *agentRequest) prepare(start toolhost.TurnStart) (toolhost.PreparedTurn,
 	if err != nil {
 		return toolhost.PreparedTurn{}, err
 	}
-	start.Request, start.Images, start.Designs = r.text+attached, images, designs
+	text := r.text
+	if r.about != "" && r.about != start.Design {
+		text += "\n\nThe user wrote this request about another design than the current one: " + r.about + ". Open it with open_design, or pass its path as filePath."
+	}
+	start.Request, start.Images, start.Designs = text+attached, images, designs
 	return toolhost.PrepareTurn(start)
 }
 
@@ -196,27 +241,46 @@ func (p *agentPanel) endTurn() {
 	p.running, p.stopping, p.cancel, p.turnID, p.turn = false, false, nil, "", agentchat.Turn{}
 }
 
-// sendQueued starts a turn on the conversation's first queued request, which
-// takes its place again if it cannot be sent.
-func (p *agentPanel) sendQueued(conversation *agentConversation) {
+// hold keeps the messages that wait, if any, until the person sends them.
+func (c *agentConversation) hold() { c.held = len(c.queue) > 0 }
+
+// sendQueued starts a turn on the conversation's first queued request. One that
+// cannot be sent takes its place again, and then failed runs.
+func (p *agentPanel) sendQueued(conversation *agentConversation, failed func()) {
 	request := conversation.queue[0]
+	sender := request.sender()
+	request.sendFrom(sender)
 	conversation.queue = conversation.queue[1:]
-	conversation.chat.JumpToLatest()
-	request.from.startTurn(conversation, request, func() {
+	sender.startTurn(conversation, request, func() {
 		conversation.queue = slices.Insert(conversation.queue, 0, request)
+		failed()
 	})
 }
 
 // sendNext goes on with the conversation's queue after a turn of it finished,
-// reporting whether another turn started.
-func (a *editorApp) sendNext(conversation *agentConversation) bool {
+// unless the queue is held. idle runs when that starts no turn.
+func (a *editorApp) sendNext(conversation *agentConversation, idle func()) {
 	p := a.panel()
 	a.syncAgentScope(a.cv.runOnMain)
-	if len(conversation.queue) == 0 || p.selected != conversation.ID || conversation.queue[0].from.turnBlocked() {
-		return false
+	if len(conversation.queue) == 0 || conversation.held || p.selected != conversation.ID || !conversation.queue[0].sendable() {
+		conversation.hold()
+		idle()
+		return
 	}
-	p.sendQueued(conversation)
-	return p.running
+	p.sendQueued(conversation, idle)
+}
+
+// releaseQueue is Send now: the messages that wait follow the running turn or,
+// when none runs, the first is sent at once.
+func (p *agentPanel) releaseQueue(conversation *agentConversation) {
+	if len(conversation.queue) == 0 || !p.running && !conversation.queue[0].sendable() {
+		return
+	}
+	conversation.chat.JumpToLatest()
+	conversation.held = false
+	if !p.running {
+		p.sendQueued(conversation, func() {})
+	}
 }
 
 // unqueue takes a request out of the conversation's queue, reporting whether it
@@ -227,6 +291,7 @@ func (c *agentConversation) unqueue(request *agentRequest) bool {
 		return false
 	}
 	c.queue = slices.Delete(slices.Clone(c.queue), i, i+1)
+	c.held = c.held && len(c.queue) > 0
 	return true
 }
 

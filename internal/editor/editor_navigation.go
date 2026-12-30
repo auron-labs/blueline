@@ -129,11 +129,20 @@ func (n *editorNavigation) close() {
 	}
 }
 
+// activeProject is the design's project, nil when it is in none or that is not
+// known yet (see projectKnown).
 func (a *editorApp) activeProject() *projects.Project {
-	if a.doc != nil && a.doc.Path() == a.nav.path {
+	if a.doc != nil && a.projectKnown() {
 		return a.nav.current
 	}
 	return nil
+}
+
+// projectKnown reports whether the navigation has looked up the project of the
+// design at its current path. It does so in the background once the design
+// opens or moves.
+func (a *editorApp) projectKnown() bool {
+	return a.doc == nil || a.doc.Path() == a.nav.path
 }
 
 func (a *editorApp) newNavigationDocument() {

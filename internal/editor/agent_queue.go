@@ -20,12 +20,15 @@ func (t *transcript) queue() {
 	})
 }
 
-// queued is one message waiting for the turns before it. When they were stopped
-// or failed it waits for the person, who can send the first one.
+// queued is one message waiting for the turns before it or, while the queue is
+// held, for the person, who can send the first one.
 func (t *transcript) queued(request *agentRequest) {
 	a, p, conversation := t.a, t.p, t.conversation
-	held := live(func() bool { return !p.running })
-	next := live(func() bool { return !p.running && len(conversation.queue) > 0 && conversation.queue[0] == request })
+	held := live(func() bool { return conversation.held })
+	next := live(func() bool {
+		return conversation.held && len(conversation.queue) > 0 && conversation.queue[0] == request
+	})
+	blocked := live(func() bool { return !p.running && !request.sendable() })
 	chat.Message(true, func() {
 		chat.Bubble(func() {
 			components.Text(request.shown()).Style(s.MaxWidth(264), s.MinWidth(0), s.FontSize(13), s.TextColor(t.colors.secondary))
@@ -38,7 +41,7 @@ func (t *transcript) queued(request *agentRequest) {
 			})
 			ui.Show(next, func() {
 				components.Button("Send now", components.ButtonOutline).Style(s.Height(24), s.Padding(0, 8), s.Margin(0, 0, 0, 4), s.FontSize(12)).
-					Disabled(live(request.from.turnBlocked)).OnClick(func() { p.sendQueued(conversation) })
+					Disabled(blocked).OnClick(func() { p.releaseQueue(conversation) })
 			})
 			action := func(icon *ui.SVG, label string) ui.Element {
 				return components.IconButton(icon, label, components.IconButtonPlain).Style(s.Width(24), s.Height(24), s.Radius(6), s.TextColor(t.colors.muted))

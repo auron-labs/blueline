@@ -119,7 +119,8 @@ func TestConversationKeepsItsAgentSessionAcrossRestarts(t *testing.T) {
 }
 
 func TestSavedConversationsLoadBehindThePanel(t *testing.T) {
-	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{state: mygo.DocumentState{Name: "Home.ble", Path: filepath.Join(t.TempDir(), "Home.ble")}}}
+	path := filepath.Join(t.TempDir(), "Home.ble")
+	a := &editorApp{cv: newCanvas(ble.NewDocument()), doc: &stubDocument{state: mygo.DocumentState{Name: "Home.ble", Path: path}}, nav: editorNavigation{path: path}}
 	saved := savedConversation(t, a.agentHistoryDir(), "Design a sign-in screen")
 	// Hold the reading back, as a slow disk would.
 	release := make(chan struct{})
@@ -172,7 +173,8 @@ func TestConversationsAreSavedAsTheyWereInOrder(t *testing.T) {
 		t.Fatalf("saved %+v", loaded)
 	}
 	saveConversation(t.Context(), c)
-	p.removeConversation(nil, c.ID)
+	posted := make(chan func(), 1)
+	p.removeConversation(func(fn func()) { posted <- fn }, c.ID)
 	conversationFiles.wait()
 	if left := loadConversations(dir); len(left) != 0 {
 		t.Fatal("a save queued before the removal brought the conversation back")

@@ -66,7 +66,9 @@ A meter beside **Send** shows how full the agent's context is, or the tokens use
 You can write and send more messages while the agent works. Each one waits at the end of the conversation with a dashed outline, marked **Queued**, and is sent when the turns before it finish. It takes along the files, skill, references and selected layers it had when you sent it.
 
 - The pencil puts a waiting message back in the box so you can change it. The × removes it.
-- If you stop a turn, or it fails, nothing more is sent. The waiting messages stay, marked **Not sent**, and **Send now** on the first one carries on with them.
+- If you stop a turn, it fails, or a waiting message cannot be sent, the waiting messages stay, marked **Not sent**, until you choose **Send now** on the first one. It is then sent at once, or after the turn that is running, and the others follow in order.
+- You can still send other messages while some are marked **Not sent**. Between turns a new message is sent at once, ahead of them; while the agent works it joins the end of them.
+- If you close the design you wrote a waiting message in, it is sent from the design you are viewing. The agent is told which design it was about, but not which layers were selected.
 - While the box is empty its button is **Stop**. Once you write something it becomes **Send**. Esc twice stops the turn either way.
 
 Waiting messages belong to their conversation and are not kept when you quit Blueline.

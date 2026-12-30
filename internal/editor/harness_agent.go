@@ -203,6 +203,7 @@ func harnessQueue(a *editorApp, current *agentConversation, state string, now ti
 		p.turn.Steps = []agentchat.Step{said, {Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}}}
 		return
 	}
+	current.held = true
 	current.Messages = append(current.Messages, agentchat.Message{Role: agentchat.RoleAgent, Steps: []agentchat.Step{said}, Ended: agentchat.Stopped, Took: 40 * time.Second, At: now})
 }
 

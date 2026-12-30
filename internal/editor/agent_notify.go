@@ -242,10 +242,8 @@ func (w *editorWindow) openNotifiedProject(key string) {
 // view its design was left on.
 func (w *editorWindow) showAgent(s *workspace) {
 	w.switchTo(s)
-	for _, a := range s.editors {
-		if a.doc == s.last {
-			a.sidebarTab, a.cv.showLayers = "Agent", true
-			a.catalogue.agentOpen = true
-		}
+	if a := s.lastEditor(); a != nil {
+		a.sidebarTab, a.cv.showLayers = "Agent", true
+		a.catalogue.agentOpen = true
 	}
 }

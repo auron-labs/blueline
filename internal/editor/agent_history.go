@@ -3,6 +3,7 @@ package editor
 import (
 	"blueline/internal/agentchat"
 	"blueline/internal/textfmt"
+	"blueline/internal/toolhost"
 	"context"
 	"fmt"
 	"log/slog"
@@ -40,11 +41,15 @@ func (a *editorApp) agentHistoryDir() string {
 
 // syncAgentScope shows the conversations of the project the panel now belongs
 // to, which are read in the background and arrive through post. It waits while
-// a turn runs so its output reaches the conversation that started it.
+// a turn runs so its output reaches the conversation that started it, and while
+// the design's project is not known yet.
 func (a *editorApp) syncAgentScope(post func(func())) {
 	p := a.panel()
+	if p.running || !a.projectKnown() {
+		return
+	}
 	dir := a.agentHistoryDir()
-	if p.running || dir == p.scope {
+	if dir == p.scope {
 		return
 	}
 	for _, conversation := range p.conversations {
@@ -148,12 +153,14 @@ func (p *agentPanel) removeConversation(post func(func()), id string) {
 		p.newConversation()
 	}
 	saved := agentchat.Conversation{ID: conversation.ID, Dir: conversation.Dir}
+	var attachments []toolhost.Attachment
+	for _, request := range conversation.queue {
+		attachments = append(attachments, request.attachments...)
+	}
 	conversationFiles.queue(post, "agentPanel.removeConversation", func() func() {
 		err := saved.Remove()
 		if err == nil {
-			for _, request := range conversation.queue {
-				removePasted(request.attachments)
-			}
+			removePasted(attachments)
 			return nil
 		}
 		logging.ReportUnexpected(context.Background(), slog.Default(), "agentPanel.removeConversation", "editor", fmt.Errorf("agent: %w", err))
