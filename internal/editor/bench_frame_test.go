@@ -20,7 +20,13 @@ import (
 
 func newBenchEditor(tb testing.TB) *editorApp {
 	tb.Helper()
-	paths, err := benchdoc.MultiScreen(tb.TempDir())
+	return newBenchEditorOn(tb, benchdoc.MultiScreen)
+}
+
+// newBenchEditorOn is an editor with the design generate writes open.
+func newBenchEditorOn(tb testing.TB, generate func(dir string) (benchdoc.Paths, error)) *editorApp {
+	tb.Helper()
+	paths, err := generate(tb.TempDir())
 	if err != nil {
 		tb.Fatal(err)
 	}
