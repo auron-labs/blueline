@@ -157,11 +157,12 @@ func (h *Host) syncWithDisk() {
 
 // markUnwatched marks the open designs in folders that could not be watched,
 // as when the system has no watches left to give, whose file is not as it was
-// at the last call.
+// at the last call. A design the host neither loaded nor wrote is left alone:
+// there is nothing to tell a change of its file by.
 func (h *Host) markUnwatched() {
 	d := &h.disk
-	for key := range h.sessions {
-		if d.dirs[filepath.Dir(key)] {
+	for key, s := range h.sessions {
+		if _, known := d.sums[s]; !known || d.dirs[filepath.Dir(key)] {
 			continue
 		}
 		if stamp := filestamp.Of(key); stamp != d.stamps[key] {
