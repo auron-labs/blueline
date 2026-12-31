@@ -49,7 +49,7 @@ Layout is computed from the design as it stands inside the call, so read bounds 
 
 ## Ids and node types
 
-A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-3`. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable. A screen you will refer to again is worth one too (`page-login`). Every other layer is fine with its generated id.
+A node takes the `id` you pass in its props, which must be unused in the design and free of `/` and `:`; without one it gets a generated id such as `frame-482915037`, whose number is random, so use the id `create` returns. Choose ids for components and the layers inside them (`button-primary`, `button-primary-label`): designs place a component by `alias:id` and address its layers by id paths, so readable ids keep both readable. A screen you will refer to again is worth one too (`page-login`). Every other layer is fine with its generated id.
 
 Types: `frame`, `group`, `rectangle`, `ellipse`, `polygon`, `path`, `text`, `icon`, `note`, `ref`, `script` (see `scripting.md`), `browser`, `section` (below). Any other type, `line` and `image` included, makes the call fail when it commits.
 

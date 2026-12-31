@@ -115,8 +115,8 @@ func newSpecCompleter(d *ble.Document) *specCompleter { return &specCompleter{d:
 
 // id allocates an id unused in the document. The allocator is made on first
 // use, since it reads every node, and one completer serves a whole execute
-// call. A node added since by other means, as a clone, may hold the next id,
-// so it is checked against the document.
+// call. The id is checked against the document, since a node added since by
+// other means, as a clone, is unknown to the allocator.
 func (c *specCompleter) id(prefix string) string {
 	if c.newID == nil {
 		c.newID = c.d.IDAllocator()
