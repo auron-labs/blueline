@@ -92,7 +92,7 @@ func (p *agentPanel) chooseCommand(c designCommand) {
 // could not start.
 func (a *editorApp) designCommandsBlocked() bool {
 	p := a.panel()
-	return p.running || p.discovering || p.pasting > 0 || a.agentBusyElsewhere()
+	return p.running || p.discovering || !a.projectKnown() || a.agentBusyElsewhere()
 }
 
 // runDesignCommand sends request for the canvas selection at once. The
@@ -101,10 +101,11 @@ func (a *editorApp) runDesignCommand(request string) {
 	p := a.panel()
 	a.sidebarTab, a.cv.showLayers = "Agent", true
 	p.droppedSelection = ""
-	prompt, attachments, skill, mentions := p.prompt, p.attachments, p.skill, p.mentions
-	p.prompt, p.attachments, p.skill, p.mentions = request, nil, nil, nil
-	a.startAgent()
-	p.prompt, p.attachments, p.skill, p.mentions = prompt, attachments, skill, mentions
+	a.syncAgentScope(a.cv.runOnMain)
+	conversation := p.conversation()
+	p.historyOpen = false
+	conversation.chat.JumpToLatest()
+	a.startTurn(conversation, &agentRequest{from: a, text: request, layers: a.agentSelection()}, func() {})
 }
 
 // directionTile is the name after "Direction / " when e is a top-level tile

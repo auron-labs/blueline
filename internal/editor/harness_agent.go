@@ -6,6 +6,7 @@ import (
 	"blueline/internal/agent"
 	"blueline/internal/agentchat"
 	"blueline/internal/toolhost"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,13 @@ import (
 // reports reasoning levels) or "models" (model menu open, models only). The /
 // menu states are "skills" (every row, two layers selected), "skills-filtered",
 // "skills-none" (nothing matches) and "skills-added" (the pointer on an added
-// skill).
+// skill). The @ menu states are "mentions-loading" and "mentions". "queued" has
+// messages waiting for the running turn and "queue-held" the same after it was
+// stopped. "context" is a draft with layers, files and a skill, one file still
+// being prepared. "models-loading", "models-none", "agents-looking" and
+// "agents-none" open the model menu while there is nothing to choose yet or at
+// all. "conversation" is empty and its agent answers what is sent to it, taking a
+// few seconds.
 func harnessAgentSidebar(state string) func(string) (func(), func(), error) {
 	return func(fixtures string) (func(), func(), error) {
 		_, view, cleanup, err := seedAgentSidebar(fixtures, state)
@@ -63,8 +70,19 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 	current.Messages = []agentchat.Message{{Role: agentchat.RolePerson, Text: "Add a settings page to Project.ble"}}
 	p.conversations, p.selected = []*agentConversation{current}, "current"
 	switch state {
-	case "new":
+	case "new", "conversation":
 		current.Messages = nil
+	case "queued", "queue-held":
+		harnessQueue(a, current, state, now)
+	case "context":
+		current.Messages = nil
+		harnessContext(a, fixtures)
+	case "mentions-loading", "mentions":
+		current.Messages = nil
+		p.prompt, p.caret = "Match @", len("Match @")
+		if state == "mentions-loading" {
+			p.mentionRoot, p.mentionScanning = a.agentWorkDir(), true
+		}
 	case "running":
 		current.Messages[0].Text = "Add a settings window to the project"
 		p.running = true
@@ -130,6 +148,15 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 		p.options.Efforts = agent.Efforts{}
 		p.options.DefaultModel = "haiku"
 		p.modelOpen, p.modelFocus, p.modelCursor = true, true, -1
+	case "models-loading", "models-none", "agents-looking", "agents-none":
+		current.Messages = nil
+		p.modelOpen, p.options, p.loadingOptions = true, agent.Options{}, state == "models-loading"
+		switch state {
+		case "agents-looking":
+			p.providers, p.provider, p.discovering = nil, "", true
+		case "agents-none":
+			p.setProviders(a.cv.sh.prefs, nil, nil)
+		}
 	}
 	if p.running {
 		p.turn.Started = now.Add(-harnessElapsed)
@@ -139,9 +166,63 @@ func seedAgentSidebar(fixtures, state string) (*editorApp, func(), func(), error
 		harnessTime(message.Steps, now.Add(-harnessElapsed))
 	}
 	view := inWindow(a.cv.sh.prefs, func() {
+		a.cv.runOnMain = onContext(ui.Current())
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.sidebar() })
 	})
 	return a, view, cleanup, nil
+}
+
+// harnessRun answers a request as an agent would, over a few seconds.
+func harnessRun(ctx context.Context, _ agent.Provider, req agent.Request) (string, error) {
+	call := agent.Call{ID: "style", Name: "mcp__blueline__get_style", Kind: agent.KindDesign, Description: "Read the design", Status: agent.ToolRunning}
+	done := call
+	done.Status = agent.ToolDone
+	for _, event := range []agent.Event{{Text: "I'll look at the design first.", NewMessage: true}, {Call: &call}, {Call: &done}, {Text: "The design is ready.", NewMessage: true}} {
+		req.OnEvent(event)
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("harness agent: %w", ctx.Err())
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+	return "", nil
+}
+
+// harnessQueue leaves two messages waiting: for the running turn, or for the
+// person after it was stopped.
+func harnessQueue(a *editorApp, current *agentConversation, state string, now time.Time) {
+	p := a.panel()
+	current.Messages[0].Text = "Add a settings window to the project"
+	current.queue = []*agentRequest{
+		{from: a, text: "Give the profile section an avatar", layers: a.agentSelection()},
+		{from: a, text: "Then check the contrast of every label"},
+	}
+	said := agentchat.Step{Text: "I'll lay out the window with a sidebar of sections and a form."}
+	if state == "queued" {
+		p.running = true
+		p.turn.Steps = []agentchat.Step{said, {Call: &agent.Call{ID: "1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings window", Detail: "Settings.ble", Status: agent.ToolRunning}}}
+		return
+	}
+	current.held = true
+	current.Messages = append(current.Messages, agentchat.Message{Role: agentchat.RoleAgent, Steps: []agentchat.Step{said}, Ended: agentchat.Stopped, Took: 40 * time.Second, At: now})
+}
+
+// harnessContext fills the composer with a message that carries everything one
+// can.
+func harnessContext(a *editorApp, fixtures string) {
+	p := a.panel()
+	harnessSelect(a)
+	p.prompt = "Match this layout\nand keep the brand voice"
+	p.skill = &agentSkill{name: "brand-voice", kind: addedSkill}
+	p.attachments, _ = toolhost.AcceptAttachments([]string{filepath.Join(fixtures, "EXPECTED.md"), filepath.Join(fixtures, "rendered", "shadows.ble.png")})
+	p.preparing = []*preparingFiles{{names: []string{"pasted-image-2"}}}
+}
+
+// harnessSelect selects two layers on the canvas.
+func harnessSelect(a *editorApp) {
+	if roots := a.cv.layout().Roots; len(roots) > 0 && len(roots[0].Children) > 1 {
+		a.cv.Sel = []string{roots[0].Children[0].Path(), roots[0].Children[1].Path()}
+	}
 }
 
 // harnessSkillMenu opens the / menu, with a skill the person added.
@@ -151,9 +232,7 @@ func harnessSkillMenu(a *editorApp, state string) {
 	p.prompt = "/"
 	switch state {
 	case "skills":
-		if roots := a.cv.layout().Roots; len(roots) > 0 && len(roots[0].Children) > 1 {
-			a.cv.Sel = []string{roots[0].Children[0].Path(), roots[0].Children[1].Path()}
-		}
+		harnessSelect(a)
 		p.skillIndex = len(a.availableSkills(""))
 	case "skills-filtered":
 		p.prompt = "/de"
@@ -186,7 +265,7 @@ func harnessTime(steps []agentchat.Step, start time.Time) {
 // harnessAgentOptions gives the panel the Claude Agent provider with its
 // models and reasoning levels.
 func harnessAgentOptions(p *agentPanel) {
-	p.providers = []agent.Provider{{Name: "Claude Agent ACP"}}
+	p.providers = []agent.Provider{{Name: "Claude Agent ACP"}, {Name: "Codex · CLI"}}
 	p.provider, p.optionsFor = "Claude Agent ACP", "Claude Agent ACP"
 	models := []agent.Choice{
 		{ID: "opus", Name: "Opus 5.5", Group: "Anthropic"},
@@ -310,6 +389,7 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 	}
 	say := func(text string) agentchat.Step { return agentchat.Step{Text: text} }
 	p.running = true
+	view := current.turn(0)
 	switch state {
 	case "feed-thinking":
 		current.Messages[0].Text = "Add a settings page to Project.ble"
@@ -342,7 +422,7 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 			{Call: &agent.Call{ID: "f1", Name: "Bash", Kind: agent.KindCommand, Detail: "go vet ./...", Status: failed, Error: "page.go:31:2: unreachable code"}},
 			code("Bash", agent.KindCommand, "go build ./...", running),
 		}
-		p.turn.Steps[0].GroupOpen = true
+		harnessOpen(view, "thought")
 	case "feed-design":
 		current.Messages[0].Text = "Add a settings page to Project.ble"
 		p.turn.Steps = []agentchat.Step{
@@ -358,7 +438,7 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 			design("save", "Save", "Project.ble", done),
 			design("get_screenshot", "Take screenshot", "Settings", running),
 		}
-		p.turn.Steps[0].GroupOpen = true
+		harnessOpen(view, "call-read_skillexecute.md")
 	case "feed-output":
 		current.Messages[0].Text = "Show token usage on finished turns"
 		exit := 1
@@ -366,7 +446,7 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 			{Call: &agent.Call{
 				ID: "c1", Name: "Bash", Kind: agent.KindCommand, Detail: `rg -n "TurnDone" internal/agent`, Status: done,
 				Output: "agent.go:96:  a.emit(TurnDone{})\nfeed.go:41:  case TurnDone:\nfeed_test.go:12:  TurnDone{},\n" + strings.Repeat("feed_test.go:30:  TurnDone{},\n", 42),
-			}, Toggled: true},
+			}},
 			{Call: &agent.Call{
 				ID: "c2", Name: "Bash", Kind: agent.KindCommand, Detail: "go test ./internal/agent/...", Status: failed, ExitCode: &exit,
 				Output: "--- FAIL: TestFeedGroups (0.00s)\n    feed_test.go:48: got 3, want 2\nFAIL  blueline/internal/agent\n" + strings.Repeat("FAIL\n", 6),
@@ -375,43 +455,52 @@ func harnessFeed(p *agentPanel, current *agentConversation, state string, now ti
 			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1}},
 			code("Bash", agent.KindCommand, "go test ./internal/agent/...", running),
 		}
-		p.turn.Steps[0].GroupOpen = true
+		harnessOpen(view, "call-c1", "call-c1")
 	case "feed-diff":
 		current.Messages[0].Text = "Show token usage on finished turns"
 		diff := "@@ -88,7 +88,16 @@\n   usage := turn.Usage()\n- a.emit(TurnDone{})\n+ a.emit(TurnDone{\n+   Tokens: usage.Total(),\n+   Cost:   usage.Cost,\n+ })\n" + strings.Repeat("+ // more\n", 9)
 		p.turn.Steps = []agentchat.Step{
 			say("I'll add the usage to the turn's end event, then show it in the footer."),
 			code("Read", agent.KindRead, "internal/agent/agent.go", done),
-			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "agent.go", Status: done, Added: 12, Removed: 3, Diff: diff}, Toggled: true},
+			{Call: &agent.Call{ID: "e1", Name: "Edit", Kind: agent.KindEdit, Detail: "agent.go", Status: done, Added: 12, Removed: 3, Diff: diff}},
 			{Call: &agent.Call{ID: "e2", Name: "Write", Kind: agent.KindEdit, Writes: true, Detail: "usage.go", Status: done, Added: 38}},
 			{Call: &agent.Call{ID: "e3", Name: "Edit", Kind: agent.KindEdit, Detail: "feed.go", Status: done, Added: 4, Removed: 1, Diff: "+ x"}},
 			code("Bash", agent.KindCommand, "go test ./internal/agent/...", running),
 		}
-		p.turn.Steps[1].GroupOpen = true
+		harnessOpen(view, "call-Readinternal/agent/agent.go", "call-e1")
 	case "feed-args":
 		current.Messages[0].Text = "Add a settings page to Project.ble"
 		p.turn.Steps = []agentchat.Step{
 			{Call: &agent.Call{
 				ID: "d1", Name: "mcp__blueline__execute", Kind: agent.KindDesign, Description: "Add settings sections", Detail: "Project.ble", Status: done,
 				Input: "file: Project.ble\ndescription: Add settings sections\ncode: 38 lines", Output: "Created 14 layers in Settings / General",
-			}, Toggled: true},
+			}},
 			{Call: &agent.Call{
 				ID: "m1", Name: "mcp__github__search_issues", Kind: agent.KindMCP, Server: "github", Detail: "settings", Status: done,
 				Input: "repo: blueline\nquery: settings page", Output: "#142 Settings window\n#157 Remember panel widths\n#163 Shortcut editor",
-			}, Toggled: true},
+			}},
 			say("Created the sections and found three related issues."),
 		}
-		p.turn.Steps[0].GroupOpen = true
+		harnessOpen(view, "call-d1", "call-d1", "call-m1")
 	case "feed-failed":
 		current.Messages[0].Text = "Add a settings page to Project.ble"
 		p.turn.Steps = []agentchat.Step{
-			{Thought: true, Text: "General has four fields and the others have two or three, so one form column at 480px works for every section.", Took: 6 * time.Second, Toggled: true},
+			{Thought: true, Text: "General has four fields and the others have two or three, so one form column at 480px works for every section.", Took: 6 * time.Second},
 			design("execute", "Add settings sections", "Project.ble", done),
 			{Call: &agent.Call{ID: "s1", Name: "mcp__blueline__save", Kind: agent.KindDesign, Description: "Save", Detail: "Project.ble", Status: failed, Error: "Project.ble has unsaved changes in another window."}},
 			design("get_screenshot", "Take screenshot", "Settings", done),
 			say("Project.ble has unsaved changes in another window. Save or close it there and I'll save again."),
 		}
-		p.turn.Steps[0].GroupOpen = true
+		harnessOpen(view, "thought", "thought")
+	}
+}
+
+// harnessOpen opens the group that starts with the step named group, and rows
+// in it.
+func harnessOpen(view *turnView, group string, rows ...string) {
+	view.group(group, false).SetExpanded(true)
+	for _, row := range rows {
+		view.activity(row, false).SetExpanded(true)
 	}
 }
 
@@ -454,7 +543,8 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 	switch state {
 	case "feed-plan-done":
 		current.Messages[0].Text = "Build a design system from the code"
-		finished.Text, finished.Took, finished.Open = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second, true
+		finished.Text, finished.Took = "Built App.lib.ble with 24 colour tokens, a 7-step type scale and 11 components.", 400*time.Second
+		current.turn(0).fold.SetExpanded(true)
 		finished.Steps = []agentchat.Step{
 			plan(complete, complete, complete, complete, complete),
 			read("theme.css"), read("type.css"), read("App.tsx"), read("tailwind.config.js"),
@@ -470,8 +560,9 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 		}, nil
 		current.Messages = append(current.Messages, first, agentchat.Message{Role: agentchat.RolePerson, Text: "Add dark mode to the system", At: now})
 		p.running = true
+		current.turn(2).activity("plan", true).SetExpanded(false)
 		p.turn.Steps = []agentchat.Step{
-			{Plan: []agent.PlanEntry{{Content: "Read the design system", Status: complete}, {Content: "Pick dark values", Status: active}, {Content: "Bind the tokens", Status: pending}, {Content: "Check the screens", Status: pending}}, Toggled: true},
+			{Plan: []agent.PlanEntry{{Content: "Read the design system", Status: complete}, {Content: "Pick dark values", Status: active}, {Content: "Bind the tokens", Status: pending}, {Content: "Check the screens", Status: pending}}},
 			design("get_style", "Read the design system", "", done),
 			design("execute", "Add Dark mode", "App.lib.ble", running),
 		}
@@ -495,7 +586,7 @@ func harnessFeedItems(p *agentPanel, current *agentConversation, state string, n
 		current.Messages = append(current.Messages, finished)
 	case "feed-opened":
 		current.Messages[0].Text = "Add a settings page to Project.ble"
-		finished.Open = true
+		current.turn(0).fold.SetExpanded(true)
 		current.Messages = append(current.Messages, finished)
 	case "usage", "usage-tokens":
 		current.Messages[0].Text, current.Messages[0].At = "Add a settings page to Project.ble", now

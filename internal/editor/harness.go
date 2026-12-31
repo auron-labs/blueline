@@ -15,6 +15,7 @@ import (
 	"blueline/internal/libraries"
 	"blueline/internal/libraries/seed"
 	"blueline/internal/projects"
+	"blueline/internal/toolhost"
 	"fmt"
 	"log/slog"
 	"os"
@@ -30,10 +31,16 @@ var harnessFiles = []string{"romlin.lib.ble", "romlin.ble"}
 
 const harnessDesign = "romlin.ble"
 
-// harnessShell is an app for a fixture. Fixtures are drawn dark.
+// harnessShell is an app for a fixture, drawn dark, whose agent only pretends
+// to work.
 func harnessShell() *shell {
 	sh := newShell()
 	sh.prefs.Appearance = "dark"
+	sh.runAgent = harnessRun
+	if os.Getenv(toolhost.CLIEnv) == "" {
+		_ = os.Setenv(toolhost.CLIEnv, "blueline-cli") // a turn needs one; harnessRun never starts it
+	}
+	sh.desktop.inBackground = func() bool { return false }
 	return sh
 }
 
@@ -198,9 +205,10 @@ func harnessAgent(fixtures string) (view func(), cleanup func(), err error) {
 	conversation := a.panel().conversation()
 	conversation.Messages = append(conversation.Messages,
 		agentchat.Message{Role: agentchat.RolePerson, Text: "Add a settings screen next to this one"},
-		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now(), Open: true},
+		agentchat.Message{Role: agentchat.RoleAgent, Text: "Created settings.ble with the profile and notification sections. The save to disk failed, so it is still unsaved; run Save to keep it.", Steps: harnessAgentSteps(false), Took: 48 * time.Second, At: time.Now()},
 	)
 	harnessTime(conversation.Messages[len(conversation.Messages)-1].Steps, time.Now().Add(-time.Minute))
+	conversation.turn(len(conversation.Messages) - 2).fold.SetExpanded(true)
 	return inWindow(a.cv.sh.prefs, a.view), cleanup, nil
 }
 

@@ -5,6 +5,7 @@ package editor
 // stay where they are and are read when a request is sent.
 
 import (
+	"blueline/internal/projects"
 	"blueline/internal/toolhost"
 	"errors"
 	"fmt"
@@ -66,7 +67,7 @@ func (s agentSkill) id() string { return fmt.Sprintf("%d:%s", s.kind, s.path) }
 // project's, then the ones the person added.
 func (a *editorApp) availableSkills(filter string) []agentSkill {
 	skills := slices.Clone(pickableBundledSkills)
-	if project := a.activeProject(); project != nil && toolhost.HasProjectSkill(*project) {
+	if project := a.activeProject(); project != nil && a.panel().guidedProject == project.Path {
 		skills = append(skills, agentSkill{name: "Project guidance", kind: projectSkill})
 	}
 	for _, file := range a.cv.sh.prefs.Skills {
@@ -75,14 +76,34 @@ func (a *editorApp) availableSkills(filter string) []agentSkill {
 	return slices.DeleteFunc(skills, func(s agentSkill) bool { return !matchesQuery(s.name, filter) })
 }
 
-// skillInstructions reads the skill's instructions for one request, fresh
-// from disk for project and added skills.
-func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
+// findProjectGuidance looks, in the background, for guidance of the active
+// project's own for the menu to list.
+func (a *editorApp) findProjectGuidance(post func(func())) {
+	active := a.activeProject()
+	if active == nil {
+		return
+	}
+	p, project := a.panel(), *active
+	inBackground(post, "editorApp.findProjectGuidance", func() func() {
+		found := toolhost.HasProjectSkill(project)
+		return func() {
+			switch {
+			case found:
+				p.guidedProject = project.Path
+			case p.guidedProject == project.Path:
+				p.guidedProject = ""
+			}
+		}
+	})
+}
+
+// skillInstructions reads the skill's instructions for one request to the
+// project's agent, fresh from disk for project and added skills.
+func skillInstructions(project *projects.Project, s agentSkill) (string, error) {
 	switch s.kind { //nolint:exhaustive // the remaining kinds return an error below
 	case bundledSkill:
 		return toolhost.ReadSkill(s.path), nil
 	case projectSkill:
-		project := a.activeProject()
 		if project == nil {
 			return "", errors.New("this design is not in a project, so there is no project guidance")
 		}
@@ -100,8 +121,8 @@ func (a *editorApp) skillInstructions(s agentSkill) (string, error) {
 }
 
 // chosenSkill is the skill for one request as the prompt carries it.
-func (a *editorApp) chosenSkill(s agentSkill) (toolhost.Skill, error) {
-	text, err := a.skillInstructions(s)
+func chosenSkill(project *projects.Project, s agentSkill) (toolhost.Skill, error) {
+	text, err := skillInstructions(project, s)
 	if err != nil {
 		return toolhost.Skill{}, err
 	}
@@ -131,16 +152,13 @@ func resolveSkillFile(chosen string) (string, error) {
 	return abs, nil
 }
 
-func (p *prefs) addSkill(chosen string) (agentSkill, error) {
-	file, err := resolveSkillFile(chosen)
-	if err != nil {
-		return agentSkill{}, err
-	}
+// addSkill lists the skill file, from resolveSkillFile, in the menu.
+func (p *prefs) addSkill(file string) agentSkill {
 	if !slices.Contains(p.Skills, file) {
 		p.Skills = append(p.Skills, file)
 		p.save()
 	}
-	return agentSkill{name: filepath.Base(filepath.Dir(file)), kind: addedSkill, path: file}, nil
+	return agentSkill{name: filepath.Base(filepath.Dir(file)), kind: addedSkill, path: file}
 }
 
 func (a *editorApp) removeSkill(s agentSkill) {
@@ -175,20 +193,23 @@ func (a *editorApp) addSkillDialog(folder bool) {
 	}
 	inBackground(onWindow(win), "editorApp.addSkillDialog", func() func() {
 		paths, err := mygo.Dialog.Open(options)
+		if err == nil && len(paths) == 0 {
+			return nil
+		}
+		file := ""
+		if err == nil {
+			file, err = resolveSkillFile(paths[0])
+		}
 		return func() {
 			p := a.panel()
-			if p.closed || (err == nil && len(paths) == 0) {
-				return
+			switch {
+			case p.closed:
+			case err != nil:
+				p.notice = err.Error()
+			default:
+				p.chooseSkill(a.cv.sh.prefs.addSkill(file))
+				p.notice = ""
 			}
-			if err == nil {
-				var skill agentSkill
-				if skill, err = a.cv.sh.prefs.addSkill(paths[0]); err == nil {
-					a.panel().chooseSkill(skill)
-					p.notice = ""
-					return
-				}
-			}
-			p.notice = err.Error()
 		}
 	})
 }

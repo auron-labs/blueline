@@ -148,36 +148,59 @@ type TurnStart struct {
 // succeeds the caller must run the request and call EndTurn on the token.
 // ctx scopes the turn's permission prompts.
 func (h *Host) StartTurn(ctx context.Context, t TurnStart) (string, agent.Request, error) {
+	prepared, err := PrepareTurn(t) //nolint:contextcheck // prompt building does bounded file IO without a request context
+	if err != nil {
+		return "", agent.Request{}, err
+	}
+	return h.BeginTurn(ctx, prepared)
+}
+
+// PreparedTurn is a turn that is ready to begin.
+type PreparedTurn struct {
+	start   TurnStart
+	request agent.Request // but for the environment, which carries the turn's token
+}
+
+// PrepareTurn does the file IO of StartTurn, off the thread that owns the
+// host's turns. BeginTurn does the rest on it.
+func PrepareTurn(t TurnStart) (PreparedTurn, error) {
 	executable, err := CLIPath()
 	if err != nil {
-		return "", agent.Request{}, err
+		return PreparedTurn{}, err
 	}
-	prompt, history, err := buildAgentPrompt(t) //nolint:contextcheck // prompt building does bounded file IO without a request context
+	prompt, history, err := buildAgentPrompt(t)
 	if err != nil {
-		return "", agent.Request{}, err
+		return PreparedTurn{}, err
 	}
+	tracking := t.Project != nil && implementation.Enabled(t.Project.Path)
+	return PreparedTurn{start: t, request: agent.Request{
+		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
+		Instructions: toolspec.AgentInstructions, History: history,
+		Conversation: t.Conversation, SessionID: t.SessionID, OnSession: t.OnSession,
+		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Tools: toolNames(tracking)},
+		Permit:  t.Permit,
+		OnEvent: t.OnEvent,
+	}}, nil
+}
+
+// BeginTurn registers a prepared turn, as StartTurn does.
+func (h *Host) BeginTurn(ctx context.Context, p PreparedTurn) (string, agent.Request, error) {
+	t := p.start
 	token, err := h.beginTurnAs(t.Token, t.Project, t.Design)
 	if err != nil {
 		return "", agent.Request{}, err
 	}
 	h.askInTurn(token, func(request agent.Permission) (agent.Decision, error) { return t.Permit(ctx, request) })
 	env := map[string]string{AgentTurnEnv: token, ProjectRootEnv: ""}
-	tracking := false
 	if t.Project != nil {
 		env[ProjectRootEnv] = t.Project.Path
-		tracking = implementation.Enabled(t.Project.Path)
 	}
 	if t.Socket != "" {
 		env[ToolSocketEnv] = t.Socket
 	}
-	return token, agent.Request{
-		Prompt: prompt, Images: t.Images, Dir: t.WorkDir, Model: t.Model, Effort: t.Effort,
-		Instructions: toolspec.AgentInstructions, History: history,
-		Conversation: t.Conversation, SessionID: t.SessionID, OnSession: t.OnSession,
-		Tools:   agent.ToolServer{Command: executable, Args: []string{"mcp"}, Env: env, Tools: toolNames(tracking)},
-		Permit:  t.Permit,
-		OnEvent: t.OnEvent,
-	}, nil
+	request := p.request
+	request.Tools.Env = env
+	return token, request, nil
 }
 
 // beginTurnAs begins a turn under token, a conversation's, or under a new one

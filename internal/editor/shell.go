@@ -1,9 +1,11 @@
 package editor
 
 import (
+	"blueline/internal/agent"
 	"blueline/internal/ble"
 	"blueline/internal/session"
 	"blueline/internal/toolhost"
+	"context"
 
 	"github.com/auron-labs/mygo"
 )
@@ -21,6 +23,8 @@ type shell struct {
 	// shortcutsWin is the keyboard shortcut reference, nil until it opens.
 	shortcutsWin *mygo.Window
 	desktop      desktop
+	// runAgent runs one turn of a local agent.
+	runAgent func(ctx context.Context, provider agent.Provider, req agent.Request) (string, error)
 	// folded holds the titles of the inspector sections that are folded;
 	// every design's inspector shares it. Main thread only.
 	folded map[string]bool
@@ -41,7 +45,7 @@ type shell struct {
 func newShell() *shell { return newShellWith(loadPrefs("")) }
 
 func newShellWith(prefs *prefs) *shell {
-	sh := &shell{prefs: prefs, desktop: systemDesktop(), folded: map[string]bool{"Selection colours": true}}
+	sh := &shell{prefs: prefs, desktop: systemDesktop(), runAgent: runAgent, folded: map[string]bool{"Selection colours": true}}
 	sh.tools = toolhost.NewHost(sh)
 	return sh
 }

@@ -384,6 +384,7 @@ func BenchmarkLiveTurnStream(b *testing.B) {
 		p.turn.Apply(agent.Event{Text: "Laid out the next screen. ", NewMessage: true}, time.Now())
 	}
 	tt := newTester(a.view, 1440, 900)
+	defer tt.Close()
 	settle(tt)
 	b.ReportAllocs()
 	b.ResetTimer()

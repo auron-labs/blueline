@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/auron-labs/mygo"
@@ -22,10 +23,55 @@ import (
 // larger paste only costs upload.
 const maxPastedImageEdge = 1568
 
-func (p *agentPanel) addAttachments(paths []string) string {
-	var refused []string
-	p.attachments, refused = toolhost.AcceptAttachments(p.attachments, paths)
-	return strings.Join(refused, "\n")
+// preparingFiles are files read or converted in the background before they are
+// attached.
+type preparingFiles struct {
+	names  []string
+	attach func() // attaches the files; set once they are read
+}
+
+// prepareAttachments attaches the files read returns, plus a message for each
+// one it refused. read runs off the UI thread, and the composer shows the files
+// under names until then. Sending waits for them, and a draft discarded
+// meanwhile does not get them.
+func (p *agentPanel) prepareAttachments(post func(func()), names []string, read func() ([]toolhost.Attachment, []string)) {
+	batch, draft := &preparingFiles{names: names}, p.draft
+	p.preparing = append(p.preparing, batch)
+	inBackground(post, "agentPanel.prepareAttachments", func() func() {
+		accepted, refused := read()
+		return func() {
+			batch.attach = func() {
+				if p.closed || p.draft != draft {
+					discardPasted(accepted)
+					return
+				}
+				before := len(p.attachments)
+				attached, over := toolhost.AddAttachments(p.attachments, accepted)
+				p.attachments, p.notice = attached, strings.Join(append(refused, over...), "\n")
+				discardPasted(slices.DeleteFunc(accepted, func(a toolhost.Attachment) bool {
+					return slices.ContainsFunc(attached[before:], func(kept toolhost.Attachment) bool { return kept.Path == a.Path })
+				}))
+			}
+			// Files are attached in the order they were added, whichever was
+			// read first, so the message shown is the last addition's.
+			for len(p.preparing) > 0 && p.preparing[0].attach != nil {
+				p.preparing[0].attach()
+				p.preparing = p.preparing[1:]
+			}
+		}
+	})
+}
+
+// attachFiles attaches the files the person dropped, pasted or chose.
+func (p *agentPanel) attachFiles(post func(func()), paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = filepath.Base(path)
+	}
+	p.prepareAttachments(post, names, func() ([]toolhost.Attachment, []string) { return toolhost.AcceptAttachments(paths) })
 }
 
 // pasteIntoPrompt attaches files or an image on the clipboard; anything else
@@ -33,7 +79,7 @@ func (p *agentPanel) addAttachments(paths []string) string {
 func (a *editorApp) pasteIntoPrompt(text string) bool {
 	p := a.panel()
 	if files, err := mygo.Clipboard.ReadFiles(); err == nil && len(files) > 0 {
-		p.notice = p.addAttachments(files)
+		p.attachFiles(a.cv.runOnMain, files)
 		return true
 	}
 	if text != "" {
@@ -47,45 +93,42 @@ func (a *editorApp) pasteIntoPrompt(text string) bool {
 		p.notice = err.Error()
 		return true
 	}
-	p.pasteImage(data, a.cv.runOnMain)
+	p.pasteImage(a.cv.runOnMain, data)
 	return true
 }
 
-// pasteImage shrinks a clipboard image off the UI thread and attaches it on it.
-// Send is blocked meanwhile, and a draft discarded meanwhile does not get it.
-func (p *agentPanel) pasteImage(data []byte, runOnMain func(func())) {
-	p.pasting++
-	draft := p.draft
-	inBackground(runOnMain, "agentPanel.pasteImage", func() func() {
-		shrunk, ext := shrinkPastedImage(data)
-		return func() {
-			p.pasting--
-			if !p.closed && p.draft == draft {
-				p.attachPastedImage(shrunk, ext)
-			}
+// pasteImage attaches a clipboard image, shrunk.
+func (p *agentPanel) pasteImage(post func(func()), data []byte) {
+	name := fmt.Sprintf("pasted-image-%d", len(p.attachments)+len(p.preparing)+1)
+	p.prepareAttachments(post, []string{name}, func() ([]toolhost.Attachment, []string) {
+		path, err := savePastedImage(name, data)
+		if err != nil {
+			return nil, []string{err.Error()}
 		}
+		accepted, refused := toolhost.AcceptAttachments([]string{path})
+		if len(accepted) == 0 {
+			_ = os.RemoveAll(filepath.Dir(path))
+			return nil, refused
+		}
+		accepted[0].Pasted = true
+		return accepted, refused
 	})
 }
 
-func (p *agentPanel) attachPastedImage(data []byte, ext string) {
+// savePastedImage writes a clipboard image, shrunk, to a temporary folder of
+// its own.
+func savePastedImage(name string, data []byte) (string, error) {
+	shrunk, ext := shrinkPastedImage(data)
 	dir, err := os.MkdirTemp("", "blueline-paste-")
 	if err != nil {
-		p.notice = err.Error()
-		return
+		return "", fmt.Errorf("save the pasted image: %w", err)
 	}
-	path := filepath.Join(dir, fmt.Sprintf("pasted-image-%d%s", len(p.attachments)+1, ext))
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	path := filepath.Join(dir, name+ext)
+	if err := os.WriteFile(path, shrunk, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
-		p.notice = err.Error()
-		return
+		return "", fmt.Errorf("save the pasted image: %w", err)
 	}
-	before := len(p.attachments)
-	p.notice = p.addAttachments([]string{path})
-	if len(p.attachments) == before {
-		_ = os.RemoveAll(dir)
-		return
-	}
-	p.attachments[before].Pasted = true
+	return path, nil
 }
 
 // shrinkPastedImage returns the bytes to attach for a clipboard PNG and their
@@ -127,7 +170,19 @@ func shrinkPastedImage(data []byte) ([]byte, string) {
 	return best, ext
 }
 
+// discardPasted deletes the pasted images in list in the background.
 func discardPasted(list []toolhost.Attachment) {
+	if slices.ContainsFunc(list, func(a toolhost.Attachment) bool { return a.Pasted }) {
+		list = slices.Clone(list)
+		inBackground(nil, "discardPasted", func() func() {
+			removePasted(list)
+			return nil
+		})
+	}
+}
+
+// removePasted deletes the pasted images in list.
+func removePasted(list []toolhost.Attachment) {
 	for _, a := range list {
 		if a.Pasted {
 			_ = os.RemoveAll(filepath.Dir(a.Path))
@@ -148,13 +203,13 @@ func (a *editorApp) attachAgentFiles() {
 	inBackground(onWindow(win), "editorApp.attachAgentFiles", func() func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: "Attach files", Multiple: true})
 		return func() {
-			if a.panel().closed || a.panel().running {
-				return
-			}
-			if err != nil {
-				a.panel().notice = err.Error()
-			} else {
-				a.panel().notice = a.panel().addAttachments(paths)
+			p := a.panel()
+			switch {
+			case p.closed:
+			case err != nil:
+				p.notice = err.Error()
+			default:
+				p.attachFiles(onWindow(win), paths)
 			}
 		}
 	})

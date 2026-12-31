@@ -528,6 +528,17 @@ func (s *workspace) openEditor(path string) *editorApp {
 	return nil
 }
 
+// lastEditor is the editor of the design the workspace shows, or showed last;
+// nil while it has none open.
+func (s *workspace) lastEditor() *editorApp {
+	for _, app := range s.editors {
+		if app.doc == s.last {
+			return app
+		}
+	}
+	return nil
+}
+
 // remove drops the editor of a closed design and returns the neighbour that
 // takes its place in the window, nil when it was the workspace's last design.
 // A project stays in the sidebar then, unless it is closing; a design outside

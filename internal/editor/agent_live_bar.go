@@ -5,10 +5,8 @@ package editor
 
 import (
 	"blueline/internal/agent"
+	"blueline/internal/agentchat"
 	"blueline/internal/textfmt"
-	"math"
-	"strings"
-	"time"
 
 	"github.com/auron-labs/mygo/onevra/components"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
@@ -28,6 +26,9 @@ type liveStatus struct {
 // liveStatus is what the running turn does now, with how its sub-agents stand,
 // or the request it is blocked on.
 func (p *agentPanel) liveStatus() liveStatus {
+	if p.stopping {
+		return liveStatus{action: "Stopping…"}
+	}
 	for _, perm := range p.turn.Pending {
 		if perm.Request.Parent != "" {
 			continue
@@ -65,10 +66,7 @@ func (p *agentPanel) currentAction() string {
 		if call == nil || call.Status != agent.ToolRunning || call.Parent != "" || call.Subagent || step.Asking {
 			continue
 		}
-		if call.Description != "" {
-			return call.Description
-		}
-		return strings.TrimSpace(callLabel(call) + " " + call.Detail)
+		return agentchat.RunningLabel(call)
 	}
 	return "Working"
 }
@@ -88,35 +86,38 @@ func subagentTally(running, waiting int) string {
 	return ""
 }
 
-// agentLiveBar shows over the foot of the transcript that scroll tracks.
-func (a *editorApp) agentLiveBar(scroll *ui.ScrollState, colors agentPalette) {
-	p := a.panel()
+// liveBar shows over the foot of the transcript while the running turn's latest
+// step is out of view.
+func (t *transcript) liveBar() {
+	p, colors, scroll := t.p, t.colors, t.conversation.chat.Scroll
 	ui.Show(live(func() bool { return p.running && scroll.MaxY()-scroll.Y() > liveBarSlack }), func() {
-		clock := turnClock(p.turn.Started)
+		elapsed := runningTime(turnClock(p.turn.Started), p.turn.Started)
+		status := ui.NewMemo(func() liveStatus {
+			t.activity.Get()
+			return p.liveStatus()
+		})
 		// The strip behind the bar keeps the transcript from showing below it.
-		dock := ui.Row().Key("live-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(10), s.Bottom(0), s.Padding(6, 6, 8, 16), s.Background(colors.bg))
-		dock.Children(func() { a.panel().liveBar(scroll, clock, colors) })
-	})
-}
-
-func (p *agentPanel) liveBar(scroll *ui.ScrollState, clock *ui.Signal[time.Time], colors agentPalette) {
-	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 8, 8, 12), s.Gap(8), s.Align(s.Center), s.Radius(10), s.Background(colors.raised), s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: s.RGBA(0, 0, 0, .4)})).Children(func() {
-		ui.DynamicOn(live(p.liveStatus), func(status liveStatus) {
-			icon, tint := lucide.LoaderCircle(), colors.accent
-			if status.blocked {
-				icon, tint = lucide.Hand(), colors.warning
-			}
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
-				components.Icon(icon).Style(s.Width(14), s.Height(14), s.TextColor(tint))
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					components.Text(status.action).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true))
-					if status.detail != "" {
-						components.Text(status.detail).Style(s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true))
-					}
+		dock := ui.Row().Key("live-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(10), s.Bottom(0), s.Padding(6, 4, 8, 14), s.Background(colors.bg))
+		dock.Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(8, 8, 8, 12), s.Gap(8), s.Align(s.Center), s.Radius(10), s.Background(colors.raised), s.Shadow(s.BoxShadow{Y: 6, Blur: 16, Color: s.RGBA(0, 0, 0, .4)})).Children(func() {
+				ui.DynamicOn(status.Get, func(status liveStatus) {
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+						if status.blocked {
+							components.Icon(lucide.Hand()).Style(s.Width(14), s.Height(14), s.TextColor(colors.warning))
+						} else {
+							agentSpinner("Working", 14)
+						}
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+							components.Text(status.action).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text), s.SingleLine(true), s.Ellipsis("…"))
+							if status.detail != "" {
+								components.Text(status.detail).Style(s.FontSize(12), s.TextColor(colors.secondary), s.SingleLine(true), s.Ellipsis("…"))
+							}
+						})
+					})
 				})
+				ui.Text(elapsed).Style(style12(colors.muted))
+				outlinedIconButton(palette, lucide.ArrowDown(), "Jump to the latest step").OnClick(t.conversation.chat.JumpToLatest)
 			})
 		})
-		ui.Text(runningTime(clock, p.turn.Started)).Style(s.Font(monoFont), s.FontSize(12), s.TextColor(colors.muted), s.NoShrink(true), s.SingleLine(true))
-		outlinedIconButton(palette, lucide.ArrowDown(), "Jump to the latest step").OnClick(func() { scroll.ScrollTo(0, math.MaxFloat32) })
 	})
 }

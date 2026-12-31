@@ -33,6 +33,9 @@ type Attachment struct {
 // Name labels the attachment in the panel and in the prompt.
 func (a Attachment) Name() string { return filepath.Base(a.Path) }
 
+// IsImage reports whether the file is sent as an image rather than as text.
+func (a Attachment) IsImage() bool { return a.image }
+
 // inspectAttachment reads the file and decides what it is. Text is any file
 // that is valid UTF-8 without NUL bytes, whatever its extension. It returns the
 // text content for a text file.
@@ -74,20 +77,33 @@ func textSize(list []Attachment) int64 {
 	return total
 }
 
-// AcceptAttachments inspects each file and returns the list extended with the
-// acceptable ones, plus a message per file it refused.
-func AcceptAttachments(list []Attachment, paths []string) ([]Attachment, []string) {
+// AcceptAttachments inspects each file and returns the acceptable ones, plus a
+// message per file it refused.
+func AcceptAttachments(paths []string) ([]Attachment, []string) {
+	var accepted []Attachment
 	var refused []string
 	for _, path := range paths {
-		if slices.ContainsFunc(list, func(a Attachment) bool { return a.Path == path }) {
-			continue
-		}
 		attachment, _, err := inspectAttachment(path)
-		if err == nil && textSize(list)+attachment.size > maxTextAttachments {
-			err = fmt.Errorf("Adding %s would take the text attachments over %d KiB in total.", attachment.Name(), maxTextAttachments>>10) //nolint:revive,staticcheck // shown as is in the agent panel
-		}
 		if err != nil {
 			refused = append(refused, err.Error())
+			continue
+		}
+		added, over := AddAttachments(accepted, []Attachment{attachment})
+		accepted, refused = added, append(refused, over...)
+	}
+	return accepted, refused
+}
+
+// AddAttachments extends list with the accepted files it does not hold yet,
+// plus a message per file that would take it over the limit. It reads nothing.
+func AddAttachments(list, accepted []Attachment) ([]Attachment, []string) {
+	var refused []string
+	for _, attachment := range accepted {
+		if slices.ContainsFunc(list, func(a Attachment) bool { return a.Path == attachment.Path }) {
+			continue
+		}
+		if textSize(list)+attachment.size > maxTextAttachments {
+			refused = append(refused, fmt.Sprintf("Adding %s would take the text attachments over %d KiB in total.", attachment.Name(), maxTextAttachments>>10))
 			continue
 		}
 		list = append(list, attachment)

@@ -36,7 +36,7 @@ func pngBytes(t *testing.T) []byte {
 // would.
 func pasteImage(p *agentPanel, data []byte) {
 	main := make(chan func(), 1)
-	p.pasteImage(data, func(f func()) { main <- f })
+	p.pasteImage(func(f func()) { main <- f }, data)
 	(<-main)()
 }
 
@@ -52,11 +52,13 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	if !tt.DropFiles(pt(160, 100), notes) {
 		t.Fatal("the transcript did not take the drop")
 	}
-	settle(tt)
+	// Its name shows while it is read, so wait until it is attached: a drop
+	// that finishes after a later one replaces that one's message.
+	settleUntil(t, tt, func() bool { return len(a.agent.attachments) == 1 })
 	if !tt.DropFiles(pt(160, 780), notes, source, shot, blob) {
 		t.Fatal("the composer did not take the drop")
 	}
-	settle(tt)
+	settleUntil(t, tt, func() bool { return len(a.agent.preparing) == 0 })
 	for _, name := range []string{"notes.md", "main.zig", "ref.png"} {
 		if !tt.HasText(name) {
 			t.Fatalf("%s not listed", name)
@@ -73,6 +75,33 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	}
 }
 
+// The first file takes longer to read than the ones added after it.
+func TestFilesAreAttachedInTheOrderTheyWereAdded(t *testing.T) {
+	first := writeAttachmentFile(t, "first.md", []byte("one\n"))
+	second := writeAttachmentFile(t, "second.md", []byte("two\n"))
+	blob := writeAttachmentFile(t, "data.bin", []byte("abc\x00def"))
+	p := &agentPanel{}
+	main, read := make(chan func()), make(chan struct{})
+	post := func(f func()) { main <- f }
+	p.prepareAttachments(post, []string{"first.md"}, func() ([]toolhost.Attachment, []string) {
+		<-read
+		return toolhost.AcceptAttachments([]string{first})
+	})
+	p.attachFiles(post, []string{second, blob})
+	(<-main)()
+	if len(p.attachments) != 0 || len(p.preparing) != 2 {
+		t.Fatalf("attached before the first file: %+v, %d still read", p.attachments, len(p.preparing))
+	}
+	close(read)
+	(<-main)()
+	if len(p.preparing) != 0 || len(p.attachments) != 2 || p.attachments[0].Path != first || p.attachments[1].Path != second {
+		t.Fatalf("attachments %+v, %d still read", p.attachments, len(p.preparing))
+	}
+	if !strings.Contains(p.notice, "data.bin") {
+		t.Fatalf("the refused file's message is gone: %q", p.notice)
+	}
+}
+
 func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
 	p := &agentPanel{}
 	pasteImage(p, pngBytes(t))
@@ -84,7 +113,7 @@ func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
 	if err != nil || len(images) != 1 || images[0] != path {
 		t.Fatalf("images %v, err %v", images, err)
 	}
-	discardPasted(p.attachments)
+	removePasted(p.attachments)
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Fatalf("temporary folder remains: %v", err)
 	}
@@ -123,7 +152,7 @@ func TestLargePastedImageIsShrunk(t *testing.T) {
 			}
 			p := &agentPanel{}
 			pasteImage(p, original.Bytes())
-			t.Cleanup(func() { discardPasted(p.attachments) })
+			t.Cleanup(func() { removePasted(p.attachments) })
 			if len(p.attachments) != 1 {
 				t.Fatalf("attachments: %+v, notice %q", p.attachments, p.notice)
 			}
@@ -155,9 +184,9 @@ func TestSendWaitsForAPastedImage(t *testing.T) {
 	main := make(chan func(), 1)
 	paste := func() {
 		a.agent.prompt = "Match this"
-		a.agent.pasteImage(pngBytes(t), func(f func()) { main <- f })
+		a.agent.pasteImage(func(f func()) { main <- f }, pngBytes(t))
 	}
-	t.Cleanup(func() { discardPasted(a.agent.attachments) })
+	t.Cleanup(func() { removePasted(a.agent.attachments) })
 
 	paste()
 	if !a.sendBlocked() {
@@ -171,7 +200,7 @@ func TestSendWaitsForAPastedImage(t *testing.T) {
 	paste()
 	a.agent.newConversation()
 	(<-main)()
-	if a.agent.pasting != 0 || len(a.agent.attachments) != 0 {
+	if len(a.agent.preparing) != 0 || len(a.agent.attachments) != 0 {
 		t.Fatalf("a new conversation got the old paste: %+v", a.agent.attachments)
 	}
 }
@@ -194,7 +223,7 @@ func TestAgentComposerKeepsFocusWhenAnAttachmentIsAdded(t *testing.T) {
 	tt.Type("see ")
 	// A pasted image lands as a row above the prompt card.
 	pasteImage(&a.agent, pngBytes(t))
-	t.Cleanup(func() { discardPasted(a.agent.attachments) })
+	t.Cleanup(func() { removePasted(a.agent.attachments) })
 	settle(tt)
 	if !tt.Focused("Message to agent") {
 		t.Fatal("the prompt lost the keyboard focus")

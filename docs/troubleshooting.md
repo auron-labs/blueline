@@ -53,7 +53,7 @@ The panel says "No supported local agents found." Blueline offers only agents it
 
 1. Install a supported agent tool and sign in through its own command line. See [Supported harnesses](agent.md#supported-harnesses).
 2. Check that its command runs in a terminal, for example `gemini --version`.
-3. In the Agent panel, choose the refresh button.
+3. In the Agent panel, open the menu under the message and choose the refresh button.
 
 Codex and Claude need their ACP adapters, `codex-acp` and `claude-agent-acp`. The **Codex · CLI** entry needs only `codex`. An agent that can only be started through a package runner such as `npx` is not offered.
 
@@ -63,7 +63,9 @@ The error comes from the agent tool and appears in the conversation. Sign in aga
 
 ### Send is disabled
 
-A project runs one agent at a time. Wait for the running request to finish, or choose **Stop**.
+**Send** needs a message and an agent, and waits until attached files have finished loading.
+
+A project runs one agent at a time. If it is working in another window of the project, wait for it to finish or choose **Stop** there. In the window where it works you can keep sending: [messages wait their turn](agent.md#write-while-the-agent-works).
 
 ### The agent's request to write a file or run a command was refused
 

@@ -44,13 +44,7 @@ type Message struct {
 	Usage   agent.Usage       `json:"usage,omitzero"` // tokens and cost of the turn
 	Ended   End               `json:"ended,omitempty"`
 	Error   string            `json:"error,omitempty"` // why a failed turn stopped
-	Open    bool              `json:"-"`               // the turn's steps are shown
-	Copied  time.Time         `json:"-"`               // when the message was last copied
 }
-
-// Folded reports whether the turn's steps are collapsed to its "Worked for"
-// line. A turn that was stopped or failed stays itemised.
-func (m *Message) Folded() bool { return !m.Open && m.Ended == "" }
 
 // End is how a turn that did not finish ended.
 type End string
@@ -88,10 +82,7 @@ type Step struct {
 
 	Thinking bool `json:"-"` // the thought is still arriving
 	Asking   bool `json:"-"` // the call waits for the person to allow it
-	Toggled  bool `json:"-"` // the person flipped whether the step's details show
-	// GroupOpen and GroupClosed are set on the first step of a work group the
-	// person opened or closed, overriding how the group starts.
-	GroupOpen, GroupClosed bool `json:"-"`
+	Revision int  `json:"-"` // the turn's revision when the step last changed
 }
 
 // Meta reports whether the step is a plan, notice or permission record rather

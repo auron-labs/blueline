@@ -29,7 +29,7 @@ func (p *agentPanel) slashQuery() (string, bool) {
 
 func (p *agentPanel) skillMenuOpen() bool {
 	_, slash := p.slashQuery()
-	return !p.running && (p.skillMenu || slash)
+	return p.skillMenu || slash
 }
 
 func (p *agentPanel) closeSkillMenu(prompt string) {
@@ -259,7 +259,7 @@ func (a *editorApp) commandRow(colors agentPalette, c designCommand, index int) 
 
 func (a *editorApp) slashNoMatch(colors agentPalette, query string) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-		components.Text(fmt.Sprintf("Nothing called “%s”", query)).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text))
+		components.Text(fmt.Sprintf("Nothing called \u201c%s\u201d", query)).Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text))
 		components.Text("A skill is a SKILL.md file, or a folder holding one. Added skills are listed here in every project.").Style(s.FontSize(12), s.TextColor(colors.secondary))
 		ui.Row().Style(s.Padding(4, 0, 0), s.Gap(8)).Children(func() {
 			components.Button("Add SKILL.md file…", components.ButtonOutline).Style(s.Height(28), s.Padding(0, 12), s.FontSize(13)).OnClick(func() { a.addSkillDialog(false) })

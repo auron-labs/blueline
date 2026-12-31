@@ -7,7 +7,7 @@ require (
 	github.com/MoeForge/moejs v0.1.1
 	github.com/agnivade/levenshtein v1.2.2
 	github.com/auron-labs/harness-detect/packages/golang v0.7.0
-	github.com/auron-labs/mygo v0.19.0
+	github.com/auron-labs/mygo v0.22.0
 	github.com/caelis-labs/acp-go-sdk v1.13.1
 	github.com/dustin/go-humanize v1.1.0
 	github.com/fsnotify/fsnotify v1.10.1
@@ -53,7 +53,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/gosimple/unidecode v1.0.1 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/klauspost/compress v1.20.4 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/quasilyte/go-ruleguard/dsl v0.3.23 // indirect
 	github.com/sagikazarmark/locafero v0.11.0 // indirect

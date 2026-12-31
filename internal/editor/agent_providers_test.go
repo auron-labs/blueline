@@ -16,11 +16,13 @@ func TestAgentProviderSelection(t *testing.T) {
 	providers := []agent.Provider{{Name: "First · ACP"}, {Name: "Second · ACP"}}
 	a.agent.setProviders(a.cv.sh.prefs, providers, nil)
 	tt := newTester(func() { a.agentView() }, 300, 800)
-	if err := tt.Click("Local agent"); err != nil {
-		t.Fatal(err)
+	for _, label := range []string{"Model", "Local agent", "Second · ACP"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := tt.Click("Second · ACP"); err != nil {
-		t.Fatal(err)
+	if !a.agent.modelOpen {
+		t.Fatal("choosing an agent closed the menu before a model could be chosen")
 	}
 	if a.agent.provider != "Second · ACP" {
 		t.Fatalf("selection=%q", a.agent.provider)
@@ -35,7 +37,7 @@ func TestAgentProviderSelection(t *testing.T) {
 	}
 	a.agent.setProviders(a.cv.sh.prefs, nil, nil)
 	settle(tt)
-	if a.agent.provider != "" || !tt.HasText(a.agent.discoveryNotice) {
+	if a.agent.provider != "" || !tt.HasText(a.agent.discoveryNotice) || !tt.HasText("No agent found") {
 		t.Fatal("no-agent state missing")
 	}
 }

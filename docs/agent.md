@@ -11,9 +11,9 @@ A harness is an agent command-line tool, such as Gemini CLI or OpenCode. ACP, th
 
 1. Install a supported harness and sign in through its command-line tool.
 2. Open the **Agent** tab in an editor window.
-3. Choose a **Local agent**.
+3. Choose the model button under the message, then pick an **Agent** at the top of the menu.
 
-Blueline discovers agents when an editor window opens. Use the **↻** refresh button after you install a harness or adapter. Detection does not launch agents or install software.
+Blueline looks for agents when an editor window opens, and the button says so until it has finished. After you install a harness or adapter, choose the refresh button beside the agent in the same menu. Detection does not launch agents or install software.
 
 ### Supported harnesses
 
@@ -41,37 +41,59 @@ The **Codex · CLI** option is also available when `codex` is installed. It uses
 ## Send a request
 
 1. Save the design you want the agent to change.
-2. Type a request in the composer and send it with Enter (or **Send**). Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
+2. Type a request in the box at the foot of the panel and send it with Enter (or **Send**). The box grows as you write. Shift+Enter starts a new line; on a bullet (`- `) or numbered (`1.`) line it starts the next item, and on an empty item it ends the list.
 
 For example: "design a sign-in screen and a dashboard as two files using the attached system".
 
-The panel streams what the agent says and does as it happens, under a header that counts the running time and the steps taken. The header reads "Waiting for you" while the agent waits for your answer, and counts what needs you when a sub-agent is the one asking. Work between two messages collapses to one summary line that names what it did, such as "Edited Home.ble 4 times" or "Read 2 skills and the design system", with the time it took. The line opens to a row for each call. The line the agent is working in starts open, as does one with a failed call. A call with something to show opens to it: a command's output, a file change as a diff, or a tool's input and result. A failed call starts open on its error. A plan appears as a card that lists its steps, and you can fold it to one line. Notices from the agent, such as a retry, a warning or "Context compacted", appear in the feed.
+To send an earlier request again, press ↑ on the first line of the message to step back through what you sent, and ↓ to come forward.
 
-Scroll back from the latest step and a bar above the composer shows what the agent is doing, how many sub-agents are running or need you, and the turn's time. While the agent waits for your answer, the bar reads "Waiting for you" and shows the request. Its arrow jumps back to the latest step.
+Your request and the agent's reply read as a chat: the request on the right, then what the agent says and does on the left as it happens. Everything the agent does between two messages is one line that names its latest action, such as "Editing Home.ble". Open the line to see each call, and open a call to see what it holds: a command's output, a file change as a diff, or a tool's input and result. A line starts closed even when one of its calls failed, and says so. A plan lists its steps and marks the current one; you can fold it to one line. Notices from the agent, such as a retry, a warning or "Context compacted", appear between its messages.
+
+The last line of a running turn says how long the agent has been working, how many sub-agents need you and how many tasks run in the background. It reads "Waiting for you" while the agent waits for your answer.
+
+The conversation follows new messages while you are at its end. Scroll back to stop it moving. A bar above the composer then shows what the agent is doing, its sub-agents, the turn's time and any request that waits for you, and its arrow returns you to the end.
 
 Sub-agents appear together in the order they were started, under a count of those running, needing you, done and failed. Each has a lane with its state and elapsed time; unless it is done, the lane also shows its latest step, the request it is waiting on or its error, and its step count. Open a lane to see the brief the sub-agent was given and its calls. How much a lane shows depends on the agent: Codex reports a sub-agent's brief but not its calls.
 
-When a turn finishes, its work folds to a "Worked for 1m 12s" header with the time it finished, above the reply. The header opens to everything again. Failed calls, the plan, your permission answers, warnings and errors stay visible, and each sub-agent that did not finish keeps a "did not finish" line that opens to its brief and calls. A turn you stopped, or that failed, stays unfolded and ends with a divider ("You stopped after 40s", or "The agent stopped" under the error).
+When a turn finishes, its work folds to one line, "Worked for 1m 12s", above the agent's answer. Open it to see everything again. Warnings, errors and sub-agents that did not finish stay visible under the line. A turn you stopped, or that failed, stays unfolded and ends by saying so, such as "You stopped after 40s". If a failed call ended the turn, it is open on its error.
 
-Under a reply, the footer shows the time, and the tokens and cost when the agent reports them. A meter beside the composer shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
+Copy a message with the button under it. A request also shows when you sent it, and a reply when it finished, with its tokens and cost when the agent reports them. These stay visible under the latest reply; for other messages, point at the message or move to it with Tab.
 
-Model and effort selectors appear when the provider reports them. Your choices are remembered for each provider. A provider that reports none shows no selectors. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
+A meter beside **Send** shows how full the agent's context is, or the tokens used when the agent doesn't report a context size. Click it for a popover with the context use and the conversation's token and cost totals. What is shown depends on the agent: Claude reports cost and context size, Codex reports tokens only, and ACP agents vary. Nothing is shown for what an agent doesn't report.
+
+### Write while the agent works
+
+You can write and send more messages while the agent works. Each one waits at the end of the conversation with a dashed outline, marked **Queued**, and is sent when the turns before it finish. It takes along the files, skill, references and selected layers it had when you sent it.
+
+- The pencil puts a waiting message back in the box so you can change it. The × removes it.
+- If you stop a turn, it fails, or a waiting message cannot be sent, the waiting messages stay, marked **Not sent**, until you choose **Send now** on the first one. It is then sent at once, or after the turn that is running, and the others follow in order.
+- You can still send other messages while some are marked **Not sent**. Between turns a new message is sent at once, ahead of them; while the agent works it joins the end of them.
+- If you close the design you wrote a waiting message in, it is sent from the design you are viewing. The agent is told which design it was about, but not which layers were selected.
+- While the box is empty its button is **Stop**. Once you write something it becomes **Send**. Esc twice stops the turn either way.
+
+Waiting messages belong to their conversation and are not kept when you quit Blueline.
+
+### Choose an agent and model
+
+The button under the message names the model and reasoning level in use. Its menu holds the agent, its models and, for a model that has them, the reasoning levels. Type to search the models, and right-click one to pin it to the top.
+
+Your choices are remembered for each agent. You can change them between turns. An agent that offers no models shows its own name on the button. Codex lists the models and efforts of its own catalogue (`codex debug models`). An ACP agent lists the `model` and `thought_level` options it advertises.
 
 ### Select layers for the request
 
-The composer shows the layers selected on the canvas, by name and type, and collapses a long selection. It updates as your selection changes. The × removes them from the request.
+The layers selected on the canvas appear above your message, by name and type; a long selection is shortened. They follow your selection as it changes. The × leaves them out of the request.
 
 When you send, the request lists each selected layer's id, name and type for that request only. A request with no selection is unchanged.
 
 ### Attach files
 
-Attach PNG or JPEG images and text or source files with the **+** button, or by dropping them on the composer. Each file shows above the message with × to remove it.
+Attach PNG or JPEG images and text or source files with the paperclip button, by dropping them anywhere on the panel, or by pasting them. Each file shows above the message with × to remove it. You can send once every file has finished loading.
 
 - Images are sent as image content only when the agent says it supports images.
 - Text files are sent with the request as labelled reference data. They must be valid UTF-8, whatever their extension.
 - The limit is 256 KiB per file and 512 KiB in total.
 - Binary files and files over the limit are refused with a message naming the file.
-- If a file has gone by the time you send, the request stops.
+- If a file has gone by the time you send, nothing is sent and your message and its files return to the box.
 
 ### Reference a file or design
 
@@ -123,6 +145,8 @@ Point at an added skill to see the folder it is in, and remove it from the menu 
 
 To change a design system itself, open it and choose the agent button in the header; the panel opens beside the catalogue.
 
+The top row of the panel names the design system the open design is linked to. Choose it to link one or change it.
+
 Ask the agent to design with the attached system. It reads the system's tokens, modes, text styles and components, and creates new designs bound to them. Attaching a different system to an existing design is done in the interface. See [Design systems](design-systems.md).
 
 ### Design for a platform
@@ -131,12 +155,12 @@ The agent has reference notes on iOS, Android, desktop apps, MyGo apps and the w
 
 ## Conversations
 
-Conversations are saved per project, or per design outside a project. They are listed newest first in the menu at the top of the Agent panel, titled by their first request.
+Conversations are saved per project, or per design outside a project. Each is titled by its first request. Choose the title at the top of the Agent panel to list them, newest first.
 
 - Choose one to reopen its transcript, including tool calls and errors, and continue it.
-- **+** starts a new conversation.
+- The pencil button at the end of the top row starts a new conversation.
 - **×** removes one.
-- The menu is unavailable while an agent is working.
+- You cannot switch conversations while an agent is working.
 
 Each request starts a fresh agent process that is sent the conversation as history. Attached files stay in the transcript as file names only.
 
@@ -164,7 +188,7 @@ Blueline allows its own design tools. Other actions need your approval.
 
 - For ACP agents, file writes, shell commands and other actions appear in the Agent panel as the turn's latest item, marked **Needs you**, with the command or file and the sub-agent that asks. Choose **Allow** or **Deny**. The agent carries on after a denial. **Stop** cancels a pending request.
 - **Allow for this turn** lets the turn's later requests of the same kind through without asking. The kinds are running a command, editing, deleting, moving or reading a file, searching files, accessing the web, deleting a design and deleting a design system. Other requests, and ones whose kind is unclear, are asked every time. The allow ends with the turn: Blueline keeps it, and only ever tells the agent to allow the one action.
-- An answered request stays in the feed as one line with what was asked for and how long it waited.
+- An answered request becomes one line in the turn's work, with what was asked for and how long it waited. It folds away with the rest when the turn finishes.
 - A request from an agent that offers no one-off allow is declined.
 - Codex runs with a read-only sandbox, so its shell and file writes are refused.
 - Deleting a design or a design system asks for approval for every agent: in the panel for Agent panel turns, and in a dialog for external clients. A deleted design or system keeps a final version in its history.
@@ -186,7 +210,7 @@ Edits appear in the editor as the agent works.
 
 ## Changed designs
 
-The latest reply lists the designs its turn changed under **Changed**, with the number of screens in each, and highlights the one you are looking at. A screen is a top-level frame or instance of one; the count covers those the agent's `execute` calls wrote to, so other changes, such as to tokens, list the design without a count.
+The latest reply ends with the designs its turn changed, such as "Changed 2 designs", with the number of screens in each, and marks the one you are looking at with an eye. A screen is a top-level frame or instance of one; the count covers those the agent's `execute` calls wrote to, so other changes, such as to tokens, list the design without a count.
 
 Choose a design to open it, zoomed to fit those screens. Each gets an accent outline just outside its frame and a **Changed** label beside its name, and the canvas says how many are outlined. The outlines are not a selection, and are not part of the document, exports or screenshots. **Clear**, Esc or the next edit to the design removes them.
 

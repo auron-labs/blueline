@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/components/chat"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
@@ -58,36 +59,47 @@ func (a *editorApp) systemErrorText() {
 	})
 }
 
-// agentDesignSystem is the Agent tab's row for the linked design system.
-func (a *editorApp) agentDesignSystem(colors agentPalette) {
-	frame := s.Of(s.Gap(4), s.Padding(12, 16), s.BorderWidth(1), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colors.line))
-	a.systemLinkControl(frame, colors.muted, colors.accent, s.TextColor(colors.text))
+// designSystemChip is the Agent tab's compact control for the linked design
+// system, which opens the menu that links or changes it. A design system
+// itself has none.
+func (a *editorApp) designSystemChip(colors agentPalette) {
+	ui.Show(live(func() bool { return a.cv.Doc.DesignSystem() == nil }), func() {
+		ui.DynamicOn(live(a.designSystemStatus), func(st systemLinkStatus) {
+			name, swatch := "No system", s.Of(s.BorderWidth(1), s.BorderColor(colors.muted))
+			if st.linked != "" {
+				name, swatch = st.status, s.Background(colors.accent)
+			}
+			chip := chat.Chip(name, chat.ChipOptions{Caret: true, Leading: func(float32) {
+				ui.Column().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(2), swatch)
+			}}).Key("agent-design-system").Label(st.action+" design system").Value(st.status).Style(s.MaxWidth(120), s.NoShrink(true)).Disabled(!st.saved)
+			chip.PopoverMenuButton(a.designSystemMenu(st.linked))
+			tip := "Design system: " + st.status
+			if !st.saved {
+				tip = "Save the design before linking a system."
+			}
+			components.Tooltip(chip, tip)
+		})
+	})
 }
 
 // designSystemLink shows the linked design system with a menu of the
 // project's systems to link or change it. A design system itself has none.
 func (a *editorApp) designSystemLink() {
 	p := palette
-	a.systemLinkControl(s.Gap(6), p.muted, p.accent, s.Attr{})
-}
-
-// systemLinkControl is the linked system's button, which opens the menu that
-// links or changes it, in a column styled by frame; status styles its name.
-func (a *editorApp) systemLinkControl(frame s.Attr, muted, accent s.Color, status s.Attr) {
 	ui.Show(live(func() bool { return a.cv.Doc.DesignSystem() == nil }), func() {
 		ui.DynamicOn(live(a.designSystemStatus), func(st systemLinkStatus) {
-			ui.Column().Style(s.Width(s.Fill), frame).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 				picker := components.Button("", components.ButtonGhost).Label(st.action+" design system").Style(s.Width(s.Fill), s.Height(28), s.Padding(0)).Disabled(!st.saved).PopoverMenuButton(a.designSystemMenu(st.linked))
 				picker.Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-						components.Text("Design system").Style(s.FontSize(13), s.TextColor(muted), s.Grow(1), s.SingleLine(true))
-						ui.Column().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(accent))
-						components.Text(st.status).Style(s.FontSize(13), s.FontWeight(500), status, s.SingleLine(true))
-						components.Icon(lucide.ChevronsUpDown()).Style(s.Width(14), s.Height(14), s.TextColor(muted))
+						components.Text("Design system").Style(s.FontSize(13), s.TextColor(p.muted), s.Grow(1), s.SingleLine(true))
+						ui.Column().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(p.accent))
+						components.Text(st.status).Style(s.FontSize(13), s.FontWeight(500), s.SingleLine(true))
+						components.Icon(lucide.ChevronsUpDown()).Style(s.Width(14), s.Height(14), s.TextColor(p.muted))
 					})
 				})
 				if !st.saved {
-					components.Text("Save the design before linking a system.").Style(s.FontSize(12), s.TextColor(muted))
+					components.Text("Save the design before linking a system.").Style(s.FontSize(12), s.TextColor(p.muted))
 				}
 				a.systemErrorText()
 			})

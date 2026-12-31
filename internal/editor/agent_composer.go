@@ -1,26 +1,21 @@
 package editor
 
-// The Agent panel's footer: the message card with its attach, skill and model
-// controls, and the row below it that picks the local agent.
+// The message being written to the agent, with what it carries and its attach,
+// skill and model controls.
 
 import (
 	"blueline/internal/toolhost"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/auron-labs/mygo/onevra/components"
+	"github.com/auron-labs/mygo/onevra/components/chat"
 	"github.com/auron-labs/mygo/onevra/icons/lucide"
 	s "github.com/auron-labs/mygo/style"
 	"github.com/auron-labs/mygo/ui"
-)
-
-// The prompt field's height bounds, in lines of its text.
-const (
-	composerMinLines = 3
-	composerMaxLines = 10
 )
 
 // agentComposer is the request being written: what it carries (selection,
@@ -29,125 +24,111 @@ const (
 func (a *editorApp) agentComposer(colors agentPalette, dragging *ui.Signal[bool]) {
 	p := a.panel()
 	c := ui.Current()
-	running := live(func() bool { return p.running })
-	selected := live(func() string {
-		if layers := a.agentSelection(); len(layers) > 0 && !p.running {
-			return summarizeLayers(layers)
-		}
-		return ""
-	})
-	ui.DynamicOn(selected, func(summary string) {
-		if summary == "" {
-			return
-		}
-		ui.Row().Style(s.Gap(6)).Children(func() {
-			components.Text("Selected: "+summary).Style(s.Grow(1), s.FontSize(12))
-			components.Button("×", components.ButtonSecondary).Label("Remove selection from request").OnClick(func() { p.droppedSelection = selectionKey(a.cv.Sel) })
-		})
-	})
-	attached := live(func() string {
-		paths := make([]string, len(p.attachments))
-		for i, attachment := range p.attachments {
-			paths[i] = attachment.Path
-		}
-		return strings.Join(paths, "\n")
-	})
-	ui.DynamicOn(attached, func(string) {
-		for _, attachment := range p.attachments {
-			ui.Row().Key("attachment-" + attachment.Path).Style(s.Gap(6)).Children(func() {
-				components.Text(attachment.Name()).Style(s.Grow(1), s.FontSize(12))
-				components.Button("×", components.ButtonSecondary).Label("Remove " + attachment.Name()).Disabled(running).OnClick(func() {
-					p.attachments = slices.DeleteFunc(p.attachments, func(other toolhost.Attachment) bool { return other.Path == attachment.Path })
-					discardPasted([]toolhost.Attachment{attachment})
-				})
-			})
-		}
-	})
-	ui.DynamicOn(live(func() string {
-		if p.skill == nil {
-			return ""
-		}
-		return p.skill.name
-	}), func(name string) {
-		if name == "" {
-			return
-		}
-		ui.Row().Style(s.Gap(6)).Children(func() {
-			components.Text("Skill: "+name).Style(s.Grow(1), s.FontSize(12))
-			components.Button("×", components.ButtonSecondary).Label("Remove skill from request").Disabled(running).OnClick(func() { p.skill = nil })
-		})
-	})
+	post := onContext(c)
 	ui.Show(live(func() bool {
 		open := p.skillMenuOpen()
 		if !open {
 			p.skillIndex, p.skillHover = 0, ""
 		}
 		return open
-	}), func() { a.skillMenuView(colors) })
-	ui.Show(live(func() bool {
-		open := a.panel().mentionMenuOpen()
-		if open && !p.mentionOpen {
-			p.mentionFiles = mentionCandidates(a.agentWorkDir(), a.activeProject())
+	}), func() {
+		a.findProjectGuidance(post)
+		a.skillMenuView(colors)
+	})
+	ui.Show(live(p.mentionMenuOpen), func() {
+		a.scanMentions(post)
+		a.mentionMenuView(colors)
+	})
+	modelOpen := bound(func() bool { return p.modelOpen }, func(v bool) { p.modelOpen = v })
+	// Writing on closes a menu opened with the control, so Enter sends.
+	prompt := bound(func() string { return p.prompt }, func(v string) { p.prompt, p.skillMenu = v, false })
+	composer := chat.Composer(prompt, chat.ComposerOptions{
+		Label: "Message to agent", Placeholder: "Describe a change, or type / for commands", SendLabel: "Send", StopLabel: "Stop",
+		Running: live(func() bool { return p.running }), SendDisabled: live(a.sendBlocked), StopDisabled: live(func() bool { return p.stopping }),
+		HasAttachments: live(func() bool { return a.requestContextKey() != "" }), Attachments: a.requestContext,
+		Accessory: func() {
+			chat.IconAction("Attach files", lucide.Paperclip).Key("agent-attach").Disabled(live(func() bool { return a.win == nil })).OnClick(a.attachAgentFiles)
+			chat.IconAction("Commands and skills", lucide.Slash).Key("agent-skills").OnClick(func() { p.skillMenu, p.focusPrompt = !p.skillMenu, true })
+			a.modelChip(modelOpen)
+		},
+		Trailing: func() { a.usageMeter(colors) },
+		OnKey:    a.composerKey, OnPaste: a.pasteIntoPrompt, OnSend: a.sendDraft, OnStop: p.stopTurn,
+	})
+	composer.Card.Key("agent-composer-card").Style(s.Background(colors.inset), s.When(dragging.Get, s.BorderColor(colors.accent)))
+	composer.Input.Style(s.MinHeight(0)) // the message starts as one line
+	// The menus and list continuation read the caret as of the last input.
+	composer.Input.ObserveInput(func(ui.InputEvent) {
+		c.Post(func() {
+			_, p.caret = composer.Input.TextSelection()
+			changed()
+		})
+	})
+	ui.Watch(live(func() *promptEdit { return p.completion }), func(edit, _ *promptEdit) {
+		if edit == nil {
+			return
 		}
-		p.mentionOpen = open
-		return open
-	}), func() { a.mentionMenuView(colors) })
-	card := ui.Column().Key("agent-composer-card").Style(s.Width(s.Fill), s.Padding(12), s.Radius(10), s.Gap(12), s.Background(colors.inset),
-		s.Dynamic(func() s.Attr {
-			if dragging.Get() {
-				return s.Of(s.BorderWidth(2), s.BorderColor(colors.accent))
+		p.completion = nil
+		composer.Input.ReplaceText(edit.start, edit.end, edit.text)
+		_, p.caret = composer.Input.TextSelection()
+	})
+	ui.Watch(live(func() bool { return p.focusPrompt }), func(focus, _ bool) {
+		if focus {
+			p.focusPrompt = false
+			composer.Input.Focus()
+		}
+	})
+	a.modelMenu(composer.Card, modelOpen)
+	p.usageMenu(composer.Card)
+}
+
+// requestContextKey changes with what the message carries, and is empty when it
+// carries nothing.
+func (a *editorApp) requestContextKey() string {
+	p := a.panel()
+	var key strings.Builder
+	if layers := a.agentSelection(); len(layers) > 0 {
+		fmt.Fprintf(&key, "selection %s\n", summarizeLayers(layers))
+	}
+	for _, attachment := range p.attachments {
+		fmt.Fprintf(&key, "file %s\n", attachment.Path)
+	}
+	for _, batch := range p.preparing {
+		fmt.Fprintf(&key, "preparing %p\n", batch)
+	}
+	if p.skill != nil {
+		fmt.Fprintf(&key, "skill %s\n", p.skill.id())
+	}
+	return key.String()
+}
+
+// requestContext is what the message carries besides its text, each part with
+// its own way to leave it out.
+func (a *editorApp) requestContext() {
+	p := a.panel()
+	ui.DynamicOn(live(a.requestContextKey), func(string) {
+		if layers := a.agentSelection(); len(layers) > 0 {
+			chat.Attachment(chat.AttachmentOptions{Label: summarizeLayers(layers), Icon: lucide.SquareDashedMousePointer, RemoveLabel: "Remove selection from request", OnRemove: func() {
+				p.droppedSelection = selectionKey(a.cv.Sel)
+			}})
+		}
+		for _, attachment := range p.attachments {
+			icon := lucide.FileText
+			if attachment.IsImage() {
+				icon = lucide.Image
 			}
-			return s.Of(s.BorderWidth(1), s.BorderColor(colors.outline))
-		}))
-	card.Children(func() {
-		// Writing on closes a menu opened with the control, so Enter sends.
-		prompt := bound(func() string { return p.prompt }, func(v string) { p.prompt, p.skillMenu = v, false })
-		field := ui.TextAreaBase(prompt).Lines(composerMinLines, composerMaxLines).Placeholder("Describe a change, or type / for commands").OnTextKey(a.composerKey).OnPaste(a.pasteIntoPrompt).ReadOnly(running)
-		field.Style(s.Width(s.Fill), s.Padding(0), s.FontSize(13), s.TextColor(colors.text)).Label("Message to agent").Key("agent-prompt")
-		// The menus and list continuation read the caret as of the last input.
-		field.ObserveInput(func(ui.InputEvent) {
-			c.Post(func() {
-				_, p.caret = field.TextSelection()
-				changed()
-			})
-		})
-		ui.Watch(live(func() *promptEdit { return p.completion }), func(edit, _ *promptEdit) {
-			if edit == nil {
-				return
+			chat.Attachment(chat.AttachmentOptions{Label: attachment.Name(), Icon: icon, RemoveLabel: "Remove " + attachment.Name(), OnRemove: func() {
+				p.attachments = slices.DeleteFunc(slices.Clone(p.attachments), func(other toolhost.Attachment) bool { return other.Path == attachment.Path })
+				discardPasted([]toolhost.Attachment{attachment})
+			}})
+		}
+		for _, batch := range p.preparing {
+			for _, name := range batch.names {
+				chat.Attachment(chat.AttachmentOptions{Label: name, Preparing: true})
 			}
-			p.completion = nil
-			field.ReplaceText(edit.start, edit.end, edit.text)
-			_, p.caret = field.TextSelection()
-		})
-		ui.Watch(live(func() bool { return p.focusPrompt }), func(focus, _ bool) {
-			if focus {
-				p.focusPrompt = false
-				field.Focus()
-			}
-		})
-		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
-			composerIconButton(colors, lucide.Paperclip(), "Attach files").Key("agent-attach").Disabled(live(func() bool { return p.running || a.win == nil })).OnClick(a.attachAgentFiles)
-			composerIconButton(colors, lucide.Slash(), "Commands and skills").Key("agent-skills").Disabled(running).OnClick(func() { p.skillMenu, p.focusPrompt = !p.skillMenu, true })
-			ui.Spacer().Style(s.Grow(1))
-			a.modelChip(colors, card)
-			a.usageMeter(colors, card)
-			ui.Show(running, func() {
-				stop := components.Button("", components.ButtonGhost).Label("Cancel agent").Style(s.Height(28), s.Padding(0, 10), s.NoShrink(true), s.Radius(14), s.BorderWidth(1), s.BorderColor(colors.outline))
-				stop.Children(func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						ui.Column().Style(s.Width(8), s.Height(8), s.Radius(2), s.Background(colors.text))
-						components.Text("Stop").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text))
-					})
-				})
-				stop.OnClick(p.stopTurn)
-			}, func() {
-				send := components.Button("", components.ButtonGhost).Label("Send to agent").Style(s.Height(28), s.Padding(0, 12), s.NoShrink(true), s.Radius(14), s.Background(colors.line))
-				send.Children(func() {
-					components.Text("Send").Style(s.FontSize(13), s.FontWeight(500), s.TextColor(colors.text))
-				})
-				send.Disabled(live(func() bool { return a.win == nil || a.sendBlocked() })).OnClick(a.startAgent)
-			})
-		})
+		}
+		if p.skill != nil {
+			chat.Attachment(chat.AttachmentOptions{Label: p.skill.name, Icon: lucide.BookOpen, RemoveLabel: "Remove skill from request", OnRemove: func() { p.skill = nil }})
+		}
 	})
 }
 
@@ -183,41 +164,4 @@ func (p *agentPanel) continueList(text string) bool {
 	}
 	p.completion = &promptEdit{start: caret, end: caret, text: "\n" + marker}
 	return true
-}
-
-func composerIconButton(colors agentPalette, icon *ui.SVG, label string) ui.Element {
-	return components.IconButton(icon, label, components.IconButtonPlain).Style(s.Width(28), s.Height(28), s.Radius(6), s.TextColor(colors.muted))
-}
-
-// agentProviderRow picks the local agent and rescans for installed ones.
-func (a *editorApp) agentProviderRow(colors agentPalette) {
-	p := a.panel()
-	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 4), s.Align(s.Center)).Children(func() {
-		picker := components.Button("", components.ButtonGhost).Key("agent-provider").Label("Local agent").Style(s.Height(24), s.Padding(0, 4)).Disabled(live(func() bool { return p.running || p.discovering || len(p.providers) == 0 }))
-		picker.Children(func() {
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-				components.Icon(lucide.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-				ui.Text(live(func() string {
-					if p.provider == "" {
-						return "Local agent"
-					}
-					return p.provider
-				})).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(colors.muted), s.SingleLine(true))
-				components.Icon(lucide.ChevronDown()).Style(s.Width(12), s.Height(12), s.TextColor(colors.muted))
-			})
-		})
-		picker.PopoverMenuButton(func(m *ui.Menu) {
-			for _, provider := range p.providers {
-				m.Item(provider.Name).Radio(provider.Name == p.provider).OnClick(act(func() {
-					if p.provider != provider.Name {
-						p.endSession()
-					}
-					p.provider = provider.Name
-					a.loadAgentOptions()
-				}))
-			}
-		})
-		ui.Spacer().Style(s.Grow(1))
-		components.IconButton(lucide.RotateCw(), "Refresh local agents", components.IconButtonPlain).Style(s.Width(24), s.Height(24), s.Radius(6), s.TextColor(colors.muted)).Disabled(live(func() bool { return p.running || p.discovering || a.win == nil })).OnClick(a.refreshAgentProviders)
-	})
 }

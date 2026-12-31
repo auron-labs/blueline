@@ -142,7 +142,9 @@ Window capture is not available on Linux yet.
 
 | Key | Action |
 | --- | --- |
-| Enter | Send the request |
+| Enter | Send the request, or queue it while the agent works |
 | ⇧Enter | Start a new line |
+| ↑ / ↓ | Step through your earlier requests, from the first or last line |
+| Esc twice | Stop the agent |
 | @ | Reference a design or file in the project |
 | / | Pick a design command or a skill, at the start of the message |

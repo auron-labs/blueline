@@ -24,19 +24,19 @@ func writeSkill(t *testing.T, dir, text string) string {
 
 func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 	prefs := loadPrefs("")
-	a := &editorApp{}
 	folder := filepath.Join(t.TempDir(), "brand-voice")
 	file := writeSkill(t, folder, "Be terse.")
 
-	skill, err := prefs.addSkill(folder)
+	found, err := resolveSkillFile(folder)
+	skill := prefs.addSkill(found)
 	if err != nil || skill.name != "brand-voice" || skill.path != file {
 		t.Fatalf("added %+v, %v", skill, err)
 	}
-	if again, _ := prefs.addSkill(file); again != skill || len(prefs.Skills) != 1 {
+	if again := prefs.addSkill(file); again != skill || len(prefs.Skills) != 1 {
 		t.Fatalf("adding the file again duplicated the skill: %v", prefs.Skills)
 	}
 	writeSkill(t, folder, "Be warm.")
-	chosen, err := a.chosenSkill(skill)
+	chosen, err := chosenSkill(nil, skill)
 	if err != nil || !strings.Contains(chosen.Text, "Be warm.") || strings.Contains(chosen.Text, "Be terse.") {
 		t.Fatalf("stale or missing skill text: %+v, %v", chosen, err)
 	}
@@ -45,30 +45,26 @@ func TestAddedSkillIsReadFreshAndReportsAMissingFile(t *testing.T) {
 	}
 
 	_ = os.Remove(file)
-	if _, err := a.chosenSkill(skill); err == nil || !strings.Contains(err.Error(), file) {
+	if _, err := chosenSkill(nil, skill); err == nil || !strings.Contains(err.Error(), file) {
 		t.Fatalf("missing skill must name its file: %v", err)
 	}
 }
 
 func TestAddSkillRejectsOtherFiles(t *testing.T) {
-	prefs := loadPrefs("")
 	dir := t.TempDir()
 	other := filepath.Join(dir, "notes.md")
 	_ = os.WriteFile(other, []byte("x"), 0o644)
-	if _, err := prefs.addSkill(other); err == nil {
+	if _, err := resolveSkillFile(other); err == nil {
 		t.Fatal("accepted a file that is not SKILL.md")
 	}
-	if _, err := prefs.addSkill(dir); err == nil {
+	if _, err := resolveSkillFile(dir); err == nil {
 		t.Fatal("accepted a folder with no SKILL.md")
 	}
 }
 
 func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 	a := &editorApp{cv: newCanvas(ble.NewDocument())}
-	added, err := a.cv.sh.prefs.addSkill(writeSkill(t, filepath.Join(t.TempDir(), "tone"), "Be kind."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	added := a.cv.sh.prefs.addSkill(writeSkill(t, filepath.Join(t.TempDir(), "tone"), "Be kind."))
 	tt := newTester(func() { a.agentView() }, 320, 900)
 	settle(tt)
 	if tt.HasText("Design system from code") {
@@ -88,7 +84,7 @@ func TestAgentComposerSkillMenuChoosesFiltersAndRemoves(t *testing.T) {
 		t.Fatalf("Enter did not choose the highlighted skill: %+v, prompt %q", a.agent.skill, a.agent.prompt)
 	}
 	settle(tt)
-	if !tt.HasText("Skill: tone") {
+	if !tt.HasText("tone") {
 		t.Fatal("chosen skill missing from composer")
 	}
 	if err := tt.Click("Remove skill from request"); err != nil || a.agent.skill != nil {
@@ -189,9 +185,8 @@ func TestSlashMenuLeavesTheKeyboardInTheMessage(t *testing.T) {
 }
 
 func TestChosenBundledSkillCarriesItsInstructions(t *testing.T) {
-	a := &editorApp{}
 	for _, bundled := range pickableBundledSkills {
-		skill, err := a.chosenSkill(bundled)
+		skill, err := chosenSkill(nil, bundled)
 		if err != nil || skill.Name != bundled.name || strings.HasPrefix(skill.Text, "no such skill file") || skill.Added {
 			t.Fatalf("chosen skill %+v: %v", skill, err)
 		}
