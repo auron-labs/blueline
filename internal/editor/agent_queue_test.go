@@ -154,7 +154,8 @@ func TestMessagesWrittenDuringATurnAreSentAfterItInOrder(t *testing.T) {
 	if !c.DropFiles(pt(160, 300), notes) {
 		t.Fatal("the panel did not take the file")
 	}
-	settleUntil(t, c.Tester, func() bool { return c.HasText("notes.md") })
+	// The file's name shows while it is read; the message needs it attached.
+	settleUntil(t, c.Tester, func() bool { return len(c.a.panel().preparing) == 0 && c.HasText("notes.md") })
 	c.send("second")
 	c.a.cv.Sel = nil
 	c.send("third")
@@ -494,7 +495,7 @@ func TestNotifiesWhenTheNextMessageCannotBeSent(t *testing.T) {
 	c.send("second")
 	notes := writeAttachmentFile(t, "notes.md", []byte("Use teal"))
 	c.space.agent.attachFiles(c.post, []string{notes})
-	settleUntil(t, c.Tester, func() bool { return c.HasText("notes.md") })
+	settleUntil(t, c.Tester, func() bool { return len(c.space.agent.preparing) == 0 && c.HasText("notes.md") })
 	c.send("third")
 	if err := os.Remove(notes); err != nil {
 		t.Fatal(err)
@@ -541,7 +542,7 @@ func TestAMessageThatCannotBeSentComesBack(t *testing.T) {
 	notes := writeAttachmentFile(t, "notes.md", []byte("Use teal"))
 	attach := func() {
 		c.a.panel().attachFiles(c.a.cv.runOnMain, []string{notes})
-		settleUntil(t, c.Tester, func() bool { return c.HasText("notes.md") })
+		settleUntil(t, c.Tester, func() bool { return len(c.a.panel().preparing) == 0 && c.HasText("notes.md") })
 	}
 	attach()
 	if err := os.Remove(notes); err != nil {

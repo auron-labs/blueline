@@ -52,7 +52,9 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	if !tt.DropFiles(pt(160, 100), notes) {
 		t.Fatal("the transcript did not take the drop")
 	}
-	settleUntil(t, tt, func() bool { return tt.HasText("notes.md") })
+	// Its name shows while it is read, so wait until it is attached: a drop
+	// that finishes after a later one replaces that one's message.
+	settleUntil(t, tt, func() bool { return len(a.agent.attachments) == 1 })
 	if !tt.DropFiles(pt(160, 780), notes, source, shot, blob) {
 		t.Fatal("the composer did not take the drop")
 	}
