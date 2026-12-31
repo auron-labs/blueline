@@ -75,19 +75,10 @@ func Run(notice string) error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	showAppWindow := func() {
-		w := sh.openWindow()
-		w.win.Show()
-		w.win.Focus()
-	}
-	mygo.App.OnSecondInstance(func([]string, string) { showAppWindow() })
+	mygo.App.OnSecondInstance(func([]string, string) { sh.showAppWindow() })
 	// mygo's document flow keeps the app running on macOS after its last
 	// window closes and, with NoUntitled, opens nothing on a Dock click.
-	mygo.App.OnActivate(func(hasVisibleWindows bool) {
-		if !hasVisibleWindows {
-			showAppWindow()
-		}
-	})
+	mygo.App.OnActivate(sh.reactivate)
 	sh.setAppMenu()
 
 	startToolHost(sh)
@@ -110,6 +101,21 @@ func Run(notice string) error {
 		return fmt.Errorf("run app: %w", err)
 	}
 	return nil
+}
+
+func (sh *shell) showAppWindow() {
+	w := sh.openWindow()
+	w.win.Show()
+	w.win.Focus()
+}
+
+// reactivate answers a click on the Dock icon. hasVisibleWindows counts every
+// window, such as the keyboard shortcuts one, so it cannot tell alone whether
+// the app window is open.
+func (sh *shell) reactivate(hasVisibleWindows bool) {
+	if sh.window == nil || !hasVisibleWindows {
+		sh.showAppWindow()
+	}
 }
 
 // setAppMenu installs the application menu, with the shortcuts chosen in

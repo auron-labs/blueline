@@ -128,6 +128,8 @@ Window capture is not available on Linux yet.
 | ⌘⇧B | Open or close the browser panel |
 | ⌘\ | Hide or show the left panel |
 
+On macOS, Blueline keeps running after you close its window. Click its Dock icon to open the window again, on Home.
+
 ## Layers panel
 
 | Action | Result |
