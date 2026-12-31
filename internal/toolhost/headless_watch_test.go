@@ -104,6 +104,37 @@ func TestHeadlessKeepsEditsFromAnotherProcess(t *testing.T) {
 	}
 }
 
+// A system with no watches left gives the host no watcher.
+func TestHeadlessSeesChangesWithoutAWatcher(t *testing.T) {
+	call, _, h := headlessFixture(t)
+	h.disk.started = true // as after a watcher could not be made
+	created, text := call("create_design", map[string]any{"name": "Shared"})
+	if text != "" {
+		t.Fatal(text)
+	}
+	path := created["filePath"].(string)
+	addRect(t, call, path, "FromFirst")
+	other := hostOn(t, h)
+	if _, text := other("open_design", map[string]any{"filePath": path}); text != "" {
+		t.Fatal(text)
+	}
+	addRect(t, other, path, "FromOther")
+
+	// The next call works on what the other host saved.
+	addRect(t, call, path, "Later")
+	if !fileHas(path, "FromFirst", "FromOther", "Later") {
+		t.Fatal("the file lost an edit")
+	}
+	// Its own saves are not taken for another writer's.
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	mine := h.Session(path)
+	h.syncWithDisk()
+	if h.Session(path) != mine {
+		t.Fatal("the host reloaded a file it wrote itself")
+	}
+}
+
 func TestHeadlessOwnSavesAreNotExternalChanges(t *testing.T) {
 	call, _, h := headlessFixture(t)
 	t.Cleanup(h.StopWatching)

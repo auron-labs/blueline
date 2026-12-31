@@ -7,6 +7,7 @@ import (
 	"blueline/internal/ble"
 	"blueline/internal/designfile"
 	"blueline/internal/docpath"
+	"blueline/internal/filestamp"
 	"blueline/internal/session"
 	"context"
 	"crypto/sha256"
@@ -31,6 +32,7 @@ type diskSync struct {
 	started bool
 	dirs    map[string]bool
 	sums    map[*session.Session][sha256.Size]byte // the file bytes last loaded or written
+	stamps  map[string]filestamp.Stamp             // design path → its file when last looked at, for folders not watched
 	notes   map[string]diskNote                    // design path → why calls on it fail
 }
 
@@ -42,7 +44,7 @@ type diskNote struct {
 }
 
 func newDiskSync() diskSync {
-	return diskSync{sums: map[*session.Session][sha256.Size]byte{}, notes: map[string]diskNote{}}
+	return diskSync{sums: map[*session.Session][sha256.Size]byte{}, stamps: map[string]filestamp.Stamp{}, notes: map[string]diskNote{}}
 }
 
 // markChanged is the only thing the watcher goroutine does with host state:
@@ -94,7 +96,7 @@ func (h *Host) watch(path string) {
 		d.started = true
 		w, err := fsnotify.NewWatcher()
 		if err != nil {
-			logging.ReportUnexpected(context.Background(), slog.Default(), "Host.watch", "toolhost", fmt.Errorf("watch designs: %w; changes to open designs made elsewhere will not be noticed", err))
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Host.watch", "toolhost", fmt.Errorf("watch designs: %w; open designs are checked for changes made elsewhere at each call instead", err))
 			return
 		}
 		d.watcher = w
@@ -140,6 +142,7 @@ func (h *Host) syncWithDisk() {
 		return
 	}
 	d := &h.disk
+	h.markUnwatched()
 	for _, path := range d.takeChanged() {
 		key := h.sessionKey(path)
 		if key == "" {
@@ -148,6 +151,22 @@ func (h *Host) syncWithDisk() {
 		if err := h.reloadIfChanged(key); err != nil {
 			d.notes[key] = diskNote{err: fmt.Errorf("%s changed on disk but could not be reloaded: %w", key, err)}
 			d.markChanged(path) // retried by the next call
+		}
+	}
+}
+
+// markUnwatched marks the open designs in folders that could not be watched,
+// as when the system has no watches left to give, whose file is not as it was
+// at the last call.
+func (h *Host) markUnwatched() {
+	d := &h.disk
+	for key := range h.sessions {
+		if d.dirs[filepath.Dir(key)] {
+			continue
+		}
+		if stamp := filestamp.Of(key); stamp != d.stamps[key] {
+			d.stamps[key] = stamp
+			d.markChanged(key)
 		}
 	}
 }
