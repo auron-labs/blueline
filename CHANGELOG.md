@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.7.0](https://github.com/auron-labs/blueline/compare/v0.6.0...v0.7.0) (2026-12-31)
+
+
+### Features
+
+* **agent:** a one-line composer, queued messages and one header row ([3dfcbe9](https://github.com/auron-labs/blueline/commit/3dfcbe9e2e3d32a249d3ed924bc47ddf8cee901f))
+* **agent:** show the Agent panel as a chat ([cc156fb](https://github.com/auron-labs/blueline/commit/cc156fb3b445d62a7baf36ffa672034e3f3c8906))
+* **agent:** show the conversation as chat turns ([c8b3be2](https://github.com/auron-labs/blueline/commit/c8b3be2ccca675d92c8799a85e19970497aa09b1))
+* **art:** add a fibers pattern to noise for fur and felt ([027750c](https://github.com/auron-labs/blueline/commit/027750c5e0f2beefb7205db457ba17410c757c87))
+* **art:** hold layers to a shape with masks ([feb33c1](https://github.com/auron-labs/blueline/commit/feb33c19c4598cd2de3291179315f6df686b9dd2))
+* **art:** masks and fur texture for art files ([614bc1d](https://github.com/auron-labs/blueline/commit/614bc1d0d3c9d634af2d31c22f1ed0e60335d00f))
+* **ble:** give new layers random ids ([d68e5fa](https://github.com/auron-labs/blueline/commit/d68e5fa703f240b40988534547ace25e59e505af))
+* **ble:** give new layers random ids ([ab2fe9a](https://github.com/auron-labs/blueline/commit/ab2fe9a7216b43bf8fff0d9cdf0aec8d4009cad1))
+
+
+### Bug Fixes
+
+* **agent:** attach files in the order they were added ([c5a5448](https://github.com/auron-labs/blueline/commit/c5a54481cadefd7b1261cdd4a78e2d9bf317fc84))
+* **agent:** keep the conversation while a newly opened tab finds its project ([ac51780](https://github.com/auron-labs/blueline/commit/ac517809f1e18f3b5531d7f6ba2c516726063ec4))
+* **editor:** reopen the app window from the Dock while another window is open ([63f018e](https://github.com/auron-labs/blueline/commit/63f018ed322a9652df05670e8dec7ced320ff257))
+* **editor:** reopen the app window from the Dock while another window is open ([6132ea1](https://github.com/auron-labs/blueline/commit/6132ea165a1ea4c612799700219bdea3141ef432))
+* **toolhost:** check only the designs the host loaded or wrote ([872ac71](https://github.com/auron-labs/blueline/commit/872ac71d7577a42e42e03c17d74759b3517b416a))
+* **toolhost:** see designs changed on disk when no file watcher can be made ([960698d](https://github.com/auron-labs/blueline/commit/960698d2e0344d7aaf2b10026e071430ddc1afe7))
+* **toolhost:** see designs changed on disk when no file watcher can be made ([6900508](https://github.com/auron-labs/blueline/commit/690050811fc2ee37e246825e3a1f67e25abb1998))
+
+
+### Performance Improvements
+
+* draw vector artwork faster and write SVG without copying its images ([f6e75f1](https://github.com/auron-labs/blueline/commit/f6e75f18e104b3ab81218bc55f869099602ff3e1))
+* **editor:** paint artboard previews only when the drawing changes ([0241635](https://github.com/auron-labs/blueline/commit/024163599b64e629ece712cb9a8f7b32141d8bd9))
+* **export:** write SVG without copying its images ([5ddb2af](https://github.com/auron-labs/blueline/commit/5ddb2af6d298d452cc722b81b6e2a56e83815e40))
+* **render:** blur layers with weights worked out beforehand ([b34bfb2](https://github.com/auron-labs/blueline/commit/b34bfb21bff1c7d064c66180113dbf40ed0fc583))
+* **render:** keep parsed paths between paints ([e27e0db](https://github.com/auron-labs/blueline/commit/e27e0db36dc1a007dab5a8f7b3a440649390432e))
+
 ## [0.6.0](https://github.com/auron-labs/blueline/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 
