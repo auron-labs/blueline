@@ -214,6 +214,13 @@ func (a *editorApp) drawCanvas(p *ui.Painter, r ui.Rect, ink canvasInk) {
 		s.zoomFitSel()
 		a.refresh()
 	}
+	if s.compare.fit && s.viewW > 0 && s.viewH > 0 {
+		s.compare.fit = false
+		if box, found := s.comparedBox(); found && box.W > 0 && box.H > 0 {
+			s.fitRect(box, s.viewW, s.viewH)
+			a.refresh()
+		}
+	}
 	if s.outlines.fit && s.viewW > 0 && s.viewH > 0 {
 		s.outlines.fit = false
 		s.zoomFitOutlines()

@@ -21,7 +21,8 @@ import (
 // compareMode lays a before-and-after comparison over one layer. After is the
 // design as it is; before is the design as it was before the undo step back
 // steps before the latest, and so before every change since. One step past the
-// undo history, before is the version saved before the design opened.
+// undo history, before is the version saved before the design opened. In a
+// review of an agent's changes, before is the design as the turn found it.
 type compareMode struct {
 	noMode
 	path     string // expanded path of the layer compared, "" when not comparing
@@ -30,6 +31,11 @@ type compareMode struct {
 	before   *ble.Document
 	laid     *ble.LaidOut
 	position float32 // the divider, from 0 to 100
+
+	review   *changeReview // nil outside a review
+	fit      bool          // the next drawn frame brings the layer into view
+	checked  uint64        // layout version reverted was read at, plus one
+	reverted bool
 
 	beforeScene, afterScene sceneCache
 }
@@ -106,6 +112,26 @@ func (cv *canvas) compareStep(back int) bool {
 	return true
 }
 
+// comparedBox is where the compared layer is and, for one that moved, changed
+// size or is gone, where it was.
+func (cv *canvas) comparedBox() (box ble.Rect, found bool) {
+	m := &cv.compare
+	if m.laid == nil {
+		return box, false
+	}
+	if e := cv.FindPath(m.path); e != nil {
+		box, found = cv.layout().Boxes.At(e), true
+	}
+	if old := m.laid.ByPath(m.path); old != nil {
+		was := m.laid.Boxes.At(old)
+		if found {
+			return box.Union(was), true
+		}
+		return was, true
+	}
+	return box, found
+}
+
 // compareOverlay lays the comparison over the compared layer's part of the
 // canvas, with a bar to step through earlier changes. It is built in the
 // canvas's clipped column, whose origin is the canvas's.
@@ -117,7 +143,8 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 	// The comparison ends when its layer is no longer the one thing selected,
 	// or something else takes the canvas.
 	ui.Watch(live(func() bool {
-		return len(s.Sel) == 1 && s.Sel[0] == m.path && !s.textEdit.active() && !s.pathEdit.active() && !s.crop.active() && !s.present.active() && s.FindPath(m.path) != nil
+		chosen := m.review != nil || len(s.Sel) == 1 && s.Sel[0] == m.path && s.FindPath(m.path) != nil
+		return chosen && !s.textEdit.active() && !s.pathEdit.active() && !s.crop.active() && !s.present.active()
 	}), func(ok, _ bool) {
 		if !ok {
 			m.stop()
@@ -130,13 +157,9 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 	// and only as much as is on screen, which also bounds the bitmaps' size.
 	type cover struct{ x0, y0, x1, y1 float32 }
 	covered := func() cover {
-		e := s.FindPath(m.path)
-		if e == nil || m.laid == nil {
+		box, found := s.comparedBox()
+		if !found {
 			return cover{}
-		}
-		box := s.layout().Boxes.At(e)
-		if old := m.laid.ByPath(m.path); old != nil {
-			box = box.Union(m.laid.Boxes.At(old))
 		}
 		minSide := float64(c.Theme().Space(20)) / s.zoom
 		if box.W < minSide {
@@ -172,8 +195,9 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 					})
 				}
 			}
-			layerName := ""
-			if e := s.FindPath(m.path); e != nil {
+			// A review steps between layers without building this again.
+			layerName := "the screen"
+			if e := s.FindPath(m.path); e != nil && m.review == nil {
 				layerName = e.Node.Name()
 			}
 			position := bound(func() float32 { return m.position }, func(v float32) { m.position = v })
@@ -197,13 +221,20 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 					return style.Of(style.Left(v.x0), style.Top(v.y0), style.Width(v.x1-v.x0), style.Height(v.y1-v.y0))
 				})))
 		})
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(16), style.Justify(style.Center)).PassThrough(true).Children(func() {
-			ui.Row().Style(style.Height(40), style.Padding(3), style.Gap(2), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(10)).Children(func() {
-				components.IconButton(lucide.ChevronLeft(), "Earlier change", components.IconButtonPlain).
-					Disabled(live(func() bool { return m.back+1 >= s.compareSteps() })).OnClick(func() { s.compareStep(m.back + 1) })
-				ui.Text(live(func() string { return m.label })).Style(style.FontSize(13), style.SingleLine(true), style.MaxWidth(320), style.Padding(0, 6))
-				components.IconButton(lucide.ChevronRight(), "Later change", components.IconButtonPlain).
-					Disabled(live(func() bool { return m.back == 0 })).OnClick(func() { s.compareStep(m.back - 1) })
+		// Inset on both sides to clear the tool strip and stay centred.
+		ui.Row().Style(style.Position(style.Absolute), style.Left(64), style.Right(64), style.Top(16), style.Justify(style.Center)).PassThrough(true).Children(func() {
+			ui.Row().Style(style.MinWidth(0), style.Height(40), style.Padding(3), style.Gap(2), style.Align(style.Center), style.Background(p.panel), style.BorderWidth(1), style.BorderColor(p.border), style.Radius(10)).Children(func() {
+				ui.DynamicOn(live(func() *changeReview { return m.review }), func(r *changeReview) {
+					if r != nil {
+						a.reviewBar()
+						return
+					}
+					components.IconButton(lucide.ChevronLeft(), "Earlier change", components.IconButtonPlain).
+						Disabled(live(func() bool { return m.back+1 >= s.compareSteps() })).OnClick(func() { s.compareStep(m.back + 1) })
+					ui.Text(live(func() string { return m.label })).Style(style.FontSize(13), style.SingleLine(true), style.MaxWidth(320), style.Padding(0, 6))
+					components.IconButton(lucide.ChevronRight(), "Later change", components.IconButtonPlain).
+						Disabled(live(func() bool { return m.back == 0 })).OnClick(func() { s.compareStep(m.back - 1) })
+				})
 				components.IconButton(lucide.X(), "Close comparison", components.IconButtonPlain).OnClick(m.stop)
 			})
 		})

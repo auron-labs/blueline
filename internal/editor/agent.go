@@ -31,6 +31,8 @@ type agentConversation struct {
 	queue []*agentRequest        // written while a turn ran, still to be sent
 	held  bool                   // the queue waits for Send now, whatever turn finishes
 	token string                 // this run's tool host token for the conversation's turns
+	// review is of the latest reply's changes, nil until it is started.
+	review *changeReview
 }
 
 type agentPanel struct {
@@ -377,6 +379,7 @@ func (a *editorApp) finishAgent(ctx context.Context, conversation *agentConversa
 	for i := range conversation.Messages {
 		conversation.Messages[i].Changed = nil
 	}
+	conversation.review = nil
 	conversation.Messages = append(conversation.Messages, reply)
 	saveConversation(ctx, conversation)
 	if reply.Ended == agentchat.Stopped {

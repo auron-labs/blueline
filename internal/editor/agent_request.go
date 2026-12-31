@@ -171,6 +171,7 @@ func (a *editorApp) startTurn(conversation *agentConversation, request *agentReq
 			})
 		},
 	}
+	a.endReview() // the turn may change what is being reviewed
 	asked := len(conversation.Messages)
 	conversation.Messages = append(conversation.Messages, agentchat.Message{Role: agentchat.RolePerson, Text: request.shown(), At: time.Now()})
 	p.notice, p.modelOpen = "", false

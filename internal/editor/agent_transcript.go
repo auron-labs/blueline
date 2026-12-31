@@ -214,6 +214,7 @@ func (t *transcript) reply(options *chat.TurnOptions, view *turnView, message ag
 				agentOutcome(message, t.colors)
 				if len(message.Changed) > 0 {
 					t.a.agentChanged(&view.changed, message.Changed, t.colors)
+					t.a.reviewButton(t.conversation, message.Changed)
 				}
 			})
 		}

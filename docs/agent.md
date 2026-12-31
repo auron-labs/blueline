@@ -214,6 +214,16 @@ The latest reply ends with the designs its turn changed, such as "Changed 2 desi
 
 Choose a design to open it, zoomed to fit those screens. Each gets an accent outline just outside its frame and a **Changed** label beside its name, and the canvas says how many are outlined. The outlines are not a selection, and are not part of the document, exports or screenshots. **Clear**, Esc or the next edit to the design removes them.
 
+### Review the changes
+
+**Review 2 changes**, under that list, steps through the top-level layers the turn added, changed or removed, across designs. Each opens its design with the layer laid over how it was before the turn, split by a divider as in **Compare with Before**.
+
+- **Keep** leaves the layer as it is and moves to the next one still to decide.
+- **Revert** puts the layer back as it was before the turn, with its breakpoints and metadata, as one undo step. It also discards your own edits to that layer since the turn; undo brings both back.
+- The arrows move between changes without deciding. Esc or **Close comparison** leaves the review, and choosing **Review** again continues it.
+
+Reverting works on whole layers, so changes to tokens, text styles or other document settings stay; undo those in the design. The review is offered for the latest reply only, until the next turn finishes, and not after restarting Blueline.
+
 ## Run several projects
 
 Agents in different projects run at the same time. A project runs one agent at a time, and **Send** is disabled in its other windows until it finishes.

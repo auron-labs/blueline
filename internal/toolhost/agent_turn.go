@@ -17,7 +17,10 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"slices"
+
+	"github.com/auron-labs/mygo/framework/logging"
 )
 
 // AgentTurnEnv names the environment variable that carries a turn's token to
@@ -38,6 +41,10 @@ const ToolSocketEnv = "BLUELINE_TOOL_SOCKET"
 type Change struct {
 	Path    string
 	Screens []string // ids of top-level layers, set when the turn ends
+	// Before is the design as it was before the turn's first change, and Layers
+	// the top-level layers that differ from it, set when the turn ends.
+	Before *ble.Document
+	Layers []ble.LayerChange
 }
 
 type agentTurn struct {
@@ -250,6 +257,11 @@ func (h *Host) EndTurn(token string) []Change {
 	}
 	for s, change := range turn.changed {
 		change.Screens = screensAmong(s, change.Screens)
+		layers, err := ble.ChangedLayers(change.Before, s.Doc)
+		if err != nil {
+			logging.ReportUnexpected(context.Background(), slog.Default(), "Host.EndTurn", "toolhost", fmt.Errorf("list the changes to %s: %w", change.Path, err))
+		}
+		change.Layers = layers
 	}
 	var changes []Change
 	for _, change := range turn.changes {

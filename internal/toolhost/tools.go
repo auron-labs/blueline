@@ -9,6 +9,7 @@ package toolhost
 // internal/toolspec/mcp_tools.json.
 
 import (
+	"blueline/internal/ble"
 	"blueline/internal/history"
 	"blueline/internal/implementation"
 	"blueline/internal/session"
@@ -154,11 +155,13 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 		return run()
 	}
 	var before []byte
+	var was *ble.Document
 	if c.turn.changed[s] == nil {
 		var err error
 		if before, err = s.Doc.Bytes(); err != nil {
 			return nil, err
 		}
+		was = s.Doc.Clone()
 	}
 	s.WS.Coalesce("agent:" + c.turn.token)
 	defer s.WS.Coalesce("")
@@ -170,7 +173,7 @@ func (c *toolCall) edit(path string, s *session.Session, run func() (any, error)
 	if afterErr != nil || string(after) == string(before) {
 		return result, afterErr
 	}
-	change := &Change{Path: path}
+	change := &Change{Path: path, Before: was}
 	c.turn.changed[s] = change
 	c.turn.changes = append(c.turn.changes, change)
 	c.env.RecordVersion(path, before, history.BeforeAgent)
