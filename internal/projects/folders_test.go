@@ -298,12 +298,13 @@ func TestMovingADesignToAnotherFolderKeepsItsReferences(t *testing.T) {
 
 func TestRenamingAnArtFileKeepsItsPlacedArtwork(t *testing.T) {
 	p := registered(t)
-	data, err := ble.NewArt().Bytes()
+	drawing := ble.NewArt()
+	data, err := drawing.Bytes()
 	if err != nil {
 		t.Fatal(err)
 	}
 	art := writeAt(t, p, "Logo.art.ble", string(data))
-	design := writeAt(t, p, "Home.ble", `{"version":"1","imports":{"art":"Logo.art.ble"},"children":[{"type":"ref","id":"mark","ref":"art:artboard-1"}]}`)
+	design := writeAt(t, p, "Home.ble", `{"version":"1","imports":{"art":"Logo.art.ble"},"children":[{"type":"ref","id":"mark","ref":"art:`+drawing.Children[0].ID+`"}]}`)
 	to, err := DesignRenameTarget(art, "Brand")
 	if err != nil {
 		t.Fatal(err)

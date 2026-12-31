@@ -16,7 +16,7 @@ import (
 // any layer is changed. Each removal is kept only when every remaining layer
 // of root's top-level layer keeps its box in every mode.
 //
-// Only layers with generated ids such as frame-3 are removed, since a chosen
+// Only layers with generated ids such as frame-482915037 are removed, since a chosen
 // id says someone meant the layer to be there. Components and what is inside
 // them, instances, script layers, and layers with comments, metadata or
 // breakpoint overrides are kept, and in a screen with breakpoints the boxes are

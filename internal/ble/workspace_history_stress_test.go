@@ -309,8 +309,8 @@ func (h *stressHarness) ops(d *Document, count int) error {
 			pick(nodes).Set("width", nil)
 		case 4:
 			p := parentOrTop()
-			sub := NewNode(d.NewID("frame"), "frame", map[string]any{"width": 5.0})
-			sub.AppendChild(NewNode(d.NewID("rectangle"), "rectangle", nil))
+			sub := NewNode(lowestFreeID(d, "frame"), "frame", map[string]any{"width": 5.0})
+			sub.AppendChild(NewNode(lowestFreeID(d, "rectangle"), "rectangle", nil))
 			d.Insert(p, rng.IntN(lenOf(p)+1), sub)
 			// fix up the child id after the parent took one
 			if c := sub.children[0]; d.Find(c.ID) != c {
@@ -318,7 +318,7 @@ func (h *stressHarness) ops(d *Document, count int) error {
 			}
 		case 5:
 			p := parentOrTop()
-			d.Insert(p, rng.IntN(lenOf(p)+1), NewNode(d.NewID("rectangle"), "rectangle", map[string]any{"height": float64(rng.IntN(9))}))
+			d.Insert(p, rng.IntN(lenOf(p)+1), NewNode(lowestFreeID(d, "rectangle"), "rectangle", map[string]any{"height": float64(rng.IntN(9))}))
 		case 6, 7:
 			if n := pick(nodes); n.parent != nil || len(d.Children) > 2 {
 				n.Remove()
@@ -424,7 +424,7 @@ func (h *stressHarness) ops(d *Document, count int) error {
 			if p != nil && (p.Reusable() || p.componentOwner() != nil) {
 				p = nil
 			}
-			d.Insert(p, rng.IntN(lenOf(p)+1), NewNode(d.NewID("ref"), "ref", map[string]any{"ref": "comp", "x": 1.0}))
+			d.Insert(p, rng.IntN(lenOf(p)+1), NewNode(lowestFreeID(d, "ref"), "ref", map[string]any{"ref": "comp", "x": 1.0}))
 		case 17:
 			for _, n := range nodes {
 				if n.Type == "ref" {
@@ -465,4 +465,11 @@ func (h *stressHarness) ops(d *Document, count int) error {
 		}
 	}
 	return nil
+}
+
+// lowestFreeID numbers layers from 1, so that the ids of removed layers are
+// reused and a seed always replays the same ids.
+func lowestFreeID(d *Document, prefix string) string {
+	n := 0
+	return idAllocator(d.usedIDs(), func() int { n++; return n })(prefix)
 }

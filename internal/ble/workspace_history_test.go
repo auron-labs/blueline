@@ -962,7 +962,7 @@ func TestCoalescedStepRestoresANodeWhoseIDWasReused(t *testing.T) {
 		func(d *Document) { d.Find("rectangle-1").Set("fill", "#f00") },
 		func(d *Document) { d.Find("frame-1").Remove() },
 		func(d *Document) {
-			d.AddChild(d.Find("screen"), NewNode(d.NewID("rectangle"), "rectangle", map[string]any{"width": 1.0}))
+			d.AddChild(d.Find("screen"), NewNode("rectangle-1", "rectangle", map[string]any{"width": 1.0}))
 		},
 		func(d *Document) { d.Find("rectangle-1").Remove() },
 	} {
@@ -1011,7 +1011,7 @@ func TestCoalescingDoesNotMergeIntoAStepThatForgotItsCreatedNodes(t *testing.T) 
 			ws.Coalesce("agent")
 			if err := ws.EditSimple("Edit", func(d *Document) {
 				d.Find("rectangle-1").Remove()
-				d.AddChild(d.Find("screen"), NewNode(d.NewID("rectangle"), "rectangle", map[string]any{"width": 50.0, "name": "New"}))
+				d.AddChild(d.Find("screen"), NewNode("rectangle-1", "rectangle", map[string]any{"width": 50.0, "name": "New"}))
 			}); err != nil {
 				t.Fatal(err)
 			}

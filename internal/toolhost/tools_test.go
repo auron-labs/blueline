@@ -300,8 +300,23 @@ func TestExecuteCopiesLinkedImagesIntoTheStore(t *testing.T) {
 	}
 }
 
-// One execute call allocates ids once, so ids taken meanwhile by other
-// means, a clone's or one the snippet names, are not handed out again.
+// One execute call allocates ids once, so its allocator can hand out an id
+// that a clone or the snippet has taken since.
+func TestSpecCompleterSkipsIDsTakenSinceItsAllocatorWasMade(t *testing.T) {
+	d := ble.NewDocument()
+	d.AddChild(nil, ble.NewNode("rectangle-1", "rectangle", nil))
+	c := newSpecCompleter(d)
+	offered := []string{"rectangle-1", "rectangle-2"}
+	c.newID = func(string) string {
+		id := offered[0]
+		offered = offered[1:]
+		return id
+	}
+	if id := c.id("rectangle"); id != "rectangle-2" {
+		t.Fatalf("id = %s", id)
+	}
+}
+
 func TestExecuteCreatesUniqueIDsAroundClonesAndNamedIDs(t *testing.T) {
 	s := plainSession(t)
 	out, _, err := runSnippet(s, `

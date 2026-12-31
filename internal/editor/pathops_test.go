@@ -208,10 +208,10 @@ func TestBooleanResultKeepsParentZOrderAndBottomStyle(t *testing.T) {
 	for _, c := range page.Children() {
 		order = append(order, c.ID)
 	}
-	if got := strings.Join(order, " "); got != "below path-1 between above" {
+	r := s.SelectionNodes()[0].Node
+	if got := strings.Join(order, " "); r.Type != "path" || got != "below "+r.ID+" between above" {
 		t.Fatalf("children = %s", got)
 	}
-	r := page.Children()[1]
 	if r.Value("fill") != "$ink" || r.Value("stroke") != "#FF0000" || r.NumOr("opacity", 0) != 0.5 || r.NumOr("strokeWidth", 0) != 3 {
 		t.Errorf("result did not take the bottom shape's appearance: %v", maps.Collect(r.Props()))
 	}
@@ -377,11 +377,12 @@ func TestInspectorOffersTheOperationsForShapesOnly(t *testing.T) {
 	if err := tt.Click("Subtract"); err != nil {
 		t.Fatal(err)
 	}
-	if page := nodeByID(t, a.cv, "page"); len(page.Children()) != 2 || page.Children()[0].Type != "path" {
+	page := nodeByID(t, a.cv, "page")
+	if len(page.Children()) != 2 || page.Children()[0].Type != "path" {
 		t.Fatalf("subtract from the inspector left %v", page.Children())
 	}
 
-	a.cv.selectIDs("path-1", "t")
+	a.cv.selectIDs(page.Children()[0].ID, "t")
 	a.cv.InvalidateLayout()
 	settle(tt)
 	if tt.HasText("Combine shapes") {
