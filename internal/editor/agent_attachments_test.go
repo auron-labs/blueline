@@ -75,6 +75,33 @@ func TestAgentComposerAcceptsDroppedFilesAndRejectsBinary(t *testing.T) {
 	}
 }
 
+// The first file takes longer to read than the ones added after it.
+func TestFilesAreAttachedInTheOrderTheyWereAdded(t *testing.T) {
+	first := writeAttachmentFile(t, "first.md", []byte("one\n"))
+	second := writeAttachmentFile(t, "second.md", []byte("two\n"))
+	blob := writeAttachmentFile(t, "data.bin", []byte("abc\x00def"))
+	p := &agentPanel{}
+	main, read := make(chan func()), make(chan struct{})
+	post := func(f func()) { main <- f }
+	p.prepareAttachments(post, []string{"first.md"}, func() ([]toolhost.Attachment, []string) {
+		<-read
+		return toolhost.AcceptAttachments([]string{first})
+	})
+	p.attachFiles(post, []string{second, blob})
+	(<-main)()
+	if len(p.attachments) != 0 || len(p.preparing) != 2 {
+		t.Fatalf("attached before the first file: %+v, %d still read", p.attachments, len(p.preparing))
+	}
+	close(read)
+	(<-main)()
+	if len(p.preparing) != 0 || len(p.attachments) != 2 || p.attachments[0].Path != first || p.attachments[1].Path != second {
+		t.Fatalf("attachments %+v, %d still read", p.attachments, len(p.preparing))
+	}
+	if !strings.Contains(p.notice, "data.bin") {
+		t.Fatalf("the refused file's message is gone: %q", p.notice)
+	}
+}
+
 func TestPastedImageIsAttachedAndDiscarded(t *testing.T) {
 	p := &agentPanel{}
 	pasteImage(p, pngBytes(t))

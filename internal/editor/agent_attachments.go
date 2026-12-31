@@ -25,29 +25,39 @@ const maxPastedImageEdge = 1568
 
 // preparingFiles are files read or converted in the background before they are
 // attached.
-type preparingFiles struct{ names []string }
+type preparingFiles struct {
+	names  []string
+	attach func() // attaches the files; set once they are read
+}
 
 // prepareAttachments attaches the files read returns, plus a message for each
 // one it refused. read runs off the UI thread, and the composer shows the files
 // under names until then. Sending waits for them, and a draft discarded
 // meanwhile does not get them.
 func (p *agentPanel) prepareAttachments(post func(func()), names []string, read func() ([]toolhost.Attachment, []string)) {
-	batch, draft := &preparingFiles{names}, p.draft
+	batch, draft := &preparingFiles{names: names}, p.draft
 	p.preparing = append(p.preparing, batch)
 	inBackground(post, "agentPanel.prepareAttachments", func() func() {
 		accepted, refused := read()
 		return func() {
-			p.preparing = slices.DeleteFunc(p.preparing, func(other *preparingFiles) bool { return other == batch })
-			if p.closed || p.draft != draft {
-				discardPasted(accepted)
-				return
+			batch.attach = func() {
+				if p.closed || p.draft != draft {
+					discardPasted(accepted)
+					return
+				}
+				before := len(p.attachments)
+				attached, over := toolhost.AddAttachments(p.attachments, accepted)
+				p.attachments, p.notice = attached, strings.Join(append(refused, over...), "\n")
+				discardPasted(slices.DeleteFunc(accepted, func(a toolhost.Attachment) bool {
+					return slices.ContainsFunc(attached[before:], func(kept toolhost.Attachment) bool { return kept.Path == a.Path })
+				}))
 			}
-			before := len(p.attachments)
-			attached, over := toolhost.AddAttachments(p.attachments, accepted)
-			p.attachments, p.notice = attached, strings.Join(append(refused, over...), "\n")
-			discardPasted(slices.DeleteFunc(accepted, func(a toolhost.Attachment) bool {
-				return slices.ContainsFunc(attached[before:], func(kept toolhost.Attachment) bool { return kept.Path == a.Path })
-			}))
+			// Files are attached in the order they were added, whichever was
+			// read first, so the message shown is the last addition's.
+			for len(p.preparing) > 0 && p.preparing[0].attach != nil {
+				p.preparing[0].attach()
+				p.preparing = p.preparing[1:]
+			}
 		}
 	})
 }
