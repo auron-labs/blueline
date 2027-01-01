@@ -277,10 +277,19 @@ func (st *drawState) culled(e *ble.Expanded) bool {
 	return !b.Intersects(st.visible.Inflate(margin))
 }
 
-// tooSmall reports whether a layer covers under half a pixel both ways on a
-// viewport paint. Exports paint at full detail.
-func (st *drawState) tooSmall(box ble.Rect) bool {
-	return st.visible != nil && box.W*st.zoom < 0.5 && box.H*st.zoom < 0.5
+// tooSmall reports whether e, whose box is box, covers under half a pixel both
+// ways in a paint of a visible region. What a layer holds can reach past its
+// box, which is empty for a group without a size.
+func (st *drawState) tooSmall(e *ble.Expanded, box ble.Rect) bool {
+	under := func(r ble.Rect) bool { return r.W*st.zoom < 0.5 && r.H*st.zoom < 0.5 }
+	if st.visible == nil || !under(box) {
+		return false
+	}
+	if len(e.Children) == 0 {
+		return true
+	}
+	painted, ok := st.visualBounds(e)
+	return !ok || under(painted)
 }
 
 func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
@@ -288,7 +297,7 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 	if !ok {
 		return
 	}
-	if st.culled(e) || st.tooSmall(box) {
+	if st.culled(e) || st.tooSmall(e, box) {
 		return
 	}
 	s := st.style(e)

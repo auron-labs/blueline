@@ -5,6 +5,7 @@ import (
 	"blueline/internal/testsupport/benchdoc"
 	"bytes"
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -53,6 +54,22 @@ func TestRegionRenderMatchesTheSameRegionOfTheWholeRender(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestGroupsWithoutASizePaintWhatTheyHold(t *testing.T) {
+	doc, err := ble.Parse(strings.NewReader(`{"version":"1","children":[
+	 {"id":"page","type":"frame","layout":"none","x":0,"y":0,"width":100,"height":100,"children":[
+	  {"id":"outer","type":"group","x":10,"y":10,"children":[
+	   {"id":"inner","type":"group","x":10,"y":10,"rotation":90,"children":[
+	    {"id":"dot","type":"rectangle","x":20,"y":-60,"width":40,"height":40,"fill":"#FF0000"}]}]}]}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Turned a quarter clockwise about (20, 20), the dot covers 40 to 80 both ways.
+	img := New(doc).renderRegion(ble.Rect{W: 100, H: 100}, 1)
+	if got, want := img.RGBAAt(60, 60), (color.RGBA{R: 255, A: 255}); got != want {
+		t.Errorf("the middle of the dot is %v, want %v", got, want)
 	}
 }
 
