@@ -368,3 +368,4 @@ vite.config.ts.timestamp-*
 /mise.local.toml
 /internal/webapp/dist/*
 !/internal/webapp/dist/.gitkeep
+!/.mise/tasks/dist

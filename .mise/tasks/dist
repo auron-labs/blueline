@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Package dist/<os>-<arch>/Blueline.app with blueline-cli and third-party notices bundled, and blueline-cli and the notices beside it"
+#MISE depends=["build:web"]
+set -eu
+platform="$(go env GOOS)-$(go env GOARCH)"
+exe="$(go env GOEXE)"
+mkdir -p "resources/$platform" "dist/$platform"
+rm -rf "dist/$platform"/*
+if [ -z "${SENTRY_DSN:-}" ]; then
+  echo "warning: SENTRY_DSN is not set; this build will not report crashes. Set it under [env] in mise.local.toml." >&2
+fi
+dsn_flag="-X github.com/auron-labs/mygo/framework/errorreport.buildDSN=${SENTRY_DSN:-}"
+go build -ldflags "$dsn_flag" -o "resources/$platform/blueline-cli$exe" ./cmd/blueline-cli
+# mygo adds MYGO_LDFLAGS to the app's own link flags.
+export MYGO_LDFLAGS="${MYGO_LDFLAGS:+$MYGO_LDFLAGS }$dsn_flag"
+# BLUELINE_SIGN_IDENTITY signs the app; unset it is signed ad hoc.
+go run github.com/auron-labs/mygo/cmd/mygo build --skip-build-command ${BLUELINE_SIGN_IDENTITY:+-sign "$BLUELINE_SIGN_IDENTITY"}
+cp "resources/$platform/blueline-cli$exe" "dist/$platform/blueline-cli$exe"
+mkdir -p "dist/$platform/third-party"
+cp docs/third-party/* "dist/$platform/third-party/"
