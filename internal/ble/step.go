@@ -108,10 +108,12 @@ type recording struct {
 	// fresh holds the nodes that did not exist before the edit, which have no
 	// earlier state to record.
 	fresh map[*Node]bool
+	// how says in what way the properties of each touched node changed.
+	how map[*Node]Touch
 }
 
 func newRecording() *recording {
-	return &recording{touched: map[*Node]*Node{}, lists: map[*Node][]string{}, fresh: map[*Node]bool{}}
+	return &recording{touched: map[*Node]*Node{}, lists: map[*Node][]string{}, fresh: map[*Node]bool{}, how: map[*Node]Touch{}}
 }
 
 // markFresh marks n and its descendants as new. Nodes already in live are not
@@ -249,17 +251,31 @@ func nodeLines(chunk []byte, ids []string, lines map[string][]byte) (missing []s
 }
 
 func nodeLine(chunk []byte, id string) ([]byte, bool) {
+	from, _, ok := nodeLineSpan(chunk, id)
+	if !ok {
+		return nil, false
+	}
+	return ownLine(chunk[from:]), true
+}
+
+// nodeLineSpan is where in chunk the line of the node id is, from its brace
+// up to its line break.
+func nodeLineSpan(chunk []byte, id string) (from, to int, ok bool) {
 	needle := append([]byte(`{"id":`), appendJSONString(nil, id)...)
 	needle = append(needle, `,"type":`...)
 	for from := 0; ; {
 		i := bytes.Index(chunk[from:], needle)
 		if i < 0 {
-			return nil, false
+			return 0, 0, false
 		}
 		i += from
 		// A node's line is indented; the same text in a value is not.
 		if i > 0 && chunk[i-1] == ' ' {
-			return ownLine(chunk[i:]), true
+			to := len(chunk)
+			if end := bytes.IndexByte(chunk[i:], '\n'); end >= 0 {
+				to = i + end
+			}
+			return i, to, true
 		}
 		from = i + 1
 	}

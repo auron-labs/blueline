@@ -25,6 +25,14 @@ func TestAppendJSONMatchesEncodingJSON(t *testing.T) {
 		[]any{1.0, "two", nil, []any{true}, map[string]any{"z": 1.0, "a": []any{}}},
 		map[string]any{"b": map[string]any{"y": "\n", "x": nil}, "a": []any{-0.5}, "é": 1e100},
 	}
+	// Long strings are read eight bytes at a time: every byte that is not
+	// written as it is, at every place in those eight.
+	const plain = "M12.5 40q3-4 6 1t-7 8.25z"
+	for at := range len(plain) + 1 {
+		for _, special := range []string{`"`, `\`, "\n", "\x00", "\x1f", "\x7f", "\x80", "\xff", "é", "\u2028", " ", "!", "#", "[", "]"} {
+			values = append(values, plain[:at]+special+plain[at:])
+		}
+	}
 	for _, dir := range []string{"../../fixtures"} {
 		paths, _ := filepath.Glob(filepath.Join(dir, "*.ble"))
 		for _, path := range paths {

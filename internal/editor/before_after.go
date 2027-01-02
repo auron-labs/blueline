@@ -187,7 +187,7 @@ func (a *editorApp) compareOverlay(canvasEl ui.Element) {
 							return
 						}
 						view := canvasEl.LayoutBounds()
-						sc.paint(pt, r, doc(), laid, s.Images(), gen(), s.zoom, s.panX+float64(view.X-r.X), s.panY+float64(view.Y-r.Y))
+						sc.paint(pt, r, doc(), laid, s.Images(), sceneView{gen: gen(), relaid: gen(), zoom: s.zoom, panX: s.panX + float64(view.X-r.X), panY: s.panY + float64(view.Y-r.Y)})
 					})
 					ui.Effect(func() {
 						revision.Get()

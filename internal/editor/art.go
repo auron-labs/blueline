@@ -12,6 +12,7 @@ import (
 	"blueline/internal/textfmt"
 	"context"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -220,26 +221,31 @@ func (v *artPreview) draw(p *ui.Painter, r ui.Rect, d *ble.Document, artboard st
 
 // drawArtboard draws an artboard of d, laid out as laid, to fit r. extents
 // keeps what it reads of the artboard for the next drawing of it.
-func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, artboard string, images *render.ImageCache, extents *render.Extents) {
+func drawArtboard(p *ui.Painter, r ui.Rect, d *ble.Document, laid *ble.LaidOut, artboard string, images *render.ImageCache, extents *render.Extents) (found render.Painted) {
 	root := laid.Find(artboard)
 	if root == nil {
-		return
+		return found
 	}
 	bounds := laid.Boxes.At(root)
 	if bounds.W <= 0 || bounds.H <= 0 {
-		return
+		return found
 	}
 	frame := ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}
 	scale := frame.ScaleToFit(bounds)
 	origin := frame.CentredOrigin(bounds, scale)
 	p.Clip(r, 0, func() {
-		p.Transform(ui.Scaling(float32(scale), float32(scale)).Then(ui.Translation(float32(origin.X), float32(origin.Y))).Around(0, 0), func() {
-			render.DrawCached(d, p, laid.Boxes, []*ble.Expanded{root}, render.Measurer{Painter: p}, images, scale, nil, false, extents)
+		// The size is baked into the geometry: under a transform that shrinks
+		// it, the painter would draw every shape at the size the document
+		// gives it, a drawing of a thousand units for a picture of sixteen.
+		p.Transform(ui.Translation(float32(origin.X), float32(origin.Y)).Around(0, 0), func() {
+			found = render.DrawCached(d, p, laid.Boxes, []*ble.Expanded{root}, render.Measurer{Painter: p}, images, scale, nil, true, extents)
 		})
 	})
+	return found
 }
 
-// artboardPreviewSizes are the sides a mark is judged at, in units.
+// artboardPreviewSizes are the sides a mark is judged at, in units, each half
+// the next.
 var artboardPreviewSizes = []float32{16, 32, 64}
 
 // paintedDesign is a design as it was painted: the canvas holding it and the
@@ -249,10 +255,68 @@ type paintedDesign struct {
 	gen uint64
 }
 
+// artboardPicture is the selected artboard painted small, once for all its
+// previews: in full at the largest of their sizes, and in half from that, at
+// half the size. A preview shows the one it fits or is half of, which the
+// painter halves by averaging its pixels: the drawing is painted once, not
+// for every size on every background.
+type artboardPicture struct {
+	full, half *ui.Canvas
+	extents    *render.Extents
+	// shown is the design painted, and work how much there was to paint of
+	// it (render.Painted.Work).
+	shown paintedDesign
+	drawn bool
+	work  int
+	// asked is the design last asked for, and askedAt when it first was.
+	asked   paintedDesign
+	askedAt time.Time
+}
+
+// show draws the artboard id of cv's design in r, a square preview.
+func (pic *artboardPicture) show(p *ui.Painter, r ui.Rect, cv *canvas, id string) {
+	scale := p.Scale()
+	side := max(1, int(math.Ceil(float64(artboardPreviewSizes[len(artboardPreviewSizes)-1]*scale))))
+	if pic.full != nil {
+		if w, _ := pic.full.Size(); w != side {
+			pic.full = nil
+		}
+	}
+	if pic.full == nil {
+		pic.full, pic.half, pic.drawn = ui.NewCanvas(side, side), ui.NewCanvas((side+1)/2, (side+1)/2), false
+	}
+	if now := (paintedDesign{cv, cv.LayoutGen()}); !pic.drawn || pic.shown != now {
+		if pic.asked != now {
+			pic.asked, pic.askedAt = now, p.Now()
+		}
+		// A drawing that is heavy to paint is painted once its edits rest:
+		// while a part of it is dragged, every step is an edit.
+		if wait := settleAfter - p.Now().Sub(pic.askedAt); pic.drawn && pic.shown.cv == cv && pic.work >= heavyWork && wait > 0 {
+			p.RepaintAfter(wait)
+		} else {
+			whole := ui.Rect{W: float32(side), H: float32(side)}
+			var found render.Painted
+			pic.full.Draw(p, func(cp *ui.Painter) {
+				found = drawArtboard(cp, whole, cv.Doc, cv.Layout(), id, cv.Images(), pic.extents)
+			})
+			hw, hh := pic.half.Size()
+			pic.half.Draw(p, func(cp *ui.Painter) {
+				cp.Image(pic.full.Bitmap(), ui.Rect{W: float32(hw), H: float32(hh)}, ui.FillBox)
+			})
+			pic.shown, pic.drawn, pic.work = now, true, found.Work
+		}
+	}
+	from := pic.full
+	if float64(r.W*scale)*2 < float64(side) {
+		from = pic.half
+	}
+	p.Image(from.Bitmap(), r, ui.FillBox)
+}
+
 // artboardPreview shows the selected artboard small, on a light and a dark
 // background.
 func (a *editorApp) artboardPreview(id string) {
-	extents := render.NewExtents()
+	pic := &artboardPicture{extents: render.NewExtents()}
 	a.propertySection("Preview", func() {
 		for _, surface := range []struct {
 			name  string
@@ -262,9 +326,7 @@ func (a *editorApp) artboardPreview(id string) {
 				for _, size := range artboardPreviewSizes {
 					box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).
 						Label(textfmt.Count(int(size), "pixel", "pixels") + " on " + surface.name)
-					box.Draw(func(p *ui.Painter, r ui.Rect) {
-						drawArtboard(p, r, a.cv.Doc, a.cv.Layout(), id, a.cv.Images(), extents)
-					})
+					box.Draw(func(p *ui.Painter, r ui.Rect) { pic.show(p, r, a.cv, id) })
 					// The drawing changes with the layout alone, not with each
 					// pan, selection or keystroke.
 					ui.Watch(live(func() paintedDesign { return paintedDesign{a.cv, a.cv.LayoutGen()} }), func(_, _ paintedDesign) { box.Repaint() })

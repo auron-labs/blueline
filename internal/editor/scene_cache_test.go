@@ -55,8 +55,9 @@ func TestPartialScenePaintMatchesFullPaint(t *testing.T) {
 // what painting the whole scene afresh gives.
 func matchesFullPaint(t *testing.T, a *editorApp, tt *ui.Tester, step string) {
 	t.Helper()
-	if a.cv.scene.spare == nil {
-		t.Fatalf("after %s, the whole scene was painted again", step)
+	// The scene was painted whole once, when it was last painted afresh.
+	if a.cv.scene.wholes != 1 || a.cv.scene.slow != nil {
+		t.Fatalf("after %s, the whole scene was painted again (%d times, more under way: %v, work %d)", step, a.cv.scene.wholes, a.cv.scene.slow != nil, a.cv.scene.work)
 	}
 	got := image.NewRGBA(tt.Image().Bounds())
 	copy(got.Pix, tt.Image().Pix)

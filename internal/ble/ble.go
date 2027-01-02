@@ -137,7 +137,11 @@ func (d *Document) touch() {
 // Set writes a property; nil deletes it, restoring "absent".
 func (n *Node) Set(key string, v any) {
 	n.doc.touch()
-	n.recordChange()
+	if key == "x" || key == "y" {
+		n.recordChange(TouchMoved)
+	} else {
+		n.recordChange(TouchChanged)
+	}
 	if n.props == nil {
 		n.props = map[string]any{}
 	} else if atomic.LoadUint32(&n.shared) != 0 {
@@ -155,7 +159,7 @@ func (n *Node) Set(key string, v any) {
 // then owns and must not be changed. nil leaves the node without properties.
 func (n *Node) SetProps(props map[string]any) {
 	n.doc.touch()
-	n.recordChange()
+	n.recordChange(TouchChanged)
 	n.props = props
 	atomic.StoreUint32(&n.shared, 0)
 }
@@ -914,6 +918,43 @@ type docText struct {
 	// text is published (Workspace.CommittedText).
 	joined     []byte
 	joinedOnce sync.Once
+
+	// components says of each chunk whether it holds a component, once
+	// holdsComponent has looked or the text it was made from knew. Only the
+	// goroutine that edits the document reads and writes it.
+	components []componentMark
+}
+
+// componentMark is what a text knows of whether a layer holds a component.
+type componentMark uint8
+
+const (
+	componentUnknown componentMark = iota
+	componentNone
+	componentHeld
+)
+
+// holdsComponent reports whether layer i's text names a component: a layer
+// that changed and holds one changes the layers with an instance of it.
+func (t *docText) holdsComponent(i int) bool {
+	if t.components == nil {
+		t.components = make([]componentMark, len(t.chunks))
+	}
+	if t.components[i] == componentUnknown {
+		t.components[i] = componentNone
+		if bytes.Contains(t.chunks[i], reusableKey) {
+			t.components[i] = componentHeld
+		}
+	}
+	return t.components[i] == componentHeld
+}
+
+// component is what the text knows of layer i without a look at it.
+func (t *docText) component(i int) componentMark {
+	if t.components == nil {
+		return componentUnknown
+	}
+	return t.components[i]
 }
 
 // bytes returns the whole text, which must not be modified.
@@ -1088,8 +1129,10 @@ var writerPool sync.Pool
 
 // textFrom serializes the document again, taking the chunk of every layer prev
 // holds from prev unless the layer is in touched. The document-level text is
-// always written afresh.
-func (d *Document) textFrom(prev *docText, touched map[*Node]bool) (*docText, error) {
+// always written afresh. rec, when set, is what the edit being committed
+// recorded: a touched layer of which it changed only properties keeps its
+// text but for the lines of the nodes changed (spliced).
+func (d *Document) textFrom(prev *docText, touched map[*Node]bool, rec *recording) (*docText, error) {
 	var head, tail bytes.Buffer
 	if err := d.writeHead(&head, newJSONWriter(&head)); err != nil {
 		return nil, err
@@ -1098,38 +1141,126 @@ func (d *Document) textFrom(prev *docText, touched map[*Node]bool) (*docText, er
 		return nil, err
 	}
 	t := &docText{
-		head:   head.Bytes(),
-		layers: slices.Clone(d.Children),
-		chunks: make([][]byte, len(d.Children)),
-		tail:   tail.Bytes(),
+		head:       head.Bytes(),
+		layers:     slices.Clone(d.Children),
+		chunks:     make([][]byte, len(d.Children)),
+		tail:       tail.Bytes(),
+		components: make([]componentMark, len(d.Children)),
 	}
-	var was map[*Node][]byte
-	var layer bytes.Buffer
-	jw := newJSONWriter(&layer)
+	// was is where prev has each layer, looked up once a layer has moved.
+	var was map[*Node]int
+	before := func(i int, n *Node) int {
+		if i < len(prev.layers) && prev.layers[i] == n {
+			return i
+		}
+		if was == nil {
+			was = make(map[*Node]int, len(prev.layers))
+			for j, p := range prev.layers {
+				was[p] = j
+			}
+		}
+		if j, ok := was[n]; ok {
+			return j
+		}
+		return -1
+	}
 	for i, n := range d.Children {
-		if !touched[n] {
-			if i < len(prev.layers) && prev.layers[i] == n {
-				t.chunks[i] = prev.chunks[i]
-				continue
-			}
-			if was == nil {
-				was = make(map[*Node][]byte, len(prev.layers))
-				for j, p := range prev.layers {
-					was[p] = prev.chunks[j]
-				}
-			}
-			if chunk, ok := was[n]; ok {
-				t.chunks[i] = chunk
+		j := before(i, n)
+		if j >= 0 && !touched[n] {
+			t.chunks[i], t.components[i] = prev.chunks[j], prev.component(j)
+			continue
+		}
+		if j >= 0 {
+			if chunk, mark, ok := spliced(prev.chunks[j], prev.component(j), n, rec); ok {
+				t.chunks[i], t.components[i] = chunk, mark
 				continue
 			}
 		}
-		layer.Reset()
-		if err := writeNodeLine(jw, n, 0); err != nil {
+		// A layer is mostly what it was: its last text tells how much room
+		// it takes.
+		var layer bytes.Buffer
+		if j >= 0 {
+			layer.Grow(len(prev.chunks[j]) + len(prev.chunks[j])/32 + 256)
+		}
+		if err := writeNodeLine(newJSONWriter(&layer), n, 0); err != nil {
 			return nil, err
 		}
-		t.chunks[i] = bytes.Clone(layer.Bytes())
+		t.chunks[i] = layer.Bytes()
 	}
 	return t, nil
+}
+
+// lineCut is a stretch of a layer's text, a node's own line, and the line to
+// put in its place.
+type lineCut struct {
+	from, to int
+	line     []byte
+}
+
+// spliced is layer's text after an edit that changed nothing of the layer
+// but properties of nodes it already had, as rec tells: chunk, its text
+// before, with the lines of those nodes written anew. A drawing is megabytes
+// of path data, and moving one part of it changes one line. mark is what was
+// known of chunk holding a component, and the result comes with what is known
+// of it. It reports false for any other edit, whose layers are written whole.
+func spliced(chunk []byte, mark componentMark, layer *Node, rec *recording) ([]byte, componentMark, bool) {
+	if rec == nil || len(rec.lists) > 0 || len(rec.removed) > 0 || len(rec.fresh) > 0 || len(chunk) == 0 {
+		return nil, componentUnknown, false
+	}
+	const children = `,"children":[`
+	var cuts []lineCut
+	var line bytes.Buffer
+	jw := newJSONWriter(&line)
+	for n := range rec.touched {
+		if n.layer() != layer {
+			continue
+		}
+		from, to, ok := nodeLineSpan(chunk, n.ID)
+		if !ok {
+			return nil, componentUnknown, false
+		}
+		line.Reset()
+		if err := writeNodeHead(jw, n); err != nil {
+			return nil, componentUnknown, false
+		}
+		// The line ends as it did: open for the children on the lines below,
+		// or closed, before a comma when another node follows.
+		switch old := chunk[from:to]; {
+		case bytes.HasSuffix(old, []byte(children)) && len(n.children) > 0:
+			line.WriteString(children)
+		case bytes.HasSuffix(old, []byte("},")) && len(n.children) == 0:
+			line.WriteString("},")
+		case bytes.HasSuffix(old, []byte("}")) && len(n.children) == 0:
+			line.WriteByte('}')
+		default:
+			return nil, componentUnknown, false
+		}
+		if bytes.Contains(line.Bytes(), reusableKey) || (mark != componentNone && bytes.Contains(chunk[from:to], reusableKey)) {
+			mark = componentUnknown
+		}
+		if !bytes.Equal(line.Bytes(), chunk[from:to]) {
+			cuts = append(cuts, lineCut{from, to, bytes.Clone(line.Bytes())})
+		}
+	}
+	if len(cuts) == 0 {
+		return chunk, mark, true
+	}
+	slices.SortFunc(cuts, func(a, b lineCut) int { return a.from - b.from })
+	size := len(chunk)
+	for i, c := range cuts {
+		if i > 0 && c.from < cuts[i-1].to {
+			return nil, componentUnknown, false
+		}
+		size += len(c.line) - (c.to - c.from)
+	}
+	out := make([]byte, 0, size)
+	at := 0
+	for _, c := range cuts {
+		out = append(out, chunk[at:c.from]...)
+		out = append(out, c.line...)
+		at = c.to
+	}
+	return append(out, chunk[at:]...), mark, true
 }
 
 // jsonWriter writes compact JSON values into one buffer with a single encoder,
@@ -1248,11 +1379,31 @@ func appendJSON(b []byte, v any) ([]byte, bool) {
 	return b, false
 }
 
+// plainWord reports whether none of the eight bytes of s needs escaping in a
+// JSON string: each is ASCII, not a control character, a quote or a backslash.
+func plainWord(s string) bool {
+	const ones, highs = 0x0101010101010101, 0x8080808080808080
+	_ = s[7]
+	w := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
+		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
+	// zero has the high bit of each byte of x that is zero set, and possibly
+	// those above one; no bit where none is.
+	zero := func(x uint64) uint64 { return (x - ones) & ^x & highs }
+	return w&highs == 0 && (w-0x20*ones)&^w&highs == 0 && zero(w^'"'*ones) == 0 && zero(w^'\\'*ones) == 0
+}
+
 func appendJSONString(b []byte, s string) []byte {
 	const hex = "0123456789abcdef"
 	b = append(b, '"')
 	start := 0
 	for i := 0; i < len(s); {
+		// A drawing's path data is megabytes with nothing to escape.
+		for i+8 <= len(s) && plainWord(s[i:i+8]) {
+			i += 8
+		}
+		if i == len(s) {
+			break
+		}
 		if c := s[i]; c < utf8.RuneSelf {
 			if c >= 0x20 && c != '"' && c != '\\' {
 				i++
@@ -1340,6 +1491,30 @@ func writeIndent(b *bytes.Buffer, depth int) {
 func writeNodeLine(w jsonWriter, n *Node, depth int) error {
 	b := w.b
 	writeIndent(b, depth)
+	if err := writeNodeHead(w, n); err != nil {
+		return err
+	}
+	if len(n.children) > 0 {
+		b.WriteString(`,"children":[`)
+		for i, c := range n.children {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if err := writeNodeLine(w, c, depth+1); err != nil {
+				return err
+			}
+		}
+		writeIndent(b, depth)
+		b.WriteByte(']')
+	}
+	b.WriteByte('}')
+	return nil
+}
+
+// writeNodeHead writes a node's line up to where it closes or its children
+// begin: its id, type and properties.
+func writeNodeHead(w jsonWriter, n *Node) error {
+	b := w.b
 	b.WriteString(`{"id":`)
 	w.str(n.ID)
 	b.WriteString(`,"type":`)
@@ -1361,20 +1536,6 @@ func writeNodeLine(w jsonWriter, n *Node, depth int) error {
 			return err
 		}
 	}
-	if len(n.children) > 0 {
-		b.WriteString(`,"children":[`)
-		for i, c := range n.children {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			if err := writeNodeLine(w, c, depth+1); err != nil {
-				return err
-			}
-		}
-		writeIndent(b, depth)
-		b.WriteByte(']')
-	}
-	b.WriteByte('}')
 	return nil
 }
 

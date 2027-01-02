@@ -158,6 +158,7 @@ func (st *drawState) backgroundBlur(p *ui.Painter, n *ble.Node, r ui.Rect, corne
 		return
 	}
 	st.whole = true
+	st.found.Beneath = true
 	radii := [4]float32{float32(corners[0]), float32(corners[1]), float32(corners[2]), float32(corners[3])}
 	if n.Type == "ellipse" {
 		h := min(r.W, r.H) / 2
@@ -301,6 +302,8 @@ func (st *drawState) offscreen(e *ble.Expanded, stage int, k float64) *drawState
 	nested := *st
 	nested.zoom, nested.baked = k, true
 	nested.visible = nil
+	// What is painted offscreen is painted whole, as one thing.
+	nested.part, nested.places, nested.stopped = nil, nil, false
 	// A canvas is painted upright, whatever it is drawn under.
 	nested.turned = false
 	nested.depth++
