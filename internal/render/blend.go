@@ -183,6 +183,7 @@ func (st *drawState) blendedPaint(p *ui.Painter, e *ble.Expanded, stage int, are
 	if area.Empty() {
 		return
 	}
+	st.found.Beneath = true
 	w, h, q := layerSize(ble.Rect{W: float64(area.W), H: float64(area.H)}, st.zoom*float64(p.Scale())/float64(st.px(1)))
 	layer := st.layerCanvas(e, stage, w, h)
 	layer.Draw(p, func(cp *ui.Painter) {

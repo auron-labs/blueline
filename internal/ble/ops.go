@@ -53,12 +53,21 @@ type Workspace struct {
 	// moved holds the layers in edited that the change only moved; see
 	// MovedOnly.
 	moved map[*Node]bool
+	// touched and touchedWhole say what the change OnChange last announced
+	// did node by node; see Touched.
+	touched      map[*Node]Touch
+	touchedWhole bool
 
 	Dirty bool
 	// Measurer sizes the text of section members when sections are fitted;
 	// nil estimates it.
 	Measurer Measurer
 	OnChange func()
+	// OnUnchanged fires after an edit that left the document as it was, as a
+	// drag step that moves nothing does: before is the document's revision
+	// when the edit began. Setting a property to the value it has still
+	// moves the revision on, and nothing that follows it need be made anew.
+	OnUnchanged func(before uint64)
 	// OnRestore fires after a rejected edit has restored the document from its
 	// snapshot, which replaces every node.
 	OnRestore      func()
@@ -90,8 +99,18 @@ func (c *changes) markLayerOf(n *Node) *Node {
 	return n
 }
 
-// recordChange records a change to n's properties.
-func (n *Node) recordChange() {
+// Touch is how an edit changed a node's properties.
+type Touch uint8
+
+const (
+	// TouchMoved says the edit set the node's x or y.
+	TouchMoved Touch = 1 << iota
+	// TouchChanged says it set another property, or all of them.
+	TouchChanged
+)
+
+// recordChange records a change of kind how to n's properties.
+func (n *Node) recordChange(how Touch) {
 	d := n.doc
 	if d == nil {
 		return
@@ -101,6 +120,7 @@ func (n *Node) recordChange() {
 		if _, ok := r.touched[n]; !ok {
 			r.touched[n] = layer
 		}
+		r.how[n] |= how
 	}
 }
 
@@ -168,7 +188,7 @@ func (w *Workspace) committed() *docText {
 	var t *docText
 	var err error
 	if w.text != nil && w.textDoc == d && !c.all {
-		t, err = d.textFrom(w.text, c.layers)
+		t, err = d.textFrom(w.text, c.layers, nil)
 	} else {
 		t, err = d.text(nil)
 	}
@@ -205,6 +225,11 @@ func (d *Document) PrepareText() error {
 // returns it, which must not be modified. It is the text CommittedText
 // returns afterwards. Call it from the goroutine that edits the document.
 func (w *Workspace) Commit() []byte { return w.committed().bytes() }
+
+// CommitLater is Commit for a text that may never be read: it folds the
+// changes in now and returns what gives the text, which any goroutine may
+// call and which puts the text together the first time it is.
+func (w *Workspace) CommitLater() func() []byte { return w.committed().bytes }
 
 // CommittedText returns the text last committed by an edit or by Commit, or
 // nil before the first. It is safe to call from any goroutine, and the result
@@ -259,6 +284,14 @@ func (w *Workspace) EditedLayers() (layers []*Node, all bool) {
 	return w.edited, w.editedAll
 }
 
+// Touched reports what the change OnChange last announced did node by node:
+// how it changed the properties of each node it changed. whole is true when
+// it did more than that to nodes that were there: nodes came, went or changed
+// places, or the document was replaced. The map must not be modified.
+func (w *Workspace) Touched() (nodes map[*Node]Touch, whole bool) {
+	return w.touched, w.touchedWhole
+}
+
 // EditedComponents reports that the change OnChange last announced touched a
 // layer holding a component.
 func (w *Workspace) EditedComponents() bool { return w.editedComponents }
@@ -276,39 +309,39 @@ func editedLayers(before, after *docText) (layers []*Node, components, all bool)
 	// Instances of a component lay out from it, wherever they are: the text
 	// of a changed layer holding one names the components that changed.
 	var changed [][]byte
-	note := func(text []byte) {
-		if bytes.Contains(text, reusableKey) {
-			changed = append(changed, text)
+	note := func(t *docText, i int) {
+		if t.holdsComponent(i) {
+			changed = append(changed, t.chunks[i])
 		}
 	}
 	if slices.Equal(before.layers, after.layers) {
 		for i, n := range after.layers {
-			old, text := before.chunks[i], after.chunks[i]
-			if sameText(old, text) {
+			if sameText(before.chunks[i], after.chunks[i]) {
 				continue
 			}
-			note(old)
-			note(text)
+			note(before, i)
+			note(after, i)
 			layers = append(layers, n)
 		}
 	} else {
-		was := make(map[*Node][]byte, len(before.layers))
+		was := make(map[*Node]int, len(before.layers))
 		for i, n := range before.layers {
-			was[n] = before.chunks[i]
+			was[n] = i
 		}
 		for i, n := range after.layers {
-			text := after.chunks[i]
-			old, ok := was[n]
+			j, ok := was[n]
 			delete(was, n)
-			if ok && bytes.Equal(old, text) {
+			if ok && bytes.Equal(before.chunks[j], after.chunks[i]) {
 				continue
 			}
-			note(old)
-			note(text)
+			if ok {
+				note(before, j)
+			}
+			note(after, i)
 			layers = append(layers, n)
 		}
-		for _, old := range was {
-			note(old)
+		for _, j := range was {
+			note(before, j)
 		}
 	}
 	if len(changed) == 0 {
@@ -415,6 +448,7 @@ func (w *Workspace) restore(snap []byte, cached *Document) error {
 // geometry is validated.
 func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded bool) (st *step, changed bool, err error) {
 	w.moved = nil
+	began := w.Doc.Revision()
 	before := w.committed()
 	dependencies := &Document{dir: w.Doc.dir, Imports: maps.Clone(w.Doc.Imports), libs: w.Doc.libs}
 	w.Doc.changes.rec = newRecording()
@@ -439,7 +473,7 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		if c.all {
 			after, err = w.Doc.text(nil)
 		} else {
-			after, err = w.Doc.textFrom(before, c.layers)
+			after, err = w.Doc.textFrom(before, c.layers, c.rec)
 		}
 	}
 	// Sections are fitted after validation, which rules out the component
@@ -447,7 +481,7 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 	// screen dragged out of a section must not stretch it on the way.
 	if err == nil && !w.gesture {
 		if fitted := w.fitSections(&c, before, after); len(fitted) > 0 {
-			after, err = w.Doc.textFrom(after, fitted)
+			after, err = w.Doc.textFrom(after, fitted, c.rec)
 		}
 	}
 	if err == nil && w.valid != nil && !w.valid.seal(after) {
@@ -460,6 +494,9 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 			checkIncremental(w.Doc, after)
 		}
 		if before.equal(after) {
+			if w.OnUnchanged != nil {
+				w.OnUnchanged(began)
+			}
 			return nil, false, nil
 		}
 		st, err = c.rec.step(w.Doc, label, before, after, trackAdded)
@@ -477,6 +514,8 @@ func (w *Workspace) apply(label string, fn func(d *Document) error, trackAdded b
 		return nil, false, err
 	}
 	w.Dirty = true
+	w.touched = c.rec.how
+	w.touchedWhole = c.all || len(c.rec.lists) > 0 || len(c.rec.removed) > 0 || len(c.rec.fresh) > 0
 	w.edited, w.editedComponents, w.editedAll = editedLayers(before, after)
 	if !w.editedAll {
 		w.moved = movedLayers(before, after, w.edited)

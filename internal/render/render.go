@@ -81,6 +81,17 @@ type drawState struct {
 	// make the pixels of one picture while they paint the next, so a canvas
 	// shared between them would change while it is read.
 	once bool
+	// part, when set, is the share of the layers this paint is of (Part).
+	// places are the places in the order of painting of the layers of a
+	// stretch (Order), and stopped says the stretch has painted its fill.
+	part    *Part
+	places  map[*ble.Expanded][2]int
+	stopped bool
+	// cut is the path of the part of an outline that shows, once one is cut
+	// to what shows (fillParts).
+	cut *cutPath
+	// found is what the paint, and the offscreen paints inside it, find out.
+	found *Painted
 }
 
 // themeAt is the theme at e, memoised for this paint. The result is shared and
@@ -104,18 +115,54 @@ func Draw(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded
 // geometry instead of the painter. It measures where layers paint through
 // extents, which keeps what it measured for later paints; nil measures
 // afresh.
-func DrawCached(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) {
-	st := &drawState{d: d, boxes: boxes.Within(), meas: meas, images: images, zoom: zoom, visible: visible, baked: baked, roots: roots, styles: map[*ble.Expanded]*nodeStyle{}}
+func DrawCached(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents) Painted {
+	return DrawPart(d, p, boxes, roots, meas, images, zoom, visible, baked, extents, nil)
+}
+
+// DrawPart is DrawCached of one share of the layers, all of them for a nil
+// part.
+func DrawPart(d *ble.Document, p *ui.Painter, boxes ble.Boxes, roots []*ble.Expanded, meas ble.Measurer, images *ImageCache, zoom float64, visible *ble.Rect, baked bool, extents *Extents, part *Part) Painted {
+	part.chain()
+	if part != nil && part.Share == Whole && !part.stretch() {
+		part = nil
+	}
+	st := &drawState{d: d, boxes: boxes.Within(), meas: meas, images: images, zoom: zoom, visible: visible, baked: baked, roots: roots, styles: map[*ble.Expanded]*nodeStyle{}, part: part}
 	st.drawRoots(p, roots, extents)
+	return *st.found
 }
 
 func (st *drawState) drawRoots(p *ui.Painter, roots []*ble.Expanded, extents *Extents) {
+	if st.found == nil {
+		st.found = &Painted{}
+	}
 	if extents != nil {
 		extents.sync(st.d)
 		extents.keep(roots)
 	}
+	if pt := st.part; pt.stretch() {
+		if pt.Order != nil {
+			st.places = pt.Order.places
+		}
+		if st.places == nil {
+			st.places = map[*ble.Expanded][2]int{}
+			at := 0
+			for _, e := range roots {
+				if extents != nil {
+					st.use(extents.of(st.d, e))
+				}
+				at = st.place(e, at)
+			}
+			if pt.Order != nil {
+				pt.Order.places = st.places
+			}
+		}
+	}
+	passed := false
 	for _, e := range roots {
 		if _, ok := st.boxes.Get(e); !ok {
+			continue
+		}
+		if st.part != nil && st.part.Share != Whole && !st.shows(nil, e, &passed) {
 			continue
 		}
 		if extents != nil {
@@ -297,6 +344,14 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 	if !ok {
 		return
 	}
+	// Of a stretch, only the layers with something left to paint.
+	first := 0
+	if st.stretching() {
+		if !st.left(e) {
+			return
+		}
+		first = st.places[e][0]
+	}
 	if st.culled(e) || st.tooSmall(e, box) {
 		return
 	}
@@ -305,8 +360,18 @@ func (st *drawState) node(p *ui.Painter, e *ble.Expanded, opacity float32) {
 		return
 	}
 	opacity *= s.opacity
+	if pt := st.part; pt != nil && pt.Layer == e && pt.Share == Apart && pt.Instead != nil {
+		pt.Instead(p, boxRect(st.scaleBox(box)))
+		return
+	}
+	if st.owes(first) {
+		st.found.Work += layerWork
+	}
 	if s.blur > 0 {
-		st.blurredLayer(p, e, s.blur, opacity)
+		if st.owes(first) {
+			st.blurredLayer(p, e, s.blur, opacity)
+			st.painted(first)
+		}
 		return
 	}
 	st.content(p, e, box, s, opacity)
@@ -323,10 +388,25 @@ func (st *drawState) body(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeS
 	// A group's or bare frame's shape is its children, so its inner
 	// shadows go over them.
 	overChildren := own && s.shaped && (e.Node.Type == "group" || e.Node.Type == "frame")
+	// A layer that holds the one painted apart paints itself below it.
+	holds := st.holds(e)
+	// Of a stretch, the layer paints itself when its place is in it, and its
+	// effects over what it holds when theirs is: the last of its places.
+	first, last := 0, 0
+	if st.stretching() {
+		at := st.places[e]
+		first, last = at[0], at[1]-1
+	}
+	self := st.owes(first)
 	inside := func() {
-		st.paint(p, e, box, s, opacity)
-		if own && !overChildren {
-			st.effects(p, e, box, s, opacity, true)
+		if self {
+			if !holds || st.part.Share == Below {
+				st.paint(p, e, box, s, opacity)
+			}
+			if own && !overChildren {
+				st.effects(p, e, box, s, opacity, true)
+			}
+			st.painted(first)
 		}
 		xf := ble.Transform{Box: box, Rot: s.rot, FlipX: s.flipX, FlipY: s.flipY}
 		if !xf.Identity() {
@@ -337,17 +417,18 @@ func (st *drawState) body(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *nodeS
 	}
 	// A drop shadow lies outside the layer, so the layer's own clip does not
 	// hold it.
-	if own {
+	if own && self {
 		st.effects(p, e, box, s, opacity, false)
 	}
-	if s.clip {
+	if s.clip && (!holds || st.part.Share != Alone) {
 		// Inside the transform, so the clip turns and flips with the box.
 		p.Clip(boxRect(st.scaleBox(box)), st.px(s.radius), inside)
 	} else {
 		inside()
 	}
-	if overChildren {
+	if overChildren && st.owes(last) {
 		st.effects(p, e, box, s, opacity, true)
+		st.painted(last)
 	}
 }
 
@@ -379,14 +460,29 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *node
 	box = st.scaleBox(box)
 	r := boxRect(box)
 	maxR := float64(st.px(s.radius))
-	path := st.shapePath(e, r, s)
+	// A large outline with plain fills is filled a part at a time, and has
+	// no path of all of it unless it is stroked too.
+	parts := st.partFills(p, e, r, s)
+	var path *ui.Path
+	outline := func() {
+		if path = st.shapePath(p, e, r, s); path != nil {
+			st.found.Work += s.outline.points
+		}
+	}
+	if parts == nil {
+		outline()
+	}
 
 	// Fills in order (text/icon use fill as ink, handled by their
 	// type painters instead).
 	switch n.Type {
 	case "text", "icon":
 	default:
-		st.paintFills(p, e, r, path, float32(maxR), s.fills, t, opacity)
+		if parts != nil {
+			st.fillParts(p, parts, s.fills, opacity)
+		} else {
+			st.paintFills(p, e, r, path, float32(maxR), s.fills, t, opacity)
+		}
 	}
 
 	if s.emptySlot {
@@ -407,7 +503,81 @@ func (st *drawState) paint(p *ui.Painter, e *ble.Expanded, box ble.Rect, s *node
 	}
 
 	if s.stroked {
+		if parts != nil {
+			outline()
+		}
 		st.stroke(p, e, r, path, float32(maxR), opacity)
+	}
+}
+
+// cutPath is a path to draw what shows of an outline with, and what cuts the
+// outline to it.
+type cutPath struct {
+	path   ui.Path
+	cutter cutter
+}
+
+// partFills is e's outline over r as parts to fill one at a time, when that
+// fills it as filling all of it at once does: a large path, in plain colours.
+// A gradient spans the whole outline, and a blended fill is composited over
+// all of it. Offscreen paints draw the outline at other sizes in the same
+// frame, and keep to the one path.
+func (st *drawState) partFills(p *ui.Painter, e *ble.Expanded, r ui.Rect, s *nodeStyle) *outlineParts {
+	if e.Node.Type != "path" || st.depth > 0 || len(s.fills) == 0 {
+		return nil
+	}
+	for i := range s.fills {
+		if pt := &s.fills[i]; pt.Kind != ble.SolidPaint || pt.Blend != ble.BlendModes[0] {
+			return nil
+		}
+	}
+	o := st.shape(e, s)
+	if !o.exists() {
+		return nil
+	}
+	return o.partPaths(p, r)
+}
+
+// fillParts fills the parts of an outline that show with fills, which are
+// plain colours.
+func (st *drawState) fillParts(p *ui.Painter, parts *outlineParts, fills []ble.Paint, opacity float32) {
+	var shown *ui.Rect
+	if st.visible != nil && st.transformed == 0 {
+		// A pixel of margin keeps anti-aliased edges.
+		v := boxRect(st.scaleBox(st.visible.Inflate(1 / st.zoom)))
+		shown = &v
+	}
+	for i, box := range parts.boxes {
+		var path *ui.Path
+		switch {
+		case shown == nil || (box.X >= shown.X && box.Y >= shown.Y && box.X+box.W <= shown.X+shown.W && box.Y+box.H <= shown.Y+shown.H):
+			path = parts.path(i)
+			st.found.Work += parts.points[i]
+		case box.X > shown.X+shown.W || box.Y > shown.Y+shown.H || box.X+box.W < shown.X || box.Y+box.H < shown.Y:
+			continue
+		default:
+			// Only what shows of it: the painter draws a path from a mask of
+			// all of it, however little is in view. Two pixels more, so that
+			// where it is cut lies outside what is painted.
+			if st.cut == nil {
+				st.cut = &cutPath{}
+			}
+			path = st.cut.path.Reset()
+			added := parts.flat.addCut(path, &st.cut.cutter, i, parts.dx, parts.dy, parts.sx, parts.sy,
+				shown.X-2, shown.Y-2, shown.X+shown.W+2, shown.Y+shown.H+2)
+			if added == 0 {
+				continue
+			}
+			if parts.evenOdd {
+				path.FillRule(ui.EvenOdd)
+			}
+			st.found.Work += added
+		}
+		for k := range fills {
+			if pt := &fills[k]; pt.HasColor {
+				p.FillPath(path, WithAlpha(UIColor(pt.Color), opacity))
+			}
+		}
 	}
 }
 

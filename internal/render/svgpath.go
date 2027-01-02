@@ -10,6 +10,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/auron-labs/mygo/ui"
 )
@@ -24,6 +25,11 @@ type Cmd struct {
 type Geometry struct {
 	Cmds   []Cmd
 	Bounds ui.Rect
+
+	// flat are the outlines it was last drawn as when flattened here
+	// (flattened), the latest first.
+	flatMu sync.Mutex
+	flat   [flatOutlines]*flatOutline
 }
 
 func (g *Geometry) emit(b PathBuilder, dx, dy, sx, sy float64) {

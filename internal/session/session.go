@@ -72,7 +72,14 @@ type Session struct {
 	// layer the next layout keeps keeps its Expanded and so its marks.
 	marks map[*ble.Expanded]*layerMarks
 	// layoutGen counts invalidations; the painted scene is valid for one value.
+	// relaidGen counts those that lay everything out anew (InvalidateLayout).
 	layoutGen uint64
+	relaidGen uint64
+	// touched is how the edits since the last of those changed each node they
+	// changed, and wholeGen the generation of the last edit that did more
+	// than change properties (TouchedSince).
+	touched  map[*ble.Node]touchGens
+	wholeGen uint64
 
 	// pruned holds stored images deleted from disk, by file name, until an
 	// undo or redo needs them again.
@@ -109,6 +116,13 @@ func New(doc *ble.Document) *Session {
 		s.DropStaleViews()
 		s.AfterEdit()
 	}
+	// An edit that changed nothing leaves the layout as good as it was: the
+	// revision it moved on is not a change to lay out for.
+	s.WS.OnUnchanged = func(before uint64) {
+		if s.laidRev == before {
+			s.laidRev = s.Doc.Revision()
+		}
+	}
 	s.WS.OnRestore = func() {
 		s.InvalidateLayout()
 		s.DropStaleViews()
@@ -129,7 +143,38 @@ func (s *Session) InvalidateLayout() {
 	s.laid, s.reuse, s.edited = nil, nil, nil
 	s.derived = documentChecks{}
 	clear(s.layerChecks)
+	clear(s.touched)
 	s.layoutGen++
+	s.relaidGen++
+}
+
+// touchGens are the layout generations of the last edits that moved a node
+// and that changed it otherwise, 0 for none.
+type touchGens struct{ moved, changed uint64 }
+
+// TouchedSince is how the edits since the layout of generation gen changed
+// the properties of each node they changed. It reports false when one of them
+// did more than that, so that what changed cannot be told node by node: nodes
+// came, went or changed places. It holds between two layouts with one
+// RelaidGen.
+func (s *Session) TouchedSince(gen uint64) (map[*ble.Node]ble.Touch, bool) {
+	if s.wholeGen > gen {
+		return nil, false
+	}
+	nodes := map[*ble.Node]ble.Touch{}
+	for n, at := range s.touched {
+		var how ble.Touch
+		if at.moved > gen {
+			how |= ble.TouchMoved
+		}
+		if at.changed > gen {
+			how |= ble.TouchChanged
+		}
+		if how != 0 {
+			nodes[n] = how
+		}
+	}
+	return nodes, true
 }
 
 // DropStaleViews forgets the previews of screens that have no breakpoints left.
@@ -199,6 +244,23 @@ func (s *Session) invalidateEdited() {
 	// The pending layout accounts for this change.
 	s.laidRev = s.Doc.Revision()
 	s.layoutGen++
+	nodes, whole := s.WS.Touched()
+	if whole {
+		s.wholeGen = s.layoutGen
+	}
+	if s.touched == nil {
+		s.touched = map[*ble.Node]touchGens{}
+	}
+	for n, how := range nodes {
+		at := s.touched[n]
+		if how&ble.TouchMoved != 0 {
+			at.moved = s.layoutGen
+		}
+		if how&ble.TouchChanged != 0 {
+			at.changed = s.layoutGen
+		}
+		s.touched[n] = at
+	}
 }
 
 // Layout is the document laid out as it now stands, recomputed if it changed.
@@ -528,6 +590,11 @@ func (s *Session) Measurer() ble.Measurer { return s.meas }
 // LayoutGen counts layout invalidations; anything derived from the layout is
 // valid for one value.
 func (s *Session) LayoutGen() uint64 { return s.layoutGen }
+
+// RelaidGen counts the invalidations that lay the whole document out anew.
+// Between two layouts with one value of it, nothing changed but what the
+// layers an edit touched hold: no variable, theme, font or library.
+func (s *Session) RelaidGen() uint64 { return s.relaidGen }
 
 // Images is the cache painting and export draw images from. ReloadLibraries
 // replaces it, so read it again after a reload.

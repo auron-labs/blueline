@@ -6,6 +6,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"math"
 	"unsafe"
 
 	"github.com/auron-labs/mygo/ui"
@@ -56,12 +57,78 @@ type shapeStyle struct {
 	drawn        []drawnPath
 	sized        bool
 	size, sizeAt ui.Rect
+	// points is about how many points the outline last drawn has.
+	points int
+	// parts is the outline last filled a part at a time (partPaths).
+	parts *outlineParts
 }
 
-// drawnPath is an outline as it was drawn over at, nil before that.
+// outlineParts is a large outline over at, flattened for pixels of fine, as
+// the parts of it that can be filled one at a time (flatOutline.parts).
+type outlineParts struct {
+	at   ui.Rect
+	fine float64
+	flat *flatOutline
+	// How the geometry is laid over at.
+	dx, dy, sx, sy float64
+	evenOdd        bool
+	// paths are the parts drawn so far, nil for the others, points how many
+	// points each has, and boxes the boxes of them all.
+	paths  []*ui.Path
+	points []int
+	boxes  []ui.Rect
+}
+
+// path is part i as a path.
+func (pp *outlineParts) path(i int) *ui.Path {
+	if pp.paths[i] == nil {
+		path := &ui.Path{}
+		pp.points[i] = pp.flat.addPart(path, i, pp.dx, pp.dy, pp.sx, pp.sy)
+		if pp.evenOdd {
+			path.FillRule(ui.EvenOdd)
+		}
+		pp.paths[i] = path
+	}
+	return pp.paths[i]
+}
+
+// partPaths is the outline over r as parts for p to fill one at a time, nil
+// for an outline that is not flattened here.
+func (o *shapeStyle) partPaths(p *ui.Painter, r ui.Rect) *outlineParts {
+	fine := o.fineness(p)
+	if fine == 0 {
+		return nil
+	}
+	if pp := o.parts; pp != nil && pp.at == r && pp.fine == fine {
+		return pp
+	}
+	dx, dy, sx, sy := FitViewBox(o.viewBox, ble.Rect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
+	dx, dy, sx, sy = float64(float32(dx)), float64(float32(dy)), float64(float32(sx)), float64(float32(sy))
+	stretch := max(math.Abs(sx), math.Abs(sy))
+	if !(stretch > 0) {
+		return nil
+	}
+	flat := o.geometry.flattened(fine / stretch)
+	n := len(flat.parts)
+	pp := &outlineParts{
+		at: r, fine: fine, flat: flat, dx: dx, dy: dy, sx: sx, sy: sy, evenOdd: o.evenOdd,
+		paths: make([]*ui.Path, n), points: make([]int, n), boxes: make([]ui.Rect, n),
+	}
+	for i, b := range flat.boxes {
+		x0, x1 := dx+float64(b[0])*sx, dx+float64(b[2])*sx
+		y0, y1 := dy+float64(b[1])*sy, dy+float64(b[3])*sy
+		pp.boxes[i] = ui.Rect{X: float32(min(x0, x1)), Y: float32(min(y0, y1)), W: float32(math.Abs(x1 - x0)), H: float32(math.Abs(y1 - y0))}
+	}
+	o.parts = pp
+	return pp
+}
+
+// drawnPath is an outline as it was drawn over at, nil before that. fine is
+// the size of the pixels it was flattened for, 0 for an outline left as curves.
 type drawnPath struct {
 	path *ui.Path
 	at   ui.Rect
+	fine float64
 }
 
 // shape is e's outline, read once for its style s; it draws nothing for a
@@ -106,12 +173,22 @@ func (o *shapeStyle) path(r ui.Rect) *ui.Path {
 		return nil
 	}
 	path := &ui.Path{}
-	o.addTo(path, r)
+	o.addTo(path, r, 0)
 	return path
 }
 
-// addTo adds the outline over r to path, which is empty.
-func (o *shapeStyle) addTo(path *ui.Path, r ui.Rect) {
+// fineness is the size of p's pixels in its units, for flattening a large
+// path's outline to, and 0 for an outline the painter flattens.
+func (o *shapeStyle) fineness(p *ui.Painter) float64 {
+	if o.geometry == nil || len(o.geometry.Cmds) < flattenFrom {
+		return 0
+	}
+	return 1 / float64(p.Scale())
+}
+
+// addTo adds the outline over r to path, which is empty: as its curves, or
+// flattened for pixels of fine when that is set (fineness).
+func (o *shapeStyle) addTo(path *ui.Path, r ui.Rect, fine float64) {
 	b := uiBuilder{path}
 	x, y, w, h := float64(r.X), float64(r.Y), float64(r.W), float64(r.H)
 	switch o.nodeType {
@@ -121,7 +198,16 @@ func (o *shapeStyle) addTo(path *ui.Path, r ui.Rect) {
 		polygonTo(b, o.sides, ble.Rect{X: x, Y: y, W: w, H: h})
 	case "path":
 		dx, dy, sx, sy := FitViewBox(o.viewBox, ble.Rect{X: x, Y: y, W: w, H: h})
-		o.geometry.emit(b, float64(float32(dx)), float64(float32(dy)), float64(float32(sx)), float64(float32(sy)))
+		dx, dy, sx, sy = float64(float32(dx)), float64(float32(dy)), float64(float32(sx)), float64(float32(sy))
+		// The coarser way of the two is the one the tolerance is kept in.
+		if stretch := max(math.Abs(sx), math.Abs(sy)); fine > 0 && stretch > 0 {
+			flat := o.geometry.flattened(fine / stretch)
+			flat.addTo(path, dx, dy, sx, sy)
+			o.points = len(flat.pts)
+		} else {
+			o.geometry.emit(b, dx, dy, sx, sy)
+			o.points = len(o.geometry.Cmds)
+		}
 		if o.evenOdd {
 			path.FillRule(ui.EvenOdd)
 		}
@@ -141,12 +227,12 @@ func (o *shapeStyle) bounds(r ui.Rect) (ui.Rect, bool) {
 	return o.size, true
 }
 
-// shapePath is the outline of e, whose style is s, over r, nil for a layer
-// that has none. The path is kept and drawn into again: a caller may set how
+// shapePath is the outline of e, whose style is s, over r for p to draw, nil
+// for a layer that has none. The path is kept and drawn into again: a caller may set how
 // it is stroked, which every stroke sets, but not add to it, and has it only
 // until the layer's outline is next asked for at the same depth. Painting the
 // layer offscreen, as a shadow does while it holds the outline, is deeper.
-func (st *drawState) shapePath(e *ble.Expanded, r ui.Rect, s *nodeStyle) *ui.Path {
+func (st *drawState) shapePath(p *ui.Painter, e *ble.Expanded, r ui.Rect, s *nodeStyle) *ui.Path {
 	switch e.Node.Type {
 	case "ellipse", "polygon", "path":
 	default:
@@ -159,13 +245,14 @@ func (st *drawState) shapePath(e *ble.Expanded, r ui.Rect, s *nodeStyle) *ui.Pat
 	for len(o.drawn) <= st.depth {
 		o.drawn = append(o.drawn, drawnPath{})
 	}
+	fine := o.fineness(p)
 	last := &o.drawn[st.depth]
 	if last.path == nil {
 		last.path = &ui.Path{}
-	} else if last.at == r {
+	} else if last.at == r && last.fine == fine {
 		return last.path
 	}
-	last.at = r
-	o.addTo(last.path.Reset(), r)
+	last.at, last.fine = r, fine
+	o.addTo(last.path.Reset(), r, fine)
 	return last.path
 }

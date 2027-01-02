@@ -214,7 +214,7 @@ func (st *drawState) shapedShadow(p *ui.Painter, e *ble.Expanded, box ble.Rect, 
 	var outline *ui.Path
 	fillAlpha, isOutline := outlineAlpha(e.Node, style)
 	if isOutline {
-		outline = st.shapePath(e, boxRect(st.scaleBox(box)), style)
+		outline = st.shapePath(p, e, boxRect(st.scaleBox(box)), style)
 	}
 	// A translucent fill also shows an inner shadow inside the shifted
 	// outline, which paths do not give.

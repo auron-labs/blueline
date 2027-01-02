@@ -5,6 +5,7 @@ package render
 
 import (
 	"blueline/internal/ble"
+	"slices"
 
 	"github.com/auron-labs/mygo/ui"
 )
@@ -60,7 +61,21 @@ func (st *drawState) maskPath(e *ble.Expanded, box ble.Rect, scale float64) *ui.
 func (st *drawState) children(p *ui.Painter, e *ble.Expanded, opacity float32) {
 	var mask *ble.Expanded
 	var held []*ble.Expanded
+	// Of a layer that holds the one painted apart, only the layers of this
+	// paint's share.
+	holds, passed := st.holds(e), false
+	alone := holds && st.part.Share == Alone
 	flush := func() {
+		// A stretch with nothing left to paint of what the mask holds does
+		// not draw the mask either.
+		if st.stretching() && !slices.ContainsFunc(held, st.left) {
+			held = held[:0]
+		}
+		// Nor does a paint of a region none of them shows in: a pan paints
+		// a strip, and the painter makes a mask anew wherever it is drawn.
+		if st.visible != nil && !slices.ContainsFunc(held, func(e *ble.Expanded) bool { return !st.culled(e) }) {
+			held = held[:0]
+		}
 		if len(held) == 0 {
 			return
 		}
@@ -70,7 +85,7 @@ func (st *drawState) children(p *ui.Painter, e *ble.Expanded, opacity float32) {
 			}
 		}
 		var path *ui.Path
-		if box, ok := st.boxes.Get(mask); ok {
+		if box, ok := st.boxes.Get(mask); ok && !alone {
 			path = st.maskPath(mask, box, float64(st.px(1)))
 		}
 		// A mask without a usable outline holds nothing, so its layers show.
@@ -82,6 +97,9 @@ func (st *drawState) children(p *ui.Painter, e *ble.Expanded, opacity float32) {
 		held = held[:0]
 	}
 	for child, by := range st.d.MaskedChildren(e) {
+		if holds && !st.shows(e, child, &passed) {
+			continue
+		}
 		if by != mask {
 			flush()
 			mask = by

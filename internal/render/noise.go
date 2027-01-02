@@ -145,7 +145,7 @@ func (st *drawState) noise(p *ui.Painter, e *ble.Expanded, box ble.Rect, style *
 	}
 
 	if alpha, ok := outlineAlpha(e.Node, style); ok {
-		if outline := st.shapePath(e, boxRect(st.scaleBox(box)), style); outline != nil {
+		if outline := st.shapePath(p, e, boxRect(st.scaleBox(box)), style); outline != nil {
 			g.colour = WithAlpha(g.colour, alpha)
 			b := outline.Bounds()
 			area := ble.Rect{X: float64(b.X), Y: float64(b.Y), W: float64(b.W), H: float64(b.H)}

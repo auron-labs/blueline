@@ -22,7 +22,10 @@ type openLibraries struct {
 }
 
 type openLibrary struct {
-	contents []byte
+	// contents gives the serialized library, on any goroutine. The text is
+	// put together when a design first reads it: an edit of a large drawing
+	// publishes it on every step of a drag, and few are read.
+	contents func() []byte
 	session  *session.Session
 }
 
@@ -33,10 +36,10 @@ func (o *openLibraries) contents(canonicalPath string) ([]byte, bool) {
 	if !ok || !open.session.WS.Dirty {
 		return nil, false
 	}
-	return open.contents, true
+	return open.contents(), true
 }
 
-func (o *openLibraries) set(path string, contents []byte, s *session.Session) {
+func (o *openLibraries) set(path string, contents func() []byte, s *session.Session) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.data == nil {
@@ -87,9 +90,7 @@ func (h *Host) trackLibrary(oldPath, newPath string, s *session.Session) {
 }
 
 func (h *Host) publishLibrary(path string, s *session.Session) {
-	if contents, err := s.Doc.Bytes(); err == nil {
-		h.openLibs.set(path, contents, s)
-	}
+	h.openLibs.set(path, s.WS.CommitLater(), s)
 }
 
 // pathOf is the path s is open under, or "" when the host does not hold it.
